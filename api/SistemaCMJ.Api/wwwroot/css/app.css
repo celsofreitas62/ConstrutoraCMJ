@@ -15,6 +15,8 @@
    Contraste conferido pela WCAG AA (texto 4,5:1) nos dois temas. */
 :root {
   color-scheme: light;
+  --faixa-altura: 26px;
+  --faixa-teste-fundo: #FFC531; --faixa-teste-texto: #2B1D00;   /* ambiente de teste: mesma cor nos dois temas e na impressão */
   --cor-principal: #D43414;
   --cor-principal-escura: color-mix(in srgb, var(--cor-principal) 80%, #000000);
   --cor-principal-clara: color-mix(in srgb, var(--cor-principal) 12%, #FFFFFF);
@@ -307,6 +309,18 @@ dialog.janela::backdrop { background: rgba(30, 30, 30, .55); }
 @media (min-width: 761px) {
   .topo { position: sticky; top: 0; z-index: 20; }
   .menu { position: sticky; top: 60px; align-self: flex-start; height: calc(100vh / var(--zoom, 1) - 60px); overflow-y: auto; }
+  /* Ambiente de teste (P28b3): a faixa fica parada no alto e o topo e o menu descem a altura dela */
+  html.ambiente-teste .topo { top: var(--faixa-altura); }
+  html.ambiente-teste .menu { top: calc(60px + var(--faixa-altura)); height: calc(100vh / var(--zoom, 1) - 60px - var(--faixa-altura)); }
+}
+
+/* ---------- Faixa do ambiente de teste (P28b3, parâmetro AMBIENTE = TESTE) ---------- */
+.faixa-ambiente {
+  position: sticky; top: 0; z-index: 25; box-sizing: border-box; height: var(--faixa-altura);
+  display: flex; align-items: center; justify-content: center; padding: 0 12px;
+  background: var(--faixa-teste-fundo); color: var(--faixa-teste-texto);
+  font-size: 13px; font-weight: 700; letter-spacing: .04em; text-align: center;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .barra-lote { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; padding: 12px 14px; background: var(--cor-principal-clara); border-bottom: 1px solid var(--borda); }
 .marcar-coluna { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }

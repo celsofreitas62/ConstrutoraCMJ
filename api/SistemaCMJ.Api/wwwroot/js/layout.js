@@ -92,7 +92,21 @@ const Layout = (() => {
         document.title = document.title.replace('SistemaCMJ', r.dados.nomeSistema);
         for (const e of document.querySelectorAll('[data-nome-sistema]')) e.textContent = e.dataset.nomeSistema.replace('{sistema}', r.dados.nomeSistema);
       }
+      if (r.dados.ambiente === 'TESTE') marcarAmbienteTeste();
     }
+  }
+
+  // Ambiente de teste (P28b3, 28/11/2026; parâmetro AMBIENTE = TESTE): faixa no alto de todas as
+  // telas (também no login e na impressão) e "[TESTE]" no título da aba, para ninguém confundir
+  // com o sistema oficial.
+  function marcarAmbienteTeste() {
+    document.documentElement.classList.add('ambiente-teste');
+    if (!document.title.startsWith('[TESTE] ')) document.title = '[TESTE] ' + document.title;
+    if (document.getElementById('faixa-ambiente')) return;
+    const faixa = Util.el('div', 'faixa-ambiente', 'AMBIENTE DE TESTE · nada aqui tem valor oficial · os e-mails vão só para a equipe de teste');
+    faixa.id = 'faixa-ambiente';
+    faixa.setAttribute('role', 'status');
+    document.body.prepend(faixa);
   }
 
   function montarTopo(sessao) {

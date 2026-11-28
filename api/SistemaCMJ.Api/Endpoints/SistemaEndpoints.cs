@@ -48,11 +48,14 @@ public static partial class SistemaEndpoints
             var principal = await banco.ParametroAsync("EMPRESA_COR_PRINCIPAL", http.RequestAborted);
             var secundaria = await banco.ParametroAsync("EMPRESA_COR_SECUNDARIA", http.RequestAborted);
             var nomeSistema = await banco.ParametroAsync("SISTEMA_NOME", http.RequestAborted);
+            // P28b3 (28/11/2026): ambiente de teste (parâmetro AMBIENTE) para a faixa das telas, também no login.
+            var ambiente = (await banco.ParametroAsync("AMBIENTE", http.RequestAborted)).Trim().ToUpperInvariant() == "TESTE" ? "TESTE" : "PRODUCAO";
             return Resposta.Ok(new
             {
                 corPrincipal = CorValida().IsMatch(principal) ? principal : "#D43414",
                 corSecundaria = CorValida().IsMatch(secundaria) ? secundaria : "#A8A8A8",
-                nomeSistema = nomeSistema.Length > 0 ? nomeSistema : "SistemaCMJ"
+                nomeSistema = nomeSistema.Length > 0 ? nomeSistema : "SistemaCMJ",
+                ambiente
             });
         });
 
