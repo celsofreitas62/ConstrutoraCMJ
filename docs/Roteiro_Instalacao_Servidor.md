@@ -101,6 +101,14 @@ UPDATE SIS.Parametro SET VALOR = N'celsofreitas62@gmail.com'          WHERE CHAV
 SELECT CHAVE, VALOR FROM SIS.Parametro WHERE CHAVE LIKE 'BACKUP%' OR CHAVE = 'EMAIL_ADMIN_ALERTA' ORDER BY CHAVE;
 ```
 
+- [ ] **Instalação de teste (homologação, P28, desde a 2.8)**: marcar o banco como TESTE (faixa "AMBIENTE DE TESTE" nas telas e todos os e-mails desviados para a lista, com "[TESTE]" e as dicas de configuração). **Na virada (instalação oficial) não rodar este bloco**: o `AMBIENTE` fica PRODUCAO.
+
+```sql
+UPDATE SIS.Parametro SET VALOR = N'TESTE'                                 WHERE CHAVE = 'AMBIENTE';
+UPDATE SIS.Parametro SET VALOR = N'<e-mail da CMJ>; <e-mail do Celso>'   WHERE CHAVE = 'AMBIENTE_TESTE_EMAILS';  -- os dois de teste (decisão de 26/11/2026)
+SELECT CHAVE, VALOR FROM SIS.Parametro WHERE CHAVE LIKE 'AMBIENTE%' ORDER BY CHAVE;
+```
+
   Outros parâmetros de backup (padrões): 7 dias guardados na pasta, 1 completo na nuvem, avisos de atraso (26 h completo, 3 h log, 8 dias teste), motivo da restauração com 10 letras.
 
 ## 6. Instalar o serviço
