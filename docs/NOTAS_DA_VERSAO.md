@@ -4,6 +4,12 @@ Fonte única das notas de cada versão (o que foi corrigido e o que é novo), em
 O `api\publicar.cmd` copia a seção da versão do pacote para `NOTAS_DA_VERSAO.txt`; o `atualizar.cmd` mostra e grava no banco (`SIS.Atualizacao`), base da futura tela **Sistema › Versões** (pedido P22).
 **Regra**: toda versão nova ganha a sua seção aqui **antes** de publicar (o publicar recusa pacote sem nota). Título da seção = versão do banco (`## 1.8 (22/11/2026)`). Itens começam por **Novo:**, **Melhoria:** ou **Correção:**.
 
+## 2.8 (28/11/2026)
+- Novo: **ambiente de teste** para a instalação de homologação na CMJ: faixa amarela "AMBIENTE DE TESTE" no alto de todas as telas (também no login e na impressão) e "[TESTE]" no título da aba do navegador, para ninguém confundir com o sistema oficial.
+- Novo: no ambiente de teste, **todos os e-mails do sistema vão só para os endereços da equipe de teste**, com "[TESTE]" no assunto e um quadro no topo dizendo para quem o e-mail iria de verdade. Nenhum e-mail sai para cliente ou fornecedor.
+- Novo: **dicas de configuração** nos e-mails do teste: cada e-mail mostra o que pode ser configurado nele (quem recebe, qual parâmetro liga ou desliga, em que tela mexer). A administradora pode desligar as dicas em Parâmetros de uso (AMBIENTE_TESTE_DICAS).
+- Novo: as parcelas de venda que vieram do Access guardam a **venda de origem** (imóvel, obra, cliente e parcela, como estavam no Access). Aparece na ficha do lançamento ("Do Access: ...") e vai servir para ligar as parcelas ao contrato e à unidade no módulo de vendas.
+
 ## 2.7 (27/11/2026)
 - Novo: **tela inicial = Agenda financeira**: o que vence a pagar e a receber no período (semana, quinzena, mês, bimestre, trimestre, quadrimestre, ano, vários anos ou datas escolhidas), com as setas para andar de período e o botão Hoje. A barra mostra **D** (a pagar, em vermelho), **C** (a receber, em azul), o **Saldo** e o **saldo previsto** no fim do período.
 - Novo: quadro **Em atraso** (o que venceu e não foi pago ou recebido, de qualquer data): clique para ver só ele.

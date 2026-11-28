@@ -17,10 +17,12 @@
 #                     MIG_Caso_Gravar v1.4, MIG_Movimento_Transformar v1.6).
 # v1.4 (25/11/2026) - 04d2: numero e complemento separados do endereco
 #                     (MIG.fn_MIG_Endereco_Separar, MIG_Cadastros_Processar v1.2).
+# v1.5 (28/11/2026) - P28c: referencia da venda do Access em FIN.Lancamento_Venda_Access
+#                     (MIG_Movimento_Transformar v1.7; a tabela vem do MASTER 2.8).
 # Uso: python3 sql/ferramentas/montar_migracao.py   (SISTEMACMJ_SQL = pasta sql)
 import os, datetime
 BASE = os.environ.get('SISTEMACMJ_SQL', os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
-VERSAO = '1.4'
+VERSAO = '1.5'
 src = open(os.path.join(BASE, 'ferramentas', 'montar_pacote.py'), encoding='utf-8').read()
 ns = {}
 exec(src.split('PARTE = sys.argv')[0], ns)

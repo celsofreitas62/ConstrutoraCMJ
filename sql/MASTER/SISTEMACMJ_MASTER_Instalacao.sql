@@ -1,8 +1,8 @@
 ﻿/*******************************************************************************
-  Arquivo     : SISTEMACMJ_MASTER_Instalacao.sql   (MASTER v2.7)
+  Arquivo     : SISTEMACMJ_MASTER_Instalacao.sql   (MASTER v2.8)
   Autor       : Celso de Freitas
   Refatorado  : Claude
-  Gerado em   : 27/11/2026 por sql/ferramentas/montar_master.py, juntando os
+  Gerado em   : 28/11/2026 por sql/ferramentas/montar_master.py, juntando os
                 arquivos de sql/objetos aprovados (pacotes 02a a 04h4), sem o schema
                 MIG (regra 60). NAO EDITAR ESTE ARQUIVO: corrigir o arquivo do
                 objeto e gerar o MASTER de novo.
@@ -18,7 +18,7 @@
                 rl_sistemacmj_api (roteiro de instalacao; a senha nao fica em
                 arquivo).
   Como rodar  : SSMS > Arquivo > Abrir > este arquivo > conferir o banco > F5.
-  Objetos     : 318 arquivos.
+  Objetos     : 322 arquivos.
 *******************************************************************************/
 -- =============================================================================
 -- 1. CONFERENCIA DO BANCO
@@ -29,7 +29,7 @@ BEGIN
     SET NOEXEC ON;
 END;
 GO
-PRINT N'MASTER v2.7: inicio da instalacao em ' + DB_NAME() + N' (' + CONVERT(NVARCHAR(30), SYSDATETIME(), 120) + N').';
+PRINT N'MASTER v2.8: inicio da instalacao em ' + DB_NAME() + N' (' + CONVERT(NVARCHAR(30), SYSDATETIME(), 120) + N').';
 GO
 
 -- =============================================================================
@@ -4188,6 +4188,101 @@ END;
 GO
 GO
 
+-- -----------------------------------------------------------------------------
+-- Arquivo: sql/objetos/SIS/SIS.Email_Tipo_Dica.sql
+-- -----------------------------------------------------------------------------
+/*******************************************************************************
+  Objeto      : [SIS].[Email_Tipo_Dica]
+  Autor       : Celso de Freitas
+  Refatorado  : Claude
+  Criação     : 28/11/2026
+  Descrição   : Dicas de configuração de cada tipo de e-mail (TIPO da fila),
+                mostradas no topo dos e-mails do ambiente de teste
+                (AMBIENTE = TESTE e AMBIENTE_TESTE_DICAS = S), para a equipe
+                aprender o que pode mudar em cada um. TIPO '*' = dicas que
+                valem para todos. DICAS: uma por linha, separadas por "|".
+                Preenchida só por carga (Carga_SIS_Email_Tipo_Dica.sql); sem
+                auditoria nem lixeira (texto de ajuda, como as preferências).
+
+  Changelog:
+    v1.0 (28/11/2026) - Criação (etapa P28b2).
+*******************************************************************************/
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
+IF OBJECT_ID(N'[SIS].[Email_Tipo_Dica]', N'U') IS NULL
+    CREATE TABLE [SIS].[Email_Tipo_Dica]
+    (
+        TIPO              VARCHAR(30)    NOT NULL,
+        NOME              NVARCHAR(100)  NOT NULL,
+        DICAS             NVARCHAR(4000) NOT NULL,
+        ATIVO             BIT            NOT NULL CONSTRAINT DF_Email_Tipo_Dica_ATIVO           DEFAULT (1),
+        DT_CRIACAO        DATETIME2(0)   NOT NULL CONSTRAINT DF_Email_Tipo_Dica_DT_CRIACAO      DEFAULT (SYSDATETIME()),
+        USUARIO_CRIACAO   NVARCHAR(100)  NOT NULL CONSTRAINT DF_Email_Tipo_Dica_USUARIO_CRIACAO DEFAULT (ISNULL(CONVERT(NVARCHAR(100), SESSION_CONTEXT(N'USUARIO')), SUSER_SNAME())),
+        DT_ALTERACAO      DATETIME2(0)   NULL,
+        USUARIO_ALTERACAO NVARCHAR(100)  NULL,
+        CONSTRAINT PK_Email_Tipo_Dica PRIMARY KEY CLUSTERED (TIPO)
+    );
+GO
+GO
+
+-- -----------------------------------------------------------------------------
+-- Arquivo: sql/objetos/FIN/FIN.Lancamento_Venda_Access.sql
+-- -----------------------------------------------------------------------------
+/*******************************************************************************
+  Objeto      : [FIN].[Lancamento_Venda_Access]
+  Autor       : Celso de Freitas
+  Refatorado  : Claude
+  Criação     : 28/11/2026
+  Descrição   : Referência da venda do Access em cada lançamento a receber que
+                veio de parcela de venda na migração (P28c; decisão de
+                26/11/2026). Na fase 5, a "Venda anterior ao sistema" usa esta
+                tabela para sugerir a ligação das parcelas ao contrato e à
+                unidade (a Renata confere). Os nomes do imóvel, da obra e do
+                cliente são cópia do Access no dia da migração, porque o schema
+                MIG é apagado depois da virada.
+                Gravada só pela migração (MIG_Movimento_Transformar), que apaga e
+                grava de novo a cada rodada; sem auditoria nem lixeira (o
+                lançamento já tem as dele).
+                No Access não existe número da venda: cada parcela tem o seu
+                LinkVenda (LINK_VENDA) e o que junta as parcelas de uma venda é
+                o CONTRATO = código do imóvel + código do cliente ("491:1484").
+
+  Changelog:
+    v1.0 (28/11/2026) - Criação (etapa P28c).
+*******************************************************************************/
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
+IF OBJECT_ID(N'[FIN].[Lancamento_Venda_Access]', N'U') IS NULL
+    CREATE TABLE [FIN].[Lancamento_Venda_Access]
+    (
+        ID_LANCAMENTO     BIGINT         NOT NULL,
+        ORIGEM_ACCESS     VARCHAR(20)    NOT NULL,
+        CODIGO_ACCESS     INT            NOT NULL,
+        LINK_VENDA        INT            NOT NULL,
+        CONTRATO          VARCHAR(40)    NOT NULL CONSTRAINT DF_Lancamento_Venda_Access_CONTRATO  DEFAULT (''),
+        DOCUMENTO         NVARCHAR(100)  NOT NULL CONSTRAINT DF_Lancamento_Venda_Access_DOCUMENTO DEFAULT (N''),
+        COD_IMOVEL        INT            NULL,
+        IMOVEL            NVARCHAR(200)  NOT NULL CONSTRAINT DF_Lancamento_Venda_Access_IMOVEL    DEFAULT (N''),
+        COD_OBRA          NVARCHAR(40)   NOT NULL CONSTRAINT DF_Lancamento_Venda_Access_COD_OBRA  DEFAULT (N''),
+        OBRA              NVARCHAR(200)  NOT NULL CONSTRAINT DF_Lancamento_Venda_Access_OBRA      DEFAULT (N''),
+        COD_CLIENTE       INT            NULL,
+        CLIENTE           NVARCHAR(200)  NOT NULL CONSTRAINT DF_Lancamento_Venda_Access_CLIENTE   DEFAULT (N''),
+        DT_CRIACAO        DATETIME2(0)   NOT NULL CONSTRAINT DF_Lancamento_Venda_Access_DT_CRIACAO      DEFAULT (SYSDATETIME()),
+        USUARIO_CRIACAO   NVARCHAR(100)  NOT NULL CONSTRAINT DF_Lancamento_Venda_Access_USUARIO_CRIACAO DEFAULT (ISNULL(CONVERT(NVARCHAR(100), SESSION_CONTEXT(N'USUARIO')), SUSER_SNAME())),
+        CONSTRAINT PK_Lancamento_Venda_Access PRIMARY KEY CLUSTERED (ID_LANCAMENTO),
+        CONSTRAINT FK_Lancamento_Venda_Access_Lancamento FOREIGN KEY (ID_LANCAMENTO) REFERENCES [FIN].[Lancamento] (ID_LANCAMENTO)
+    );
+GO
+
+IF NOT EXISTS (SELECT 1 FROM sys.indexes i WHERE i.object_id = OBJECT_ID(N'[FIN].[Lancamento_Venda_Access]') AND i.name = N'IX_Lancamento_Venda_Access_CONTRATO')
+    CREATE NONCLUSTERED INDEX IX_Lancamento_Venda_Access_CONTRATO ON [FIN].[Lancamento_Venda_Access] (CONTRATO) INCLUDE (LINK_VENDA, COD_IMOVEL, COD_CLIENTE);
+GO
+GO
+
 -- =============================================================================
 -- 5. FUNCTIONS
 -- =============================================================================
@@ -6580,6 +6675,59 @@ RETURN
             AND ((l.TIPO = 'P' AND ISNULL(@VerPagar, 0) = 1) OR (l.TIPO = 'R' AND ISNULL(@VerReceber, 0) = 1))
             AND (@IdEmpresa IS NULL OR l.ID_EMPRESA = @IdEmpresa)) x
     WHERE x.ABERTO + x.REALIZADO <> 0;
+GO
+GO
+
+-- -----------------------------------------------------------------------------
+-- Arquivo: sql/objetos/SIS/SIS.fn_SIS_Email_Aviso_Teste.sql
+-- -----------------------------------------------------------------------------
+/*******************************************************************************
+  Objeto      : [SIS].[fn_SIS_Email_Aviso_Teste]
+  Autor       : Celso de Freitas
+  Refatorado  : Claude
+  Criação     : 28/11/2026
+  Descrição   : Quadro em HTML que vai no topo de todo e-mail desviado pelo
+                modo teste (banco _LOCAL ou AMBIENTE = TESTE): avisa que é
+                teste e mostra para quem o e-mail iria em produção. Texto do
+                destinatário escapado (fn_SIS_Texto_HTML). Estilo inline
+                (e-mail não usa folha de estilo). Nunca NULL.
+                No AMBIENTE = TESTE com AMBIENTE_TESTE_DICAS = S, acrescenta
+                as dicas de configuração do tipo e as que valem para todos
+                (SIS.Email_Tipo_Dica). Usada só pelo SIS_Email_Enfileirar.
+
+  Changelog:
+    v1.0 (28/11/2026) - Criação (etapa P28b1).
+    v1.1 (28/11/2026) - Etapa P28b2: dicas de configuração do tipo de e-mail.
+
+  Homologação:
+    -- SELECT SIS.fn_SIS_Email_Aviso_Teste(N'a@b.com.br', 'COMUNICADO', 'VERSAO_AVISO');
+*******************************************************************************/
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
+CREATE OR ALTER FUNCTION [SIS].[fn_SIS_Email_Aviso_Teste] (@ParaOriginal NVARCHAR(4000), @Tipo VARCHAR(30), @Grupo VARCHAR(30))
+RETURNS NVARCHAR(MAX)
+AS
+BEGIN
+    DECLARE @Ambiente NVARCHAR(20) = UPPER(LTRIM(RTRIM(ISNULL(SIS.fn_SIS_Parametro('AMBIENTE'), N''))));
+    DECLARE @Onde     NVARCHAR(200) = CASE WHEN @Ambiente = N'TESTE' THEN N'ambiente de teste (homologação)' ELSE N'banco de desenvolvimento' END;
+    DECLARE @Dicas    NVARCHAR(MAX) = N'';
+
+    IF @Ambiente = N'TESTE' AND SIS.fn_SIS_Parametro_SN('AMBIENTE_TESTE_DICAS') = 1
+        SELECT @Dicas = ISNULL(STRING_AGG(CONVERT(NVARCHAR(MAX), N'<li>' + SIS.fn_SIS_Texto_HTML(LTRIM(RTRIM(x.value))) + N'</li>'), N'')
+                               WITHIN GROUP (ORDER BY CASE WHEN d.TIPO = '*' THEN 1 ELSE 0 END, x.ordinal), N'')
+        FROM SIS.Email_Tipo_Dica d
+        CROSS APPLY STRING_SPLIT(d.DICAS, N'|', 1) x
+        WHERE d.ATIVO = 1 AND d.TIPO IN ('*', UPPER(ISNULL(@Tipo, ''))) AND LTRIM(RTRIM(x.value)) <> N'';
+
+    RETURN CONVERT(NVARCHAR(MAX), N'<div style="border:2px solid #B7791F;background:#FFF8E1;color:#5C3D00;padding:10px 14px;margin:0 0 16px 0;font-family:Arial,Helvetica,sans-serif;font-size:13px;line-height:1.5">')
+         + N'<b>E-MAIL DE TESTE</b> do ' + SIS.fn_SIS_Texto_HTML(ISNULL(SIS.fn_SIS_Parametro('SISTEMA_NOME'), N'sistema')) + N' (' + @Onde + N'). Nada aqui tem valor oficial.<br>'
+         + N'Em produção iria para: <b>' + SIS.fn_SIS_Texto_HTML(ISNULL(NULLIF(@ParaOriginal, N''), N'(sem destinatário)')) + N'</b><br>'
+         + N'Tipo do e-mail: ' + SIS.fn_SIS_Texto_HTML(ISNULL(@Tipo, '')) + CASE WHEN ISNULL(@Grupo, '') <> '' THEN N' · grupo de e-mail: ' + SIS.fn_SIS_Texto_HTML(@Grupo) ELSE N'' END
+         + CASE WHEN @Dicas <> N'' THEN N'<div style="margin-top:8px"><b>Dicas: o que pode ser configurado neste e-mail</b><ul style="margin:4px 0 0 18px;padding:0">' + @Dicas + N'</ul></div>' ELSE N'' END
+         + N'</div>';
+END;
 GO
 GO
 
@@ -10748,6 +10896,11 @@ GO
                   extra, além do @bRunLocal das orquestradoras.
                   Exceção: tipo listado em EMAIL_LOCAL_LIBERADOS (separado
                   por vírgula) sai de verdade mesmo no _LOCAL (v1.1).
+                - AMBIENTE = TESTE (instalação de teste na CMJ, v1.2): todo
+                  e-mail vai para AMBIENTE_TESTE_EMAILS (vazio = EMAIL_TESTE),
+                  sem exceção (EMAIL_LOCAL_LIBERADOS não vale aqui).
+                - Modo teste (_LOCAL ou TESTE): quadro no topo do corpo com
+                  "E-MAIL DE TESTE" e para quem iria (fn_SIS_Email_Aviso_Teste).
                 - Assunto sem quebra de linha (texto puro, regra 14).
                 - @Anexos: JSON '[{"caminho":"C:\\...\\a.pdf","nome":"a.pdf",
                   "cid":""}]'.
@@ -10765,6 +10918,10 @@ GO
                         do Celso, 03c): tipos listados no parâmetro
                         EMAIL_LOCAL_LIBERADOS (ex.: COMUNICADO) saem para os
                         destinatários reais. Vazio = tudo desviado, como antes.
+    v1.2 (28/11/2026) - Etapa P28b1 (instalação de teste na CMJ): parâmetro
+                        AMBIENTE = TESTE liga o modo teste em qualquer banco,
+                        com a lista AMBIENTE_TESTE_EMAILS (vários endereços,
+                        cada um conferido); quadro de aviso no topo do corpo.
 
   Homologação (LOCAL):
     -- DECLARE @Id BIGINT;
@@ -10800,7 +10957,10 @@ BEGIN
     DECLARE @CcoOk       NVARCHAR(MAX);
     DECLARE @Invalidos   NVARCHAR(MAX);
     DECLARE @ParaOrig    NVARCHAR(MAX) = N'';
-    DECLARE @Teste       BIT           = CASE WHEN DB_NAME() LIKE N'%[_]LOCAL' THEN 1 ELSE 0 END;
+    DECLARE @AmbTeste    BIT           = CASE WHEN UPPER(LTRIM(RTRIM(ISNULL(SIS.fn_SIS_Parametro('AMBIENTE'), N'')))) = N'TESTE' THEN 1 ELSE 0 END;
+    DECLARE @Teste       BIT           = CASE WHEN DB_NAME() LIKE N'%[_]LOCAL' OR @AmbTeste = 1 THEN 1 ELSE 0 END;
+    DECLARE @Destinos    NVARCHAR(MAX);
+    DECLARE @PosCorpo    INT;
     DECLARE @IdLote      BIGINT        = TRY_CONVERT(BIGINT, SESSION_CONTEXT(N'ID_LOTE'));
     DECLARE @MinhaTran   BIT           = CASE WHEN @@TRANCOUNT = 0 THEN 1 ELSE 0 END;
 
@@ -10851,7 +11011,7 @@ BEGIN
         END;
 
         SET @EtapaAtual = 'Modo teste';
-        IF @Teste = 1
+        IF @Teste = 1 AND @AmbTeste = 0
            AND EXISTS (SELECT 1 FROM STRING_SPLIT(ISNULL(SIS.fn_SIS_Parametro('EMAIL_LOCAL_LIBERADOS'), N''), N',') l
                        WHERE UPPER(LTRIM(RTRIM(l.value))) = UPPER(@Tipo))
             SET @Teste = 0;   -- tipo liberado: sai para os destinatários reais
@@ -10861,17 +11021,31 @@ BEGIN
             SET @ParaOrig = @ParaOk
                           + CASE WHEN @CcOk  <> N'' THEN N' | cc: '  + @CcOk  ELSE N'' END
                           + CASE WHEN @CcoOk <> N'' THEN N' | cco: ' + @CcoOk ELSE N'' END;
-            SET @ParaOk   = ISNULL(SIS.fn_SIS_Parametro('EMAIL_TESTE'), N'');
+            SET @Destinos = CASE WHEN @AmbTeste = 1 THEN ISNULL(SIS.fn_SIS_Parametro('AMBIENTE_TESTE_EMAILS'), N'') ELSE N'' END;
+            IF LTRIM(RTRIM(@Destinos)) = N'' SET @Destinos = ISNULL(SIS.fn_SIS_Parametro('EMAIL_TESTE'), N'');
+
+            -- Só os endereços válidos da lista de teste, sem repetir, na ordem
+            SELECT @ParaOk = ISNULL(STRING_AGG(CONVERT(NVARCHAR(MAX), d.EMAIL), N'; ') WITHIN GROUP (ORDER BY d.ORDEM), N'')
+            FROM (SELECT LTRIM(RTRIM(s.value)) AS EMAIL, MIN(s.ordinal) AS ORDEM
+                  FROM STRING_SPLIT(REPLACE(@Destinos, N',', N';'), N';', 1) s
+                  WHERE SIS.fn_SIS_Email_Valido(LTRIM(RTRIM(s.value))) = 1
+                  GROUP BY LTRIM(RTRIM(s.value))) d;
             SET @CcOk     = N'';
             SET @CcoOk    = N'';
             SET @Assunto  = N'[TESTE] ' + @Assunto;
 
-            IF SIS.fn_SIS_Email_Valido(@ParaOk) = 0
+            IF @ParaOk = N''
             BEGIN
                 INSERT INTO SIS.Log_Erro (ROTINA, ETAPA, NUMERO_ERRO, MENSAGEM, LINHA, DT_ERRO)
-                VALUES (@NomeProc, @EtapaAtual, 0, N'E-mail não enfileirado: parâmetro EMAIL_TESTE vazio ou inválido.', 0, SYSDATETIME());
+                VALUES (@NomeProc, @EtapaAtual, 0, N'E-mail não enfileirado: lista de e-mails de teste (AMBIENTE_TESTE_EMAILS / EMAIL_TESTE) vazia ou inválida.', 0, SYSDATETIME());
                 RETURN;
             END;
+
+            -- Quadro "E-MAIL DE TESTE" logo depois do <body>, ou no começo se não houver
+            SET @CorpoHTML = ISNULL(@CorpoHTML, N'');
+            SET @PosCorpo  = CHARINDEX(N'<body', @CorpoHTML);
+            SET @PosCorpo  = CASE WHEN @PosCorpo > 0 THEN CHARINDEX(N'>', @CorpoHTML, @PosCorpo) ELSE 0 END;
+            SET @CorpoHTML = STUFF(@CorpoHTML, @PosCorpo + 1, 0, SIS.fn_SIS_Email_Aviso_Teste(LEFT(@ParaOrig, 4000), @Tipo, LTRIM(RTRIM(ISNULL(@Grupo, '')))));
         END;
 
         SET @EtapaAtual = 'Gravação';
@@ -21498,6 +21672,8 @@ GO
                         viva (fn_FIN_Parcela_Baixa_Viva); TEM_HISTORICO_BAIXA e
                         "fixa" (parcela que não sai) contam qualquer baixa;
                         excluir continua proibido com qualquer baixa.
+    v1.3 (28/11/2026) - Etapa P28c: VENDA_ACCESS (texto do contrato de venda do Access de
+                        onde veio o lançamento migrado; vazio nos outros).
   Homologação (LOCAL):
     -- EXEC FIN.FIN_Lancamento_Obter @IdUsuario = 2, @IdLancamento = 1;
 *******************************************************************************/
@@ -21600,7 +21776,13 @@ BEGIN
                        FOR JSON PATH, INCLUDE_NULL_VALUES), N'[]') AS PENDENCIAS,
                (SELECT COUNT(*) FROM FIN.fn_FIN_Lancamento_Pendencias(l.ID_LANCAMENTO) pc) AS QTD_PENDENCIAS,
                CAST(CASE WHEN @NaLixeira = 0 AND SIS.fn_SIS_Tem_Permissao(@IdUsuario, @Item, 'PENDENCIA') = 1 THEN 1 ELSE 0 END AS BIT) AS PODE_PENDENCIA,
-               bq.BLOQUEIA AS BLOQUEIA_BAIXA, bq.MOTIVO AS MOTIVO_BLOQUEIO, @TemHistBaixa AS TEM_HISTORICO_BAIXA
+               bq.BLOQUEIA AS BLOQUEIA_BAIXA, bq.MOTIVO AS MOTIVO_BLOQUEIO, @TemHistBaixa AS TEM_HISTORICO_BAIXA,
+               ISNULL((SELECT N'venda de ' + CASE WHEN va.IMOVEL <> N'' THEN va.IMOVEL ELSE N'imóvel ' + ISNULL(CONVERT(NVARCHAR(20), va.COD_IMOVEL), N'?') END
+                              + CASE WHEN va.OBRA <> N'' THEN N' · ' + va.OBRA ELSE N'' END
+                              + CASE WHEN va.CLIENTE <> N'' THEN N' · ' + va.CLIENTE ELSE N'' END
+                              + CASE WHEN va.DOCUMENTO <> N'' THEN N' · ' + va.DOCUMENTO ELSE N'' END
+                              + N' (contrato ' + va.CONTRATO + N', vínculo ' + CONVERT(NVARCHAR(20), va.LINK_VENDA) + N')'
+                       FROM FIN.Lancamento_Venda_Access va WITH (NOLOCK) WHERE va.ID_LANCAMENTO = l.ID_LANCAMENTO), N'') AS VENDA_ACCESS
         FROM FIN.Lancamento l WITH (NOLOCK)
         INNER JOIN CAD.Empresa e            WITH (NOLOCK) ON e.ID_EMPRESA = l.ID_EMPRESA
         LEFT  JOIN CAD.Centro_Custo cc      WITH (NOLOCK) ON cc.ID_CENTRO_CUSTO = l.ID_CENTRO_CUSTO
@@ -26249,6 +26431,11 @@ GO
                         SELETOR_LIMITE (máximo de linhas nas escolhas com busca).
     v2.4 (25/11/2026) - Etapa 04f2a: FILTRO_SALVO_MAX (filtros salvos por
                         usuário em cada lista).
+    v2.5 (28/11/2026) - Etapa P28b (instalação de teste na CMJ): AMBIENTE
+                        (PRODUCAO ou TESTE; só o instalador muda),
+                        AMBIENTE_TESTE_EMAILS (para onde vão todos os e-mails
+                        no ambiente de teste) e AMBIENTE_TESTE_DICAS (dicas de
+                        configuração nos e-mails do teste).
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -26388,7 +26575,13 @@ FROM (VALUES
         ('SELETOR_LIMITE', N'50', 'INTEIRO',
          N'Máximo de linhas mostradas nas escolhas com busca (conta do plano, centro de custo, conta bancária).', 'CAD', 0),
         ('FILTRO_SALVO_MAX', N'20', 'INTEIRO',
-         N'Quantos filtros salvos cada usuário pode ter em cada lista (ex.: "Vencidos da CMJ" em Contas a receber).', 'SIS', 1)
+         N'Quantos filtros salvos cada usuário pode ter em cada lista (ex.: "Vencidos da CMJ" em Contas a receber).', 'SIS', 1),
+        ('AMBIENTE', N'PRODUCAO', 'TEXTO',
+         N'PRODUCAO = sistema oficial. TESTE = instalação de teste (homologação): faixa "AMBIENTE DE TESTE" em todas as telas e todos os e-mails desviados para AMBIENTE_TESTE_EMAILS, com "[TESTE]" no assunto. Só o instalador muda, por script.', 'SIS', 0),
+        ('AMBIENTE_TESTE_EMAILS', N'', 'TEXTO',
+         N'Só no AMBIENTE = TESTE: endereços que recebem TODOS os e-mails do sistema, no lugar dos destinatários reais (separados por ponto e vírgula). Vazio = vale o EMAIL_TESTE. Só o instalador muda, por script.', 'SIS', 0),
+        ('AMBIENTE_TESTE_DICAS', N'S', 'SN',
+         N'Só no AMBIENTE = TESTE: S = cada e-mail traz no topo para quem iria em produção e as dicas do que pode ser configurado nele. N = só o aviso de teste.', 'SIS', 1)
      ) v (CHAVE, VALOR, TIPO, DESCRICAO, MODULO, EDITAVEL_ADMIN)
 INNER JOIN SIS.Modulo m ON m.CODIGO = v.MODULO
 WHERE NOT EXISTS (SELECT 1 FROM SIS.Parametro p WHERE p.CHAVE = v.CHAVE);
@@ -27818,7 +28011,7 @@ GO
                 Sincroniza a tabela com o .md (as notas são do sistema, não da
                 CMJ): inclui o que falta, acerta o texto do que mudou e tira o
                 item que saiu do .md. Idempotente.
-                Versões no arquivo: 2.7, 2.6, 2.5, 2.4, 2.3, 2.2, 2.1, 2.0, 1.9, 1.8.
+                Versões no arquivo: 2.8, 2.7, 2.6, 2.5, 2.4, 2.3, 2.2, 2.1, 2.0, 1.9, 1.8.
   Changelog:
     v1.0 (23/11/2026) - Criação (etapa 04c, P22).
 *******************************************************************************/
@@ -27830,8 +28023,20 @@ DROP TABLE IF EXISTS #CargaNota;
 SELECT v.VERSAO, SIS.fn_SIS_Versao_Numero(v.VERSAO) AS VERSAO_NUMERO, v.DT_VERSAO, v.ORDEM, v.TIPO, v.PUBLICO, v.TEXTO, v.TEXTO_HTML
 INTO #CargaNota
 FROM (VALUES
-       (CAST('2.7' AS VARCHAR(20)), CAST('2026-11-27' AS DATE), CAST(1 AS SMALLINT), CAST('NOVO' AS VARCHAR(10)), CAST('TODOS' AS VARCHAR(10)),
-         CAST(N'tela inicial = Agenda financeira: o que vence a pagar e a receber no período (semana, quinzena, mês, bimestre, trimestre, quadrimestre, ano, vários anos ou datas escolhidas), com as setas para andar de período e o botão Hoje. A barra mostra D (a pagar, em vermelho), C (a receber, em azul), o Saldo e o saldo previsto no fim do período.' AS NVARCHAR(2000)), CAST(N'<b>tela inicial = Agenda financeira</b>: o que vence a pagar e a receber no período (semana, quinzena, mês, bimestre, trimestre, quadrimestre, ano, vários anos ou datas escolhidas), com as setas para andar de período e o botão Hoje. A barra mostra <b>D</b> (a pagar, em vermelho), <b>C</b> (a receber, em azul), o <b>Saldo</b> e o <b>saldo previsto</b> no fim do período.' AS NVARCHAR(4000)))
+       (CAST('2.8' AS VARCHAR(20)), CAST('2026-11-28' AS DATE), CAST(1 AS SMALLINT), CAST('NOVO' AS VARCHAR(10)), CAST('TODOS' AS VARCHAR(10)),
+         CAST(N'ambiente de teste para a instalação de homologação na CMJ: faixa amarela "AMBIENTE DE TESTE" no alto de todas as telas (também no login e na impressão) e "[TESTE]" no título da aba do navegador, para ninguém confundir com o sistema oficial.' AS NVARCHAR(2000)), CAST(N'<b>ambiente de teste</b> para a instalação de homologação na CMJ: faixa amarela "AMBIENTE DE TESTE" no alto de todas as telas (também no login e na impressão) e "[TESTE]" no título da aba do navegador, para ninguém confundir com o sistema oficial.' AS NVARCHAR(4000)))
+      ,('2.8', '2026-11-28', 2, 'NOVO', 'TODOS',
+         N'no ambiente de teste, todos os e-mails do sistema vão só para os endereços da equipe de teste, com "[TESTE]" no assunto e um quadro no topo dizendo para quem o e-mail iria de verdade. Nenhum e-mail sai para cliente ou fornecedor.',
+         N'no ambiente de teste, <b>todos os e-mails do sistema vão só para os endereços da equipe de teste</b>, com "[TESTE]" no assunto e um quadro no topo dizendo para quem o e-mail iria de verdade. Nenhum e-mail sai para cliente ou fornecedor.')
+      ,('2.8', '2026-11-28', 3, 'NOVO', 'TODOS',
+         N'dicas de configuração nos e-mails do teste: cada e-mail mostra o que pode ser configurado nele (quem recebe, qual parâmetro liga ou desliga, em que tela mexer). A administradora pode desligar as dicas em Parâmetros de uso (AMBIENTE_TESTE_DICAS).',
+         N'<b>dicas de configuração</b> nos e-mails do teste: cada e-mail mostra o que pode ser configurado nele (quem recebe, qual parâmetro liga ou desliga, em que tela mexer). A administradora pode desligar as dicas em Parâmetros de uso (AMBIENTE_TESTE_DICAS).')
+      ,('2.8', '2026-11-28', 4, 'NOVO', 'TODOS',
+         N'as parcelas de venda que vieram do Access guardam a venda de origem (imóvel, obra, cliente e parcela, como estavam no Access). Aparece na ficha do lançamento ("Do Access: ...") e vai servir para ligar as parcelas ao contrato e à unidade no módulo de vendas.',
+         N'as parcelas de venda que vieram do Access guardam a <b>venda de origem</b> (imóvel, obra, cliente e parcela, como estavam no Access). Aparece na ficha do lançamento ("Do Access: ...") e vai servir para ligar as parcelas ao contrato e à unidade no módulo de vendas.')
+      ,('2.7', '2026-11-27', 1, 'NOVO', 'TODOS',
+         N'tela inicial = Agenda financeira: o que vence a pagar e a receber no período (semana, quinzena, mês, bimestre, trimestre, quadrimestre, ano, vários anos ou datas escolhidas), com as setas para andar de período e o botão Hoje. A barra mostra D (a pagar, em vermelho), C (a receber, em azul), o Saldo e o saldo previsto no fim do período.',
+         N'<b>tela inicial = Agenda financeira</b>: o que vence a pagar e a receber no período (semana, quinzena, mês, bimestre, trimestre, quadrimestre, ano, vários anos ou datas escolhidas), com as setas para andar de período e o botão Hoje. A barra mostra <b>D</b> (a pagar, em vermelho), <b>C</b> (a receber, em azul), o <b>Saldo</b> e o <b>saldo previsto</b> no fim do período.')
       ,('2.7', '2026-11-27', 2, 'NOVO', 'TODOS',
          N'quadro Em atraso (o que venceu e não foi pago ou recebido, de qualquer data): clique para ver só ele.',
          N'quadro <b>Em atraso</b> (o que venceu e não foi pago ou recebido, de qualquer data): clique para ver só ele.')
@@ -28468,6 +28673,49 @@ DROP TABLE IF EXISTS #CargaPreferencia;
 GO
 GO
 
+-- -----------------------------------------------------------------------------
+-- Arquivo: sql/objetos/SIS/Carga_SIS_Email_Tipo_Dica.sql
+-- -----------------------------------------------------------------------------
+/*******************************************************************************
+  Objeto      : carga inicial de [SIS].[Email_Tipo_Dica]
+  Autor       : Celso de Freitas
+  Refatorado  : Claude
+  Criação     : 28/11/2026
+  Descrição   : Dicas de configuração dos tipos de e-mail que o sistema manda
+                (aparecem nos e-mails do ambiente de teste). Só insere o que
+                falta (PADRAO_SQL regra 39). Tipo de e-mail novo: acrescentar
+                aqui a linha dele.
+
+  Changelog:
+    v1.0 (28/11/2026) - Criação (etapa P28b2): todos (*), ALERTA, ALERTA_EMAIL,
+                        NOTA_VERSAO, LIXEIRA_AVISO, COMUNICADO e COMUNICADO_PREVIA.
+*******************************************************************************/
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
+INSERT INTO SIS.Email_Tipo_Dica (TIPO, NOME, DICAS)
+SELECT v.TIPO, v.NOME, v.DICAS
+FROM (VALUES
+        ('*', N'Todos os e-mails',
+         N'Nome do sistema no remetente e nos textos: parâmetro SISTEMA_NOME (Sistema › Configuração › Parâmetros).|Logomarca e cores do e-mail: parâmetros EMPRESA_LOGO_EMAIL, EMPRESA_COR_PRINCIPAL e EMAIL_COR_ALERTA.|CNPJ no rodapé dos e-mails a clientes e terceiros: parâmetro EMAIL_RODAPE_CNPJ.|Ver tudo o que o sistema mandou, reenviar ou cancelar: Sistema › E-mails › E-mails enviados.'),
+        ('ALERTA', N'Alerta técnico (backup, atualização, restauração)',
+         N'Quem recebe: o endereço do parâmetro EMAIL_ADMIN_ALERTA.|Quando o atraso do backup vira alerta: parâmetros BACKUP_HORAS_ALERTA_COMPLETO, BACKUP_HORAS_ALERTA_LOG e BACKUP_DIAS_ALERTA_TESTE.|Situação dos backups e restauração: Sistema › Backups.'),
+        ('ALERTA_EMAIL', N'Aviso de e-mail que não saiu',
+         N'Quem recebe: o endereço do parâmetro EMAIL_ADMIN_ALERTA.|Reenviar ou cancelar o e-mail com problema: Sistema › E-mails › E-mails enviados.'),
+        ('NOTA_VERSAO', N'Nota de versão nova instalada',
+         N'Quem recebe: o grupo de e-mail do parâmetro VERSAO_AVISO_GRUPO (Sistema › E-mails › Grupos de e-mail).|Ligar ou desligar este e-mail: parâmetro VERSAO_AVISO_EMAIL_ATIVO.|Janela "O que há de novo" nas telas: parâmetros NOVIDADES_AVISO_ATIVO e NOVIDADES_VERSOES_MAX. Todas as notas: Sistema › Versões.'),
+        ('LIXEIRA_AVISO', N'Aviso do que vai ser apagado da lixeira',
+         N'Quem recebe: o grupo de e-mail do parâmetro LIXEIRA_AVISO_GRUPO (Sistema › E-mails › Grupos de e-mail).|Com quantos dias de antecedência avisa: parâmetro LIXEIRA_AVISO_DIAS.|Quanto tempo fica guardado: parâmetro LIXEIRA_DIAS_GUARDA ou o prazo de cada tela (Sistema › Lixeira › aba Prazos).'),
+        ('COMUNICADO', N'Comunicado (boletim)',
+         N'Quem recebe: os grupos de e-mail do comunicado (Sistema › E-mails › Grupos de e-mail).|Conta de envio: a Externa, quando existir o e-mail do domínio da empresa; até lá sai pela conta interna.'),
+        ('COMUNICADO_PREVIA', N'Prévia de comunicado para aprovar',
+         N'Quem recebe a prévia: o grupo de aprovação do comunicado (Sistema › E-mails › Grupos de e-mail).|O comunicado só sai para os destinatários depois de aprovado.')
+     ) v (TIPO, NOME, DICAS)
+WHERE NOT EXISTS (SELECT 1 FROM SIS.Email_Tipo_Dica d WHERE d.TIPO = v.TIPO);
+GO
+GO
+
 -- =============================================================================
 -- 9. (fim) FINALIZACAO DA INSTALACAO
 -- =============================================================================
@@ -28541,19 +28789,20 @@ GO
                       2.5 (26/11/2026) contas a pagar e a receber, pendências dos lançamentos (P17, P27), movimentação do Parceiro e parâmetros de uso (etapas 04f a 04f2e).
                       2.6 (27/11/2026) baixa e estorno, transferências, extrato e saldos, fechamento de caixa; baixa estornada não trava o lançamento (etapas 04g a 04g5).
                       2.7 (27/11/2026) agenda financeira na tela inicial (lista e calendário), Minhas preferências, tamanho das letras e tema claro/escuro (P03, P04, P06; etapas 04h a 04h4).
+                      2.8 (28/11/2026) instalação de teste na CMJ: ambiente de teste (faixa, e-mails desviados com dicas de configuração) e referência da venda do Access nos lançamentos migrados (P28; etapas P28b a P28d).
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
 GO
 
-DECLARE @Versao VARCHAR(20) = '2.7';
+DECLARE @Versao VARCHAR(20) = '2.8';
 INSERT INTO SIS.Versao_Banco (VERSAO, ORIGEM)
 VALUES (@Versao, CASE WHEN DB_NAME() LIKE N'%[_]LOCAL' THEN 'PACOTE_LOCAL' ELSE 'MASTER' END);
 PRINT N'Versão do banco registrada: ' + @Versao;
 GO
 GO
 
-PRINT N'MASTER v2.7 concluido sem erro.';
+PRINT N'MASTER v2.8 concluido sem erro.';
 GO
 
 SET NOEXEC OFF;

@@ -9,7 +9,7 @@
                 Sincroniza a tabela com o .md (as notas são do sistema, não da
                 CMJ): inclui o que falta, acerta o texto do que mudou e tira o
                 item que saiu do .md. Idempotente.
-                Versões no arquivo: 2.7, 2.6, 2.5, 2.4, 2.3, 2.2, 2.1, 2.0, 1.9, 1.8.
+                Versões no arquivo: 2.8, 2.7, 2.6, 2.5, 2.4, 2.3, 2.2, 2.1, 2.0, 1.9, 1.8.
   Changelog:
     v1.0 (23/11/2026) - Criação (etapa 04c, P22).
 *******************************************************************************/
@@ -21,8 +21,20 @@ DROP TABLE IF EXISTS #CargaNota;
 SELECT v.VERSAO, SIS.fn_SIS_Versao_Numero(v.VERSAO) AS VERSAO_NUMERO, v.DT_VERSAO, v.ORDEM, v.TIPO, v.PUBLICO, v.TEXTO, v.TEXTO_HTML
 INTO #CargaNota
 FROM (VALUES
-       (CAST('2.7' AS VARCHAR(20)), CAST('2026-11-27' AS DATE), CAST(1 AS SMALLINT), CAST('NOVO' AS VARCHAR(10)), CAST('TODOS' AS VARCHAR(10)),
-         CAST(N'tela inicial = Agenda financeira: o que vence a pagar e a receber no período (semana, quinzena, mês, bimestre, trimestre, quadrimestre, ano, vários anos ou datas escolhidas), com as setas para andar de período e o botão Hoje. A barra mostra D (a pagar, em vermelho), C (a receber, em azul), o Saldo e o saldo previsto no fim do período.' AS NVARCHAR(2000)), CAST(N'<b>tela inicial = Agenda financeira</b>: o que vence a pagar e a receber no período (semana, quinzena, mês, bimestre, trimestre, quadrimestre, ano, vários anos ou datas escolhidas), com as setas para andar de período e o botão Hoje. A barra mostra <b>D</b> (a pagar, em vermelho), <b>C</b> (a receber, em azul), o <b>Saldo</b> e o <b>saldo previsto</b> no fim do período.' AS NVARCHAR(4000)))
+       (CAST('2.8' AS VARCHAR(20)), CAST('2026-11-28' AS DATE), CAST(1 AS SMALLINT), CAST('NOVO' AS VARCHAR(10)), CAST('TODOS' AS VARCHAR(10)),
+         CAST(N'ambiente de teste para a instalação de homologação na CMJ: faixa amarela "AMBIENTE DE TESTE" no alto de todas as telas (também no login e na impressão) e "[TESTE]" no título da aba do navegador, para ninguém confundir com o sistema oficial.' AS NVARCHAR(2000)), CAST(N'<b>ambiente de teste</b> para a instalação de homologação na CMJ: faixa amarela "AMBIENTE DE TESTE" no alto de todas as telas (também no login e na impressão) e "[TESTE]" no título da aba do navegador, para ninguém confundir com o sistema oficial.' AS NVARCHAR(4000)))
+      ,('2.8', '2026-11-28', 2, 'NOVO', 'TODOS',
+         N'no ambiente de teste, todos os e-mails do sistema vão só para os endereços da equipe de teste, com "[TESTE]" no assunto e um quadro no topo dizendo para quem o e-mail iria de verdade. Nenhum e-mail sai para cliente ou fornecedor.',
+         N'no ambiente de teste, <b>todos os e-mails do sistema vão só para os endereços da equipe de teste</b>, com "[TESTE]" no assunto e um quadro no topo dizendo para quem o e-mail iria de verdade. Nenhum e-mail sai para cliente ou fornecedor.')
+      ,('2.8', '2026-11-28', 3, 'NOVO', 'TODOS',
+         N'dicas de configuração nos e-mails do teste: cada e-mail mostra o que pode ser configurado nele (quem recebe, qual parâmetro liga ou desliga, em que tela mexer). A administradora pode desligar as dicas em Parâmetros de uso (AMBIENTE_TESTE_DICAS).',
+         N'<b>dicas de configuração</b> nos e-mails do teste: cada e-mail mostra o que pode ser configurado nele (quem recebe, qual parâmetro liga ou desliga, em que tela mexer). A administradora pode desligar as dicas em Parâmetros de uso (AMBIENTE_TESTE_DICAS).')
+      ,('2.8', '2026-11-28', 4, 'NOVO', 'TODOS',
+         N'as parcelas de venda que vieram do Access guardam a venda de origem (imóvel, obra, cliente e parcela, como estavam no Access). Aparece na ficha do lançamento ("Do Access: ...") e vai servir para ligar as parcelas ao contrato e à unidade no módulo de vendas.',
+         N'as parcelas de venda que vieram do Access guardam a <b>venda de origem</b> (imóvel, obra, cliente e parcela, como estavam no Access). Aparece na ficha do lançamento ("Do Access: ...") e vai servir para ligar as parcelas ao contrato e à unidade no módulo de vendas.')
+      ,('2.7', '2026-11-27', 1, 'NOVO', 'TODOS',
+         N'tela inicial = Agenda financeira: o que vence a pagar e a receber no período (semana, quinzena, mês, bimestre, trimestre, quadrimestre, ano, vários anos ou datas escolhidas), com as setas para andar de período e o botão Hoje. A barra mostra D (a pagar, em vermelho), C (a receber, em azul), o Saldo e o saldo previsto no fim do período.',
+         N'<b>tela inicial = Agenda financeira</b>: o que vence a pagar e a receber no período (semana, quinzena, mês, bimestre, trimestre, quadrimestre, ano, vários anos ou datas escolhidas), com as setas para andar de período e o botão Hoje. A barra mostra <b>D</b> (a pagar, em vermelho), <b>C</b> (a receber, em azul), o <b>Saldo</b> e o <b>saldo previsto</b> no fim do período.')
       ,('2.7', '2026-11-27', 2, 'NOVO', 'TODOS',
          N'quadro Em atraso (o que venceu e não foi pago ou recebido, de qualquer data): clique para ver só ele.',
          N'quadro <b>Em atraso</b> (o que venceu e não foi pago ou recebido, de qualquer data): clique para ver só ele.')
