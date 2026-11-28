@@ -23,6 +23,9 @@
                          para o atualizar.cmd repetir os mesmos (endereco dos usuarios etc.);
                       b) -SemBackupAgora: nao roda o backup completo e o teste na hora
                          (o atualizar.cmd faz o backup dele e segura a trava do backup).
+  v1.8 (28/11/2026) - P28e (instalacao de teste na CMJ, decisao do Celso): -AceitarRedePublica
+                      instala com a rede Publica (nao para); a regra do firewall vale tambem no
+                      perfil Publico, sempre so para as redes permitidas (LocalSubnet).
   Faz, nesta ordem (pode rodar de novo: atualiza sem perder nada):
     1) confere administrador e o .NET 10 (ASP.NET Core Runtime / Hosting Bundle);
     2) para o servico (se ja existe) e copia o programa para -PastaPrograma;
@@ -52,7 +55,8 @@ param(
     [string[]]$NomesExtras  = @(),
     [string]$HoraBackupCompleto = '23:00',
     [string]$EnderecoUsuarios = '',
-    [switch]$SemBackupAgora
+    [switch]$SemBackupAgora,
+    [switch]$AceitarRedePublica
 )
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
@@ -94,7 +98,9 @@ try {
     if (-not $Versao) { throw 'Rode antes o SISTEMACMJ_00_Criar_Banco.sql e o SISTEMACMJ_MASTER_Instalacao.sql no SSMS.' }
     # Rede Publica: o firewall (passo 8) so libera a porta nos perfis Dominio e Privado
     $Publicas = @(Get-NetConnectionProfile -ErrorAction SilentlyContinue | Where-Object { $_.NetworkCategory -eq 'Public' })
-    if ($Publicas.Count -gt 0) {
+    if ($Publicas.Count -gt 0 -and $AceitarRedePublica) {
+        Write-Host 'Rede Publica aceita (-AceitarRedePublica): a porta sera liberada tambem no perfil Publico, so para a rede local.' -ForegroundColor Yellow
+    } elseif ($Publicas.Count -gt 0) {
         throw ('A rede "' + (($Publicas | ForEach-Object { $_.InterfaceAlias + ' (' + $_.Name + ')' }) -join ', ') + '" esta como PUBLICA: os computadores dos usuarios nao vao conseguir entrar. ' +
                'Mude para Privada (Configuracoes > Rede e Internet > a conexao > Tipo de perfil de rede > Rede privada) e rode de novo.')
     }
@@ -192,7 +198,7 @@ try {
     Passo '8/10 Firewall'
     Get-NetFirewallRule -DisplayName ('SisCMJ*') -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -like ('SisCMJ (' + $NomeServico + ')*') } | Remove-NetFirewallRule
     New-NetFirewallRule -DisplayName ('SisCMJ (' + $NomeServico + ') HTTPS ' + $Porta) -Direction Inbound -Action Allow -Protocol TCP -LocalPort $Porta `
-        -Profile Domain,Private -RemoteAddress $RedesPermitidas | Out-Null
+        -Profile $(if ($AceitarRedePublica) { 'Domain,Private,Public' } else { 'Domain,Private' }) -RemoteAddress $RedesPermitidas | Out-Null
     Write-Host ('Porta ' + $Porta + ' liberada so para: ' + ($RedesPermitidas -join ', ') + ' (perfis Dominio e Privado). SQL Server continua fechado.')
 
     Passo '9/10 Iniciando e conferindo'
@@ -251,7 +257,7 @@ try {
     # Parametros desta instalacao, para o atualizar.cmd repetir os mesmos (sem senha nenhuma)
     $Usados = [ordered]@{
         'NomeServico' = $NomeServico; 'PastaPrograma' = $PastaPrograma; 'PastaArquivos' = $PastaArquivos; 'Instancia' = $Instancia; 'Banco' = $Banco
-        'Porta' = $Porta; 'RedesPermitidas' = ($RedesPermitidas -join ','); 'NomesExtras' = ($NomesExtras -join ','); 'HoraBackupCompleto' = $HoraBackupCompleto
+        'Porta' = $Porta; 'RedesPermitidas' = ($RedesPermitidas -join ','); 'NomesExtras' = ($NomesExtras -join ','); 'HoraBackupCompleto' = $HoraBackupCompleto; 'AceitarRedePublica' = [bool]$AceitarRedePublica
         'EnderecoUsuarios' = $EnderecoUsuarios; 'GravadoEm' = (Get-Date -Format 'yyyy-MM-dd HH:mm:ss')
     }
     [System.IO.File]::WriteAllText((Join-Path $PastaConfig 'instalacao.json'), ($Usados | ConvertTo-Json), (New-Object System.Text.UTF8Encoding($false)))

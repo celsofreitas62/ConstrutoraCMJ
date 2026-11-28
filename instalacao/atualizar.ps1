@@ -212,6 +212,7 @@ try {
                '-Banco', $Cfg.Banco, '-Porta', [string]$Cfg.Porta, '-RedesPermitidas', [string]$Cfg.RedesPermitidas, '-HoraBackupCompleto', $Cfg.HoraBackupCompleto,
                '-EnderecoUsuarios', $Cfg.EnderecoUsuarios, '-SemBackupAgora')
     if ([string]$Cfg.NomesExtras) { $Args5 += @('-NomesExtras', [string]$Cfg.NomesExtras) }
+    if ($Cfg.PSObject.Properties['AceitarRedePublica'] -and $Cfg.AceitarRedePublica) { $Args5 += '-AceitarRedePublica' }   # P28e (28/11/2026)
     & powershell.exe @Args5
     if ($LASTEXITCODE -ne 0) { throw ('O instalador do programa deu erro (codigo ' + $LASTEXITCODE + '); veja o instalacao_*.log da pasta instalacao do pacote.') }
 
