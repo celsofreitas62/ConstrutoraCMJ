@@ -75,6 +75,12 @@
                         que a parcela) devolve o documento para a lista de
                         casos com o motivo. Conferir um documento ABATER
                         confere também a venda de destino.
+    v1.7 (28/11/2026) - Etapa P28c: referência da venda do Access em cada
+                        lançamento a receber de venda, em
+                        FIN.Lancamento_Venda_Access (fica depois da virada, para
+                        a fase 5): vínculo da parcela (LinkVenda), contrato
+                        (imóvel + cliente), documento e o imóvel,
+                        a obra e o cliente com os nomes do Access.
 
   Homologação (LOCAL):
     -- EXEC MIG.MIG_Movimento_Transformar;                 -- prévia
@@ -594,6 +600,7 @@ BEGIN
         DELETE t FROM FIN.Transferencia t INNER JOIN SIS.Lote x ON x.ID_LOTE = t.ID_LOTE WHERE x.ORIGEM = 'MIGRACAO';
         DELETE p FROM FIN.Parcela p INNER JOIN FIN.Lancamento l ON l.ID_LANCAMENTO = p.ID_LANCAMENTO WHERE l.ORIGEM = 'MIGRACAO';
         DELETE FROM MIG.DePara_Venda;
+        DELETE r FROM FIN.Lancamento_Venda_Access r INNER JOIN FIN.Lancamento l ON l.ID_LANCAMENTO = r.ID_LANCAMENTO WHERE l.ORIGEM = 'MIGRACAO';
         DELETE FROM FIN.Lancamento WHERE ORIGEM = 'MIGRACAO';
         DELETE FROM SIS.Lote WHERE ORIGEM = 'MIGRACAO';
         DELETE FROM MIG.Linha_Destino;
@@ -734,6 +741,21 @@ BEGIN
         FROM #T t INNER JOIN #MapLanc m ON m.ORIGEM = t.ORIGEM AND m.NUM = t.NUM
         WHERE t.REGRA = 'VENDA';
 
+        SET @EtapaAtual = 'Gravação: referência da venda do Access';
+        INSERT INTO FIN.Lancamento_Venda_Access (ID_LANCAMENTO, ORIGEM_ACCESS, CODIGO_ACCESS, LINK_VENDA, CONTRATO, DOCUMENTO,
+                                                 COD_IMOVEL, IMOVEL, COD_OBRA, OBRA, COD_CLIENTE, CLIENTE, USUARIO_CRIACAO)
+        SELECT d.ID_LANCAMENTO, d.ORIGEM, d.NUM, d.LINK_VENDA, d.CONTRATO, d.NUM_DOC,
+               d.IMOVEL, ISNULL(LEFT(LTRIM(RTRIM(im.NomeImovel)), 200), N''),
+               ISNULL(LEFT(LTRIM(RTRIM(im.EmpVinculada)), 40), N''), ISNULL(LEFT(LTRIM(RTRIM(ev.NomeVinculada)), 200), N''),
+               d.PARCEIRO, ISNULL(LEFT(LTRIM(RTRIM(pa.NomeParceiro)), 200), N''), @Usuario
+        FROM MIG.DePara_Venda d
+        OUTER APPLY (SELECT TOP (1) i.NomeImovel, i.EmpVinculada FROM MIG.Access_Imoveis i
+                     WHERE TRY_CONVERT(INT, i.CodImovel) = d.IMOVEL ORDER BY i.EmpVinculada) im
+        OUTER APPLY (SELECT TOP (1) e.NomeVinculada FROM MIG.Access_EmpVinculada e
+                     WHERE LTRIM(RTRIM(e.CodigoVinculada)) = LTRIM(RTRIM(im.EmpVinculada))) ev
+        OUTER APPLY (SELECT TOP (1) x.NomeParceiro FROM MIG.Access_Parceiros x
+                     WHERE TRY_CONVERT(INT, x.CodigoParceiro) = d.PARCEIRO) pa;
+
         UPDATE SIS.Lote SET QTD_REGISTROS = (SELECT COUNT(*) FROM FIN.Lancamento l WHERE l.ID_LOTE = @IdLoteGeral) WHERE ID_LOTE = @IdLoteGeral;
 
         COMMIT TRANSACTION;
@@ -749,6 +771,7 @@ BEGIN
             UNION ALL SELECT 5, N'Movimentos de baixa (banco/caixa)', COUNT(*), SUM(m.VALOR) FROM BANCO.Movimento m INNER JOIN SIS.Lote x ON x.ID_LOTE = m.ID_LOTE WHERE x.ORIGEM = 'MIGRACAO' AND m.TIPO = 'BAIXA'
             UNION ALL SELECT 6, N'Transferências', COUNT(*), SUM(t.VALOR) FROM FIN.Transferencia t INNER JOIN SIS.Lote x ON x.ID_LOTE = t.ID_LOTE WHERE x.ORIGEM = 'MIGRACAO'
             UNION ALL SELECT 7, N'Lotes do Access', COUNT(*) - 1, NULL FROM SIS.Lote x WHERE x.ORIGEM = 'MIGRACAO'
+            UNION ALL SELECT 10, N'Lançamentos com a referência da venda do Access', COUNT(*), NULL FROM FIN.Lancamento_Venda_Access r INNER JOIN FIN.Lancamento l ON l.ID_LANCAMENTO = r.ID_LANCAMENTO WHERE l.ORIGEM = 'MIGRACAO'
             UNION ALL SELECT 8, N'Abatimentos de parcela (sem dinheiro)', COUNT(*), SUM(b.ABATIMENTO) FROM FIN.Baixa b INNER JOIN SIS.Lote x ON x.ID_LOTE = b.ID_LOTE WHERE x.ORIGEM = 'MIGRACAO' AND b.ABATIMENTO > 0
             UNION ALL SELECT 9, N'Casos para a tela', COUNT(*), SUM(c.VALOR_DEBITO + c.VALOR_CREDITO) FROM MIG.Caso c WHERE c.REGRA_ATUAL = 'CASO'
         ) r ORDER BY r.ORDEM;

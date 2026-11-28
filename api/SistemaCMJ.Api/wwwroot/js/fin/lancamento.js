@@ -460,6 +460,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (lanc.DT_ALTERACAO) partes.push('Alterado em ' + Util.dataHora(lanc.DT_ALTERACAO) + (lanc.USUARIO_ALTERACAO ? ' por ' + lanc.USUARIO_ALTERACAO : ''));
     if (lanc.ID_LOTE) partes.push('Lote ' + lanc.ID_LOTE);
     if (lanc.CODIGO_ACCESS) partes.push('Nº no Access: ' + lanc.CODIGO_ACCESS);
+    if (lanc.VENDA_ACCESS) partes.push('Do Access: ' + lanc.VENDA_ACCESS); // P28c: venda de onde veio a parcela migrada
     $('rodape').textContent = partes.join(' · ');
   }
 
