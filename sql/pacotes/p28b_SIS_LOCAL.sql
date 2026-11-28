@@ -1,5 +1,5 @@
 ﻿/*******************************************************************************
-  Pacote      : P28b - ambiente de teste (homologacao na CMJ): parametros AMBIENTE, AMBIENTE_TESTE_EMAILS e AMBIENTE_TESTE_DICAS, e-mails desviados com aviso no topo; banco continua 2.7 ate a P28d
+  Pacote      : P28b - ambiente de teste (homologacao na CMJ): parametros AMBIENTE, AMBIENTE_TESTE_EMAILS e AMBIENTE_TESTE_DICAS, e-mails desviados com aviso no topo e dicas de configuracao por tipo (SIS.Email_Tipo_Dica); banco continua 2.7 ate a P28d
   Banco       : SISTEMACMJ_LOCAL (somente desenvolvimento)
   Gerado em   : 28/11/2026 pelo Claude, juntando os arquivos de sql/objetos/
                 na ordem da regra 59. NÃO EDITAR ESTE ARQUIVO: corrigir o
@@ -231,6 +231,86 @@ WHERE NOT EXISTS (SELECT 1 FROM SIS.Parametro p WHERE p.CHAVE = v.CHAVE);
 GO
 
 -- =============================================================================
+-- Arquivo: sql/objetos/SIS/SIS.Email_Tipo_Dica.sql
+-- =============================================================================
+/*******************************************************************************
+  Objeto      : [SIS].[Email_Tipo_Dica]
+  Autor       : Celso de Freitas
+  Refatorado  : Claude
+  Criação     : 28/11/2026
+  Descrição   : Dicas de configuração de cada tipo de e-mail (TIPO da fila),
+                mostradas no topo dos e-mails do ambiente de teste
+                (AMBIENTE = TESTE e AMBIENTE_TESTE_DICAS = S), para a equipe
+                aprender o que pode mudar em cada um. TIPO '*' = dicas que
+                valem para todos. DICAS: uma por linha, separadas por "|".
+                Preenchida só por carga (Carga_SIS_Email_Tipo_Dica.sql); sem
+                auditoria nem lixeira (texto de ajuda, como as preferências).
+
+  Changelog:
+    v1.0 (28/11/2026) - Criação (etapa P28b2).
+*******************************************************************************/
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
+IF OBJECT_ID(N'[SIS].[Email_Tipo_Dica]', N'U') IS NULL
+    CREATE TABLE [SIS].[Email_Tipo_Dica]
+    (
+        TIPO              VARCHAR(30)    NOT NULL,
+        NOME              NVARCHAR(100)  NOT NULL,
+        DICAS             NVARCHAR(4000) NOT NULL,
+        ATIVO             BIT            NOT NULL CONSTRAINT DF_Email_Tipo_Dica_ATIVO           DEFAULT (1),
+        DT_CRIACAO        DATETIME2(0)   NOT NULL CONSTRAINT DF_Email_Tipo_Dica_DT_CRIACAO      DEFAULT (SYSDATETIME()),
+        USUARIO_CRIACAO   NVARCHAR(100)  NOT NULL CONSTRAINT DF_Email_Tipo_Dica_USUARIO_CRIACAO DEFAULT (ISNULL(CONVERT(NVARCHAR(100), SESSION_CONTEXT(N'USUARIO')), SUSER_SNAME())),
+        DT_ALTERACAO      DATETIME2(0)   NULL,
+        USUARIO_ALTERACAO NVARCHAR(100)  NULL,
+        CONSTRAINT PK_Email_Tipo_Dica PRIMARY KEY CLUSTERED (TIPO)
+    );
+GO
+
+-- =============================================================================
+-- Arquivo: sql/objetos/SIS/Carga_SIS_Email_Tipo_Dica.sql
+-- =============================================================================
+/*******************************************************************************
+  Objeto      : carga inicial de [SIS].[Email_Tipo_Dica]
+  Autor       : Celso de Freitas
+  Refatorado  : Claude
+  Criação     : 28/11/2026
+  Descrição   : Dicas de configuração dos tipos de e-mail que o sistema manda
+                (aparecem nos e-mails do ambiente de teste). Só insere o que
+                falta (PADRAO_SQL regra 39). Tipo de e-mail novo: acrescentar
+                aqui a linha dele.
+
+  Changelog:
+    v1.0 (28/11/2026) - Criação (etapa P28b2): todos (*), ALERTA, ALERTA_EMAIL,
+                        NOTA_VERSAO, LIXEIRA_AVISO, COMUNICADO e COMUNICADO_PREVIA.
+*******************************************************************************/
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
+INSERT INTO SIS.Email_Tipo_Dica (TIPO, NOME, DICAS)
+SELECT v.TIPO, v.NOME, v.DICAS
+FROM (VALUES
+        ('*', N'Todos os e-mails',
+         N'Nome do sistema no remetente e nos textos: parâmetro SISTEMA_NOME (Sistema › Configuração › Parâmetros).|Logomarca e cores do e-mail: parâmetros EMPRESA_LOGO_EMAIL, EMPRESA_COR_PRINCIPAL e EMAIL_COR_ALERTA.|CNPJ no rodapé dos e-mails a clientes e terceiros: parâmetro EMAIL_RODAPE_CNPJ.|Ver tudo o que o sistema mandou, reenviar ou cancelar: Sistema › E-mails › E-mails enviados.'),
+        ('ALERTA', N'Alerta técnico (backup, atualização, restauração)',
+         N'Quem recebe: o endereço do parâmetro EMAIL_ADMIN_ALERTA.|Quando o atraso do backup vira alerta: parâmetros BACKUP_HORAS_ALERTA_COMPLETO, BACKUP_HORAS_ALERTA_LOG e BACKUP_DIAS_ALERTA_TESTE.|Situação dos backups e restauração: Sistema › Backups.'),
+        ('ALERTA_EMAIL', N'Aviso de e-mail que não saiu',
+         N'Quem recebe: o endereço do parâmetro EMAIL_ADMIN_ALERTA.|Reenviar ou cancelar o e-mail com problema: Sistema › E-mails › E-mails enviados.'),
+        ('NOTA_VERSAO', N'Nota de versão nova instalada',
+         N'Quem recebe: o grupo de e-mail do parâmetro VERSAO_AVISO_GRUPO (Sistema › E-mails › Grupos de e-mail).|Ligar ou desligar este e-mail: parâmetro VERSAO_AVISO_EMAIL_ATIVO.|Janela "O que há de novo" nas telas: parâmetros NOVIDADES_AVISO_ATIVO e NOVIDADES_VERSOES_MAX. Todas as notas: Sistema › Versões.'),
+        ('LIXEIRA_AVISO', N'Aviso do que vai ser apagado da lixeira',
+         N'Quem recebe: o grupo de e-mail do parâmetro LIXEIRA_AVISO_GRUPO (Sistema › E-mails › Grupos de e-mail).|Com quantos dias de antecedência avisa: parâmetro LIXEIRA_AVISO_DIAS.|Quanto tempo fica guardado: parâmetro LIXEIRA_DIAS_GUARDA ou o prazo de cada tela (Sistema › Lixeira › aba Prazos).'),
+        ('COMUNICADO', N'Comunicado (boletim)',
+         N'Quem recebe: os grupos de e-mail do comunicado (Sistema › E-mails › Grupos de e-mail).|Conta de envio: a Externa, quando existir o e-mail do domínio da empresa; até lá sai pela conta interna.'),
+        ('COMUNICADO_PREVIA', N'Prévia de comunicado para aprovar',
+         N'Quem recebe a prévia: o grupo de aprovação do comunicado (Sistema › E-mails › Grupos de e-mail).|O comunicado só sai para os destinatários depois de aprovado.')
+     ) v (TIPO, NOME, DICAS)
+WHERE NOT EXISTS (SELECT 1 FROM SIS.Email_Tipo_Dica d WHERE d.TIPO = v.TIPO);
+GO
+
+-- =============================================================================
 -- Arquivo: sql/objetos/SIS/SIS.fn_SIS_Email_Aviso_Teste.sql
 -- =============================================================================
 /*******************************************************************************
@@ -243,10 +323,13 @@ GO
                 teste e mostra para quem o e-mail iria em produção. Texto do
                 destinatário escapado (fn_SIS_Texto_HTML). Estilo inline
                 (e-mail não usa folha de estilo). Nunca NULL.
-                Usada só pelo SIS_Email_Enfileirar.
+                No AMBIENTE = TESTE com AMBIENTE_TESTE_DICAS = S, acrescenta
+                as dicas de configuração do tipo e as que valem para todos
+                (SIS.Email_Tipo_Dica). Usada só pelo SIS_Email_Enfileirar.
 
   Changelog:
     v1.0 (28/11/2026) - Criação (etapa P28b1).
+    v1.1 (28/11/2026) - Etapa P28b2: dicas de configuração do tipo de e-mail.
 
   Homologação:
     -- SELECT SIS.fn_SIS_Email_Aviso_Teste(N'a@b.com.br', 'COMUNICADO', 'VERSAO_AVISO');
@@ -261,11 +344,20 @@ AS
 BEGIN
     DECLARE @Ambiente NVARCHAR(20) = UPPER(LTRIM(RTRIM(ISNULL(SIS.fn_SIS_Parametro('AMBIENTE'), N''))));
     DECLARE @Onde     NVARCHAR(200) = CASE WHEN @Ambiente = N'TESTE' THEN N'ambiente de teste (homologação)' ELSE N'banco de desenvolvimento' END;
+    DECLARE @Dicas    NVARCHAR(MAX) = N'';
+
+    IF @Ambiente = N'TESTE' AND SIS.fn_SIS_Parametro_SN('AMBIENTE_TESTE_DICAS') = 1
+        SELECT @Dicas = ISNULL(STRING_AGG(CONVERT(NVARCHAR(MAX), N'<li>' + SIS.fn_SIS_Texto_HTML(LTRIM(RTRIM(x.value))) + N'</li>'), N'')
+                               WITHIN GROUP (ORDER BY CASE WHEN d.TIPO = '*' THEN 1 ELSE 0 END, x.ordinal), N'')
+        FROM SIS.Email_Tipo_Dica d
+        CROSS APPLY STRING_SPLIT(d.DICAS, N'|', 1) x
+        WHERE d.ATIVO = 1 AND d.TIPO IN ('*', UPPER(ISNULL(@Tipo, ''))) AND LTRIM(RTRIM(x.value)) <> N'';
 
     RETURN CONVERT(NVARCHAR(MAX), N'<div style="border:2px solid #B7791F;background:#FFF8E1;color:#5C3D00;padding:10px 14px;margin:0 0 16px 0;font-family:Arial,Helvetica,sans-serif;font-size:13px;line-height:1.5">')
          + N'<b>E-MAIL DE TESTE</b> do ' + SIS.fn_SIS_Texto_HTML(ISNULL(SIS.fn_SIS_Parametro('SISTEMA_NOME'), N'sistema')) + N' (' + @Onde + N'). Nada aqui tem valor oficial.<br>'
          + N'Em produção iria para: <b>' + SIS.fn_SIS_Texto_HTML(ISNULL(NULLIF(@ParaOriginal, N''), N'(sem destinatário)')) + N'</b><br>'
          + N'Tipo do e-mail: ' + SIS.fn_SIS_Texto_HTML(ISNULL(@Tipo, '')) + CASE WHEN ISNULL(@Grupo, '') <> '' THEN N' · grupo de e-mail: ' + SIS.fn_SIS_Texto_HTML(@Grupo) ELSE N'' END
+         + CASE WHEN @Dicas <> N'' THEN N'<div style="margin-top:8px"><b>Dicas: o que pode ser configurado neste e-mail</b><ul style="margin:4px 0 0 18px;padding:0">' + @Dicas + N'</ul></div>' ELSE N'' END
          + N'</div>';
 END;
 GO

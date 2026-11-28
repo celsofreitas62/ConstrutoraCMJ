@@ -1,0 +1,38 @@
+﻿/*******************************************************************************
+  Objeto      : carga inicial de [SIS].[Email_Tipo_Dica]
+  Autor       : Celso de Freitas
+  Refatorado  : Claude
+  Criação     : 28/11/2026
+  Descrição   : Dicas de configuração dos tipos de e-mail que o sistema manda
+                (aparecem nos e-mails do ambiente de teste). Só insere o que
+                falta (PADRAO_SQL regra 39). Tipo de e-mail novo: acrescentar
+                aqui a linha dele.
+
+  Changelog:
+    v1.0 (28/11/2026) - Criação (etapa P28b2): todos (*), ALERTA, ALERTA_EMAIL,
+                        NOTA_VERSAO, LIXEIRA_AVISO, COMUNICADO e COMUNICADO_PREVIA.
+*******************************************************************************/
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
+INSERT INTO SIS.Email_Tipo_Dica (TIPO, NOME, DICAS)
+SELECT v.TIPO, v.NOME, v.DICAS
+FROM (VALUES
+        ('*', N'Todos os e-mails',
+         N'Nome do sistema no remetente e nos textos: parâmetro SISTEMA_NOME (Sistema › Configuração › Parâmetros).|Logomarca e cores do e-mail: parâmetros EMPRESA_LOGO_EMAIL, EMPRESA_COR_PRINCIPAL e EMAIL_COR_ALERTA.|CNPJ no rodapé dos e-mails a clientes e terceiros: parâmetro EMAIL_RODAPE_CNPJ.|Ver tudo o que o sistema mandou, reenviar ou cancelar: Sistema › E-mails › E-mails enviados.'),
+        ('ALERTA', N'Alerta técnico (backup, atualização, restauração)',
+         N'Quem recebe: o endereço do parâmetro EMAIL_ADMIN_ALERTA.|Quando o atraso do backup vira alerta: parâmetros BACKUP_HORAS_ALERTA_COMPLETO, BACKUP_HORAS_ALERTA_LOG e BACKUP_DIAS_ALERTA_TESTE.|Situação dos backups e restauração: Sistema › Backups.'),
+        ('ALERTA_EMAIL', N'Aviso de e-mail que não saiu',
+         N'Quem recebe: o endereço do parâmetro EMAIL_ADMIN_ALERTA.|Reenviar ou cancelar o e-mail com problema: Sistema › E-mails › E-mails enviados.'),
+        ('NOTA_VERSAO', N'Nota de versão nova instalada',
+         N'Quem recebe: o grupo de e-mail do parâmetro VERSAO_AVISO_GRUPO (Sistema › E-mails › Grupos de e-mail).|Ligar ou desligar este e-mail: parâmetro VERSAO_AVISO_EMAIL_ATIVO.|Janela "O que há de novo" nas telas: parâmetros NOVIDADES_AVISO_ATIVO e NOVIDADES_VERSOES_MAX. Todas as notas: Sistema › Versões.'),
+        ('LIXEIRA_AVISO', N'Aviso do que vai ser apagado da lixeira',
+         N'Quem recebe: o grupo de e-mail do parâmetro LIXEIRA_AVISO_GRUPO (Sistema › E-mails › Grupos de e-mail).|Com quantos dias de antecedência avisa: parâmetro LIXEIRA_AVISO_DIAS.|Quanto tempo fica guardado: parâmetro LIXEIRA_DIAS_GUARDA ou o prazo de cada tela (Sistema › Lixeira › aba Prazos).'),
+        ('COMUNICADO', N'Comunicado (boletim)',
+         N'Quem recebe: os grupos de e-mail do comunicado (Sistema › E-mails › Grupos de e-mail).|Conta de envio: a Externa, quando existir o e-mail do domínio da empresa; até lá sai pela conta interna.'),
+        ('COMUNICADO_PREVIA', N'Prévia de comunicado para aprovar',
+         N'Quem recebe a prévia: o grupo de aprovação do comunicado (Sistema › E-mails › Grupos de e-mail).|O comunicado só sai para os destinatários depois de aprovado.')
+     ) v (TIPO, NOME, DICAS)
+WHERE NOT EXISTS (SELECT 1 FROM SIS.Email_Tipo_Dica d WHERE d.TIPO = v.TIPO);
+GO

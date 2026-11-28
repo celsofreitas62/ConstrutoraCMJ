@@ -250,11 +250,11 @@ ORDEM_04H = ['objetos/SIS/Carga_SIS_Acao.sql', 'objetos/SIS/SIS.Preferencia.sql'
              'objetos/FIN/FIN.fn_FIN_Agenda_Base.sql', 'objetos/FIN/FIN.FIN_Agenda_Resumo.sql', 'objetos/FIN/FIN.FIN_Agenda_Periodos.sql',
              'objetos/FIN/FIN.FIN_Agenda_Listar.sql']
 ORDEM_04H4 = ['objetos/SIS/Carga_SIS_Versao_Nota.sql', 'objetos/SIS/Carga_SIS_Versao.sql']
-ORDEM_P28B = ['objetos/SIS/Carga_SIS_Parametro.sql', 'objetos/SIS/SIS.fn_SIS_Email_Aviso_Teste.sql', 'objetos/SIS/SIS.SIS_Email_Enfileirar.sql']
+ORDEM_P28B = ['objetos/SIS/Carga_SIS_Parametro.sql', 'objetos/SIS/SIS.Email_Tipo_Dica.sql', 'objetos/SIS/Carga_SIS_Email_Tipo_Dica.sql', 'objetos/SIS/SIS.fn_SIS_Email_Aviso_Teste.sql', 'objetos/SIS/SIS.SIS_Email_Enfileirar.sql']
 PARTE = sys.argv[1] if len(sys.argv) > 1 else '02a'
 
 ORDEM = {'02a': ORDEM_02A, '02b': ORDEM_02B, '02b2': ORDEM_02B2, '02c': ORDEM_02C, '02d': ORDEM_02D, '03a': ORDEM_03A, '03c': ORDEM_03C, '03c_mig': ORDEM_03C_MIG, '03c2': ORDEM_03C2, '03c2b': ORDEM_03C2B, '03d': ORDEM_03D, '03g': ORDEM_03G, '03h': ORDEM_03H, '04a': ORDEM_04A, '04b': ORDEM_04B, '04b2': ORDEM_04B2, '04c': ORDEM_04C, '04c2': ORDEM_04C2, '04d': ORDEM_04D, '04d2': ORDEM_04D2, '04e': ORDEM_04E, '04f': ORDEM_04F, '04f2a': ORDEM_04F2A, '04f2c': ORDEM_04F2C, '04f2d': ORDEM_04F2D, '04f2e': ORDEM_04F2E, '04g': ORDEM_04G, '04g5': ORDEM_04G5, '04h': ORDEM_04H, '04h4': ORDEM_04H4, 'p28b': ORDEM_P28B}[PARTE]
-TITULO = {'p28b': 'P28b - ambiente de teste (homologacao na CMJ): parametros AMBIENTE, AMBIENTE_TESTE_EMAILS e AMBIENTE_TESTE_DICAS, e-mails desviados com aviso no topo; banco continua 2.7 ate a P28d',
+TITULO = {'p28b': 'P28b - ambiente de teste (homologacao na CMJ): parametros AMBIENTE, AMBIENTE_TESTE_EMAILS e AMBIENTE_TESTE_DICAS, e-mails desviados com aviso no topo e dicas de configuracao por tipo (SIS.Email_Tipo_Dica); banco continua 2.7 ate a P28d',
           '04h4': '04h4 - nota da versao 2.7 e registro da versao do banco; banco 2.7',
           '04h': '04h - agenda financeira e tela inicial: preferencias do usuario (P03, P06), acao VER_TOTAIS (P04), tela FIN_AGENDA, agenda (resumo, calendario, lista); banco continua 2.6 ate a publicacao',
           '04g': '04g - baixa, caixa e transferencia: baixa e estorno (04g1), transferencia, extrato e fechamento de caixa (04g2), acoes, parametros, baixa estornada nao trava o lancamento (04g4); banco continua 2.5 ate a 04g5',
