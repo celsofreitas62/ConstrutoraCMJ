@@ -59,7 +59,7 @@ Convenções: `[ ]` = marcar quando feito. **⚠️** = ponto em que um erro dá
 - [ ] **O nome do servidor é achado na rede?** De outro computador da CMJ, abrir o Prompt de Comando e rodar `ping <nome do servidor>`. Se responder, os usuários usam o nome. Se der "não pôde encontrar o host" (comum em rede pequena; aconteceu no ensaio), usar o **IP fixo** no item 6 (`-EnderecoUsuarios <IP fixo>`) ou pedir ao técnico para cadastrar o nome no roteador/DNS. Anotar a escolha: ____________.
 - [ ] Energia: **nunca suspender nem hibernar** (Configurações › Sistema › Energia); o disco não desliga. Ligar sozinho depois de falta de luz, se a placa permitir (BIOS).
 - [ ] Discos: SSD = Windows, SQL Server e banco; **HD de 1 TB = backups, na pasta `D:\SisCMJ_Backup`** (decidido pelo Celso em 20/11/2026). Backup em outro disco protege contra a falha do SSD. Conferir a letra do HD no servidor; se não for `D:`, ajustar no parâmetro `BACKUP_PASTA` (item 5).
-- [ ] Google Drive para computador já instalado e sincronizando de madrugada (informação da CMJ). Anotar a pasta que sincroniza: ____________ (ex.: `G:\Meu Drive\SisCMJ_Backup` ou uma pasta espelhada). Vai no parâmetro `BACKUP_PASTA_EXTERNA` (cópia **sem senha**, decisão de 20/11/2026).
+- [ ] Google Drive para computador já instalado e sincronizando de madrugada (informação da CMJ). ⚠️ **Não usar a unidade `G:`** do Drive no `BACKUP_PASTA_EXTERNA` (achado no levantamento da CMJ, 28/11/2026): o backup roda pela conta **SYSTEM**, que não enxerga o `G:` (ele só existe para quem está logado), e a cópia falharia todo dia. Usar uma **pasta comum no disco**, por exemplo **`D:\SisCMJ_Backup\Nuvem`**, e no Google Drive para computador (Preferências › Meu computador › Adicionar pasta) mandar **sincronizar essa pasta** com o Drive. O Drive só envia enquanto algum usuário estiver logado no servidor. Anotar: ____________. Vai no parâmetro `BACKUP_PASTA_EXTERNA` (cópia **sem senha**, decisão de 20/11/2026).
 - [ ] **BitLocker**: o Windows 11 pode criptografar o C: (e discos novos) sozinho (achado no ensaio 3d-C). Conferir em Configurações › Privacidade e segurança › Criptografia do dispositivo (ou Gerenciamento de Disco: "BitLocker Criptografado"). Se estiver ligado: **guardar a chave de recuperação junto com a chave da licença** (regra de ouro 3: gerenciador de senhas e Google Drive do Celso, e cópia impressa com a CMJ); sem ela, uma troca de placa ou de disco pode deixar o banco e os backups ilegíveis.
 - [ ] Antivírus: se houver um além do Defender, excluir a pasta do banco do SQL e a pasta de backups da varredura em tempo real (pedir ao técnico).
 
@@ -94,7 +94,7 @@ Convenções: `[ ]` = marcar quando feito. **⚠️** = ponto em que um erro dá
 ```sql
 -- Ajustar os valores entre aspas e rodar (F5). Conferir com o SELECT do fim.
 UPDATE SIS.Parametro SET VALOR = N'D:\SisCMJ_Backup'                  WHERE CHAVE = 'BACKUP_PASTA';          -- HD de 1 TB
-UPDATE SIS.Parametro SET VALOR = N'<pasta sincronizada com o Drive>'  WHERE CHAVE = 'BACKUP_PASTA_EXTERNA';  -- vazio = não copia
+UPDATE SIS.Parametro SET VALOR = N'D:\SisCMJ_Backup\Nuvem'           WHERE CHAVE = 'BACKUP_PASTA_EXTERNA';  -- pasta comum sincronizada pelo Drive (nunca G:); vazio = não copia
 UPDATE SIS.Parametro SET VALOR = N'celsofreitas62@gmail.com'          WHERE CHAVE = 'EMAIL_ADMIN_ALERTA';    -- avisos de backup e restauração
 SELECT CHAVE, VALOR FROM SIS.Parametro WHERE CHAVE LIKE 'BACKUP%' OR CHAVE = 'EMAIL_ADMIN_ALERTA' ORDER BY CHAVE;
 ```

@@ -1,0 +1,74 @@
+﻿SisCMJ - levantamento do servidor v1.1 - 28/11/2026 16:56
+Computador: SERVIDOR   Usuario: SERVIDOR\Juliana
+Rodando como administrador: True
+
+==== Windows ====
+  Microsoft Windows 11 Pro for Workstations | versao 24H2 | build 26100.9711 | 64 bits
+  Ligado desde: 11/28/2026 16:40:25   Memoria: 7.4 GB
+  Processador: AMD Ryzen 5 2400G with Radeon Vega Graphics
+  Dominio/grupo de trabalho: WORKGROUP (no dominio: False)
+  Ultima atualizacao instalada: KB5127647 em 10/14/2026 00:00:00
+
+==== Energia (nunca suspender nem hibernar) ====
+  GUID do Esquema de Energia: 381b4222-f694-41f0-9685-ff5bb260df2e  (Equilibrado)
+  Suspender na tomada depois de: nunca
+
+==== Discos ====
+  C: "" NTFS | total 930 GB | livre 860 GB
+  D: "BACKUPS" NTFS | total 298 GB | livre 278 GB
+  G: "Google Drive" FAT32 | total 100 GB | livre 56 GB
+  Disco fisico: ST1000DM003-1CH162 | HDD | 932 GB | saude Healthy
+  Disco fisico: WDC WD3200BEKT-75PVMT0 | HDD | 298 GB | saude Healthy
+
+==== BitLocker (chave guardada junto com a da licenca) ====
+  D: protecao Off | FullyDecrypted | 0%
+  C: protecao Off | FullyDecrypted | 0%
+
+==== Rede ====
+  Ethernet: 192.168.1.50/24 | gateway 192.168.1.254 | DNS 8.8.8.8,8.8.4.4
+    DHCP: Disabled (IP fixo no Windows)
+  Perfil: Ethernet = Public (rede "Rede")
+  [ATENCAO] Rede Ethernet esta Publica: mudar para Privada.
+  O proprio nome responde neste computador: True (o teste que vale e o ping de OUTRO computador)
+
+==== Firewall ====
+  Domain: ligado True | entrada padrao NotConfigured
+  Private: ligado True | entrada padrao NotConfigured
+  Public: ligado True | entrada padrao NotConfigured
+  Regras SisCMJ ja existentes: 0
+  Portas 5443 e 5444: livres
+
+==== SQL Server ====
+  Nenhuma instancia de SQL Server instalada (instalar o 2025 Express, item 3).
+  SSMS: nao encontrado
+  sqlcmd: nao encontrado
+  [ATENCAO] sqlcmd nao encontrado: o atualizar.cmd precisa dele (instalar ou levar em ferramentas\sqlcmd.exe).
+
+==== .NET ====
+  dotnet nao encontrado
+  [ATENCAO] ASP.NET Core 10 (Hosting Bundle) ainda nao instalado (item 3).
+
+==== Saida para a internet (HTTPS e SMTP) ====
+  https://viacep.com.br/ws/37701000/json/ -> HTTP 200
+  https://brasilapi.com.br/api/cep/v1/37701000 -> HTTP 200
+  smtp.gmail.com:587 -> aberto
+
+==== Google Drive (copia do backup) ====
+  Google Drive para computador rodando: True
+  Unidade do Drive: G:\
+  Tarefa agendada: \OneDrive Reporting Task-S-1-5-21-2925801665-3959311784-4179963726-1000 (Ready)
+  Tarefa agendada: \OneDrive Standalone Update Task-S-1-5-21-2925801665-3959311784-4179963726-1000 (Ready)
+  Tarefa agendada: \OneDrive Startup Task-S-1-5-21-2925801665-3959311784-4179963726-1000 (Ready)
+
+==== Acesso remoto, antivirus e outros programas ====
+  AnyDesk ad 9.0.14
+  AnyViewer 5.8.1 5.8.1.0
+  Google Drive 134.0.1.0
+  Antivirus registrado: Windows Defender
+
+==== RESUMO ====
+  - Rede Ethernet esta Publica: mudar para Privada.
+  - sqlcmd nao encontrado: o atualizar.cmd precisa dele (instalar ou levar em ferramentas\sqlcmd.exe).
+  - ASP.NET Core 10 (Hosting Bundle) ainda nao instalado (item 3).
+
+Conferir na mao (o script nao consegue): ping do nome do servidor a partir de OUTRO computador; nobreak ligado ao servidor.
