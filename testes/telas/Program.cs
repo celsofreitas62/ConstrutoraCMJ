@@ -35,6 +35,10 @@
 //                17) tema claro/escuro (04h4): contraste WCAG AA nas telas principais nos dois
 //                   temas, impressao sempre clara, preferencia Tema pelo caminho do usuario;
 //                18) ajudas (04h4): toda tela tem a sua ajuda e os links das ajudas existem.
+//                19) ambiente de teste (P28d): no LOCAL a API diz PRODUCAO e não há faixa;
+//                   com a resposta do /api/identidade trocada para TESTE (só no navegador
+//                   do teste, o banco não muda), a faixa aparece no alto, fica parada ao
+//                   rolar, o topo desce, "[TESTE]" no título, também no login.
 //              Resultado: uma linha por conferência, "RESULTADO: OK" ou
 //              "RESULTADO: FALHAS (n)" no fim; código de saída = falhas.
 //              Foto da tela em cada falha em %LOCALAPPDATA%\SistemaCMJ\testes_telas.
@@ -1457,6 +1461,56 @@ foreach (var (rota, oque) in new[] { ("/api/cad/consulta/cep/37701000", "consult
         Linha(motivos18.Count == 0, "ajudas: " + telas.Count + " telas com ajuda, " + ajudas.Count + " paginas e seus links (" + relogio18.Elapsed.TotalSeconds.ToString("0.0") + " s)", string.Join("; ", motivos18));
     }
     catch (Exception erro) { Linha(false, "ajudas e links", erro.Message.Split('\n')[0]); }
+}
+
+// ---------------------------------------------------------------- 19) Ambiente de teste (P28d, 28/11/2026)
+// A faixa depende do parâmetro AMBIENTE (banco). Para não mexer no banco, o teste troca só no navegador a resposta
+// do /api/identidade para "TESTE" e confere a tela; depois tira a troca e confere que a faixa some.
+{
+    try
+    {
+        var ident = await Api("/api/identidade");
+        var ambienteReal = ident.GetProperty("dados").TryGetProperty("ambiente", out var amb) ? amb.GetString() ?? "" : "";
+        Linha(ambienteReal == "PRODUCAO", "ambiente: /api/identidade do LOCAL responde PRODUCAO", ambienteReal);
+        await pagina.GotoAsync(endereco + "/");
+        await pagina.WaitForLoadStateAsync(LoadState.NetworkIdle);
+        Linha(await pagina.Locator("#faixa-ambiente").CountAsync() == 0, "ambiente: sem faixa em PRODUCAO");
+
+        await pagina.RouteAsync("**/api/identidade", async rota =>
+        {
+            var resposta = await rota.FetchAsync();
+            var json = System.Text.Json.Nodes.JsonNode.Parse(await resposta.TextAsync())!;
+            json["dados"]!["ambiente"] = "TESTE";
+            await rota.FulfillAsync(new() { Response = resposta, Body = json.ToJsonString() });
+        });
+        foreach (var (caminho, nome) in new[] { ("/", "inicio"), ("/fin/lancamentos.html?tipo=R", "lista"), ("/login.html", "login") })
+        {
+            await pagina.GotoAsync(endereco + caminho);
+            await pagina.WaitForLoadStateAsync(LoadState.NetworkIdle);
+            var faixa = pagina.Locator("#faixa-ambiente");
+            var temFaixa = await faixa.CountAsync() == 1 && await faixa.IsVisibleAsync();
+            var texto = temFaixa ? (await faixa.InnerTextAsync()).Trim() : "";
+            var titulo = await pagina.TitleAsync();
+            Linha(temFaixa && texto.StartsWith("AMBIENTE DE TESTE") && titulo.StartsWith("[TESTE] "), "ambiente TESTE (" + nome + "): faixa e [TESTE] no titulo", texto + " | " + titulo);
+            if (nome == "lista" && temFaixa)
+            {
+                await pagina.EvaluateAsync("() => window.scrollTo(0, 600)");
+                await pagina.WaitForTimeoutAsync(300);
+                var caixaFaixa = await faixa.BoundingBoxAsync();
+                var caixaTopo = await pagina.Locator("#topo").BoundingBoxAsync();
+                var ok = caixaFaixa is not null && Math.Abs(caixaFaixa.Y) < 1 && caixaTopo is not null && caixaTopo.Y >= caixaFaixa.Height - 1;
+                Linha(ok, "ambiente TESTE: faixa parada no alto ao rolar e o topo logo abaixo",
+                      "faixa y=" + caixaFaixa?.Y.ToString("0") + " alt=" + caixaFaixa?.Height.ToString("0") + " topo y=" + caixaTopo?.Y.ToString("0"));
+                await pagina.EvaluateAsync("() => window.scrollTo(0, 0)");
+                await Foto("visual_ambiente_teste_lista");
+            }
+        }
+        await pagina.UnrouteAsync("**/api/identidade");
+        await pagina.GotoAsync(endereco + "/");
+        await pagina.WaitForLoadStateAsync(LoadState.NetworkIdle);
+        Linha(await pagina.Locator("#faixa-ambiente").CountAsync() == 0 && !(await pagina.TitleAsync()).StartsWith("[TESTE]"), "ambiente: sem a troca, a faixa some");
+    }
+    catch (Exception erro) { Linha(false, "ambiente de teste (faixa)", erro.Message.Split('\n')[0]); }
 }
 
 // ---------------------------------------------------------------- Fim
