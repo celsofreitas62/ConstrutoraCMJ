@@ -103,7 +103,10 @@ SELECT CHAVE, VALOR FROM SIS.Parametro WHERE CHAVE LIKE 'BACKUP%' OR CHAVE = 'EM
 
 - [ ] **Instalação de teste (homologação, P28, desde a 2.8)**: marcar o banco como TESTE (faixa "AMBIENTE DE TESTE" nas telas e todos os e-mails desviados para a lista, com "[TESTE]" e as dicas de configuração). **Na virada (instalação oficial) não rodar este bloco**: o `AMBIENTE` fica PRODUCAO.
 
+⚠️ Achados do ensaio na VM (28/11/2026): o SSMS abre no banco `master` (por isso a 1ª linha `USE SISTEMACMJ;`); os e-mails vão **sem** os sinais `< >` (com eles o endereço é inválido e nenhum e-mail sai). Depois, F5 no navegador e conferir a faixa amarela, também no login.
+
 ```sql
+USE SISTEMACMJ;
 UPDATE SIS.Parametro SET VALOR = N'TESTE'                                 WHERE CHAVE = 'AMBIENTE';
 UPDATE SIS.Parametro SET VALOR = N'<e-mail da CMJ>; <e-mail do Celso>'   WHERE CHAVE = 'AMBIENTE_TESTE_EMAILS';  -- os dois de teste (decisão de 26/11/2026)
 SELECT CHAVE, VALOR FROM SIS.Parametro WHERE CHAVE LIKE 'AMBIENTE%' ORDER BY CHAVE;
