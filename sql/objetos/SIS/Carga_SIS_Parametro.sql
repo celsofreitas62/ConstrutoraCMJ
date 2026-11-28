@@ -50,6 +50,11 @@
                         SELETOR_LIMITE (máximo de linhas nas escolhas com busca).
     v2.4 (25/11/2026) - Etapa 04f2a: FILTRO_SALVO_MAX (filtros salvos por
                         usuário em cada lista).
+    v2.5 (28/11/2026) - Etapa P28b (instalação de teste na CMJ): AMBIENTE
+                        (PRODUCAO ou TESTE; só o instalador muda),
+                        AMBIENTE_TESTE_EMAILS (para onde vão todos os e-mails
+                        no ambiente de teste) e AMBIENTE_TESTE_DICAS (dicas de
+                        configuração nos e-mails do teste).
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -189,7 +194,13 @@ FROM (VALUES
         ('SELETOR_LIMITE', N'50', 'INTEIRO',
          N'Máximo de linhas mostradas nas escolhas com busca (conta do plano, centro de custo, conta bancária).', 'CAD', 0),
         ('FILTRO_SALVO_MAX', N'20', 'INTEIRO',
-         N'Quantos filtros salvos cada usuário pode ter em cada lista (ex.: "Vencidos da CMJ" em Contas a receber).', 'SIS', 1)
+         N'Quantos filtros salvos cada usuário pode ter em cada lista (ex.: "Vencidos da CMJ" em Contas a receber).', 'SIS', 1),
+        ('AMBIENTE', N'PRODUCAO', 'TEXTO',
+         N'PRODUCAO = sistema oficial. TESTE = instalação de teste (homologação): faixa "AMBIENTE DE TESTE" em todas as telas e todos os e-mails desviados para AMBIENTE_TESTE_EMAILS, com "[TESTE]" no assunto. Só o instalador muda, por script.', 'SIS', 0),
+        ('AMBIENTE_TESTE_EMAILS', N'', 'TEXTO',
+         N'Só no AMBIENTE = TESTE: endereços que recebem TODOS os e-mails do sistema, no lugar dos destinatários reais (separados por ponto e vírgula). Vazio = vale o EMAIL_TESTE. Só o instalador muda, por script.', 'SIS', 0),
+        ('AMBIENTE_TESTE_DICAS', N'S', 'SN',
+         N'Só no AMBIENTE = TESTE: S = cada e-mail traz no topo para quem iria em produção e as dicas do que pode ser configurado nele. N = só o aviso de teste.', 'SIS', 1)
      ) v (CHAVE, VALOR, TIPO, DESCRICAO, MODULO, EDITAVEL_ADMIN)
 INNER JOIN SIS.Modulo m ON m.CODIGO = v.MODULO
 WHERE NOT EXISTS (SELECT 1 FROM SIS.Parametro p WHERE p.CHAVE = v.CHAVE);

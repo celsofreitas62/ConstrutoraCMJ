@@ -18,6 +18,11 @@
                   extra, além do @bRunLocal das orquestradoras.
                   Exceção: tipo listado em EMAIL_LOCAL_LIBERADOS (separado
                   por vírgula) sai de verdade mesmo no _LOCAL (v1.1).
+                - AMBIENTE = TESTE (instalação de teste na CMJ, v1.2): todo
+                  e-mail vai para AMBIENTE_TESTE_EMAILS (vazio = EMAIL_TESTE),
+                  sem exceção (EMAIL_LOCAL_LIBERADOS não vale aqui).
+                - Modo teste (_LOCAL ou TESTE): quadro no topo do corpo com
+                  "E-MAIL DE TESTE" e para quem iria (fn_SIS_Email_Aviso_Teste).
                 - Assunto sem quebra de linha (texto puro, regra 14).
                 - @Anexos: JSON '[{"caminho":"C:\\...\\a.pdf","nome":"a.pdf",
                   "cid":""}]'.
@@ -35,6 +40,10 @@
                         do Celso, 03c): tipos listados no parâmetro
                         EMAIL_LOCAL_LIBERADOS (ex.: COMUNICADO) saem para os
                         destinatários reais. Vazio = tudo desviado, como antes.
+    v1.2 (28/11/2026) - Etapa P28b1 (instalação de teste na CMJ): parâmetro
+                        AMBIENTE = TESTE liga o modo teste em qualquer banco,
+                        com a lista AMBIENTE_TESTE_EMAILS (vários endereços,
+                        cada um conferido); quadro de aviso no topo do corpo.
 
   Homologação (LOCAL):
     -- DECLARE @Id BIGINT;
@@ -70,7 +79,10 @@ BEGIN
     DECLARE @CcoOk       NVARCHAR(MAX);
     DECLARE @Invalidos   NVARCHAR(MAX);
     DECLARE @ParaOrig    NVARCHAR(MAX) = N'';
-    DECLARE @Teste       BIT           = CASE WHEN DB_NAME() LIKE N'%[_]LOCAL' THEN 1 ELSE 0 END;
+    DECLARE @AmbTeste    BIT           = CASE WHEN UPPER(LTRIM(RTRIM(ISNULL(SIS.fn_SIS_Parametro('AMBIENTE'), N'')))) = N'TESTE' THEN 1 ELSE 0 END;
+    DECLARE @Teste       BIT           = CASE WHEN DB_NAME() LIKE N'%[_]LOCAL' OR @AmbTeste = 1 THEN 1 ELSE 0 END;
+    DECLARE @Destinos    NVARCHAR(MAX);
+    DECLARE @PosCorpo    INT;
     DECLARE @IdLote      BIGINT        = TRY_CONVERT(BIGINT, SESSION_CONTEXT(N'ID_LOTE'));
     DECLARE @MinhaTran   BIT           = CASE WHEN @@TRANCOUNT = 0 THEN 1 ELSE 0 END;
 
@@ -121,7 +133,7 @@ BEGIN
         END;
 
         SET @EtapaAtual = 'Modo teste';
-        IF @Teste = 1
+        IF @Teste = 1 AND @AmbTeste = 0
            AND EXISTS (SELECT 1 FROM STRING_SPLIT(ISNULL(SIS.fn_SIS_Parametro('EMAIL_LOCAL_LIBERADOS'), N''), N',') l
                        WHERE UPPER(LTRIM(RTRIM(l.value))) = UPPER(@Tipo))
             SET @Teste = 0;   -- tipo liberado: sai para os destinatários reais
@@ -131,17 +143,31 @@ BEGIN
             SET @ParaOrig = @ParaOk
                           + CASE WHEN @CcOk  <> N'' THEN N' | cc: '  + @CcOk  ELSE N'' END
                           + CASE WHEN @CcoOk <> N'' THEN N' | cco: ' + @CcoOk ELSE N'' END;
-            SET @ParaOk   = ISNULL(SIS.fn_SIS_Parametro('EMAIL_TESTE'), N'');
+            SET @Destinos = CASE WHEN @AmbTeste = 1 THEN ISNULL(SIS.fn_SIS_Parametro('AMBIENTE_TESTE_EMAILS'), N'') ELSE N'' END;
+            IF LTRIM(RTRIM(@Destinos)) = N'' SET @Destinos = ISNULL(SIS.fn_SIS_Parametro('EMAIL_TESTE'), N'');
+
+            -- Só os endereços válidos da lista de teste, sem repetir, na ordem
+            SELECT @ParaOk = ISNULL(STRING_AGG(CONVERT(NVARCHAR(MAX), d.EMAIL), N'; ') WITHIN GROUP (ORDER BY d.ORDEM), N'')
+            FROM (SELECT LTRIM(RTRIM(s.value)) AS EMAIL, MIN(s.ordinal) AS ORDEM
+                  FROM STRING_SPLIT(REPLACE(@Destinos, N',', N';'), N';', 1) s
+                  WHERE SIS.fn_SIS_Email_Valido(LTRIM(RTRIM(s.value))) = 1
+                  GROUP BY LTRIM(RTRIM(s.value))) d;
             SET @CcOk     = N'';
             SET @CcoOk    = N'';
             SET @Assunto  = N'[TESTE] ' + @Assunto;
 
-            IF SIS.fn_SIS_Email_Valido(@ParaOk) = 0
+            IF @ParaOk = N''
             BEGIN
                 INSERT INTO SIS.Log_Erro (ROTINA, ETAPA, NUMERO_ERRO, MENSAGEM, LINHA, DT_ERRO)
-                VALUES (@NomeProc, @EtapaAtual, 0, N'E-mail não enfileirado: parâmetro EMAIL_TESTE vazio ou inválido.', 0, SYSDATETIME());
+                VALUES (@NomeProc, @EtapaAtual, 0, N'E-mail não enfileirado: lista de e-mails de teste (AMBIENTE_TESTE_EMAILS / EMAIL_TESTE) vazia ou inválida.', 0, SYSDATETIME());
                 RETURN;
             END;
+
+            -- Quadro "E-MAIL DE TESTE" logo depois do <body>, ou no começo se não houver
+            SET @CorpoHTML = ISNULL(@CorpoHTML, N'');
+            SET @PosCorpo  = CHARINDEX(N'<body', @CorpoHTML);
+            SET @PosCorpo  = CASE WHEN @PosCorpo > 0 THEN CHARINDEX(N'>', @CorpoHTML, @PosCorpo) ELSE 0 END;
+            SET @CorpoHTML = STUFF(@CorpoHTML, @PosCorpo + 1, 0, SIS.fn_SIS_Email_Aviso_Teste(LEFT(@ParaOrig, 4000), @Tipo, LTRIM(RTRIM(ISNULL(@Grupo, '')))));
         END;
 
         SET @EtapaAtual = 'Gravação';

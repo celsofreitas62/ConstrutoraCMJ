@@ -53,6 +53,8 @@ Convenções: `[ ]` = marcar quando feito. **⚠️** = ponto em que um erro dá
 
 - [ ] Windows atualizado (Windows Update até não ter mais nada) e reiniciado.
 - [ ] Entrar com um usuário **administrador**.
+- [ ] **Conta de administrador própria do Celso** (pedido do Celso, 28/11/2026): criar no servidor uma conta local de administrador só para o sistema (ex.: `AdminCMJ`, como na VM), com senha forte guardada no gerenciador de senhas, e fazer **toda a instalação por ela** (o SQL Server grava como administrador quem instala). Assim o acesso ao SQL, às tarefas e às pastas não depende da senha de uma funcionária.
+- [ ] ⚠️ **Usuário do Windows sem senha** (achado em 28/11/2026: o servidor da CMJ entra sem senha): combinar com a CMJ uma senha para o usuário do dia a dia (e bloqueio de tela). Servidor com dados de clientes (LGPD) e acesso remoto ligado não pode ficar sem senha.
 - [ ] **Nome do computador** definitivo (ex.: `SERVIDOR-CMJ`). ⚠️ Trocar o nome depois exige refazer o certificado (instalador de novo) e o atalho dos usuários.
 - [ ] **IP fixo** (no Windows ou reserva no roteador, com o técnico). Anotar: IP ____________. Fazer **antes** do instalador (item 6): o certificado grava os IPs do servidor.
 - [ ] **Rede como Privada** (Configurações › Rede e Internet › a conexão › Tipo de perfil de rede › **Rede privada**). O Windows marca rede nova como **Pública**, e aí o firewall não deixa os usuários entrarem (achado no ensaio 3d-C; o instalador v1.6 para com aviso se encontrar rede Pública).
