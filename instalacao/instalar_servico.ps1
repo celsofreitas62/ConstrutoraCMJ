@@ -199,7 +199,7 @@ try {
     Get-NetFirewallRule -DisplayName ('SisCMJ*') -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -like ('SisCMJ (' + $NomeServico + ')*') } | Remove-NetFirewallRule
     New-NetFirewallRule -DisplayName ('SisCMJ (' + $NomeServico + ') HTTPS ' + $Porta) -Direction Inbound -Action Allow -Protocol TCP -LocalPort $Porta `
         -Profile $(if ($AceitarRedePublica) { 'Domain,Private,Public' } else { 'Domain,Private' }) -RemoteAddress $RedesPermitidas | Out-Null
-    Write-Host ('Porta ' + $Porta + ' liberada so para: ' + ($RedesPermitidas -join ', ') + ' (perfis Dominio e Privado). SQL Server continua fechado.')
+    Write-Host ('Porta ' + $Porta + ' liberada so para: ' + ($RedesPermitidas -join ', ') + ' (perfis ' + $(if ($AceitarRedePublica) { 'Dominio, Privado e Publico' } else { 'Dominio e Privado' }) + '). SQL Server continua fechado.')
 
     Passo '9/10 Iniciando e conferindo'
     Start-Service -Name $NomeServico
