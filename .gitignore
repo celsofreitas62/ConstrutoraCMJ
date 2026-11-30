@@ -70,3 +70,6 @@ api/logs/
 api/licenca/
 *.lic
 *chave_privada*
+
+# Documentos do teste na CMJ (preenchidos pela Renata; gerados por docs/testes_cmj/gerar_documentos_teste.py)
+Testes_SisCMJ/
