@@ -138,6 +138,7 @@ PlanoContaEndpoints.Mapear(app);
 LancamentoEndpoints.Mapear(app);
 BaixaEndpoints.Mapear(app);
 CaixaEndpoints.Mapear(app);
+ConciliacaoEndpoints.Mapear(app);
 PendenciaEndpoints.Mapear(app);
 ParametroEndpoints.Mapear(app);
 FiltroSalvoEndpoints.Mapear(app);
