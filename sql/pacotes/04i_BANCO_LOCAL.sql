@@ -1,5 +1,5 @@
 ﻿/*******************************************************************************
-  Pacote      : 04i - conciliacao pelo OFX: importacao do extrato (conta identificada pelo arquivo, arquivo e linhas repetidos recusados), conciliacao automatica (par unico dos dois lados), tela BANCO_CONCILIACAO e parametros; banco continua 2.8 ate a publicacao
+  Pacote      : 04i - conciliacao pelo OFX: importacao do extrato (conta identificada pelo arquivo, arquivo e linhas repetidos recusados), conciliacao automatica (par unico dos dois lados), confirmar/desfazer/ignorar, aceitar as de alta confianca, devolucao em par, estorno de baixa conciliada travado, tela BANCO_CONCILIACAO e parametros; banco continua 2.8 ate a publicacao
   Banco       : SISTEMACMJ_LOCAL (somente desenvolvimento)
   Gerado em   : 30/11/2026 pelo Claude, juntando os arquivos de sql/objetos/
                 na ordem da regra 59. NÃO EDITAR ESTE ARQUIVO: corrigir o
@@ -1398,6 +1398,893 @@ Fim:
                CAST(NULL AS DECIMAL(18,2)) AS SALDO_BANCO, CAST(NULL AS DATE) AS DT_SALDO, CAST(NULL AS DECIMAL(18,2)) AS SALDO_SISTEMA,
                CAST(0 AS BIT) AS PENDENTE, CAST(N'[]' AS NVARCHAR(MAX)) AS AVISOS, CAST(N'[]' AS NVARCHAR(MAX)) AS CONTAS,
                CAST(0 AS INT) AS QTD_CONCILIADAS, CAST(0 AS INT) AS QTD_SUGESTOES, CAST(0 AS INT) AS QTD_SEM_PAR;
+    END CATCH;
+END;
+GO
+
+-- =============================================================================
+-- Arquivo: sql/objetos/BANCO/BANCO.fn_BANCO_Conciliacao_Devolucoes.sql
+-- =============================================================================
+/*******************************************************************************
+  Objeto      : [BANCO].[fn_BANCO_Conciliacao_Devolucoes]
+  Autor       : Celso de Freitas
+  Refatorado  : Claude
+  Criação     : 30/11/2026
+  Descrição   : Devolução do banco em par (etapa 04i2b, sugestão aprovada em
+                30/11/2026): duas linhas PENDENTES da mesma conta com o mesmo
+                valor e sinais trocados (uma saída e a volta dela, ex.: débito
+                devolvido, PIX estornado pelo banco), a volta no mesmo dia ou
+                até @Tolerancia dias depois. A tela sugere ignorar as duas
+                juntas, com um motivo só (BANCO_Conciliacao_Situacao_Gravar,
+                ação IGNORAR com as duas linhas).
+                Só entra o par único dos dois lados e só linhas que não têm
+                movimento candidato no sistema (se têm, a pessoa decide
+                conciliando).
+                Function em linha (entra no plano de quem chama).
+  Changelog:
+    v1.0 (30/11/2026) - Criação (etapa 04i2b).
+
+  Homologação (LOCAL): ver sql/testes/BANCO/04i2_Homologacao_Conciliacao.sql.
+*******************************************************************************/
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
+CREATE OR ALTER FUNCTION [BANCO].[fn_BANCO_Conciliacao_Devolucoes] (@IdConta INT, @Tolerancia INT)
+RETURNS TABLE
+AS
+RETURN
+    WITH Livre AS
+    (
+        SELECT l.ID_EXTRATO_LINHA, l.DT_LANCAMENTO, l.VALOR
+        FROM BANCO.Extrato_Linha l WITH (NOLOCK)
+        WHERE l.ID_CONTA = @IdConta
+          AND l.SITUACAO = 'PENDENTE'
+          AND NOT EXISTS (SELECT 1 FROM BANCO.fn_BANCO_Conciliacao_Candidatos(@IdConta, @Tolerancia) c WHERE c.ID_EXTRATO_LINHA = l.ID_EXTRATO_LINHA)
+    ),
+    Par AS
+    (
+        SELECT s.ID_EXTRATO_LINHA AS ID_SAIDA, v.ID_EXTRATO_LINHA AS ID_VOLTA, v.VALOR,
+               DIAS = DATEDIFF(DAY, s.DT_LANCAMENTO, v.DT_LANCAMENTO)
+        FROM Livre s
+        INNER JOIN Livre v
+                ON v.VALOR = -s.VALOR
+               AND v.VALOR > 0
+               AND v.DT_LANCAMENTO BETWEEN s.DT_LANCAMENTO AND DATEADD(DAY, ISNULL(@Tolerancia, 0), s.DT_LANCAMENTO)
+    )
+    SELECT p.ID_SAIDA AS ID_EXTRATO_LINHA_SAIDA, p.ID_VOLTA AS ID_EXTRATO_LINHA_VOLTA, p.VALOR, p.DIAS
+    FROM Par p
+    WHERE NOT EXISTS (SELECT 1 FROM Par x WHERE x.ID_SAIDA = p.ID_SAIDA AND x.ID_VOLTA <> p.ID_VOLTA)
+      AND NOT EXISTS (SELECT 1 FROM Par y WHERE y.ID_VOLTA = p.ID_VOLTA AND y.ID_SAIDA <> p.ID_SAIDA);
+GO
+
+-- =============================================================================
+-- Arquivo: sql/objetos/BANCO/BANCO.BANCO_Conciliacao_Confirmar.sql
+-- =============================================================================
+/*******************************************************************************
+  Objeto      : [BANCO].[BANCO_Conciliacao_Confirmar]
+  Autor       : Celso de Freitas
+  Refatorado  : Claude
+  Criação     : 30/11/2026
+  Descrição   : Conciliação manual de uma linha do extrato com um ou mais
+                movimentos do sistema (etapa 04i2b, aprovado em 30/11/2026):
+                ex.: um depósito do banco = vários cheques recebidos.
+                @Movimentos: IDs separados por vírgula. Tudo-ou-nada.
+                Regras (mesmo contrato da baixa: BLOQUEIO, AVISO;
+                @SomenteConferir = 1 é a prévia):
+                  BLOQUEIO  linha não pendente (LINHA_SITUACAO); movimento
+                            de outra conta (OUTRA_CONTA), estornado
+                            (ESTORNADO), já conciliado (JA_CONCILIADO),
+                            saldo inicial ou anterior ao saldo inicial da
+                            conta (ANTES_SALDO_INICIAL); soma dos movimentos
+                            diferente do valor da linha (SOMA_DIFERENTE);
+                  AVISO     movimento com data além da tolerância
+                            (DATA_DISTANTE, parâmetro
+                            BANCO_CONCILIA_DIAS_TOLERANCIA).
+                Avisos confirmados em SIS.Aviso_Confirmado (TABELA
+                BANCO.Extrato_Linha). Uma conciliação por conta de cada vez
+                (sp_getapplock).
+                Permissão: ALTERAR em BANCO_CONCILIACAO.
+                Devolve 1 linha: SUCESSO, MENSAGEM, ID (linha), QTD_MOVIMENTOS,
+                SOMA, VALOR_LINHA, PENDENTE, AVISOS (JSON: codigo, nivel,
+                mensagem, idReferencia, campo).
+  Changelog:
+    v1.0 (30/11/2026) - Criação (etapa 04i2b).
+
+  Homologação (LOCAL): ver sql/testes/BANCO/04i2_Homologacao_Conciliacao.sql.
+*******************************************************************************/
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
+CREATE OR ALTER PROCEDURE [BANCO].[BANCO_Conciliacao_Confirmar]
+    @IdUsuario          INT,
+    @IdExtratoLinha     BIGINT,
+    @Movimentos         NVARCHAR(MAX)   = NULL,
+    @AvisosConfirmados  NVARCHAR(1000)  = NULL,
+    @SomenteConferir    BIT             = 0
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET XACT_ABORT ON;
+
+    DECLARE @NomeProc    NVARCHAR(128) = N'[BANCO].[BANCO_Conciliacao_Confirmar]';
+    DECLARE @EtapaAtual  VARCHAR(100)  = 'Validação';
+    DECLARE @Sucesso     BIT           = 0;
+    DECLARE @Mensagem    NVARCHAR(400) = N'';
+    DECLARE @Usuario     NVARCHAR(100);
+    DECLARE @Avisos      NVARCHAR(MAX) = N'[]';
+    DECLARE @Pendente    BIT = 0;
+    DECLARE @IdConta     INT;
+    DECLARE @Situacao    VARCHAR(10);
+    DECLARE @DtLinha     DATE;
+    DECLARE @ValorLinha  DECIMAL(18,2);
+    DECLARE @Soma        DECIMAL(18,2) = 0;
+    DECLARE @Qtd         INT = 0;
+    DECLARE @Tolerancia  INT = ISNULL(SIS.fn_SIS_Parametro_Inteiro('BANCO_CONCILIA_DIAS_TOLERANCIA'), 3);
+    DECLARE @Trava       INT;
+    DECLARE @NomeTrava   NVARCHAR(255);
+    DECLARE @Agora       DATETIME2(0) = SYSDATETIME();
+
+    CREATE TABLE #CM (ID_MOVIMENTO BIGINT NOT NULL PRIMARY KEY);
+    CREATE TABLE #Regra (ORDEM INT IDENTITY(1,1), CODIGO VARCHAR(40) NOT NULL, NIVEL VARCHAR(12) NOT NULL,
+                         MENSAGEM NVARCHAR(400) NOT NULL, ID_REFERENCIA BIGINT NULL, CAMPO VARCHAR(40) NOT NULL DEFAULT (''));
+
+    BEGIN TRY
+        IF @Tolerancia < 0 SET @Tolerancia = 0;
+        SET @AvisosConfirmados = ISNULL(@AvisosConfirmados, N'');
+
+        IF SIS.fn_SIS_Tem_Permissao(@IdUsuario, 'BANCO_CONCILIACAO', 'ALTERAR') = 0
+            SET @Mensagem = N'Você não tem permissão para conciliar extratos.';
+
+        SELECT @IdConta = l.ID_CONTA, @Situacao = l.SITUACAO, @DtLinha = l.DT_LANCAMENTO, @ValorLinha = l.VALOR
+        FROM BANCO.Extrato_Linha l WHERE l.ID_EXTRATO_LINHA = @IdExtratoLinha;
+        IF @Mensagem = N'' AND @IdConta IS NULL
+            SET @Mensagem = N'Linha do extrato não encontrada.';
+
+        IF @Mensagem = N''
+            INSERT INTO #CM (ID_MOVIMENTO)
+            SELECT DISTINCT TRY_CONVERT(BIGINT, LTRIM(RTRIM(s.value)))
+            FROM STRING_SPLIT(ISNULL(@Movimentos, N''), N',') s
+            WHERE TRY_CONVERT(BIGINT, LTRIM(RTRIM(s.value))) IS NOT NULL;
+        IF @Mensagem = N'' AND NOT EXISTS (SELECT 1 FROM #CM)
+            SET @Mensagem = N'Escolha pelo menos um movimento do sistema.';
+        IF @Mensagem = N'' AND EXISTS (SELECT 1 FROM #CM c WHERE NOT EXISTS (SELECT 1 FROM BANCO.Movimento m WHERE m.ID_MOVIMENTO = c.ID_MOVIMENTO))
+            SET @Mensagem = N'Movimento do sistema não encontrado.';
+        IF @Mensagem <> N''
+            GOTO Fim;
+
+        SELECT @Qtd = COUNT(*), @Soma = ISNULL(SUM(m.VALOR), 0)
+        FROM #CM c INNER JOIN BANCO.Movimento m ON m.ID_MOVIMENTO = c.ID_MOVIMENTO;
+
+        IF @Situacao <> 'PENDENTE'
+            INSERT INTO #Regra (CODIGO, NIVEL, MENSAGEM)
+            VALUES ('LINHA_SITUACAO', 'BLOQUEIO', N'Esta linha do extrato não está pendente (' + LOWER(@Situacao) + N').');
+
+        INSERT INTO #Regra (CODIGO, NIVEL, MENSAGEM, ID_REFERENCIA)
+        SELECT TOP 1 'OUTRA_CONTA', 'BLOQUEIO', N'Há movimento de outra conta na escolha.', m.ID_MOVIMENTO
+        FROM #CM c INNER JOIN BANCO.Movimento m ON m.ID_MOVIMENTO = c.ID_MOVIMENTO WHERE m.ID_CONTA <> @IdConta;
+
+        INSERT INTO #Regra (CODIGO, NIVEL, MENSAGEM, ID_REFERENCIA)
+        SELECT TOP 1 'ESTORNADO', 'BLOQUEIO', N'Há movimento estornado na escolha (' + m.HISTORICO + N').', m.ID_MOVIMENTO
+        FROM #CM c INNER JOIN BANCO.Movimento m ON m.ID_MOVIMENTO = c.ID_MOVIMENTO WHERE m.SITUACAO <> 'ATIVO';
+
+        INSERT INTO #Regra (CODIGO, NIVEL, MENSAGEM, ID_REFERENCIA)
+        SELECT TOP 1 'JA_CONCILIADO', 'BLOQUEIO', N'Há movimento que já foi conciliado com outra linha do extrato (' + m.HISTORICO + N').', m.ID_MOVIMENTO
+        FROM #CM c INNER JOIN BANCO.Movimento m ON m.ID_MOVIMENTO = c.ID_MOVIMENTO WHERE m.CONCILIADO = 1;
+
+        INSERT INTO #Regra (CODIGO, NIVEL, MENSAGEM, ID_REFERENCIA)
+        SELECT TOP 1 'ANTES_SALDO_INICIAL', 'BLOQUEIO', N'Há movimento de saldo inicial ou anterior ao saldo inicial da conta (só histórico).', m.ID_MOVIMENTO
+        FROM #CM c
+        INNER JOIN BANCO.Movimento m ON m.ID_MOVIMENTO = c.ID_MOVIMENTO
+        INNER JOIN BANCO.Conta k ON k.ID_CONTA = m.ID_CONTA
+        WHERE m.TIPO = 'SALDO_INICIAL' OR m.DT_MOVIMENTO < k.DT_SALDO_INICIAL;
+
+        IF @Soma <> @ValorLinha
+            INSERT INTO #Regra (CODIGO, NIVEL, MENSAGEM)
+            VALUES ('SOMA_DIFERENTE', 'BLOQUEIO', N'A soma dos movimentos escolhidos (' + FORMAT(@Soma, 'N2', 'pt-BR') + N') é diferente do valor da linha do extrato ('
+                    + FORMAT(@ValorLinha, 'N2', 'pt-BR') + N'). Diferença: ' + FORMAT(@ValorLinha - @Soma, 'N2', 'pt-BR') + N'.');
+
+        INSERT INTO #Regra (CODIGO, NIVEL, MENSAGEM)
+        SELECT TOP 1 'DATA_DISTANTE', 'AVISO',
+               N'Há movimento com ' + CONVERT(NVARCHAR(10), MAX(ABS(DATEDIFF(DAY, @DtLinha, m.DT_MOVIMENTO))) OVER ()) + N' dias de diferença da data do extrato (tolerância: '
+               + CONVERT(NVARCHAR(10), @Tolerancia) + N' dias). Confira se é o mesmo lançamento.'
+        FROM #CM c INNER JOIN BANCO.Movimento m ON m.ID_MOVIMENTO = c.ID_MOVIMENTO
+        WHERE ABS(DATEDIFF(DAY, @DtLinha, m.DT_MOVIMENTO)) > @Tolerancia;
+
+        SET @Avisos = ISNULL((SELECT r.CODIGO AS codigo, r.NIVEL AS nivel, r.MENSAGEM AS mensagem, r.ID_REFERENCIA AS idReferencia, r.CAMPO AS campo
+                              FROM #Regra r ORDER BY CASE r.NIVEL WHEN 'BLOQUEIO' THEN 0 ELSE 1 END, r.ORDEM
+                              FOR JSON PATH, INCLUDE_NULL_VALUES), N'[]');
+
+        IF EXISTS (SELECT 1 FROM #Regra WHERE NIVEL = 'BLOQUEIO')
+        BEGIN
+            SELECT TOP 1 @Mensagem = r.MENSAGEM FROM #Regra r WHERE r.NIVEL = 'BLOQUEIO' ORDER BY r.ORDEM;
+            GOTO Fim;
+        END;
+
+        IF EXISTS (SELECT 1 FROM #Regra r WHERE r.NIVEL = 'AVISO'
+                     AND NOT EXISTS (SELECT 1 FROM STRING_SPLIT(@AvisosConfirmados, N',') s WHERE LTRIM(RTRIM(s.value)) = r.CODIGO))
+            SET @Pendente = 1;
+
+        IF @SomenteConferir = 1 OR @Pendente = 1
+        BEGIN
+            SET @Sucesso  = @SomenteConferir;
+            SET @Mensagem = CASE WHEN @Pendente = 1 THEN N'Confira os avisos antes de conciliar.' ELSE N'Pronto para conciliar.' END;
+            GOTO Fim;
+        END;
+
+        ---------------------------------------------------------------------
+        -- Gravação (tudo-ou-nada)
+        ---------------------------------------------------------------------
+        SET @EtapaAtual = 'Gravação';
+        SET @Usuario   = ISNULL(SIS.fn_SIS_Usuario_Login(@IdUsuario), N'sistema');
+        SET @NomeTrava = N'BANCO_CONCILIACAO_' + CONVERT(NVARCHAR(12), @IdConta);
+
+        BEGIN TRANSACTION;
+
+        EXEC @Trava = sys.sp_getapplock @Resource = @NomeTrava, @LockMode = 'Exclusive', @LockOwner = 'Transaction', @LockTimeout = 10000;
+        IF @Trava < 0
+        BEGIN
+            ROLLBACK TRANSACTION;
+            SET @Mensagem = N'Outra pessoa está conciliando esta conta agora. Tente de novo em alguns segundos.';
+            GOTO Fim;
+        END;
+
+        UPDATE l
+        SET l.SITUACAO = 'CONCILIADA',
+            l.MOTIVO = N'Conciliada manualmente com ' + CONVERT(NVARCHAR(10), @Qtd) + CASE WHEN @Qtd = 1 THEN N' movimento.' ELSE N' movimentos.' END,
+            l.DT_SITUACAO = @Agora, l.USUARIO_SITUACAO = @Usuario, l.DT_ALTERACAO = @Agora, l.USUARIO_ALTERACAO = @Usuario
+        FROM BANCO.Extrato_Linha l
+        WHERE l.ID_EXTRATO_LINHA = @IdExtratoLinha AND l.SITUACAO = 'PENDENTE';
+
+        IF @@ROWCOUNT = 0
+        BEGIN
+            ROLLBACK TRANSACTION;
+            SET @Mensagem = N'Esta linha acabou de ser alterada por outra pessoa. Atualize a tela.';
+            GOTO Fim;
+        END;
+
+        UPDATE m
+        SET m.CONCILIADO = 1, m.ID_EXTRATO_LINHA = @IdExtratoLinha, m.DT_ALTERACAO = @Agora, m.USUARIO_ALTERACAO = @Usuario
+        FROM BANCO.Movimento m
+        INNER JOIN #CM c ON c.ID_MOVIMENTO = m.ID_MOVIMENTO
+        WHERE m.CONCILIADO = 0 AND m.SITUACAO = 'ATIVO' AND m.ID_CONTA = @IdConta;
+
+        IF @@ROWCOUNT <> @Qtd
+        BEGIN
+            ROLLBACK TRANSACTION;
+            SET @Mensagem = N'Algum movimento acabou de ser alterado por outra pessoa. Atualize a tela.';
+            GOTO Fim;
+        END;
+
+        INSERT INTO SIS.Aviso_Confirmado (TABELA, ID_REGISTRO, CODIGO_REGRA, NIVEL, MENSAGEM, MOTIVO, ID_REFERENCIA, ID_USUARIO, USUARIO_CRIACAO)
+        SELECT N'BANCO.Extrato_Linha', @IdExtratoLinha, r.CODIGO, r.NIVEL, r.MENSAGEM, N'', r.ID_REFERENCIA, @IdUsuario, @Usuario
+        FROM #Regra r WHERE r.NIVEL = 'AVISO';
+
+        COMMIT TRANSACTION;
+
+        SET @Sucesso  = 1;
+        SET @Mensagem = N'Linha conciliada.';
+
+Fim:
+        SELECT @Sucesso AS SUCESSO, CAST(@Mensagem AS NVARCHAR(400)) AS MENSAGEM, CAST(@IdExtratoLinha AS BIGINT) AS ID,
+               CAST(@Qtd AS INT) AS QTD_MOVIMENTOS, CAST(@Soma AS DECIMAL(18,2)) AS SOMA, CAST(@ValorLinha AS DECIMAL(18,2)) AS VALOR_LINHA,
+               @Pendente AS PENDENTE, CAST(@Avisos AS NVARCHAR(MAX)) AS AVISOS;
+
+        DROP TABLE IF EXISTS #CM; DROP TABLE IF EXISTS #Regra;
+    END TRY
+    BEGIN CATCH
+        IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;
+
+        IF XACT_STATE() <> -1
+            INSERT INTO SIS.Log_Erro (ROTINA, ETAPA, NUMERO_ERRO, MENSAGEM, LINHA, DT_ERRO)
+            VALUES (@NomeProc, @EtapaAtual, ERROR_NUMBER(), ERROR_MESSAGE(), ERROR_LINE(), SYSDATETIME());
+
+        DROP TABLE IF EXISTS #CM; DROP TABLE IF EXISTS #Regra;
+
+        SELECT CAST(0 AS BIT) AS SUCESSO, CAST(N'Não foi possível conciliar. O erro foi registrado para análise.' AS NVARCHAR(400)) AS MENSAGEM,
+               CAST(@IdExtratoLinha AS BIGINT) AS ID, CAST(0 AS INT) AS QTD_MOVIMENTOS, CAST(NULL AS DECIMAL(18,2)) AS SOMA,
+               CAST(NULL AS DECIMAL(18,2)) AS VALOR_LINHA, CAST(0 AS BIT) AS PENDENTE, CAST(N'[]' AS NVARCHAR(MAX)) AS AVISOS;
+    END CATCH;
+END;
+GO
+
+-- =============================================================================
+-- Arquivo: sql/objetos/BANCO/BANCO.BANCO_Conciliacao_Situacao_Gravar.sql
+-- =============================================================================
+/*******************************************************************************
+  Objeto      : [BANCO].[BANCO_Conciliacao_Situacao_Gravar]
+  Autor       : Celso de Freitas
+  Refatorado  : Claude
+  Criação     : 30/11/2026
+  Descrição   : Muda a situação de uma ou mais linhas do extrato da mesma conta
+                (etapa 04i2b, aprovado em 30/11/2026). Tudo-ou-nada: se uma
+                linha não puder, nenhuma muda.
+                @Acao:
+                  DESFAZER  CONCILIADA › PENDENTE; os movimentos ligados ficam
+                            livres (CONCILIADO 0, sem linha); motivo
+                            obrigatório. Depois disso o movimento pode ser
+                            estornado ou alterado.
+                  IGNORAR   PENDENTE › IGNORADA; motivo obrigatório (também
+                            a devolução do banco em par: as duas linhas
+                            juntas, fn_BANCO_Conciliacao_Devolucoes).
+                  REABRIR   IGNORADA › PENDENTE ("voltar a pendente"); motivo
+                            opcional; linha anterior ao saldo inicial da conta
+                            não volta (é só histórico).
+                @Linhas: IDs separados por vírgula. O motivo fica em MOTIVO,
+                com quem e quando (DT_SITUACAO, USUARIO_SITUACAO); a mudança
+                dos movimentos fica na auditoria do BANCO.Movimento.
+                Uma conciliação por conta de cada vez (sp_getapplock).
+                Permissão: ALTERAR em BANCO_CONCILIACAO.
+                Devolve 1 linha: SUCESSO, MENSAGEM, QTD_LINHAS,
+                QTD_MOVIMENTOS (liberados no DESFAZER).
+  Changelog:
+    v1.0 (30/11/2026) - Criação (etapa 04i2b).
+
+  Homologação (LOCAL): ver sql/testes/BANCO/04i2_Homologacao_Conciliacao.sql.
+*******************************************************************************/
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
+CREATE OR ALTER PROCEDURE [BANCO].[BANCO_Conciliacao_Situacao_Gravar]
+    @IdUsuario  INT,
+    @Acao       VARCHAR(10),
+    @Linhas     NVARCHAR(MAX)  = NULL,
+    @Motivo     NVARCHAR(300)  = NULL
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET XACT_ABORT ON;
+
+    DECLARE @NomeProc    NVARCHAR(128) = N'[BANCO].[BANCO_Conciliacao_Situacao_Gravar]';
+    DECLARE @EtapaAtual  VARCHAR(100)  = 'Validação';
+    DECLARE @Sucesso     BIT           = 0;
+    DECLARE @Mensagem    NVARCHAR(400) = N'';
+    DECLARE @Usuario     NVARCHAR(100);
+    DECLARE @De          VARCHAR(10);
+    DECLARE @Para        VARCHAR(10);
+    DECLARE @Qtd         INT = 0;
+    DECLARE @QtdMov      INT = 0;
+    DECLARE @IdConta     INT;
+    DECLARE @Trava       INT;
+    DECLARE @NomeTrava   NVARCHAR(255);
+    DECLARE @Agora       DATETIME2(0) = SYSDATETIME();
+    DECLARE @Texto       NVARCHAR(400);
+
+    CREATE TABLE #SL (ID_EXTRATO_LINHA BIGINT NOT NULL PRIMARY KEY);
+
+    BEGIN TRY
+        SET @Acao   = UPPER(LTRIM(RTRIM(ISNULL(@Acao, ''))));
+        SET @Motivo = LTRIM(RTRIM(ISNULL(@Motivo, N'')));
+        SELECT @De = CASE @Acao WHEN 'DESFAZER' THEN 'CONCILIADA' WHEN 'IGNORAR' THEN 'PENDENTE' WHEN 'REABRIR' THEN 'IGNORADA' END,
+               @Para = CASE @Acao WHEN 'DESFAZER' THEN 'PENDENTE' WHEN 'IGNORAR' THEN 'IGNORADA' WHEN 'REABRIR' THEN 'PENDENTE' END;
+
+        INSERT INTO #SL (ID_EXTRATO_LINHA)
+        SELECT DISTINCT TRY_CONVERT(BIGINT, LTRIM(RTRIM(s.value)))
+        FROM STRING_SPLIT(ISNULL(@Linhas, N''), N',') s
+        WHERE TRY_CONVERT(BIGINT, LTRIM(RTRIM(s.value))) IS NOT NULL;
+        SET @Qtd = (SELECT COUNT(*) FROM #SL);
+
+        IF SIS.fn_SIS_Tem_Permissao(@IdUsuario, 'BANCO_CONCILIACAO', 'ALTERAR') = 0
+            SET @Mensagem = N'Você não tem permissão para conciliar extratos.';
+        IF @Mensagem = N'' AND @De IS NULL
+            SET @Mensagem = N'Ação inválida.';
+        IF @Mensagem = N'' AND @Qtd = 0
+            SET @Mensagem = N'Escolha pelo menos uma linha do extrato.';
+        IF @Mensagem = N'' AND @Acao IN ('DESFAZER', 'IGNORAR') AND LEN(@Motivo) < 3
+            SET @Mensagem = N'Informe o motivo.';
+        IF @Mensagem = N'' AND EXISTS (SELECT 1 FROM #SL s WHERE NOT EXISTS (SELECT 1 FROM BANCO.Extrato_Linha l WHERE l.ID_EXTRATO_LINHA = s.ID_EXTRATO_LINHA))
+            SET @Mensagem = N'Linha do extrato não encontrada.';
+        IF @Mensagem = N'' AND (SELECT COUNT(DISTINCT l.ID_CONTA) FROM #SL s INNER JOIN BANCO.Extrato_Linha l ON l.ID_EXTRATO_LINHA = s.ID_EXTRATO_LINHA) > 1
+            SET @Mensagem = N'Escolha linhas de uma conta só.';
+        IF @Mensagem = N'' AND EXISTS (SELECT 1 FROM #SL s INNER JOIN BANCO.Extrato_Linha l ON l.ID_EXTRATO_LINHA = s.ID_EXTRATO_LINHA WHERE l.SITUACAO <> @De)
+            SET @Mensagem = CASE @Acao WHEN 'DESFAZER' THEN N'Só linhas conciliadas podem ter a conciliação desfeita.'
+                                       WHEN 'IGNORAR'  THEN N'Só linhas pendentes podem ser ignoradas.'
+                                       ELSE N'Só linhas ignoradas podem voltar a pendente.' END;
+        IF @Mensagem = N'' AND @Acao = 'REABRIR'
+           AND EXISTS (SELECT 1 FROM #SL s INNER JOIN BANCO.Extrato_Linha l ON l.ID_EXTRATO_LINHA = s.ID_EXTRATO_LINHA
+                       INNER JOIN BANCO.Conta c ON c.ID_CONTA = l.ID_CONTA WHERE l.DT_LANCAMENTO < c.DT_SALDO_INICIAL)
+            SET @Mensagem = N'Linha anterior ao saldo inicial da conta não volta a pendente (é só histórico).';
+        IF @Mensagem <> N''
+            GOTO Fim;
+
+        SELECT TOP 1 @IdConta = l.ID_CONTA FROM #SL s INNER JOIN BANCO.Extrato_Linha l ON l.ID_EXTRATO_LINHA = s.ID_EXTRATO_LINHA;
+        SET @Texto = CASE @Acao WHEN 'DESFAZER' THEN N'Conciliação desfeita: ' + @Motivo
+                                WHEN 'IGNORAR'  THEN @Motivo
+                                ELSE N'Voltou a pendente' + CASE WHEN @Motivo <> N'' THEN N': ' + @Motivo ELSE N'.' END END;
+
+        ---------------------------------------------------------------------
+        -- Gravação (tudo-ou-nada)
+        ---------------------------------------------------------------------
+        SET @EtapaAtual = 'Gravação';
+        SET @Usuario   = ISNULL(SIS.fn_SIS_Usuario_Login(@IdUsuario), N'sistema');
+        SET @NomeTrava = N'BANCO_CONCILIACAO_' + CONVERT(NVARCHAR(12), @IdConta);
+
+        BEGIN TRANSACTION;
+
+        EXEC @Trava = sys.sp_getapplock @Resource = @NomeTrava, @LockMode = 'Exclusive', @LockOwner = 'Transaction', @LockTimeout = 10000;
+        IF @Trava < 0
+        BEGIN
+            ROLLBACK TRANSACTION;
+            SET @Mensagem = N'Outra pessoa está conciliando esta conta agora. Tente de novo em alguns segundos.';
+            GOTO Fim;
+        END;
+
+        IF @Acao = 'DESFAZER'
+        BEGIN
+            UPDATE m
+            SET m.CONCILIADO = 0, m.ID_EXTRATO_LINHA = NULL, m.DT_ALTERACAO = @Agora, m.USUARIO_ALTERACAO = @Usuario
+            FROM BANCO.Movimento m
+            INNER JOIN #SL s ON s.ID_EXTRATO_LINHA = m.ID_EXTRATO_LINHA;
+            SET @QtdMov = @@ROWCOUNT;
+        END;
+
+        UPDATE l
+        SET l.SITUACAO = @Para, l.MOTIVO = LEFT(@Texto, 400),
+            l.DT_SITUACAO = @Agora, l.USUARIO_SITUACAO = @Usuario, l.DT_ALTERACAO = @Agora, l.USUARIO_ALTERACAO = @Usuario
+        FROM BANCO.Extrato_Linha l
+        INNER JOIN #SL s ON s.ID_EXTRATO_LINHA = l.ID_EXTRATO_LINHA
+        WHERE l.SITUACAO = @De;
+
+        IF @@ROWCOUNT <> @Qtd
+        BEGIN
+            ROLLBACK TRANSACTION;
+            SET @QtdMov   = 0;
+            SET @Mensagem = N'Alguma linha acabou de ser alterada por outra pessoa. Atualize a tela.';
+            GOTO Fim;
+        END;
+
+        COMMIT TRANSACTION;
+
+        SET @Sucesso  = 1;
+        SET @Mensagem = CASE @Acao WHEN 'DESFAZER' THEN N'Conciliação desfeita.' WHEN 'IGNORAR' THEN N'Linha(s) ignorada(s).' ELSE N'Linha(s) de volta a pendente.' END;
+
+Fim:
+        SELECT @Sucesso AS SUCESSO, CAST(@Mensagem AS NVARCHAR(400)) AS MENSAGEM, CAST(@Qtd AS INT) AS QTD_LINHAS, CAST(@QtdMov AS INT) AS QTD_MOVIMENTOS;
+        DROP TABLE IF EXISTS #SL;
+    END TRY
+    BEGIN CATCH
+        IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;
+
+        IF XACT_STATE() <> -1
+            INSERT INTO SIS.Log_Erro (ROTINA, ETAPA, NUMERO_ERRO, MENSAGEM, LINHA, DT_ERRO)
+            VALUES (@NomeProc, @EtapaAtual, ERROR_NUMBER(), ERROR_MESSAGE(), ERROR_LINE(), SYSDATETIME());
+
+        DROP TABLE IF EXISTS #SL;
+
+        SELECT CAST(0 AS BIT) AS SUCESSO, CAST(N'Não foi possível gravar. O erro foi registrado para análise.' AS NVARCHAR(400)) AS MENSAGEM,
+               CAST(0 AS INT) AS QTD_LINHAS, CAST(0 AS INT) AS QTD_MOVIMENTOS;
+    END CATCH;
+END;
+GO
+
+-- =============================================================================
+-- Arquivo: sql/objetos/BANCO/BANCO.BANCO_Conciliacao_Aceitar_Altas.sql
+-- =============================================================================
+/*******************************************************************************
+  Objeto      : [BANCO].[BANCO_Conciliacao_Aceitar_Altas]
+  Autor       : Celso de Freitas
+  Refatorado  : Claude
+  Criação     : 30/11/2026
+  Descrição   : "Aceitar todas as sugestões de alta confiança" da tela Bancos ›
+                Conciliação (etapa 04i2b, sugestão aprovada em 30/11/2026).
+                Par aceito: candidato de CONFIANCA ALTA (mesma data ou mesmo
+                documento, BANCO.fn_BANCO_Conciliacao_Candidatos) e único
+                entre os de alta confiança dos dois lados (a linha só tem
+                esse movimento ALTA e o movimento só é ALTA dessa linha).
+                @SomenteConferir = 1: devolve os pares em PARES (JSON), para a
+                pessoa conferir. Ao gravar, @Pares ("linha:movimento" separados
+                por vírgula) limita aos pares que a pessoa deixou marcados;
+                vazio = todos. Cada par é conferido de novo na hora de
+                gravar; o que deixou de valer fica de fora. Tudo-ou-nada.
+                Uma conciliação por conta de cada vez (sp_getapplock).
+                Permissão: ALTERAR em BANCO_CONCILIACAO.
+                Devolve 1 linha: SUCESSO, MENSAGEM, ID_CONTA, QTD, PARES (JSON:
+                idExtratoLinha, idMovimento, data, valor, historico,
+                documento, dtMovimento, historicoMovimento, dias, docIgual).
+  Changelog:
+    v1.0 (30/11/2026) - Criação (etapa 04i2b).
+
+  Homologação (LOCAL): ver sql/testes/BANCO/04i2_Homologacao_Conciliacao.sql.
+*******************************************************************************/
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
+CREATE OR ALTER PROCEDURE [BANCO].[BANCO_Conciliacao_Aceitar_Altas]
+    @IdUsuario          INT,
+    @IdConta            INT,
+    @Pares              NVARCHAR(MAX)   = NULL,
+    @SomenteConferir    BIT             = 0
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET XACT_ABORT ON;
+
+    DECLARE @NomeProc    NVARCHAR(128) = N'[BANCO].[BANCO_Conciliacao_Aceitar_Altas]';
+    DECLARE @EtapaAtual  VARCHAR(100)  = 'Validação';
+    DECLARE @Sucesso     BIT           = 0;
+    DECLARE @Mensagem    NVARCHAR(400) = N'';
+    DECLARE @Usuario     NVARCHAR(100);
+    DECLARE @Qtd         INT = 0;
+    DECLARE @Json        NVARCHAR(MAX) = N'[]';
+    DECLARE @Tolerancia  INT = ISNULL(SIS.fn_SIS_Parametro_Inteiro('BANCO_CONCILIA_DIAS_TOLERANCIA'), 3);
+    DECLARE @Trava       INT;
+    DECLARE @NomeTrava   NVARCHAR(255);
+    DECLARE @Agora       DATETIME2(0) = SYSDATETIME();
+
+    CREATE TABLE #AA_Cand (ID_EXTRATO_LINHA BIGINT NOT NULL, ID_MOVIMENTO BIGINT NOT NULL, DIAS INT NOT NULL, DOC_IGUAL BIT NOT NULL,
+                           PRIMARY KEY (ID_EXTRATO_LINHA, ID_MOVIMENTO));
+    CREATE TABLE #AA_Par  (ID_EXTRATO_LINHA BIGINT NOT NULL PRIMARY KEY, ID_MOVIMENTO BIGINT NOT NULL UNIQUE, DIAS INT NOT NULL, DOC_IGUAL BIT NOT NULL);
+    CREATE TABLE #AA_Esc  (ID_EXTRATO_LINHA BIGINT NOT NULL, ID_MOVIMENTO BIGINT NOT NULL, PRIMARY KEY (ID_EXTRATO_LINHA, ID_MOVIMENTO));
+    CREATE TABLE #AA_Feito (ID_MOVIMENTO BIGINT NOT NULL PRIMARY KEY, ID_EXTRATO_LINHA BIGINT NOT NULL UNIQUE);
+
+    BEGIN TRY
+        IF @Tolerancia < 0 SET @Tolerancia = 0;
+
+        IF SIS.fn_SIS_Tem_Permissao(@IdUsuario, 'BANCO_CONCILIACAO', 'ALTERAR') = 0
+            SET @Mensagem = N'Você não tem permissão para conciliar extratos.';
+        IF @Mensagem = N'' AND NOT EXISTS (SELECT 1 FROM BANCO.Conta c
+                                            WHERE c.ID_CONTA = @IdConta AND c.ATIVO = 1 AND c.DT_EXCLUSAO IS NULL AND c.ID_BANCO IS NOT NULL)
+            SET @Mensagem = N'Conta não encontrada, desativada ou sem banco (caixa e permuta não têm extrato).';
+        IF @Mensagem <> N''
+            GOTO Fim;
+
+        SET @NomeTrava = N'BANCO_CONCILIACAO_' + CONVERT(NVARCHAR(12), @IdConta);
+        SET @Usuario   = ISNULL(SIS.fn_SIS_Usuario_Login(@IdUsuario), N'sistema');
+
+        -- pares escolhidos pela pessoa ("linha:movimento")
+        INSERT INTO #AA_Esc (ID_EXTRATO_LINHA, ID_MOVIMENTO)
+        SELECT DISTINCT TRY_CONVERT(BIGINT, LEFT(v.P, CHARINDEX(':', v.P) - 1)), TRY_CONVERT(BIGINT, SUBSTRING(v.P, CHARINDEX(':', v.P) + 1, 30))
+        FROM (SELECT P = LTRIM(RTRIM(s.value)) FROM STRING_SPLIT(ISNULL(@Pares, N''), N',') s) v
+        WHERE CHARINDEX(':', v.P) > 1
+          AND TRY_CONVERT(BIGINT, LEFT(v.P, CHARINDEX(':', v.P) - 1)) IS NOT NULL
+          AND TRY_CONVERT(BIGINT, SUBSTRING(v.P, CHARINDEX(':', v.P) + 1, 30)) IS NOT NULL;
+
+        IF ISNULL(@SomenteConferir, 0) = 0
+        BEGIN
+            SET @EtapaAtual = 'Gravação';
+            BEGIN TRANSACTION;
+            EXEC @Trava = sys.sp_getapplock @Resource = @NomeTrava, @LockMode = 'Exclusive', @LockOwner = 'Transaction', @LockTimeout = 10000;
+            IF @Trava < 0
+            BEGIN
+                ROLLBACK TRANSACTION;
+                SET @Mensagem = N'Outra pessoa está conciliando esta conta agora. Tente de novo em alguns segundos.';
+                GOTO Fim;
+            END;
+        END;
+
+        INSERT INTO #AA_Cand (ID_EXTRATO_LINHA, ID_MOVIMENTO, DIAS, DOC_IGUAL)
+        SELECT c.ID_EXTRATO_LINHA, c.ID_MOVIMENTO, c.DIAS, c.DOC_IGUAL
+        FROM BANCO.fn_BANCO_Conciliacao_Candidatos(@IdConta, @Tolerancia) c
+        WHERE c.CONFIANCA = 'ALTA';
+
+        INSERT INTO #AA_Par (ID_EXTRATO_LINHA, ID_MOVIMENTO, DIAS, DOC_IGUAL)
+        SELECT c.ID_EXTRATO_LINHA, c.ID_MOVIMENTO, c.DIAS, c.DOC_IGUAL
+        FROM #AA_Cand c
+        WHERE NOT EXISTS (SELECT 1 FROM #AA_Cand x WHERE x.ID_EXTRATO_LINHA = c.ID_EXTRATO_LINHA AND x.ID_MOVIMENTO <> c.ID_MOVIMENTO)
+          AND NOT EXISTS (SELECT 1 FROM #AA_Cand y WHERE y.ID_MOVIMENTO = c.ID_MOVIMENTO AND y.ID_EXTRATO_LINHA <> c.ID_EXTRATO_LINHA)
+          AND (NOT EXISTS (SELECT 1 FROM #AA_Esc)
+               OR EXISTS (SELECT 1 FROM #AA_Esc e WHERE e.ID_EXTRATO_LINHA = c.ID_EXTRATO_LINHA AND e.ID_MOVIMENTO = c.ID_MOVIMENTO));
+
+        IF ISNULL(@SomenteConferir, 0) = 1
+        BEGIN
+            SET @Qtd  = (SELECT COUNT(*) FROM #AA_Par);
+            SET @Json = ISNULL((SELECT p.ID_EXTRATO_LINHA AS idExtratoLinha, p.ID_MOVIMENTO AS idMovimento, l.DT_LANCAMENTO AS data, l.VALOR AS valor,
+                                       l.HISTORICO AS historico, l.DOCUMENTO AS documento, m.DT_MOVIMENTO AS dtMovimento, m.HISTORICO AS historicoMovimento,
+                                       p.DIAS AS dias, p.DOC_IGUAL AS docIgual
+                                FROM #AA_Par p
+                                INNER JOIN BANCO.Extrato_Linha l ON l.ID_EXTRATO_LINHA = p.ID_EXTRATO_LINHA
+                                INNER JOIN BANCO.Movimento m ON m.ID_MOVIMENTO = p.ID_MOVIMENTO
+                                ORDER BY l.DT_LANCAMENTO, l.ID_EXTRATO_LINHA
+                                FOR JSON PATH), N'[]');
+            SET @Sucesso  = 1;
+            SET @Mensagem = CASE WHEN @Qtd = 0 THEN N'Nenhuma sugestão de alta confiança para aceitar.'
+                                 ELSE CONVERT(NVARCHAR(10), @Qtd) + N' sugestões de alta confiança para conferir.' END;
+            GOTO Fim;
+        END;
+
+        IF NOT EXISTS (SELECT 1 FROM #AA_Par)
+        BEGIN
+            ROLLBACK TRANSACTION;
+            SET @Mensagem = N'Nenhuma sugestão de alta confiança para aceitar (pode ter sido conciliada por outra pessoa). Atualize a tela.';
+            GOTO Fim;
+        END;
+
+        UPDATE m
+        SET m.CONCILIADO = 1, m.ID_EXTRATO_LINHA = p.ID_EXTRATO_LINHA, m.DT_ALTERACAO = @Agora, m.USUARIO_ALTERACAO = @Usuario
+        OUTPUT inserted.ID_MOVIMENTO, inserted.ID_EXTRATO_LINHA INTO #AA_Feito (ID_MOVIMENTO, ID_EXTRATO_LINHA)
+        FROM BANCO.Movimento m
+        INNER JOIN #AA_Par p ON p.ID_MOVIMENTO = m.ID_MOVIMENTO
+        WHERE m.CONCILIADO = 0 AND m.SITUACAO = 'ATIVO';
+
+        UPDATE l
+        SET l.SITUACAO = 'CONCILIADA',
+            l.MOTIVO = N'Sugestão de alta confiança aceita (valor igual'
+                       + CASE WHEN p.DIAS = 0 THEN N', mesma data' ELSE N', ' + CONVERT(NVARCHAR(5), p.DIAS) + N' dia(s) de diferença' END
+                       + CASE WHEN p.DOC_IGUAL = 1 THEN N', mesmo documento' ELSE N'' END + N').',
+            l.DT_SITUACAO = @Agora, l.USUARIO_SITUACAO = @Usuario, l.DT_ALTERACAO = @Agora, l.USUARIO_ALTERACAO = @Usuario
+        FROM BANCO.Extrato_Linha l
+        INNER JOIN #AA_Feito f ON f.ID_EXTRATO_LINHA = l.ID_EXTRATO_LINHA
+        INNER JOIN #AA_Par p ON p.ID_EXTRATO_LINHA = l.ID_EXTRATO_LINHA
+        WHERE l.SITUACAO = 'PENDENTE';
+
+        IF @@ROWCOUNT <> (SELECT COUNT(*) FROM #AA_Feito)
+        BEGIN
+            ROLLBACK TRANSACTION;
+            SET @Mensagem = N'Alguma linha acabou de ser alterada por outra pessoa. Atualize a tela.';
+            GOTO Fim;
+        END;
+
+        SET @Qtd = (SELECT COUNT(*) FROM #AA_Feito);
+        COMMIT TRANSACTION;
+
+        SET @Sucesso  = 1;
+        SET @Mensagem = CONVERT(NVARCHAR(10), @Qtd) + N' linhas conciliadas pelas sugestões de alta confiança.';
+
+Fim:
+        SELECT @Sucesso AS SUCESSO, CAST(@Mensagem AS NVARCHAR(400)) AS MENSAGEM, CAST(@IdConta AS INT) AS ID_CONTA,
+               CAST(@Qtd AS INT) AS QTD, CAST(@Json AS NVARCHAR(MAX)) AS PARES;
+        DROP TABLE IF EXISTS #AA_Cand; DROP TABLE IF EXISTS #AA_Par; DROP TABLE IF EXISTS #AA_Esc; DROP TABLE IF EXISTS #AA_Feito;
+    END TRY
+    BEGIN CATCH
+        IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;
+
+        IF XACT_STATE() <> -1
+            INSERT INTO SIS.Log_Erro (ROTINA, ETAPA, NUMERO_ERRO, MENSAGEM, LINHA, DT_ERRO)
+            VALUES (@NomeProc, @EtapaAtual, ERROR_NUMBER(), ERROR_MESSAGE(), ERROR_LINE(), SYSDATETIME());
+
+        DROP TABLE IF EXISTS #AA_Cand; DROP TABLE IF EXISTS #AA_Par; DROP TABLE IF EXISTS #AA_Esc; DROP TABLE IF EXISTS #AA_Feito;
+
+        SELECT CAST(0 AS BIT) AS SUCESSO, CAST(N'Não foi possível conciliar. O erro foi registrado para análise.' AS NVARCHAR(400)) AS MENSAGEM,
+               CAST(@IdConta AS INT) AS ID_CONTA, CAST(0 AS INT) AS QTD, CAST(N'[]' AS NVARCHAR(MAX)) AS PARES;
+    END CATCH;
+END;
+GO
+
+-- =============================================================================
+-- Arquivo: sql/objetos/FIN/FIN.FIN_Baixa_Estornar.sql
+-- =============================================================================
+/*******************************************************************************
+  Objeto      : [FIN].[FIN_Baixa_Estornar]
+  Autor       : Celso de Freitas
+  Refatorado  : Claude
+  Criação     : 26/11/2026
+  Descrição   : Estorna uma baixa (etapa 04g, aprovado em 26/11/2026). Nada é
+                apagado: cada baixa estornada ganha uma baixa com os valores
+                negativos (ID_BAIXA_ESTORNADA) e o movimento bancário ganha um
+                movimento inverso; original e inverso ficam com SITUACAO
+                ESTORNADO (o saldo soma os dois e zera). Pagamento em lote (um
+                movimento para várias baixas) estorna inteiro, com a tarifa do
+                mesmo lote. A parcela volta ao saldo anterior (gatilho do saldo).
+                @DtEstorno (padrão hoje): data do estorno no banco/caixa;
+                confere trava de datas (motivo com LANCAR_RETROATIVO), mês
+                fechado (conta contábil) e caixa fechado nessa data.
+                Motivo obrigatório (vai em OBSERVACAO das baixas de estorno e
+                em SIS.Aviso_Confirmado, código ESTORNO).
+                @SomenteConferir = 1: devolve, sem gravar, quantas baixas e o
+                valor que serão estornados (prévia da tela).
+                Permissão: ESTORNAR em FIN_PAGAR / FIN_RECEBER.
+                Devolve SUCESSO, MENSAGEM, ID (baixa informada), QTD_BAIXAS,
+                VALOR (líquido estornado), PENDENTE, AVISOS.
+  Changelog:
+    v1.0 (26/11/2026) - Criação (etapa 04g).
+    v1.1 (30/11/2026) - Etapa 04i2b: BLOQUEIO CONCILIADO quando o movimento
+                        da baixa (ou a tarifa do mesmo lote) já foi
+                        conciliado com o extrato do banco: desfazer a
+                        conciliação antes (sugestão aprovada na 04i).
+
+  Homologação (LOCAL):
+    -- EXEC FIN.FIN_Baixa_Estornar @IdUsuario = 2, @IdBaixa = 1, @Motivo = N'Baixa em dobro', @SomenteConferir = 1;
+*******************************************************************************/
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
+CREATE OR ALTER PROCEDURE [FIN].[FIN_Baixa_Estornar]
+    @IdUsuario        INT,
+    @IdBaixa          BIGINT,
+    @Motivo           NVARCHAR(400)  = NULL,
+    @DtEstorno        DATE           = NULL,
+    @SomenteConferir  BIT            = 0
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET XACT_ABORT ON;
+
+    DECLARE @NomeProc     NVARCHAR(128) = N'[FIN].[FIN_Baixa_Estornar]';
+    DECLARE @EtapaAtual   VARCHAR(100)  = 'Validação';
+    DECLARE @Recusa       NVARCHAR(400) = N'';
+    DECLARE @Usuario      NVARCHAR(100);
+    DECLARE @Tipo         CHAR(1);
+    DECLARE @Item         VARCHAR(40);
+    DECLARE @IdMovimento  BIGINT;
+    DECLARE @IdLoteOrig   BIGINT;
+    DECLARE @OrigemLote   VARCHAR(30);
+    DECLARE @IdConta      INT;
+    DECLARE @Estornada    BIGINT;
+    DECLARE @IdLote       BIGINT;
+    DECLARE @Qtd          INT;
+    DECLARE @Valor        DECIMAL(18,2);
+    DECLARE @Avisos       NVARCHAR(MAX) = N'[]';
+    DECLARE @Pendente     BIT = 0;
+    DECLARE @PodeRetro    BIT;
+
+    CREATE TABLE #B (ID_BAIXA BIGINT NOT NULL PRIMARY KEY, ID_EMPRESA INT NULL, ID_PLANO_CONTA INT NULL, LIQUIDO DECIMAL(18,2) NOT NULL);
+    CREATE TABLE #M (ID_MOVIMENTO BIGINT NOT NULL PRIMARY KEY);
+    CREATE TABLE #Regra (ORDEM INT IDENTITY(1,1), CODIGO VARCHAR(40) NOT NULL, NIVEL VARCHAR(12) NOT NULL,
+                         MENSAGEM NVARCHAR(400) NOT NULL, ID_REFERENCIA BIGINT NULL, CAMPO VARCHAR(40) NOT NULL DEFAULT (''));
+
+    BEGIN TRY
+        SET @Motivo    = LTRIM(RTRIM(ISNULL(@Motivo, N'')));
+        SET @DtEstorno = ISNULL(@DtEstorno, CONVERT(DATE, SYSDATETIME()));
+
+        SELECT @Tipo = l.TIPO, @IdMovimento = b.ID_MOVIMENTO, @IdLoteOrig = b.ID_LOTE, @IdConta = b.ID_CONTA, @Estornada = b.ID_BAIXA_ESTORNADA
+        FROM FIN.Baixa b
+        INNER JOIN FIN.Parcela p    ON p.ID_PARCELA = b.ID_PARCELA
+        INNER JOIN FIN.Lancamento l ON l.ID_LANCAMENTO = p.ID_LANCAMENTO
+        WHERE b.ID_BAIXA = @IdBaixa;
+        SET @Item = CASE @Tipo WHEN 'P' THEN 'FIN_PAGAR' ELSE 'FIN_RECEBER' END;
+        SELECT @OrigemLote = x.ORIGEM FROM SIS.Lote x WHERE x.ID_LOTE = @IdLoteOrig;
+
+        IF @Tipo IS NULL
+            SET @Recusa = N'Baixa não encontrada.';
+        IF @Recusa = N'' AND SIS.fn_SIS_Tem_Permissao(@IdUsuario, @Item, 'ESTORNAR') = 0
+            SET @Recusa = N'Você não tem permissão para estornar baixas.';
+        IF @Recusa = N'' AND @Estornada IS NOT NULL
+            SET @Recusa = N'Este registro já é um estorno.';
+        IF @Recusa = N'' AND EXISTS (SELECT 1 FROM FIN.Baixa x WHERE x.ID_BAIXA_ESTORNADA = @IdBaixa)
+            SET @Recusa = N'Esta baixa já foi estornada.';
+        IF @Recusa = N'' AND @SomenteConferir = 0 AND LEN(@Motivo) < 5
+            SET @Recusa = N'Informe o motivo do estorno.';
+
+        IF @Recusa <> N''
+        BEGIN
+            SELECT CAST(0 AS BIT) AS SUCESSO, CAST(@Recusa AS NVARCHAR(400)) AS MENSAGEM, @IdBaixa AS ID, 0 AS QTD_BAIXAS,
+                   CAST(0 AS DECIMAL(18,2)) AS VALOR, CAST(0 AS BIT) AS PENDENTE, CAST(N'[]' AS NVARCHAR(MAX)) AS AVISOS;
+            DROP TABLE IF EXISTS #B; DROP TABLE IF EXISTS #M; DROP TABLE IF EXISTS #Regra;
+            RETURN;
+        END;
+
+        -- o que vai junto: as baixas do mesmo movimento (pagamento em lote) ainda não estornadas
+        INSERT INTO #B (ID_BAIXA, ID_EMPRESA, ID_PLANO_CONTA, LIQUIDO)
+        SELECT b.ID_BAIXA, l.ID_EMPRESA, l.ID_PLANO_CONTA, b.VALOR_LIQUIDO
+        FROM FIN.Baixa b
+        INNER JOIN FIN.Parcela p    ON p.ID_PARCELA = b.ID_PARCELA
+        INNER JOIN FIN.Lancamento l ON l.ID_LANCAMENTO = p.ID_LANCAMENTO
+        WHERE (b.ID_BAIXA = @IdBaixa OR (@IdMovimento IS NOT NULL AND b.ID_MOVIMENTO = @IdMovimento))
+          AND b.ID_BAIXA_ESTORNADA IS NULL
+          AND NOT EXISTS (SELECT 1 FROM FIN.Baixa x WHERE x.ID_BAIXA_ESTORNADA = b.ID_BAIXA);
+
+        -- movimentos: o da baixa e a tarifa do mesmo lote de baixa
+        INSERT INTO #M (ID_MOVIMENTO)
+        SELECT m.ID_MOVIMENTO
+        FROM BANCO.Movimento m
+        WHERE m.SITUACAO = 'ATIVO'
+          AND (m.ID_MOVIMENTO = @IdMovimento
+               OR (@OrigemLote = 'BAIXA' AND m.ID_LOTE = @IdLoteOrig AND m.TIPO = 'TARIFA'));
+
+        SELECT @Qtd = COUNT(*), @Valor = SUM(LIQUIDO) FROM #B;
+
+        -- regras na data do estorno
+        SET @PodeRetro = SIS.fn_SIS_Tem_Permissao(@IdUsuario, @Item, 'LANCAR_RETROATIVO');
+        IF FIN.fn_FIN_Data_Recusa('BAIXA', @DtEstorno) <> N''
+            INSERT INTO #Regra (CODIGO, NIVEL, MENSAGEM, CAMPO)
+            VALUES ('DATA_BAIXA', CASE WHEN @PodeRetro = 1 THEN 'MOTIVO' ELSE 'BLOQUEIO' END, FIN.fn_FIN_Data_Recusa('BAIXA', @DtEstorno), 'dtEstorno');
+
+        IF BANCO.fn_BANCO_Caixa_Recusa(@IdConta, @DtEstorno) <> N''
+            INSERT INTO #Regra (CODIGO, NIVEL, MENSAGEM, CAMPO) VALUES ('CAIXA_FECHADO', 'BLOQUEIO', BANCO.fn_BANCO_Caixa_Recusa(@IdConta, @DtEstorno), 'dtEstorno');
+
+        INSERT INTO #Regra (CODIGO, NIVEL, MENSAGEM, CAMPO)
+        SELECT TOP 1 'MES_FECHADO', 'BLOQUEIO',
+               N'O mês ' + RIGHT('0' + CONVERT(NVARCHAR(2), MONTH(m.MES)), 2) + N'/' + CONVERT(NVARCHAR(4), YEAR(m.MES)) + N' está fechado (conta contábil).', 'dtEstorno'
+        FROM #B b
+        INNER JOIN FIN.Mes_Fechado m  ON m.ID_EMPRESA = b.ID_EMPRESA AND m.MES = DATEFROMPARTS(YEAR(@DtEstorno), MONTH(@DtEstorno), 1) AND m.FECHADO = 1
+        INNER JOIN CAD.Plano_Conta pc ON pc.ID_PLANO_CONTA = b.ID_PLANO_CONTA AND pc.CONTABIL = 1;
+
+        IF EXISTS (SELECT 1 FROM BANCO.Movimento m INNER JOIN #M x ON x.ID_MOVIMENTO = m.ID_MOVIMENTO WHERE m.CONCILIADO = 1)
+            INSERT INTO #Regra (CODIGO, NIVEL, MENSAGEM, CAMPO)
+            VALUES ('CONCILIADO', 'BLOQUEIO', N'O movimento desta baixa já foi conciliado com o extrato do banco: desfaça a conciliação (Bancos › Conciliação) antes de estornar.', '');
+
+        IF @Qtd > 1
+            INSERT INTO #Regra (CODIGO, NIVEL, MENSAGEM, CAMPO)
+            VALUES ('ESTORNO_LOTE', 'INFO', N'Esta baixa faz parte de um pagamento em lote: as ' + CONVERT(NVARCHAR(10), @Qtd)
+                    + N' baixas do mesmo movimento serão estornadas juntas (' + FORMAT(@Valor, 'N2', 'pt-BR') + N').', '');
+
+        SET @Avisos = ISNULL((SELECT r.CODIGO AS codigo, r.NIVEL AS nivel, r.MENSAGEM AS mensagem, r.ID_REFERENCIA AS idReferencia, r.CAMPO AS campo
+                              FROM #Regra r ORDER BY CASE r.NIVEL WHEN 'BLOQUEIO' THEN 0 WHEN 'MOTIVO' THEN 1 ELSE 2 END, r.ORDEM
+                              FOR JSON PATH, INCLUDE_NULL_VALUES), N'[]');
+
+        IF EXISTS (SELECT 1 FROM #Regra WHERE NIVEL = 'BLOQUEIO')
+        BEGIN
+            SELECT TOP 1 @Recusa = r.MENSAGEM FROM #Regra r WHERE r.NIVEL = 'BLOQUEIO' ORDER BY r.ORDEM;
+            SELECT CAST(0 AS BIT) AS SUCESSO, CAST(@Recusa AS NVARCHAR(400)) AS MENSAGEM, @IdBaixa AS ID, @Qtd AS QTD_BAIXAS,
+                   @Valor AS VALOR, CAST(0 AS BIT) AS PENDENTE, CAST(@Avisos AS NVARCHAR(MAX)) AS AVISOS;
+            DROP TABLE IF EXISTS #B; DROP TABLE IF EXISTS #M; DROP TABLE IF EXISTS #Regra;
+            RETURN;
+        END;
+
+        IF @SomenteConferir = 1
+        BEGIN
+            SELECT CAST(1 AS BIT) AS SUCESSO, CAST(N'Prévia do estorno.' AS NVARCHAR(400)) AS MENSAGEM, @IdBaixa AS ID, @Qtd AS QTD_BAIXAS,
+                   @Valor AS VALOR, CAST(CASE WHEN EXISTS (SELECT 1 FROM #Regra WHERE NIVEL = 'MOTIVO') THEN 1 ELSE 0 END AS BIT) AS PENDENTE,
+                   CAST(@Avisos AS NVARCHAR(MAX)) AS AVISOS;
+            DROP TABLE IF EXISTS #B; DROP TABLE IF EXISTS #M; DROP TABLE IF EXISTS #Regra;
+            RETURN;
+        END;
+
+        ---------------------------------------------------------------------
+        -- Gravação
+        ---------------------------------------------------------------------
+        SET @Usuario = SIS.fn_SIS_Usuario_Login(@IdUsuario);
+        SET @EtapaAtual = 'Gravação';
+        BEGIN TRANSACTION;
+
+        EXEC SIS.SIS_Lote_Gerar @IdUsuario = @IdUsuario, @Origem = 'ESTORNO_BAIXA', @Descricao = @Motivo,
+             @TabelaReferencia = N'FIN.Baixa', @IdReferencia = @IdBaixa, @IdLote = @IdLote OUTPUT;
+
+        -- concorrência: alguém estornou no meio
+        IF EXISTS (SELECT 1 FROM #B b INNER JOIN FIN.Baixa x WITH (UPDLOCK, HOLDLOCK) ON x.ID_BAIXA_ESTORNADA = b.ID_BAIXA)
+        BEGIN
+            ROLLBACK TRANSACTION;
+            SELECT CAST(0 AS BIT) AS SUCESSO, CAST(N'A baixa foi estornada por outra pessoa. Abra a ficha de novo.' AS NVARCHAR(400)) AS MENSAGEM,
+                   @IdBaixa AS ID, 0 AS QTD_BAIXAS, CAST(0 AS DECIMAL(18,2)) AS VALOR, CAST(0 AS BIT) AS PENDENTE, CAST(@Avisos AS NVARCHAR(MAX)) AS AVISOS;
+            DROP TABLE IF EXISTS #B; DROP TABLE IF EXISTS #M; DROP TABLE IF EXISTS #Regra;
+            RETURN;
+        END;
+
+        DECLARE @Mov TABLE (ID_ORIGINAL BIGINT NOT NULL, ID_INVERSO BIGINT NOT NULL);
+
+        MERGE BANCO.Movimento AS t
+        USING (SELECT m.ID_MOVIMENTO, m.ID_CONTA, m.VALOR, m.TIPO, m.HISTORICO, m.DOCUMENTO
+               FROM BANCO.Movimento m INNER JOIN #M x ON x.ID_MOVIMENTO = m.ID_MOVIMENTO) AS s
+        ON 1 = 0
+        WHEN NOT MATCHED THEN
+            INSERT (ID_CONTA, DT_MOVIMENTO, VALOR, TIPO, HISTORICO, DOCUMENTO, SITUACAO, ID_LOTE, USUARIO_CRIACAO)
+            VALUES (s.ID_CONTA, @DtEstorno, -s.VALOR, s.TIPO, LEFT(N'Estorno: ' + s.HISTORICO, 200), s.DOCUMENTO, 'ESTORNADO', @IdLote, ISNULL(@Usuario, N'sistema'))
+        OUTPUT s.ID_MOVIMENTO, inserted.ID_MOVIMENTO INTO @Mov (ID_ORIGINAL, ID_INVERSO);
+
+        UPDATE m
+           SET m.SITUACAO = 'ESTORNADO', m.DT_ALTERACAO = SYSDATETIME(), m.USUARIO_ALTERACAO = @Usuario
+        FROM BANCO.Movimento m INNER JOIN #M x ON x.ID_MOVIMENTO = m.ID_MOVIMENTO;
+
+        INSERT INTO FIN.Baixa (ID_PARCELA, DT_PAGAMENTO, ID_CONTA, FORMA, VALOR_PRINCIPAL, JUROS, MULTA, CORRECAO, DESCONTO, ABATIMENTO,
+                               TARIFA, RETENCAO, ID_MOVIMENTO, COMPENSADO, DT_COMPENSACAO, ID_BAIXA_ESTORNADA, OBSERVACAO, ID_LOTE, USUARIO_CRIACAO)
+        SELECT b.ID_PARCELA, @DtEstorno, b.ID_CONTA, b.FORMA, -b.VALOR_PRINCIPAL, -b.JUROS, -b.MULTA, -b.CORRECAO, -b.DESCONTO, -b.ABATIMENTO,
+               -b.TARIFA, -b.RETENCAO, mv.ID_INVERSO, b.COMPENSADO, b.DT_COMPENSACAO, b.ID_BAIXA, LEFT(N'Estorno: ' + @Motivo, 400), @IdLote, ISNULL(@Usuario, N'sistema')
+        FROM FIN.Baixa b
+        INNER JOIN #B x ON x.ID_BAIXA = b.ID_BAIXA
+        LEFT  JOIN @Mov mv ON mv.ID_ORIGINAL = b.ID_MOVIMENTO;
+
+        INSERT INTO SIS.Aviso_Confirmado (TABELA, ID_REGISTRO, CODIGO_REGRA, NIVEL, MENSAGEM, MOTIVO, ID_REFERENCIA, ID_USUARIO, USUARIO_CRIACAO)
+        SELECT N'FIN.Baixa', b.ID_BAIXA, 'ESTORNO', 'MOTIVO', N'Baixa estornada em ' + CONVERT(NVARCHAR(10), @DtEstorno, 103) + N'.', @Motivo, NULL, @IdUsuario, ISNULL(@Usuario, N'sistema')
+        FROM #B b
+        UNION ALL
+        SELECT N'FIN.Baixa', @IdBaixa, r.CODIGO, r.NIVEL, r.MENSAGEM, @Motivo, NULL, @IdUsuario, ISNULL(@Usuario, N'sistema')
+        FROM #Regra r WHERE r.NIVEL = 'MOTIVO';
+
+        EXEC SIS.SIS_Lote_Concluir @IdLote = @IdLote, @QtdRegistros = @Qtd;
+
+        COMMIT TRANSACTION;
+
+        SELECT CAST(1 AS BIT) AS SUCESSO,
+               CAST(CASE WHEN @Qtd = 1 THEN N'Baixa estornada.' ELSE CONVERT(NVARCHAR(10), @Qtd) + N' baixas estornadas.' END AS NVARCHAR(400)) AS MENSAGEM,
+               @IdBaixa AS ID, @Qtd AS QTD_BAIXAS, @Valor AS VALOR, CAST(0 AS BIT) AS PENDENTE, CAST(@Avisos AS NVARCHAR(MAX)) AS AVISOS;
+
+        DROP TABLE IF EXISTS #B; DROP TABLE IF EXISTS #M; DROP TABLE IF EXISTS #Regra;
+    END TRY
+    BEGIN CATCH
+        IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;
+
+        IF XACT_STATE() <> -1
+            INSERT INTO SIS.Log_Erro (ROTINA, ETAPA, NUMERO_ERRO, MENSAGEM, LINHA, DT_ERRO)
+            VALUES (@NomeProc, @EtapaAtual, ERROR_NUMBER(), ERROR_MESSAGE(), ERROR_LINE(), SYSDATETIME());
+
+        DROP TABLE IF EXISTS #B; DROP TABLE IF EXISTS #M; DROP TABLE IF EXISTS #Regra;
+
+        SELECT CAST(0 AS BIT) AS SUCESSO, CAST(N'Não foi possível estornar a baixa. O erro foi registrado para análise.' AS NVARCHAR(400)) AS MENSAGEM,
+               @IdBaixa AS ID, 0 AS QTD_BAIXAS, CAST(0 AS DECIMAL(18,2)) AS VALOR, CAST(0 AS BIT) AS PENDENTE, CAST(N'[]' AS NVARCHAR(MAX)) AS AVISOS;
     END CATCH;
 END;
 GO

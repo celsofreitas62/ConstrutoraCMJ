@@ -22,6 +22,10 @@
                 VALOR (líquido estornado), PENDENTE, AVISOS.
   Changelog:
     v1.0 (26/11/2026) - Criação (etapa 04g).
+    v1.1 (30/11/2026) - Etapa 04i2b: BLOQUEIO CONCILIADO quando o movimento
+                        da baixa (ou a tarifa do mesmo lote) já foi
+                        conciliado com o extrato do banco: desfazer a
+                        conciliação antes (sugestão aprovada na 04i).
 
   Homologação (LOCAL):
     -- EXEC FIN.FIN_Baixa_Estornar @IdUsuario = 2, @IdBaixa = 1, @Motivo = N'Baixa em dobro', @SomenteConferir = 1;
@@ -130,6 +134,10 @@ BEGIN
         FROM #B b
         INNER JOIN FIN.Mes_Fechado m  ON m.ID_EMPRESA = b.ID_EMPRESA AND m.MES = DATEFROMPARTS(YEAR(@DtEstorno), MONTH(@DtEstorno), 1) AND m.FECHADO = 1
         INNER JOIN CAD.Plano_Conta pc ON pc.ID_PLANO_CONTA = b.ID_PLANO_CONTA AND pc.CONTABIL = 1;
+
+        IF EXISTS (SELECT 1 FROM BANCO.Movimento m INNER JOIN #M x ON x.ID_MOVIMENTO = m.ID_MOVIMENTO WHERE m.CONCILIADO = 1)
+            INSERT INTO #Regra (CODIGO, NIVEL, MENSAGEM, CAMPO)
+            VALUES ('CONCILIADO', 'BLOQUEIO', N'O movimento desta baixa já foi conciliado com o extrato do banco: desfaça a conciliação (Bancos › Conciliação) antes de estornar.', '');
 
         IF @Qtd > 1
             INSERT INTO #Regra (CODIGO, NIVEL, MENSAGEM, CAMPO)

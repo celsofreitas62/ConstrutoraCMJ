@@ -257,11 +257,14 @@ ORDEM_04I = ['objetos/BANCO/BANCO.Extrato_Arquivo.sql', 'objetos/BANCO/BANCO.Ext
              'objetos/FIN/Carga_FIN_Parametro.sql', 'objetos/FIN/Carga_FIN_Item.sql',
              'objetos/BANCO/BANCO.fn_BANCO_Conta_Identificar.sql', 'objetos/BANCO/BANCO.fn_BANCO_Conciliacao_Candidatos.sql',
              'objetos/BANCO/BANCO.BANCO_Conciliacao_Auto_Aplicar.sql', 'objetos/BANCO/BANCO.BANCO_Conciliacao_Automatica.sql',
-             'objetos/BANCO/BANCO.BANCO_Extrato_Importar.sql', 'objetos/SIS/SIS.rl_sistemacmj_api.sql']
+             'objetos/BANCO/BANCO.BANCO_Extrato_Importar.sql', 'objetos/BANCO/BANCO.fn_BANCO_Conciliacao_Devolucoes.sql',
+             'objetos/BANCO/BANCO.BANCO_Conciliacao_Confirmar.sql', 'objetos/BANCO/BANCO.BANCO_Conciliacao_Situacao_Gravar.sql',
+             'objetos/BANCO/BANCO.BANCO_Conciliacao_Aceitar_Altas.sql', 'objetos/FIN/FIN.FIN_Baixa_Estornar.sql',
+             'objetos/SIS/SIS.rl_sistemacmj_api.sql']
 PARTE = sys.argv[1] if len(sys.argv) > 1 else '02a'
 
 ORDEM = {'02a': ORDEM_02A, '02b': ORDEM_02B, '02b2': ORDEM_02B2, '02c': ORDEM_02C, '02d': ORDEM_02D, '03a': ORDEM_03A, '03c': ORDEM_03C, '03c_mig': ORDEM_03C_MIG, '03c2': ORDEM_03C2, '03c2b': ORDEM_03C2B, '03d': ORDEM_03D, '03g': ORDEM_03G, '03h': ORDEM_03H, '04a': ORDEM_04A, '04b': ORDEM_04B, '04b2': ORDEM_04B2, '04c': ORDEM_04C, '04c2': ORDEM_04C2, '04d': ORDEM_04D, '04d2': ORDEM_04D2, '04e': ORDEM_04E, '04f': ORDEM_04F, '04f2a': ORDEM_04F2A, '04f2c': ORDEM_04F2C, '04f2d': ORDEM_04F2D, '04f2e': ORDEM_04F2E, '04g': ORDEM_04G, '04g5': ORDEM_04G5, '04h': ORDEM_04H, '04h4': ORDEM_04H4, 'p28b': ORDEM_P28B, 'p28c': ORDEM_P28C, 'p28d': ORDEM_P28D, '04i': ORDEM_04I}[PARTE]
-TITULO = {'04i': '04i - conciliacao pelo OFX: importacao do extrato (conta identificada pelo arquivo, arquivo e linhas repetidos recusados), conciliacao automatica (par unico dos dois lados), tela BANCO_CONCILIACAO e parametros; banco continua 2.8 ate a publicacao',
+TITULO = {'04i': '04i - conciliacao pelo OFX: importacao do extrato (conta identificada pelo arquivo, arquivo e linhas repetidos recusados), conciliacao automatica (par unico dos dois lados), confirmar/desfazer/ignorar, aceitar as de alta confianca, devolucao em par, estorno de baixa conciliada travado, tela BANCO_CONCILIACAO e parametros; banco continua 2.8 ate a publicacao',
           'p28d': 'P28d - nota da versao 2.8 e registro da versao do banco; banco 2.8',
           'p28c': 'P28c - referencia da venda do Access em cada lancamento migrado (FIN.Lancamento_Venda_Access) e na ficha do lancamento; banco continua 2.7 ate a P28d',
           'p28b': 'P28b - ambiente de teste (homologacao na CMJ): parametros AMBIENTE, AMBIENTE_TESTE_EMAILS e AMBIENTE_TESTE_DICAS, e-mails desviados com aviso no topo e dicas de configuracao por tipo (SIS.Email_Tipo_Dica); banco continua 2.7 ate a P28d',

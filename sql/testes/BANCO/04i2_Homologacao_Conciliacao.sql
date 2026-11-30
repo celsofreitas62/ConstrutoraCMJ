@@ -7,6 +7,11 @@
                 parâmetro desligado; botão "Conciliar automaticamente";
                 importação conciliando sozinha; permissão; conta sem banco;
                 DENY da rotina interna para a API.
+                v1.1 (04i2b): aceitar as sugestões de alta confiança (prévia e
+                pares escolhidos), confirmar com um ou mais movimentos (soma,
+                já conciliado, data distante com aviso), desfazer, ignorar,
+                voltar a pendente (e a linha antiga que não volta), devolução
+                em par e estorno de baixa travado com movimento conciliado.
   Autor       : Celso de Freitas / Refatorado: Claude
   Criação     : 30/11/2026 (v1.0). Roda no SISTEMACMJ_LOCAL e no banco do MASTER
                 (sem empresa ou sem o usuário de teste, os casos com dados
@@ -20,6 +25,12 @@ DECLARE @i TABLE (SUCESSO BIT, MENSAGEM NVARCHAR(400), ID BIGINT, ID_CONTA INT, 
                   QTD_REPETIDAS INT, QTD_ANTES_SALDO INT, SALDO_BANCO DECIMAL(18,2), DT_SALDO DATE, SALDO_SISTEMA DECIMAL(18,2), PENDENTE BIT,
                   AVISOS NVARCHAR(MAX), CONTAS NVARCHAR(MAX), QTD_CONCILIADAS INT, QTD_SUGESTOES INT, QTD_SEM_PAR INT);
 DECLARE @a TABLE (SUCESSO BIT, MENSAGEM NVARCHAR(400), ID_CONTA INT, QTD_CONCILIADAS INT, QTD_SUGESTOES INT, QTD_SEM_PAR INT);
+DECLARE @h TABLE (SUCESSO BIT, MENSAGEM NVARCHAR(400), ID_CONTA INT, QTD INT, PARES NVARCHAR(MAX));
+DECLARE @c TABLE (SUCESSO BIT, MENSAGEM NVARCHAR(400), ID BIGINT, QTD_MOVIMENTOS INT, SOMA DECIMAL(18,2), VALOR_LINHA DECIMAL(18,2), PENDENTE BIT, AVISOS NVARCHAR(MAX));
+DECLARE @s TABLE (SUCESSO BIT, MENSAGEM NVARCHAR(400), QTD_LINHAS INT, QTD_MOVIMENTOS INT);
+DECLARE @e TABLE (SUCESSO BIT, MENSAGEM NVARCHAR(400), ID BIGINT, QTD_BAIXAS INT, VALOR DECIMAL(18,2), PENDENTE BIT, AVISOS NVARCHAR(MAX));
+DECLARE @M12 BIGINT, @M13 BIGINT, @LF BIGINT, @LG BIGINT, @LJ BIGINT, @LK BIGINT, @LP BIGINT, @LQ BIGINT, @LR BIGINT, @LS BIGINT, @Baixa BIGINT, @MovBaixa BIGINT;
+DECLARE @Lst NVARCHAR(200);
 DECLARE @Fin INT = (SELECT ID_USUARIO FROM SIS.Usuario WHERE LOGIN = 'teste.tela04a');
 DECLARE @Hoje DATE = CONVERT(DATE, SYSDATETIME());
 DECLARE @Empresa INT, @Sicredi INT, @Cta INT, @Cx INT, @Arq BIGINT, @L NVARCHAR(MAX);
@@ -29,9 +40,11 @@ DECLARE @Auto NVARCHAR(4000) = (SELECT VALOR FROM SIS.Parametro WHERE CHAVE = 'B
 DECLARE @Tol  NVARCHAR(4000) = (SELECT VALOR FROM SIS.Parametro WHERE CHAVE = 'BANCO_CONCILIA_DIAS_TOLERANCIA');
 
 -- estrutura
-INSERT @r SELECT N'função e procedures da conciliação automática', N'3', CAST(COUNT(*) AS NVARCHAR(5)) FROM sys.objects
+INSERT @r SELECT N'funções e procedures da conciliação', N'6', CAST(COUNT(*) AS NVARCHAR(5)) FROM sys.objects
        WHERE object_id IN (OBJECT_ID('BANCO.fn_BANCO_Conciliacao_Candidatos'), OBJECT_ID('BANCO.BANCO_Conciliacao_Auto_Aplicar'),
-                           OBJECT_ID('BANCO.BANCO_Conciliacao_Automatica'));
+                           OBJECT_ID('BANCO.BANCO_Conciliacao_Automatica'), OBJECT_ID('BANCO.BANCO_Conciliacao_Confirmar'),
+                           OBJECT_ID('BANCO.BANCO_Conciliacao_Situacao_Gravar'), OBJECT_ID('BANCO.BANCO_Conciliacao_Aceitar_Altas'));
+INSERT @r SELECT N'função da devolução em par', N'1', CAST(COUNT(*) AS NVARCHAR(5)) FROM sys.objects WHERE object_id = OBJECT_ID('BANCO.fn_BANCO_Conciliacao_Devolucoes');
 INSERT @r SELECT N'rotina interna negada para a API', N'1', CAST(COUNT(*) AS NVARCHAR(5)) FROM sys.database_permissions p
        WHERE p.major_id = OBJECT_ID('BANCO.BANCO_Conciliacao_Auto_Aplicar') AND p.state = 'D' AND p.permission_name = 'EXECUTE'
          AND p.grantee_principal_id = DATABASE_PRINCIPAL_ID('rl_sistemacmj_api');
@@ -157,6 +170,143 @@ BEGIN
                           CASE WHEN MENSAGEM LIKE N'%conciliadas automaticamente%' THEN 1 ELSE 0 END) FROM @i); DELETE @i;
     INSERT @r SELECT N'M11 conciliado pela importação', N'1', (SELECT CAST(CAST(CONCILIADO AS INT) AS NVARCHAR(5)) FROM BANCO.Movimento WHERE ID_MOVIMENTO = @M11);
 
+    -------------------------------------------------------------------------
+    -- 04i2b
+    -------------------------------------------------------------------------
+    SELECT @LF = MAX(CASE WHEN FITID = 'F' THEN ID_EXTRATO_LINHA END), @LG = MAX(CASE WHEN FITID = 'G' THEN ID_EXTRATO_LINHA END),
+           @LJ = MAX(CASE WHEN FITID = 'J' THEN ID_EXTRATO_LINHA END), @LK = MAX(CASE WHEN FITID = 'K' THEN ID_EXTRATO_LINHA END)
+    FROM BANCO.Extrato_Linha WHERE ID_EXTRATO_ARQUIVO = @Arq;
+
+    -- aceitar as de alta confiança: E-M3 (mesma data) e J-M10; H fica de fora (M8 e M9 são de alta confiança)
+    INSERT @h EXEC BANCO.BANCO_Conciliacao_Aceitar_Altas @IdUsuario = @Fin, @IdConta = @Cta, @SomenteConferir = 1;
+    INSERT @r SELECT N'altas: prévia com E-M3 e J-M10', N'1/2/1/1/0',
+           (SELECT CONCAT(CAST(SUCESSO AS INT), '/', QTD, '/', CASE WHEN PARES LIKE CONCAT('%"idExtratoLinha":', @LE, ',"idMovimento":', @M3, '%') THEN 1 ELSE 0 END, '/',
+                          CASE WHEN PARES LIKE CONCAT('%"idExtratoLinha":', @LJ, ',"idMovimento":', @M10, '%') THEN 1 ELSE 0 END, '/',
+                          CASE WHEN PARES LIKE CONCAT('%"idExtratoLinha":', @LH, '%') THEN 1 ELSE 0 END) FROM @h); DELETE @h;
+    SET @Lst = CONCAT(@LE, ':', @M3);
+    INSERT @h EXEC BANCO.BANCO_Conciliacao_Aceitar_Altas @IdUsuario = @Fin, @IdConta = @Cta, @Pares = @Lst;
+    INSERT @r SELECT N'altas: grava só o par deixado marcado', N'1/1/CONCILIADA/PENDENTE',
+           (SELECT CONCAT(CAST(SUCESSO AS INT), '/', QTD, '/', (SELECT SITUACAO FROM BANCO.Extrato_Linha WHERE ID_EXTRATO_LINHA = @LE), '/',
+                          (SELECT SITUACAO FROM BANCO.Extrato_Linha WHERE ID_EXTRATO_LINHA = @LJ)) FROM @h); DELETE @h;
+    INSERT @r SELECT N'altas: M3 ligado a E com motivo', N'1/1',
+           (SELECT CONCAT(CASE WHEN ID_EXTRATO_LINHA = @LE AND CONCILIADO = 1 THEN 1 ELSE 0 END, '/',
+                          (SELECT CASE WHEN MOTIVO LIKE N'Sugestão de alta confiança%' THEN 1 ELSE 0 END FROM BANCO.Extrato_Linha WHERE ID_EXTRATO_LINHA = @LE))
+            FROM BANCO.Movimento WHERE ID_MOVIMENTO = @M3);
+
+    -- confirmar manual
+    SET @Lst = CONCAT(@M8, ',', @M9);
+    INSERT @c EXEC BANCO.BANCO_Conciliacao_Confirmar @IdUsuario = @Fin, @IdExtratoLinha = @LH, @Movimentos = @Lst;
+    INSERT @r SELECT N'confirmar: soma diferente bloqueia', N'0/1/-400.00',
+           (SELECT CONCAT(CAST(SUCESSO AS INT), '/', CASE WHEN AVISOS LIKE '%SOMA_DIFERENTE%' THEN 1 ELSE 0 END, '/', SOMA) FROM @c); DELETE @c;
+    SET @Lst = CAST(@M9 AS NVARCHAR(20));
+    INSERT @c EXEC BANCO.BANCO_Conciliacao_Confirmar @IdUsuario = @Fin, @IdExtratoLinha = @LH, @Movimentos = @Lst;
+    INSERT @r SELECT N'confirmar: H com M9 (pessoa escolheu)', N'1/CONCILIADA/1',
+           (SELECT CONCAT(CAST(SUCESSO AS INT), '/', (SELECT SITUACAO FROM BANCO.Extrato_Linha WHERE ID_EXTRATO_LINHA = @LH), '/',
+                          (SELECT CAST(CONCILIADO AS INT) FROM BANCO.Movimento WHERE ID_MOVIMENTO = @M9)) FROM @c); DELETE @c;
+    SET @Lst = CAST(@M5 AS NVARCHAR(20));
+    INSERT @c EXEC BANCO.BANCO_Conciliacao_Confirmar @IdUsuario = @Fin, @IdExtratoLinha = @LF, @Movimentos = @Lst;
+    INSERT @r SELECT N'confirmar: 8 dias pede o aviso DATA_DISTANTE', N'0/1/1/PENDENTE',
+           (SELECT CONCAT(CAST(SUCESSO AS INT), '/', CAST(PENDENTE AS INT), '/', CASE WHEN AVISOS LIKE '%DATA_DISTANTE%' THEN 1 ELSE 0 END, '/',
+                          (SELECT SITUACAO FROM BANCO.Extrato_Linha WHERE ID_EXTRATO_LINHA = @LF)) FROM @c); DELETE @c;
+    INSERT @c EXEC BANCO.BANCO_Conciliacao_Confirmar @IdUsuario = @Fin, @IdExtratoLinha = @LF, @Movimentos = @Lst, @AvisosConfirmados = N'DATA_DISTANTE';
+    INSERT @r SELECT N'confirmar: aviso confirmado grava e registra', N'1/CONCILIADA/1',
+           (SELECT CONCAT(CAST(SUCESSO AS INT), '/', (SELECT SITUACAO FROM BANCO.Extrato_Linha WHERE ID_EXTRATO_LINHA = @LF), '/',
+                          (SELECT COUNT(*) FROM SIS.Aviso_Confirmado WHERE TABELA = N'BANCO.Extrato_Linha' AND ID_REGISTRO = @LF AND CODIGO_REGRA = 'DATA_DISTANTE')) FROM @c); DELETE @c;
+    INSERT @c EXEC BANCO.BANCO_Conciliacao_Confirmar @IdUsuario = @Fin, @IdExtratoLinha = @LF, @Movimentos = @Lst;
+    INSERT @r SELECT N'confirmar: linha já conciliada bloqueia', N'0/1',
+           (SELECT CONCAT(CAST(SUCESSO AS INT), '/', CASE WHEN AVISOS LIKE '%LINHA_SITUACAO%' THEN 1 ELSE 0 END) FROM @c); DELETE @c;
+    SET @Lst = CAST(@M3 AS NVARCHAR(20));
+    INSERT @c EXEC BANCO.BANCO_Conciliacao_Confirmar @IdUsuario = @Fin, @IdExtratoLinha = @LK, @Movimentos = @Lst;
+    INSERT @r SELECT N'confirmar: movimento já conciliado bloqueia', N'0/1',
+           (SELECT CONCAT(CAST(SUCESSO AS INT), '/', CASE WHEN AVISOS LIKE '%JA_CONCILIADO%' THEN 1 ELSE 0 END) FROM @c); DELETE @c;
+    SET @Lst = CAST(@M6 AS NVARCHAR(20));
+    INSERT @c EXEC BANCO.BANCO_Conciliacao_Confirmar @IdUsuario = @Fin, @IdExtratoLinha = @LG, @Movimentos = @Lst;
+    INSERT @r SELECT N'confirmar: movimento estornado bloqueia', N'0/1',
+           (SELECT CONCAT(CAST(SUCESSO AS INT), '/', CASE WHEN AVISOS LIKE '%"ESTORNADO"%' THEN 1 ELSE 0 END) FROM @c); DELETE @c;
+
+    -- uma linha = dois movimentos (depósito de dois cheques)
+    INSERT INTO BANCO.Movimento (ID_CONTA, DT_MOVIMENTO, VALOR, TIPO, HISTORICO, DOCUMENTO) VALUES (@Cta, DATEADD(DAY, -2, @Hoje), 100.00, 'BAIXA', N'M12', N'');
+    SET @M12 = SCOPE_IDENTITY();
+    INSERT INTO BANCO.Movimento (ID_CONTA, DT_MOVIMENTO, VALOR, TIPO, HISTORICO, DOCUMENTO) VALUES (@Cta, DATEADD(DAY, -2, @Hoje), 50.00, 'BAIXA', N'M13', N'');
+    SET @M13 = SCOPE_IDENTITY();
+    INSERT INTO BANCO.Extrato_Linha (ID_EXTRATO_ARQUIVO, ID_CONTA, FITID, DT_LANCAMENTO, VALOR, HISTORICO) VALUES (@Arq, @Cta, 'P', DATEADD(DAY, -2, @Hoje), 150.00, N'DEP CHEQUES');
+    SET @LP = SCOPE_IDENTITY();
+    SET @Lst = CONCAT(@M12, ',', @M13);
+    INSERT @c EXEC BANCO.BANCO_Conciliacao_Confirmar @IdUsuario = @Fin, @IdExtratoLinha = @LP, @Movimentos = @Lst;
+    INSERT @r SELECT N'confirmar: uma linha com dois movimentos', N'1/2/150.00/2',
+           (SELECT CONCAT(CAST(SUCESSO AS INT), '/', QTD_MOVIMENTOS, '/', SOMA, '/',
+                          (SELECT COUNT(*) FROM BANCO.Movimento WHERE ID_EXTRATO_LINHA = @LP AND CONCILIADO = 1)) FROM @c); DELETE @c;
+
+    -- desfazer
+    SET @Lst = CAST(@LP AS NVARCHAR(20));
+    INSERT @s EXEC BANCO.BANCO_Conciliacao_Situacao_Gravar @IdUsuario = @Fin, @Acao = 'DESFAZER', @Linhas = @Lst;
+    INSERT @r SELECT N'desfazer sem motivo: recusa', N'0/1',
+           (SELECT CONCAT(CAST(SUCESSO AS INT), '/', CASE WHEN MENSAGEM LIKE N'%motivo%' THEN 1 ELSE 0 END) FROM @s); DELETE @s;
+    INSERT @s EXEC BANCO.BANCO_Conciliacao_Situacao_Gravar @IdUsuario = @Fin, @Acao = 'DESFAZER', @Linhas = @Lst, @Motivo = N'Cheque devolvido';
+    INSERT @r SELECT N'desfazer: linha pendente e movimentos livres', N'1/2/PENDENTE/0/1',
+           (SELECT CONCAT(CAST(SUCESSO AS INT), '/', QTD_MOVIMENTOS, '/', (SELECT SITUACAO FROM BANCO.Extrato_Linha WHERE ID_EXTRATO_LINHA = @LP), '/',
+                          (SELECT COUNT(*) FROM BANCO.Movimento WHERE ID_MOVIMENTO IN (@M12, @M13) AND (CONCILIADO = 1 OR ID_EXTRATO_LINHA IS NOT NULL)), '/',
+                          (SELECT CASE WHEN MOTIVO LIKE N'%Cheque devolvido%' THEN 1 ELSE 0 END FROM BANCO.Extrato_Linha WHERE ID_EXTRATO_LINHA = @LP)) FROM @s); DELETE @s;
+    INSERT @s EXEC BANCO.BANCO_Conciliacao_Situacao_Gravar @IdUsuario = @Fin, @Acao = 'DESFAZER', @Linhas = @Lst, @Motivo = N'De novo';
+    INSERT @r SELECT N'desfazer linha pendente: recusa', N'0', (SELECT CAST(CAST(SUCESSO AS INT) AS NVARCHAR(5)) FROM @s); DELETE @s;
+
+    -- ignorar e voltar a pendente
+    SET @Lst = CAST(@LG AS NVARCHAR(20));
+    INSERT @s EXEC BANCO.BANCO_Conciliacao_Situacao_Gravar @IdUsuario = @Fin, @Acao = 'IGNORAR', @Linhas = @Lst, @Motivo = N'Lançado em duplicidade pelo banco';
+    INSERT @r SELECT N'ignorar: linha IGNORADA com motivo', N'1/IGNORADA/1',
+           (SELECT CONCAT(CAST(SUCESSO AS INT), '/', (SELECT SITUACAO FROM BANCO.Extrato_Linha WHERE ID_EXTRATO_LINHA = @LG), '/',
+                          (SELECT CASE WHEN MOTIVO LIKE N'%duplicidade%' AND USUARIO_SITUACAO IS NOT NULL THEN 1 ELSE 0 END FROM BANCO.Extrato_Linha WHERE ID_EXTRATO_LINHA = @LG)) FROM @s); DELETE @s;
+    INSERT @s EXEC BANCO.BANCO_Conciliacao_Situacao_Gravar @IdUsuario = @Fin, @Acao = 'REABRIR', @Linhas = @Lst;
+    INSERT @r SELECT N'voltar a pendente (motivo opcional)', N'1/PENDENTE',
+           (SELECT CONCAT(CAST(SUCESSO AS INT), '/', (SELECT SITUACAO FROM BANCO.Extrato_Linha WHERE ID_EXTRATO_LINHA = @LG)) FROM @s); DELETE @s;
+    INSERT INTO BANCO.Extrato_Linha (ID_EXTRATO_ARQUIVO, ID_CONTA, FITID, DT_LANCAMENTO, VALOR, HISTORICO, SITUACAO, MOTIVO)
+    VALUES (@Arq, @Cta, 'Q', DATEADD(DAY, -30, @Hoje), -1.00, N'ANTIGO', 'IGNORADA', N'Anterior ao saldo inicial');
+    SET @LQ = SCOPE_IDENTITY();
+    SET @Lst = CONCAT(@LG, ',', @LQ);
+    INSERT @s EXEC BANCO.BANCO_Conciliacao_Situacao_Gravar @IdUsuario = @Fin, @Acao = 'IGNORAR', @Linhas = @Lst, @Motivo = N'Teste';
+    INSERT @r SELECT N'tudo-ou-nada: uma linha não pode, nenhuma muda', N'0/PENDENTE',
+           (SELECT CONCAT(CAST(SUCESSO AS INT), '/', (SELECT SITUACAO FROM BANCO.Extrato_Linha WHERE ID_EXTRATO_LINHA = @LG)) FROM @s); DELETE @s;
+    SET @Lst = CAST(@LQ AS NVARCHAR(20));
+    INSERT @s EXEC BANCO.BANCO_Conciliacao_Situacao_Gravar @IdUsuario = @Fin, @Acao = 'REABRIR', @Linhas = @Lst;
+    INSERT @r SELECT N'linha antes do saldo inicial não volta', N'0/1',
+           (SELECT CONCAT(CAST(SUCESSO AS INT), '/', CASE WHEN MENSAGEM LIKE N'%saldo inicial%' THEN 1 ELSE 0 END) FROM @s); DELETE @s;
+
+    -- devolução do banco em par
+    INSERT INTO BANCO.Extrato_Linha (ID_EXTRATO_ARQUIVO, ID_CONTA, FITID, DT_LANCAMENTO, VALOR, HISTORICO) VALUES (@Arq, @Cta, 'R', DATEADD(DAY, -3, @Hoje), -70.00, N'DEBITO AUT');
+    SET @LR = SCOPE_IDENTITY();
+    INSERT INTO BANCO.Extrato_Linha (ID_EXTRATO_ARQUIVO, ID_CONTA, FITID, DT_LANCAMENTO, VALOR, HISTORICO) VALUES (@Arq, @Cta, 'S', DATEADD(DAY, -2, @Hoje), 70.00, N'DEVOL DEBITO AUT');
+    SET @LS = SCOPE_IDENTITY();
+    INSERT @r SELECT N'devolução em par: R e S', CONCAT(@LR, '/', @LS, '/70.00/1'),
+           (SELECT CONCAT(ID_EXTRATO_LINHA_SAIDA, '/', ID_EXTRATO_LINHA_VOLTA, '/', VALOR, '/', DIAS) FROM BANCO.fn_BANCO_Conciliacao_Devolucoes(@Cta, 3));
+    SET @Lst = CONCAT(@LR, ',', @LS);
+    INSERT @s EXEC BANCO.BANCO_Conciliacao_Situacao_Gravar @IdUsuario = @Fin, @Acao = 'IGNORAR', @Linhas = @Lst, @Motivo = N'Débito devolvido pelo banco';
+    INSERT @r SELECT N'devolução: as duas ignoradas juntas', N'1/2/0',
+           (SELECT CONCAT(CAST(SUCESSO AS INT), '/', QTD_LINHAS, '/', (SELECT COUNT(*) FROM BANCO.fn_BANCO_Conciliacao_Devolucoes(@Cta, 3))) FROM @s); DELETE @s;
+
+    -- estorno de baixa travado com movimento conciliado
+    SELECT TOP 1 @Baixa = b.ID_BAIXA, @MovBaixa = b.ID_MOVIMENTO
+    FROM FIN.Baixa b
+    INNER JOIN BANCO.Movimento m ON m.ID_MOVIMENTO = b.ID_MOVIMENTO AND m.SITUACAO = 'ATIVO'
+    WHERE b.ID_BAIXA_ESTORNADA IS NULL AND NOT EXISTS (SELECT 1 FROM FIN.Baixa x WHERE x.ID_BAIXA_ESTORNADA = b.ID_BAIXA)
+    ORDER BY b.ID_BAIXA DESC;
+    IF @Baixa IS NOT NULL
+    BEGIN
+        UPDATE SIS.Item SET HABILITADO = 1 WHERE CODIGO IN ('FIN_PAGAR', 'FIN_RECEBER') AND HABILITADO = 0;
+        INSERT INTO SIS.Perfil_Permissao (ID_PERFIL, ID_ITEM_ACAO)
+        SELECT u.ID_PERFIL, ia.ID_ITEM_ACAO
+        FROM SIS.Usuario u CROSS JOIN SIS.Item_Acao ia INNER JOIN SIS.Item i ON i.ID_ITEM = ia.ID_ITEM INNER JOIN SIS.Acao a ON a.ID_ACAO = ia.ID_ACAO
+        WHERE u.ID_USUARIO = @Fin AND i.CODIGO IN ('FIN_PAGAR', 'FIN_RECEBER') AND a.CODIGO = 'ESTORNAR'
+          AND NOT EXISTS (SELECT 1 FROM SIS.Perfil_Permissao pp WHERE pp.ID_PERFIL = u.ID_PERFIL AND pp.ID_ITEM_ACAO = ia.ID_ITEM_ACAO);
+        UPDATE BANCO.Movimento SET CONCILIADO = 1, ID_EXTRATO_LINHA = @LA WHERE ID_MOVIMENTO = @MovBaixa;
+        INSERT @e EXEC FIN.FIN_Baixa_Estornar @IdUsuario = @Fin, @IdBaixa = @Baixa, @Motivo = N'Teste', @SomenteConferir = 1;
+        INSERT @r SELECT N'estorno de baixa conciliada: bloqueado', N'0/1',
+               (SELECT CONCAT(CAST(SUCESSO AS INT), '/', CASE WHEN AVISOS LIKE '%"CONCILIADO"%' THEN 1 ELSE 0 END) FROM @e); DELETE @e;
+        UPDATE BANCO.Movimento SET CONCILIADO = 0, ID_EXTRATO_LINHA = NULL WHERE ID_MOVIMENTO = @MovBaixa;
+        INSERT @e EXEC FIN.FIN_Baixa_Estornar @IdUsuario = @Fin, @IdBaixa = @Baixa, @Motivo = N'Teste', @SomenteConferir = 1;
+        INSERT @r SELECT N'estorno sem conciliação: sem esse bloqueio', N'0',
+               (SELECT CAST(CASE WHEN AVISOS LIKE '%"CONCILIADO"%' THEN 1 ELSE 0 END AS NVARCHAR(5)) FROM @e); DELETE @e;
+    END;
+
     -- conta sem banco
     INSERT @a EXEC BANCO.BANCO_Conciliacao_Automatica @IdUsuario = @Fin, @IdConta = @Cx;
     INSERT @r SELECT N'caixa (sem banco): recusa', N'0/1',
@@ -172,6 +322,9 @@ BEGIN
     INSERT @a EXEC BANCO.BANCO_Conciliacao_Automatica @IdUsuario = @Fin, @IdConta = @Cta;
     INSERT @r SELECT N'sem a ação ALTERAR: recusa', N'0/1',
            (SELECT CONCAT(CAST(SUCESSO AS INT), '/', CASE WHEN MENSAGEM LIKE N'%permissão%' THEN 1 ELSE 0 END) FROM @a); DELETE @a;
+    SET @Lst = CAST(@LK AS NVARCHAR(20));
+    INSERT @s EXEC BANCO.BANCO_Conciliacao_Situacao_Gravar @IdUsuario = @Fin, @Acao = 'IGNORAR', @Linhas = @Lst, @Motivo = N'Teste';
+    INSERT @r SELECT N'sem ALTERAR: ignorar recusado', N'0', (SELECT CAST(CAST(SUCESSO AS INT) AS NVARCHAR(5)) FROM @s); DELETE @s;
 END;
 ROLLBACK;
 
