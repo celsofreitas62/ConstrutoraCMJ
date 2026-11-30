@@ -17,7 +17,7 @@
                     inicial da conta (movimento anterior é só histórico,
                     decisão de 19/11/2026).
                 DOC_IGUAL: documento do extrato = documento do movimento,
-                comparando sem pontuação, espaços e zeros à esquerda (vazio
+                comparando só os números, sem zeros à esquerda (sem número
                 nunca é igual).
                 PONTOS = 100 - 10 por dia de diferença + 30 se o documento
                 bate (ordena as sugestões).
@@ -27,6 +27,10 @@
                 Function em linha (entra no plano de quem chama).
   Changelog:
     v1.0 (30/11/2026) - Criação (etapa 04i2a).
+    v1.1 (30/11/2026) - Achado nos OFX reais do Sicredi: o número do cheque
+                        vem com letras (CHECKNUM "ANI000469"); o documento é
+                        comparado só pelos números, sem zeros à esquerda
+                        ("ANI000469" = "469" = "Cheque 469").
 
   Homologação (LOCAL): ver sql/testes/BANCO/04i2_Homologacao_Conciliacao.sql.
     -- SELECT * FROM BANCO.fn_BANCO_Conciliacao_Candidatos(1, 3);
@@ -44,7 +48,7 @@ RETURN
         SELECT l.ID_EXTRATO_LINHA, l.DT_LANCAMENTO, l.VALOR,
                DOC = SUBSTRING(d.D, PATINDEX('%[^0]%', d.D + 'x'), 40)
         FROM BANCO.Extrato_Linha l WITH (NOLOCK)
-        CROSS APPLY (SELECT D = REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(l.DOCUMENTO, N'-', N''), N'.', N''), N' ', N''), N'/', N''), N'#', N'')) d
+        CROSS APPLY (SELECT D = REPLACE(TRANSLATE(UPPER(l.DOCUMENTO), N'ABCDEFGHIJKLMNOPQRSTUVWXYZÇÃÕÁÉÍÓÚÂÊÔ-./#_:,;()', N'                                               '), N' ', N'')) d
         WHERE l.ID_CONTA = @IdConta
           AND l.SITUACAO = 'PENDENTE'
     ),
@@ -54,7 +58,7 @@ RETURN
                DOC = SUBSTRING(d.D, PATINDEX('%[^0]%', d.D + 'x'), 40)
         FROM BANCO.Movimento m WITH (NOLOCK)
         INNER JOIN BANCO.Conta c WITH (NOLOCK) ON c.ID_CONTA = m.ID_CONTA
-        CROSS APPLY (SELECT D = REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(m.DOCUMENTO, N'-', N''), N'.', N''), N' ', N''), N'/', N''), N'#', N'')) d
+        CROSS APPLY (SELECT D = REPLACE(TRANSLATE(UPPER(m.DOCUMENTO), N'ABCDEFGHIJKLMNOPQRSTUVWXYZÇÃÕÁÉÍÓÚÂÊÔ-./#_:,;()', N'                                               '), N' ', N'')) d
         WHERE m.ID_CONTA = @IdConta
           AND m.SITUACAO = 'ATIVO'
           AND m.CONCILIADO = 0

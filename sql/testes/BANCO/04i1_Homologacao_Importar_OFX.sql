@@ -9,7 +9,7 @@
                 arquivo repetido, nada novo, conta sem banco, JSON inválido,
                 linha sem data e permissão.
   Autor       : Celso de Freitas / Refatorado: Claude
-  Criação     : 30/11/2026 (v1.0; v1.1 em 30/11/2026: 3 colunas novas da importação, 04i2a). Roda no SISTEMACMJ_LOCAL e no banco do MASTER
+  Criação     : 30/11/2026 (v1.0; v1.1 em 30/11/2026: 3 colunas novas da importação, 04i2a; v1.2: formato de conta do Sicredi). Roda no SISTEMACMJ_LOCAL e no banco do MASTER
                 (sem empresa ou sem o usuário de teste, os casos com dados
                 passam direto).
   Observação  : não muda nada (tudo desfeito com ROLLBACK). Datas calculadas a
@@ -70,6 +70,10 @@ BEGIN
            (SELECT CAST(MIN(ID_CONTA) AS NVARCHAR(10)) FROM BANCO.fn_BANCO_Conta_Identificar('748', '', '0009217993623-5'));
     INSERT @r SELECT N'identifica: conta sem dígito, prioridade 2', CONCAT(@Cta, '/2'),
            (SELECT CONCAT(MIN(ID_CONTA), '/', MIN(PRIORIDADE)) FROM BANCO.fn_BANCO_Conta_Identificar('748', '9217', '993623'));
+    INSERT @r SELECT N'identifica: formato Sicredi (agência + zeros + conta)', CONCAT(@Cta, '/1'),
+           (SELECT CONCAT(MIN(ID_CONTA), '/', MIN(PRIORIDADE)) FROM BANCO.fn_BANCO_Conta_Identificar('748', '', '92170000009936235'));
+    INSERT @r SELECT N'identifica: formato Sicredi com outra agência não acha', N'0',
+           (SELECT CAST(COUNT(*) AS NVARCHAR(5)) FROM BANCO.fn_BANCO_Conta_Identificar('748', '', '92180000009936235'));
     INSERT @r SELECT N'identifica: outro banco não acha', N'0',
            (SELECT CAST(COUNT(*) AS NVARCHAR(5)) FROM BANCO.fn_BANCO_Conta_Identificar('001', '9217', '993623-5'));
 

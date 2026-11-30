@@ -107,7 +107,7 @@ BEGIN
            + N'{"fitid":"E","data":"' + CONVERT(VARCHAR(10), DATEADD(DAY, -3, @Hoje), 23) + N'","valor":100.00,"historico":"PIX"},'
            + N'{"fitid":"F","data":"' + CONVERT(VARCHAR(10), DATEADD(DAY, -2, @Hoje), 23) + N'","valor":-50.00,"historico":"PAGTO"},'
            + N'{"fitid":"G","data":"' + CONVERT(VARCHAR(10), DATEADD(DAY, -4, @Hoje), 23) + N'","valor":80.00,"historico":"TED"},'
-           + N'{"fitid":"H","data":"' + CONVERT(VARCHAR(10), DATEADD(DAY, -6, @Hoje), 23) + N'","valor":-200.00,"documento":"123","historico":"CHEQUE"},'
+           + N'{"fitid":"H","data":"' + CONVERT(VARCHAR(10), DATEADD(DAY, -6, @Hoje), 23) + N'","valor":-200.00,"documento":"ANI000123 ","historico":"CHEQUE"},'
            + N'{"fitid":"J","data":"' + CONVERT(VARCHAR(10), DATEADD(DAY, -7, @Hoje), 23) + N'","valor":55.00,"historico":"DEP"},'
            + N'{"fitid":"K","data":"' + CONVERT(VARCHAR(10), DATEADD(DAY, -6, @Hoje), 23) + N'","valor":55.00,"historico":"DEP"}]';
 
@@ -129,7 +129,7 @@ BEGIN
     INSERT @r SELECT N'candidatos: E tem M3 e M4, M3 com mais pontos', CONCAT('2/', @M3),
            (SELECT CONCAT(COUNT(*), '/', (SELECT TOP 1 ID_MOVIMENTO FROM BANCO.fn_BANCO_Conciliacao_Candidatos(@Cta, 3) WHERE ID_EXTRATO_LINHA = @LE ORDER BY PONTOS DESC))
             FROM BANCO.fn_BANCO_Conciliacao_Candidatos(@Cta, 3) WHERE ID_EXTRATO_LINHA = @LE);
-    INSERT @r SELECT N'candidatos: documento 123 = 000123 (M8, 130 pontos)', CONCAT(@M8, '/1/130'),
+    INSERT @r SELECT N'candidatos: documento ANI000123 = 000123 (M8, 130 pontos)', CONCAT(@M8, '/1/130'),
            (SELECT CONCAT(ID_MOVIMENTO, '/', CAST(DOC_IGUAL AS INT), '/', PONTOS) FROM BANCO.fn_BANCO_Conciliacao_Candidatos(@Cta, 3) WHERE ID_EXTRATO_LINHA = @LH AND DOC_IGUAL = 1);
     INSERT @r SELECT N'candidatos: fora da tolerância e estornado não entram', N'0',
            (SELECT CAST(COUNT(*) AS NVARCHAR(5)) FROM BANCO.fn_BANCO_Conciliacao_Candidatos(@Cta, 3) WHERE ID_MOVIMENTO IN (@M5, @M6));

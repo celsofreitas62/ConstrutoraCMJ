@@ -643,16 +643,25 @@ GO
                   agência  com ou sem o dígito; vazio = não compara;
                   conta    número com dígito, número sem dígito, ou agência +
                            número (+ dígito) juntos (há bancos que mandam
-                           assim no ACCTID).
+                           assim no ACCTID), com ou sem zeros entre a
+                           agência e o número (Sicredi).
                 PRIORIDADE 1 = número com dígito e agência conferidos;
                 2 = demais acertos. Só contas ativas, fora da lixeira e com
                 banco (caixa e permuta não têm extrato).
                 Function em linha (entra no plano de quem chama).
   Changelog:
     v1.0 (30/11/2026) - Criação (etapa 04i1).
+    v1.1 (30/11/2026) - Etapa 04i2 (achado nos OFX reais do Sicredi): o
+                        Sicredi manda o ACCTID como agência + zeros + número
+                        com dígito, sem BRANCHID (ex.: 2170000000736235 =
+                        agência 0217, conta 73623-5). Aceita agência no
+                        começo e o resto, sem zeros à esquerda, igual ao
+                        número com ou sem dígito; com o dígito é
+                        PRIORIDADE 1 (agência conferida dentro da conta).
 
   Homologação (LOCAL):
     -- SELECT * FROM BANCO.fn_BANCO_Conta_Identificar('0748', '0217', '73623-5');
+    -- SELECT * FROM BANCO.fn_BANCO_Conta_Identificar('748', '', '2170000000736235');
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -691,14 +700,21 @@ RETURN
           AND c.DT_EXCLUSAO IS NULL
     )
     SELECT x.ID_CONTA, x.ID_EMPRESA, x.DESCRICAO, x.TIPO, x.CONCILIA, x.DT_SALDO_INICIAL,
-           CAST(CASE WHEN a.C = x.NUMDV AND a.A <> '' THEN 1 ELSE 2 END AS TINYINT) AS PRIORIDADE
+           CAST(CASE WHEN a.C = x.NUMDV AND a.A <> '' THEN 1
+                     WHEN r.RESTO = x.NUMDV THEN 1
+                     ELSE 2 END AS TINYINT) AS PRIORIDADE
     FROM Cta x
     CROSS JOIN Arq a
+    -- agência no começo do ACCTID e o resto sem os zeros do meio (Sicredi)
+    CROSS APPLY (SELECT RESTO = CASE WHEN x.AG <> '' AND LEN(a.C) > LEN(x.AG) AND LEFT(a.C, LEN(x.AG)) = x.AG
+                                     THEN SUBSTRING(SUBSTRING(a.C, LEN(x.AG) + 1, 50), PATINDEX('%[^0]%', SUBSTRING(a.C, LEN(x.AG) + 1, 50) + 'x'), 50)
+                                     ELSE '' END) r
     WHERE a.C <> ''
       AND x.NUM <> ''
       AND (a.B = '' OR a.B = x.BCO)
       AND (a.A = '' OR a.A IN (x.AG, x.AGDV))
-      AND a.C IN (x.NUMDV, x.NUM, x.AGNUM, x.AGNUMDV);
+      AND (a.C IN (x.NUMDV, x.NUM, x.AGNUM, x.AGNUMDV)
+           OR (r.RESTO <> '' AND r.RESTO IN (x.NUMDV, x.NUM)));
 GO
 
 -- =============================================================================
@@ -723,7 +739,7 @@ GO
                     inicial da conta (movimento anterior é só histórico,
                     decisão de 19/11/2026).
                 DOC_IGUAL: documento do extrato = documento do movimento,
-                comparando sem pontuação, espaços e zeros à esquerda (vazio
+                comparando só os números, sem zeros à esquerda (sem número
                 nunca é igual).
                 PONTOS = 100 - 10 por dia de diferença + 30 se o documento
                 bate (ordena as sugestões).
@@ -733,6 +749,10 @@ GO
                 Function em linha (entra no plano de quem chama).
   Changelog:
     v1.0 (30/11/2026) - Criação (etapa 04i2a).
+    v1.1 (30/11/2026) - Achado nos OFX reais do Sicredi: o número do cheque
+                        vem com letras (CHECKNUM "ANI000469"); o documento é
+                        comparado só pelos números, sem zeros à esquerda
+                        ("ANI000469" = "469" = "Cheque 469").
 
   Homologação (LOCAL): ver sql/testes/BANCO/04i2_Homologacao_Conciliacao.sql.
     -- SELECT * FROM BANCO.fn_BANCO_Conciliacao_Candidatos(1, 3);
@@ -750,7 +770,7 @@ RETURN
         SELECT l.ID_EXTRATO_LINHA, l.DT_LANCAMENTO, l.VALOR,
                DOC = SUBSTRING(d.D, PATINDEX('%[^0]%', d.D + 'x'), 40)
         FROM BANCO.Extrato_Linha l WITH (NOLOCK)
-        CROSS APPLY (SELECT D = REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(l.DOCUMENTO, N'-', N''), N'.', N''), N' ', N''), N'/', N''), N'#', N'')) d
+        CROSS APPLY (SELECT D = REPLACE(TRANSLATE(UPPER(l.DOCUMENTO), N'ABCDEFGHIJKLMNOPQRSTUVWXYZÇÃÕÁÉÍÓÚÂÊÔ-./#_:,;()', N'                                               '), N' ', N'')) d
         WHERE l.ID_CONTA = @IdConta
           AND l.SITUACAO = 'PENDENTE'
     ),
@@ -760,7 +780,7 @@ RETURN
                DOC = SUBSTRING(d.D, PATINDEX('%[^0]%', d.D + 'x'), 40)
         FROM BANCO.Movimento m WITH (NOLOCK)
         INNER JOIN BANCO.Conta c WITH (NOLOCK) ON c.ID_CONTA = m.ID_CONTA
-        CROSS APPLY (SELECT D = REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(m.DOCUMENTO, N'-', N''), N'.', N''), N' ', N''), N'/', N''), N'#', N'')) d
+        CROSS APPLY (SELECT D = REPLACE(TRANSLATE(UPPER(m.DOCUMENTO), N'ABCDEFGHIJKLMNOPQRSTUVWXYZÇÃÕÁÉÍÓÚÂÊÔ-./#_:,;()', N'                                               '), N' ', N'')) d
         WHERE m.ID_CONTA = @IdConta
           AND m.SITUACAO = 'ATIVO'
           AND m.CONCILIADO = 0
