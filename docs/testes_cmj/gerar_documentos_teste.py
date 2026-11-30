@@ -126,7 +126,7 @@ def primeiros_passos():
     d.add_heading('Como entrar', level=1)
     itens(d, [
         'Pelo AnyViewer, entre no servidor da CMJ, como você já faz.',
-        'Na área de trabalho do servidor, clique duas vezes no atalho "SisCMJ (TESTE)". Se o atalho não estiver lá, abra o navegador (Edge) e digite: ' + ENDERECO,
+        'Na área de trabalho do servidor, clique duas vezes no atalho "SisCMJ". Se o atalho não estiver lá, abra o navegador (Edge) e digite: ' + ENDERECO,
         'Usuário: renata. A senha provisória o Celso passa a você por telefone ou WhatsApp (nunca por escrito neste papel).',
         'A senha provisória vale por 24 horas. Na primeira entrada o sistema pede para você criar a sua senha. Guarde-a só com você.',
         'Se aparecer "senha provisória vencida" ou "usuário bloqueado", avise o Celso: ele reinicia a senha na hora.',
