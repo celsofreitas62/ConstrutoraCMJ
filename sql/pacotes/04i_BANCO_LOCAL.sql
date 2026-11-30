@@ -1,0 +1,1049 @@
+﻿/*******************************************************************************
+  Pacote      : 04i - conciliacao pelo OFX: importacao do extrato (conta identificada pelo arquivo, arquivo e linhas repetidos recusados), tela BANCO_CONCILIACAO e parametros; banco continua 2.8 ate a publicacao
+  Banco       : SISTEMACMJ_LOCAL (somente desenvolvimento)
+  Gerado em   : 30/11/2026 pelo Claude, juntando os arquivos de sql/objetos/
+                na ordem da regra 59. NÃO EDITAR ESTE ARQUIVO: corrigir o
+                arquivo do objeto e gerar o pacote de novo.
+  Pré-requisito: pacotes 02a a p28d já rodados (banco 2.8).
+  Como rodar  : SSMS > Arquivo > Abrir > este arquivo > F5.
+                Pode rodar de novo: é idempotente.
+  Depois      : rodar sql/local/04i_Habilitar_Conciliacao_LOCAL.sql e sql/testes/BANCO/04i1_Homologacao_Importar_OFX.sql.
+*******************************************************************************/
+USE [SISTEMACMJ_LOCAL];
+GO
+
+IF DB_NAME() <> N'SISTEMACMJ_LOCAL'
+BEGIN
+    RAISERROR(N'Banco errado: este pacote só roda no SISTEMACMJ_LOCAL. Nada foi executado.', 16, 1);
+    SET NOEXEC ON;
+END;
+GO
+
+-- =============================================================================
+-- Arquivo: sql/objetos/BANCO/BANCO.Extrato_Arquivo.sql
+-- =============================================================================
+/*******************************************************************************
+  Objeto      : [BANCO].[Extrato_Arquivo]
+  Autor       : Celso de Freitas
+  Refatorado  : Claude
+  Criação     : 17/11/2026
+  Descrição   : Cada arquivo de extrato (OFX) importado. O HASH impede importar o
+                mesmo arquivo duas vezes. Mês sem movimento não tem arquivo (não é
+                erro). Pedido do Celso, 17/11/2026; leitura e tela na fase 4.
+
+  Changelog:
+    v1.0 (17/11/2026) - Criação (etapa 03c).
+    v1.1 (30/11/2026) - Etapa 04i1: BANCO_OFX, AGENCIA_OFX e CONTA_OFX (como
+                        vieram no arquivo, para conferência), DT_SALDO_FINAL
+                        (data do saldo informado pelo banco), SALDO_SISTEMA
+                        (saldo do sistema nessa data, na hora da importação)
+                        e ORIGEM (ENVIO = escolhido na tela, PASTA = lido da
+                        pasta do OFX da empresa).
+*******************************************************************************/
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
+IF OBJECT_ID(N'[BANCO].[Extrato_Arquivo]', N'U') IS NULL
+BEGIN
+    CREATE TABLE [BANCO].[Extrato_Arquivo]
+    (
+        ID_EXTRATO_ARQUIVO  BIGINT         IDENTITY(1,1) NOT NULL,
+        ID_CONTA            INT            NOT NULL,
+        NOME_ARQUIVO        NVARCHAR(260)  NOT NULL,
+        HASH_SHA256         VARCHAR(64)    NOT NULL,
+        DT_INICIO           DATE           NULL,
+        DT_FIM              DATE           NULL,
+        SALDO_FINAL         DECIMAL(18,2)  NULL,
+        QTD_LINHAS          INT            NOT NULL CONSTRAINT DF_Extrato_Arquivo_QTD_LINHAS DEFAULT (0),
+        DT_CRIACAO         DATETIME2(0)   NOT NULL CONSTRAINT DF_Extrato_Arquivo_DT_CRIACAO      DEFAULT (SYSDATETIME()),
+        USUARIO_CRIACAO    NVARCHAR(100)  NOT NULL CONSTRAINT DF_Extrato_Arquivo_USUARIO_CRIACAO DEFAULT (ISNULL(CONVERT(NVARCHAR(100), SESSION_CONTEXT(N'USUARIO')), SUSER_SNAME())),
+        DT_ALTERACAO       DATETIME2(0)   NULL,
+        USUARIO_ALTERACAO  NVARCHAR(100)  NULL,
+        CONSTRAINT PK_Extrato_Arquivo       PRIMARY KEY CLUSTERED (ID_EXTRATO_ARQUIVO),
+        CONSTRAINT UQ_Extrato_Arquivo_HASH  UNIQUE (HASH_SHA256),
+        CONSTRAINT FK_Extrato_Arquivo_Conta FOREIGN KEY (ID_CONTA) REFERENCES [BANCO].[Conta] (ID_CONTA)
+    );
+END;
+GO
+
+-- v1.1 (04i1): dados de conferência da importação
+IF COL_LENGTH(N'BANCO.Extrato_Arquivo', N'BANCO_OFX') IS NULL
+    ALTER TABLE [BANCO].[Extrato_Arquivo] ADD BANCO_OFX VARCHAR(10) NOT NULL CONSTRAINT DF_Extrato_Arquivo_BANCO_OFX DEFAULT ('');
+IF COL_LENGTH(N'BANCO.Extrato_Arquivo', N'AGENCIA_OFX') IS NULL
+    ALTER TABLE [BANCO].[Extrato_Arquivo] ADD AGENCIA_OFX VARCHAR(20) NOT NULL CONSTRAINT DF_Extrato_Arquivo_AGENCIA_OFX DEFAULT ('');
+IF COL_LENGTH(N'BANCO.Extrato_Arquivo', N'CONTA_OFX') IS NULL
+    ALTER TABLE [BANCO].[Extrato_Arquivo] ADD CONTA_OFX VARCHAR(30) NOT NULL CONSTRAINT DF_Extrato_Arquivo_CONTA_OFX DEFAULT ('');
+IF COL_LENGTH(N'BANCO.Extrato_Arquivo', N'DT_SALDO_FINAL') IS NULL
+    ALTER TABLE [BANCO].[Extrato_Arquivo] ADD DT_SALDO_FINAL DATE NULL;
+IF COL_LENGTH(N'BANCO.Extrato_Arquivo', N'SALDO_SISTEMA') IS NULL
+    ALTER TABLE [BANCO].[Extrato_Arquivo] ADD SALDO_SISTEMA DECIMAL(18,2) NULL;
+IF COL_LENGTH(N'BANCO.Extrato_Arquivo', N'ORIGEM') IS NULL
+    ALTER TABLE [BANCO].[Extrato_Arquivo] ADD ORIGEM VARCHAR(10) NOT NULL CONSTRAINT DF_Extrato_Arquivo_ORIGEM DEFAULT ('ENVIO');
+GO
+
+-- =============================================================================
+-- Arquivo: sql/objetos/BANCO/BANCO.Extrato_Linha.sql
+-- =============================================================================
+/*******************************************************************************
+  Objeto      : [BANCO].[Extrato_Linha]
+  Autor       : Celso de Freitas
+  Refatorado  : Claude
+  Criação     : 17/11/2026
+  Descrição   : Linhas do extrato OFX. FITID (identificador do banco) é único
+                por conta. VALOR: positivo entrou, negativo saiu. SITUACAO: PENDENTE
+                (sem par no sistema), CONCILIADA (ligada a um BANCO.Movimento) ou
+                IGNORADA (decisão do usuário).
+
+  Changelog:
+    v1.0 (17/11/2026) - Criação (etapa 03c).
+    v1.1 (30/11/2026) - Etapa 04i1: MOTIVO, DT_SITUACAO e USUARIO_SITUACAO
+                        (quem e por que conciliou, desfez ou ignorou; a
+                        tabela não tem trigger de auditoria porque as
+                        linhas vêm do arquivo do banco). Linha anterior ao
+                        saldo inicial da conta já entra IGNORADA, com o
+                        motivo.
+*******************************************************************************/
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
+IF OBJECT_ID(N'[BANCO].[Extrato_Linha]', N'U') IS NULL
+BEGIN
+    CREATE TABLE [BANCO].[Extrato_Linha]
+    (
+        ID_EXTRATO_LINHA    BIGINT         IDENTITY(1,1) NOT NULL,
+        ID_EXTRATO_ARQUIVO  BIGINT         NOT NULL,
+        ID_CONTA            INT            NOT NULL,
+        FITID               VARCHAR(100)   NOT NULL,
+        DT_LANCAMENTO       DATE           NOT NULL,
+        VALOR               DECIMAL(18,2)  NOT NULL,
+        TIPO_OFX            VARCHAR(20)    NOT NULL CONSTRAINT DF_Extrato_Linha_TIPO_OFX  DEFAULT (''),
+        DOCUMENTO           NVARCHAR(40)   NOT NULL CONSTRAINT DF_Extrato_Linha_DOCUMENTO DEFAULT (N''),
+        HISTORICO           NVARCHAR(255)  NOT NULL CONSTRAINT DF_Extrato_Linha_HISTORICO DEFAULT (N''),
+        SITUACAO            VARCHAR(10)    NOT NULL CONSTRAINT DF_Extrato_Linha_SITUACAO  DEFAULT ('PENDENTE'),
+        DT_CRIACAO         DATETIME2(0)   NOT NULL CONSTRAINT DF_Extrato_Linha_DT_CRIACAO      DEFAULT (SYSDATETIME()),
+        USUARIO_CRIACAO    NVARCHAR(100)  NOT NULL CONSTRAINT DF_Extrato_Linha_USUARIO_CRIACAO DEFAULT (ISNULL(CONVERT(NVARCHAR(100), SESSION_CONTEXT(N'USUARIO')), SUSER_SNAME())),
+        DT_ALTERACAO       DATETIME2(0)   NULL,
+        USUARIO_ALTERACAO  NVARCHAR(100)  NULL,
+        CONSTRAINT PK_Extrato_Linha          PRIMARY KEY CLUSTERED (ID_EXTRATO_LINHA),
+        CONSTRAINT UQ_Extrato_Linha_FITID    UNIQUE (ID_CONTA, FITID),
+        CONSTRAINT FK_Extrato_Linha_Arquivo  FOREIGN KEY (ID_EXTRATO_ARQUIVO) REFERENCES [BANCO].[Extrato_Arquivo] (ID_EXTRATO_ARQUIVO),
+        CONSTRAINT FK_Extrato_Linha_Conta    FOREIGN KEY (ID_CONTA) REFERENCES [BANCO].[Conta] (ID_CONTA),
+        CONSTRAINT CK_Extrato_Linha_SITUACAO CHECK (SITUACAO IN ('PENDENTE', 'CONCILIADA', 'IGNORADA'))
+    );
+    CREATE INDEX IX_Extrato_Linha_CONTA_DATA ON [BANCO].[Extrato_Linha] (ID_CONTA, DT_LANCAMENTO, SITUACAO);
+END;
+GO
+
+-- v1.1 (04i1): decisão sobre a linha
+IF COL_LENGTH(N'BANCO.Extrato_Linha', N'MOTIVO') IS NULL
+    ALTER TABLE [BANCO].[Extrato_Linha] ADD MOTIVO NVARCHAR(400) NOT NULL CONSTRAINT DF_Extrato_Linha_MOTIVO DEFAULT (N'');
+IF COL_LENGTH(N'BANCO.Extrato_Linha', N'DT_SITUACAO') IS NULL
+    ALTER TABLE [BANCO].[Extrato_Linha] ADD DT_SITUACAO DATETIME2(0) NULL;
+IF COL_LENGTH(N'BANCO.Extrato_Linha', N'USUARIO_SITUACAO') IS NULL
+    ALTER TABLE [BANCO].[Extrato_Linha] ADD USUARIO_SITUACAO NVARCHAR(100) NULL;
+GO
+
+-- =============================================================================
+-- Arquivo: sql/objetos/FIN/Carga_FIN_Parametro.sql
+-- =============================================================================
+/*******************************************************************************
+  Objeto      : carga dos parâmetros do financeiro em [SIS].[Parametro]
+  Autor       : Celso de Freitas
+  Refatorado  : Claude
+  Criação     : 25/11/2026
+  Descrição   : Trava de datas (aprovada em 18/11/2026) e proteções contra
+                erro de digitação nos lançamentos (P17, aprovado em 25/11/2026).
+                Regras FIN_REGRA_*: AVISO (pede confirmação, que fica
+                registrada), BLOQUEIO (não deixa gravar) ou NAO (desligada).
+                Só insere o que falta (regra 39): nunca sobrescreve o valor
+                que a CMJ já alterou. NIVEL_MINIMO e OPCOES são da instalação
+                e são acertados sempre. Os parâmetros de uso têm NIVEL_MINIMO
+                1 (os dois administradores alteram em "Parâmetros de uso").
+  Changelog:
+    v1.0 (25/11/2026) - Criação (etapa 04f).
+    v1.1 (25/11/2026) - Etapa 04f2a: parâmetros da lista (dias "a vencer",
+                        situação e visão ao abrir, canceladas em "todas").
+    v1.2 (26/11/2026) - Etapa 04f2c (P27): regras das pendências automáticas
+                        FIN_PEND_* (todas só para lançamentos em aberto;
+                        data de corte e valor do anexo alteráveis pela
+                        administradora, pedido do Celso em 26/11/2026).
+    v1.3 (26/11/2026) - Etapa 04g: baixa (juros, multa, carência, cálculo
+                        no a pagar, limite de desconto) e fechamento de caixa
+                        (tipos de conta, aviso na transferência entre
+                        empresas). Aprovado pelo Celso em 26/11/2026.
+    v1.4 (27/11/2026) - Etapa 04g2: BANCO_EXTRATO_MAX_DIAS (período máximo do
+                        extrato) e FIN_CAIXA_FECHAMENTO_ATRASO_DIAS (dias sem
+                        fechar o caixa até a conta aparecer como atrasada).
+    v1.5 (27/11/2026) - Etapa 04g3: FIN_BAIXA_FORMA_PADRAO (forma de pagamento
+                        que a janela de baixa já traz escolhida). Aprovado
+                        pelo Celso em 27/11/2026.
+    v1.6 (30/11/2026) - Etapa 04i1 (conciliação pelo OFX, aprovada pelo
+                        Celso em 30/11/2026): BANCO_OFX_TAMANHO_MAX_KB,
+                        BANCO_CONCILIA_DIAS_TOLERANCIA,
+                        BANCO_CONCILIA_AUTOMATICA e
+                        BANCO_CONCILIA_ATRASO_DIAS (aviso de conta sem
+                        conciliar, sugestão 3 aprovada).
+*******************************************************************************/
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
+DROP TABLE IF EXISTS #CargaParametro;
+
+SELECT v.CHAVE, v.VALOR, v.TIPO, v.DESCRICAO, v.NIVEL, v.OPCOES
+INTO #CargaParametro
+FROM (VALUES
+        (CAST('FIN_TRAVA_DATAS_ATIVA' AS VARCHAR(60)), CAST(N'S' AS NVARCHAR(4000)), CAST('SN' AS VARCHAR(10)),
+         CAST(N'Liga a trava de datas dos lançamentos (datas muito antigas ou futuras são recusadas; quem tem a permissão "Lançar fora da trava de datas" grava informando o motivo).' AS NVARCHAR(400)),
+         CAST(1 AS TINYINT), CAST(N'' AS NVARCHAR(200))),
+        ('FIN_DIAS_TOLERANCIA_MES_ANTERIOR', N'5', 'INTEIRO',
+         N'Data anterior ao 1º dia do mês atual é recusada, menos até este dia do mês, quando o mês anterior ainda é aceito.', 1, N''),
+        ('FIN_EMISSAO_DIAS_FUTURO', N'0', 'INTEIRO',
+         N'Quantos dias no futuro a data de emissão do documento pode ter (0 = não pode ser futura).', 1, N''),
+        ('FIN_BAIXA_DIAS_FUTURO', N'0', 'INTEIRO',
+         N'Quantos dias no futuro a data de pagamento, recebimento, transferência ou movimento bancário pode ter (0 = não pode ser futura).', 1, N''),
+        ('FIN_VENCIMENTO_ANOS_FUTURO', N'35', 'INTEIRO',
+         N'Até quantos anos à frente um vencimento pode ser lançado.', 1, N''),
+        ('FIN_DATA_AVISO_DIAS', N'3', 'INTEIRO',
+         N'Data de emissão (ou vencimento no passado) a mais destes dias de hoje, mesmo dentro do permitido: a tela pede para confirmar a data.', 1, N''),
+        ('FIN_REGRA_DUPLIC_DOCUMENTO', N'BLOQUEIO', 'TEXTO',
+         N'Mesmo parceiro e mesmo número de documento já lançado (no mesmo tipo, a pagar ou a receber). Vale para documento com número.', 1, N'AVISO;BLOQUEIO;NAO'),
+        ('FIN_REGRA_DUPLIC_VALOR', N'AVISO', 'TEXTO',
+         N'Possível duplicidade: mesmo parceiro, mesmo valor de parcela e vencimento próximo (dias em FIN_DUPLIC_VALOR_DIAS).', 1, N'AVISO;BLOQUEIO;NAO'),
+        ('FIN_DUPLIC_VALOR_DIAS', N'5', 'INTEIRO',
+         N'Diferença de dias no vencimento para considerar possível duplicidade.', 1, N''),
+        ('FIN_REGRA_VALOR_FORA_PADRAO', N'AVISO', 'TEXTO',
+         N'Valor fora do padrão: maior que FIN_VALOR_FORA_PADRAO_VEZES vezes a média dos lançamentos do mesmo parceiro e conta do plano.', 1, N'AVISO;BLOQUEIO;NAO'),
+        ('FIN_VALOR_FORA_PADRAO_VEZES', N'3', 'DECIMAL',
+         N'Quantas vezes acima da média o valor precisa estar para o aviso de valor fora do padrão.', 1, N''),
+        ('FIN_VALOR_FORA_PADRAO_MIN_HIST', N'3', 'INTEIRO',
+         N'Quantos lançamentos anteriores (mesmo parceiro e conta) são necessários para calcular a média do valor fora do padrão.', 1, N''),
+        ('FIN_VALOR_FORA_PADRAO_MESES', N'12', 'INTEIRO',
+         N'Quantos meses para trás entram na média do valor fora do padrão.', 1, N''),
+        ('FIN_REGRA_VENC_ANTES_EMISSAO', N'AVISO', 'TEXTO',
+         N'Vencimento de alguma parcela antes da data de emissão do documento.', 1, N'AVISO;BLOQUEIO;NAO'),
+        ('FIN_REGRA_COMPETENCIA_DISTANTE', N'AVISO', 'TEXTO',
+         N'Mês de competência distante do mês de emissão (mais que FIN_COMPETENCIA_MESES meses).', 1, N'AVISO;BLOQUEIO;NAO'),
+        ('FIN_COMPETENCIA_MESES', N'3', 'INTEIRO',
+         N'Diferença máxima, em meses, entre a competência e a emissão antes do aviso.', 1, N''),
+        ('FIN_REGRA_TIPO_PARCEIRO', N'AVISO', 'TEXTO',
+         N'Parceiro sem o tipo Fornecedor (contas a pagar) ou Cliente (contas a receber); o aviso oferece marcar o tipo.', 1, N'AVISO;BLOQUEIO;NAO'),
+        ('FIN_REGRA_TIPO_CONTA', N'AVISO', 'TEXTO',
+         N'Conta do plano de receita usada em contas a pagar, ou de despesa em contas a receber.', 1, N'AVISO;BLOQUEIO;NAO'),
+        ('FIN_LISTA_POR_PAGINA', N'100', 'INTEIRO',
+         N'Quantas linhas por página nas listas de contas a pagar e a receber.', 1, N''),
+        ('FIN_LISTA_DIAS_A_VENCER', N'7', 'INTEIRO',
+         N'Quantos dias à frente contam como "a vencer" no contador e no filtro das listas de contas a pagar e a receber.', 1, N''),
+        ('FIN_LISTA_SITUACAO_INICIAL', N'EM_ABERTO', 'TEXTO',
+         N'Situação já escolhida ao abrir as listas de contas a pagar e a receber (TODAS = sem filtro).', 1, N'EM_ABERTO;VENCIDA;HOJE;A_VENCER;TODAS'),
+        ('FIN_LISTA_VISAO_INICIAL', N'PARCELA', 'TEXTO',
+         N'Visão ao abrir as listas: PARCELA (uma linha por vencimento) ou LANCAMENTO (uma linha por lançamento).', 1, N'PARCELA;LANCAMENTO'),
+        ('FIN_LISTA_OCULTA_CANCELADAS', N'S', 'SN',
+         N'S = a situação "Todas" não mostra as parcelas canceladas (aparecem só escolhendo "Cancelada").', 1, N''),
+        ('FIN_PEND_SEM_CENTRO', N'S', 'SN',
+         N'Pendência automática: lançamento em aberto sem centro de custo.', 1, N''),
+        ('FIN_PEND_SEM_PLANO', N'S', 'SN',
+         N'Pendência automática: lançamento em aberto sem conta do plano de contas.', 1, N''),
+        ('FIN_PEND_SEM_DOCUMENTO', N'P', 'TEXTO',
+         N'Pendência automática: lançamento em aberto sem número de documento. P = só contas a pagar, R = só a receber, A = ambos, N = desligada.', 1, N'P;R;A;N'),
+        ('FIN_PEND_PAGAR_SEM_ANEXO_VALOR', N'1000.00', 'DECIMAL',
+         N'Pendência automática: conta a pagar em aberto com valor total acima deste, sem nenhum anexo (nota, boleto, contrato). 0 = desligada.', 1, N''),
+        ('FIN_PEND_RECEBER_NAO_APTO', N'S', 'SN',
+         N'Pendência automática: conta a receber em aberto de parceiro com o cadastro não apto para cobrança (falta CPF/CNPJ, endereço completo ou e-mail de cobrança).', 1, N''),
+        ('FIN_PEND_VENCIDA_DIAS', N'30', 'INTEIRO',
+         N'Pendência automática: parcela em aberto vencida há mais destes dias. 0 = desligada.', 1, N''),
+        ('FIN_PEND_A_PARTIR_DE', N'2022-01-01', 'DATA',
+         N'As pendências automáticas só olham os lançamentos em aberto com emissão a partir desta data. 01/01/2022 (início dos dados migrados) = todos.', 1, N''),
+        ('FIN_BAIXA_MULTA_PERC', N'2.00', 'DECIMAL',
+         N'Baixa com atraso: multa sugerida, em % do saldo da parcela (uma vez). 0 = sem multa.', 1, N''),
+        ('FIN_BAIXA_JUROS_MES_PERC', N'1.00', 'DECIMAL',
+         N'Baixa com atraso: juros sugeridos, em % ao mês, proporcionais aos dias de atraso (pro rata). 0 = sem juros.', 1, N''),
+        ('FIN_BAIXA_CARENCIA_DIAS', N'0', 'INTEIRO',
+         N'Baixa: dias depois do vencimento sem multa nem juros. Passou da carência, conta desde o vencimento.', 1, N''),
+        ('FIN_BAIXA_CALCULA_PAGAR', N'N', 'SN',
+         N'Calcular juros e multa também nas contas a pagar (N = o valor informado pelo fornecedor é digitado).', 1, N''),
+        ('FIN_BAIXA_DESCONTO_LIMITE_PERC', N'5.00', 'DECIMAL',
+         N'Desconto máximo na baixa a receber, em % do saldo da parcela. Acima disso, só com a ação "Desconto acima do limite" e motivo. 0 = sem limite.', 1, N''),
+        ('FIN_CAIXA_FECHAMENTO_TIPOS', N'CAIXA', 'TEXTO',
+         N'Tipos de conta que usam o fechamento de caixa, separados por vírgula (CAIXA, CORRENTE, POUPANCA, APLICACAO, PERMUTA). Vazio = nenhum.', 1, N''),
+        ('FIN_TRANSF_ENTRE_EMPRESAS', N'AVISO', 'TEXTO',
+         N'Transferência entre contas de empresas diferentes do grupo: AVISO (pede confirmação), BLOQUEIO (não deixa) ou NAO (sem aviso).', 1, N'AVISO;BLOQUEIO;NAO'),
+        ('BANCO_EXTRATO_MAX_DIAS', N'400', 'INTEIRO',
+         N'Extrato da conta: período máximo de uma consulta, em dias.', 1, N''),
+        ('FIN_CAIXA_FECHAMENTO_ATRASO_DIAS', N'1', 'INTEIRO',
+         N'Fechamento de caixa: dias com movimento sem fechar até a conta aparecer como "fechamento atrasado". 0 = não avisa.', 1, N''),
+        ('FIN_BAIXA_FORMA_PADRAO', N'PIX', 'TEXTO',
+         N'Janela de baixa: forma de pagamento que já vem escolhida (o usuário pode trocar).', 1, N'PIX;BOLETO;TED;DOC;DEBITO;DINHEIRO;CHEQUE;PERMUTA;CARTAO;OUTRA'),
+        ('BANCO_OFX_TAMANHO_MAX_KB', N'5120', 'INTEIRO',
+         N'Conciliação: tamanho máximo de cada arquivo OFX importado, em KB.', 1, N''),
+        ('BANCO_CONCILIA_DIAS_TOLERANCIA', N'3', 'INTEIRO',
+         N'Conciliação: diferença máxima de dias entre a data do extrato e a do movimento do sistema para formar um par (mesmo valor).', 1, N''),
+        ('BANCO_CONCILIA_AUTOMATICA', N'S', 'SN',
+         N'Conciliação: conciliar sozinho na importação quando houver um único par possível (N = tudo vira sugestão para o usuário confirmar).', 1, N''),
+        ('BANCO_CONCILIA_ATRASO_DIAS', N'7', 'INTEIRO',
+         N'Conciliação: dias com movimento sem conciliar até a conta aparecer como "conciliação atrasada" na tela de saldos. 0 = não avisa.', 1, N'')
+     ) v (CHAVE, VALOR, TIPO, DESCRICAO, NIVEL, OPCOES);
+
+INSERT INTO SIS.Parametro (CHAVE, VALOR, VALOR_PADRAO, TIPO, DESCRICAO, ID_MODULO, EDITAVEL_ADMIN, NIVEL_MINIMO, OPCOES)
+SELECT c.CHAVE, c.VALOR, c.VALOR, c.TIPO, c.DESCRICAO, m.ID_MODULO, 1, c.NIVEL, c.OPCOES
+FROM #CargaParametro c
+INNER JOIN SIS.Modulo m ON m.CODIGO = 'FIN'
+WHERE NOT EXISTS (SELECT 1 FROM SIS.Parametro p WHERE p.CHAVE = c.CHAVE);
+
+UPDATE p
+   SET p.NIVEL_MINIMO = c.NIVEL, p.OPCOES = c.OPCOES, p.DESCRICAO = c.DESCRICAO, p.VALOR_PADRAO = c.VALOR
+FROM SIS.Parametro p
+INNER JOIN #CargaParametro c ON c.CHAVE = p.CHAVE
+WHERE p.NIVEL_MINIMO <> c.NIVEL OR p.OPCOES <> c.OPCOES OR p.DESCRICAO <> c.DESCRICAO OR p.VALOR_PADRAO <> c.VALOR;
+
+-- Parâmetros de uso de outras etapas que os dois administradores também alteram
+UPDATE p
+   SET p.NIVEL_MINIMO = 1
+FROM SIS.Parametro p
+WHERE p.CHAVE IN ('CENTRO_ENCERRADO_BLOQUEIA')
+  AND p.NIVEL_MINIMO <> 1;
+
+DROP TABLE IF EXISTS #CargaParametro;
+GO
+
+-- =============================================================================
+-- Arquivo: sql/objetos/FIN/Carga_FIN_Item.sql
+-- =============================================================================
+/*******************************************************************************
+  Objeto      : carga de [SIS].[Item] e [SIS].[Item_Acao] do módulo FIN
+  Autor       : Celso de Freitas
+  Refatorado  : Claude
+  Criação     : 17/11/2026
+  Descrição   : Tela "Arquivo morto" (só consulta: VER e EXPORTAR, sem incluir,
+                alterar ou excluir). Nasce DESABILITADA, como toda tela de módulo
+                novo. As telas de lançamento, baixa e conciliação entram na fase 4.
+
+  Changelog:
+    v1.0 (17/11/2026) - Criação (etapa 03c).
+    v1.1 (25/11/2026) - Etapa 04f: telas "Contas a pagar" (FIN_PAGAR) e
+                        "Contas a receber" (FIN_RECEBER), mesma tela com o tipo
+                        no endereço, permissões separadas; nascem desabilitadas.
+    v1.2 (26/11/2026) - Etapa 04f2c (P27): tela "Tipos de pendência"
+                        (FIN_PENDENCIA_TIPO, nasce desabilitada); ação PENDENCIA
+                        nas telas de pagar e receber, dada (só quando nasce) a
+                        quem já tinha ALTERAR; FIN.Lancamento_Pendencia nas
+                        tabelas das duas telas.
+    v1.3 (26/11/2026) - Etapa 04g: ações BAIXAR e ESTORNAR nas telas de
+                        pagar e receber, dadas (só quando nascem) a quem já
+                        tinha ALTERAR; LIBERAR_PENDENCIA e
+                        DESCONTO_LIMITE nascem sem ninguém (os
+                        administradores dão pela tela Perfis e permissões);
+                        FIN.Baixa nas tabelas das duas telas.
+    v1.4 (27/11/2026) - Etapa 04g2: telas do módulo Bancos "Transferências"
+                        (BANCO_TRANSFERENCIA), "Extrato e saldos"
+                        (BANCO_EXTRATO) e "Fechamento de caixa"
+                        (BANCO_CAIXA), nascem desabilitadas. Ações do dia a
+                        dia (ver, incluir, estornar, exportar, fechar o
+                        caixa) dadas, só quando nascem, a quem já tinha
+                        ALTERAR em Contas a pagar; LANCAR_RETROATIVO,
+                        REABRIR e AJUSTE_CAIXA nascem sem ninguém.
+    v1.5 (27/11/2026) - Etapa 04h1 (P03, P04): tela "Agenda financeira"
+                        (FIN_AGENDA = a tela inicial, index.html), nasce
+                        desabilitada, com VER, EXPORTAR e VER_TOTAIS. Só
+                        quando nascem: VER para quem já via Contas a pagar
+                        ou a receber e EXPORTAR para quem já exportava
+                        numa delas (perfil e permissão individual);
+                        VER_TOTAIS nasce sem ninguém (P04: dada pelos
+                        administradores).
+    v1.6 (30/11/2026) - Etapa 04i1: tela do módulo Bancos "Conciliação"
+                        (BANCO_CONCILIACAO, banco/conciliacao.html), nasce
+                        desabilitada, com VER, IMPORTAR (importar o OFX),
+                        ALTERAR (conciliar, desfazer, ignorar), INCLUIR
+                        (lançamento a partir da linha do extrato), EXCLUIR
+                        (desfazer a importação) e EXPORTAR. Só quando
+                        nascem: todas para quem já tinha ALTERAR em Contas
+                        a pagar (perfil e permissão individual), como as
+                        outras telas do Bancos.
+*******************************************************************************/
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
+INSERT INTO SIS.Item (ID_MODULO, ID_ITEM_PAI, CODIGO, NOME, TIPO, CAMINHO, ORDEM, EXCLUSIVO_GERAL, HABILITADO, TABELAS_DA_TELA)
+SELECT m.ID_MODULO, NULL, 'FIN_ARQUIVO_MORTO', N'Arquivo morto', 'TELA', 'fin/arquivo-morto.html', 90, 0, 0, 'FIN.Arquivo_Morto'
+FROM SIS.Modulo m
+WHERE m.CODIGO = 'FIN'
+  AND NOT EXISTS (SELECT 1 FROM SIS.Item i WHERE i.CODIGO = 'FIN_ARQUIVO_MORTO');
+GO
+
+INSERT INTO SIS.Item_Acao (ID_ITEM, ID_ACAO)
+SELECT i.ID_ITEM, a.ID_ACAO
+FROM (VALUES (CAST('FIN_ARQUIVO_MORTO' AS VARCHAR(40)), CAST('VER' AS VARCHAR(20))), ('FIN_ARQUIVO_MORTO', 'EXPORTAR')) v (ITEM, ACAO)
+INNER JOIN SIS.Item i ON i.CODIGO = v.ITEM
+INNER JOIN SIS.Acao a ON a.CODIGO = v.ACAO
+WHERE NOT EXISTS (SELECT 1 FROM SIS.Item_Acao ia WHERE ia.ID_ITEM = i.ID_ITEM AND ia.ID_ACAO = a.ID_ACAO);
+GO
+
+INSERT INTO SIS.Item (ID_MODULO, ID_ITEM_PAI, CODIGO, NOME, TIPO, CAMINHO, ORDEM, EXCLUSIVO_GERAL, HABILITADO, TABELAS_DA_TELA)
+SELECT m.ID_MODULO, NULL, v.CODIGO, v.NOME, 'TELA', v.CAMINHO, v.ORDEM, 0, 0, 'FIN.Lancamento,FIN.Parcela'
+FROM (VALUES (CAST('FIN_PAGAR' AS VARCHAR(40)), CAST(N'Contas a pagar' AS NVARCHAR(80)), CAST('fin/lancamentos.html?tipo=P' AS VARCHAR(200)), CAST(10 AS SMALLINT)),
+             ('FIN_RECEBER', N'Contas a receber', 'fin/lancamentos.html?tipo=R', 20)) v (CODIGO, NOME, CAMINHO, ORDEM)
+INNER JOIN SIS.Modulo m ON m.CODIGO = 'FIN'
+WHERE NOT EXISTS (SELECT 1 FROM SIS.Item i WHERE i.CODIGO = v.CODIGO);
+GO
+
+INSERT INTO SIS.Item_Acao (ID_ITEM, ID_ACAO)
+SELECT i.ID_ITEM, a.ID_ACAO
+FROM (VALUES (CAST('FIN_PAGAR' AS VARCHAR(40))), ('FIN_RECEBER')) t (ITEM)
+CROSS JOIN (VALUES (CAST('VER' AS VARCHAR(20))), ('INCLUIR'), ('ALTERAR'), ('CANCELAR'), ('EXCLUIR'), ('EXPORTAR'), ('DESFAZER'), ('LANCAR_RETROATIVO')) v (ACAO)
+INNER JOIN SIS.Item i ON i.CODIGO = t.ITEM
+INNER JOIN SIS.Acao a ON a.CODIGO = v.ACAO
+WHERE NOT EXISTS (SELECT 1 FROM SIS.Item_Acao ia WHERE ia.ID_ITEM = i.ID_ITEM AND ia.ID_ACAO = a.ID_ACAO);
+GO
+
+-- Etapa 04f2c (P27): tabelas das telas de pagar e receber
+UPDATE i
+   SET i.TABELAS_DA_TELA = 'FIN.Lancamento,FIN.Parcela,FIN.Lancamento_Pendencia', i.DT_ALTERACAO = SYSDATETIME(), i.USUARIO_ALTERACAO = N'instalacao'
+FROM SIS.Item i
+WHERE i.CODIGO IN ('FIN_PAGAR', 'FIN_RECEBER')
+  AND i.TABELAS_DA_TELA <> 'FIN.Lancamento,FIN.Parcela,FIN.Lancamento_Pendencia';
+GO
+
+-- Tela Financeiro › Tipos de pendência
+INSERT INTO SIS.Item (ID_MODULO, ID_ITEM_PAI, CODIGO, NOME, TIPO, CAMINHO, ORDEM, EXCLUSIVO_GERAL, HABILITADO, TABELAS_DA_TELA)
+SELECT m.ID_MODULO, NULL, 'FIN_PENDENCIA_TIPO', N'Tipos de pendência', 'TELA', 'fin/pendencia-tipos.html', 80, 0, 0, 'FIN.Pendencia_Tipo'
+FROM SIS.Modulo m
+WHERE m.CODIGO = 'FIN'
+  AND NOT EXISTS (SELECT 1 FROM SIS.Item i WHERE i.CODIGO = 'FIN_PENDENCIA_TIPO');
+GO
+
+INSERT INTO SIS.Item_Acao (ID_ITEM, ID_ACAO)
+SELECT i.ID_ITEM, a.ID_ACAO
+FROM (VALUES (CAST('VER' AS VARCHAR(20))), ('INCLUIR'), ('ALTERAR'), ('EXCLUIR'), ('DESATIVAR'), ('EXPORTAR'), ('DESFAZER')) v (ACAO)
+INNER JOIN SIS.Item i ON i.CODIGO = 'FIN_PENDENCIA_TIPO'
+INNER JOIN SIS.Acao a ON a.CODIGO = v.ACAO
+WHERE NOT EXISTS (SELECT 1 FROM SIS.Item_Acao ia WHERE ia.ID_ITEM = i.ID_ITEM AND ia.ID_ACAO = a.ID_ACAO);
+GO
+
+-- Ação PENDENCIA nas telas de pagar e receber: quem tinha ALTERAR recebe, só quando a ação nasce
+DECLARE @NovosPendencia TABLE (ID_ITEM_ACAO INT NOT NULL, ID_ITEM INT NOT NULL);
+DECLARE @IdAlterar INT = (SELECT a.ID_ACAO FROM SIS.Acao a WHERE a.CODIGO = 'ALTERAR');
+
+INSERT INTO SIS.Item_Acao (ID_ITEM, ID_ACAO)
+OUTPUT inserted.ID_ITEM_ACAO, inserted.ID_ITEM INTO @NovosPendencia (ID_ITEM_ACAO, ID_ITEM)
+SELECT i.ID_ITEM, a.ID_ACAO
+FROM (VALUES (CAST('FIN_PAGAR' AS VARCHAR(40))), ('FIN_RECEBER')) v (ITEM)
+INNER JOIN SIS.Item i ON i.CODIGO = v.ITEM
+INNER JOIN SIS.Acao a ON a.CODIGO = 'PENDENCIA'
+WHERE NOT EXISTS (SELECT 1 FROM SIS.Item_Acao ia WHERE ia.ID_ITEM = i.ID_ITEM AND ia.ID_ACAO = a.ID_ACAO);
+
+INSERT INTO SIS.Perfil_Permissao (ID_PERFIL, ID_ITEM_ACAO, USUARIO_CRIACAO)
+SELECT pp.ID_PERFIL, n.ID_ITEM_ACAO, N'instalacao'
+FROM @NovosPendencia n
+INNER JOIN SIS.Item_Acao ia ON ia.ID_ITEM = n.ID_ITEM AND ia.ID_ACAO = @IdAlterar
+INNER JOIN SIS.Perfil_Permissao pp ON pp.ID_ITEM_ACAO = ia.ID_ITEM_ACAO
+WHERE NOT EXISTS (SELECT 1 FROM SIS.Perfil_Permissao x WHERE x.ID_PERFIL = pp.ID_PERFIL AND x.ID_ITEM_ACAO = n.ID_ITEM_ACAO);
+
+INSERT INTO SIS.Usuario_Permissao (ID_USUARIO, ID_ITEM_ACAO, TIPO, USUARIO_CRIACAO)
+SELECT up.ID_USUARIO, n.ID_ITEM_ACAO, up.TIPO, N'instalacao'
+FROM @NovosPendencia n
+INNER JOIN SIS.Item_Acao ia ON ia.ID_ITEM = n.ID_ITEM AND ia.ID_ACAO = @IdAlterar
+INNER JOIN SIS.Usuario_Permissao up ON up.ID_ITEM_ACAO = ia.ID_ITEM_ACAO
+WHERE NOT EXISTS (SELECT 1 FROM SIS.Usuario_Permissao x WHERE x.ID_USUARIO = up.ID_USUARIO AND x.ID_ITEM_ACAO = n.ID_ITEM_ACAO);
+GO
+
+-- Etapa 04g: baixa e estorno nas telas de pagar e receber
+UPDATE i
+   SET i.TABELAS_DA_TELA = 'FIN.Lancamento,FIN.Parcela,FIN.Lancamento_Pendencia,FIN.Baixa', i.DT_ALTERACAO = SYSDATETIME(), i.USUARIO_ALTERACAO = N'instalacao'
+FROM SIS.Item i
+WHERE i.CODIGO IN ('FIN_PAGAR', 'FIN_RECEBER')
+  AND i.TABELAS_DA_TELA <> 'FIN.Lancamento,FIN.Parcela,FIN.Lancamento_Pendencia,FIN.Baixa';
+GO
+
+-- BAIXAR e ESTORNAR: quem tinha ALTERAR recebe, só quando a ação nasce na tela
+DECLARE @NovosBaixa TABLE (ID_ITEM_ACAO INT NOT NULL, ID_ITEM INT NOT NULL, ACAO VARCHAR(20) NOT NULL);
+DECLARE @IdAlterar INT = (SELECT a.ID_ACAO FROM SIS.Acao a WHERE a.CODIGO = 'ALTERAR');
+
+INSERT INTO SIS.Item_Acao (ID_ITEM, ID_ACAO)
+OUTPUT inserted.ID_ITEM_ACAO, inserted.ID_ITEM, '' INTO @NovosBaixa (ID_ITEM_ACAO, ID_ITEM, ACAO)
+SELECT i.ID_ITEM, a.ID_ACAO
+FROM (VALUES (CAST('FIN_PAGAR' AS VARCHAR(40))), ('FIN_RECEBER')) t (ITEM)
+CROSS JOIN (VALUES (CAST('BAIXAR' AS VARCHAR(20))), ('ESTORNAR')) v (ACAO)
+INNER JOIN SIS.Item i ON i.CODIGO = t.ITEM
+INNER JOIN SIS.Acao a ON a.CODIGO = v.ACAO
+WHERE NOT EXISTS (SELECT 1 FROM SIS.Item_Acao ia WHERE ia.ID_ITEM = i.ID_ITEM AND ia.ID_ACAO = a.ID_ACAO);
+
+INSERT INTO SIS.Perfil_Permissao (ID_PERFIL, ID_ITEM_ACAO, USUARIO_CRIACAO)
+SELECT DISTINCT pp.ID_PERFIL, n.ID_ITEM_ACAO, N'instalacao'
+FROM @NovosBaixa n
+INNER JOIN SIS.Item_Acao ia ON ia.ID_ITEM = n.ID_ITEM AND ia.ID_ACAO = @IdAlterar
+INNER JOIN SIS.Perfil_Permissao pp ON pp.ID_ITEM_ACAO = ia.ID_ITEM_ACAO
+WHERE NOT EXISTS (SELECT 1 FROM SIS.Perfil_Permissao x WHERE x.ID_PERFIL = pp.ID_PERFIL AND x.ID_ITEM_ACAO = n.ID_ITEM_ACAO);
+
+INSERT INTO SIS.Usuario_Permissao (ID_USUARIO, ID_ITEM_ACAO, TIPO, USUARIO_CRIACAO)
+SELECT DISTINCT up.ID_USUARIO, n.ID_ITEM_ACAO, up.TIPO, N'instalacao'
+FROM @NovosBaixa n
+INNER JOIN SIS.Item_Acao ia ON ia.ID_ITEM = n.ID_ITEM AND ia.ID_ACAO = @IdAlterar
+INNER JOIN SIS.Usuario_Permissao up ON up.ID_ITEM_ACAO = ia.ID_ITEM_ACAO
+WHERE NOT EXISTS (SELECT 1 FROM SIS.Usuario_Permissao x WHERE x.ID_USUARIO = up.ID_USUARIO AND x.ID_ITEM_ACAO = n.ID_ITEM_ACAO);
+GO
+
+-- LIBERAR_PENDENCIA e DESCONTO_LIMITE: nascem sem ninguém
+INSERT INTO SIS.Item_Acao (ID_ITEM, ID_ACAO)
+SELECT i.ID_ITEM, a.ID_ACAO
+FROM (VALUES (CAST('FIN_PAGAR' AS VARCHAR(40))), ('FIN_RECEBER')) t (ITEM)
+CROSS JOIN (VALUES (CAST('LIBERAR_PENDENCIA' AS VARCHAR(20))), ('DESCONTO_LIMITE')) v (ACAO)
+INNER JOIN SIS.Item i ON i.CODIGO = t.ITEM
+INNER JOIN SIS.Acao a ON a.CODIGO = v.ACAO
+WHERE NOT EXISTS (SELECT 1 FROM SIS.Item_Acao ia WHERE ia.ID_ITEM = i.ID_ITEM AND ia.ID_ACAO = a.ID_ACAO);
+GO
+
+-- 04g2: telas do módulo Bancos
+INSERT INTO SIS.Item (ID_MODULO, ID_ITEM_PAI, CODIGO, NOME, TIPO, CAMINHO, ORDEM, EXCLUSIVO_GERAL, HABILITADO, TABELAS_DA_TELA)
+SELECT m.ID_MODULO, NULL, v.CODIGO, v.NOME, 'TELA', v.CAMINHO, v.ORDEM, 0, 0, v.TABELAS
+FROM (VALUES (CAST('BANCO_TRANSFERENCIA' AS VARCHAR(40)), CAST(N'Transferências' AS NVARCHAR(80)), CAST('banco/transferencias.html' AS VARCHAR(200)), CAST(30 AS SMALLINT), CAST('FIN.Transferencia,BANCO.Movimento' AS VARCHAR(400))),
+             ('BANCO_EXTRATO', N'Extrato e saldos',    'banco/extrato.html', 40, 'BANCO.Movimento'),
+             ('BANCO_CAIXA',   N'Fechamento de caixa', 'banco/caixa.html',   50, 'BANCO.Caixa_Fechamento')) v (CODIGO, NOME, CAMINHO, ORDEM, TABELAS)
+INNER JOIN SIS.Modulo m ON m.CODIGO = 'BANCO'
+WHERE NOT EXISTS (SELECT 1 FROM SIS.Item i WHERE i.CODIGO = v.CODIGO);
+GO
+
+DECLARE @NovosBanco TABLE (ID_ITEM_ACAO INT NOT NULL, ITEM VARCHAR(40) NULL, ACAO VARCHAR(20) NULL);
+DECLARE @IdAlterarPagar INT = (SELECT ia.ID_ITEM_ACAO FROM SIS.Item_Acao ia
+                               INNER JOIN SIS.Item i ON i.ID_ITEM = ia.ID_ITEM AND i.CODIGO = 'FIN_PAGAR'
+                               INNER JOIN SIS.Acao a ON a.ID_ACAO = ia.ID_ACAO AND a.CODIGO = 'ALTERAR');
+
+INSERT INTO SIS.Item_Acao (ID_ITEM, ID_ACAO)
+OUTPUT inserted.ID_ITEM_ACAO, NULL, NULL INTO @NovosBanco (ID_ITEM_ACAO, ITEM, ACAO)
+SELECT i.ID_ITEM, a.ID_ACAO
+FROM (VALUES (CAST('BANCO_TRANSFERENCIA' AS VARCHAR(40)), CAST('VER' AS VARCHAR(20))), ('BANCO_TRANSFERENCIA', 'INCLUIR'),
+             ('BANCO_TRANSFERENCIA', 'ESTORNAR'), ('BANCO_TRANSFERENCIA', 'EXPORTAR'), ('BANCO_TRANSFERENCIA', 'LANCAR_RETROATIVO'),
+             ('BANCO_EXTRATO', 'VER'), ('BANCO_EXTRATO', 'EXPORTAR'),
+             ('BANCO_CAIXA', 'VER'), ('BANCO_CAIXA', 'INCLUIR'), ('BANCO_CAIXA', 'EXPORTAR'), ('BANCO_CAIXA', 'REABRIR'),
+             ('BANCO_CAIXA', 'AJUSTE_CAIXA')) v (ITEM, ACAO)
+INNER JOIN SIS.Item i ON i.CODIGO = v.ITEM
+INNER JOIN SIS.Acao a ON a.CODIGO = v.ACAO
+WHERE NOT EXISTS (SELECT 1 FROM SIS.Item_Acao ia WHERE ia.ID_ITEM = i.ID_ITEM AND ia.ID_ACAO = a.ID_ACAO);
+
+UPDATE n SET n.ITEM = i.CODIGO, n.ACAO = a.CODIGO
+FROM @NovosBanco n
+INNER JOIN SIS.Item_Acao ia ON ia.ID_ITEM_ACAO = n.ID_ITEM_ACAO
+INNER JOIN SIS.Item i ON i.ID_ITEM = ia.ID_ITEM
+INNER JOIN SIS.Acao a ON a.ID_ACAO = ia.ID_ACAO;
+
+DELETE FROM @NovosBanco WHERE ACAO IN ('LANCAR_RETROATIVO', 'REABRIR', 'AJUSTE_CAIXA');
+
+INSERT INTO SIS.Perfil_Permissao (ID_PERFIL, ID_ITEM_ACAO, USUARIO_CRIACAO)
+SELECT pp.ID_PERFIL, n.ID_ITEM_ACAO, N'instalacao'
+FROM @NovosBanco n
+INNER JOIN SIS.Perfil_Permissao pp ON pp.ID_ITEM_ACAO = @IdAlterarPagar
+WHERE NOT EXISTS (SELECT 1 FROM SIS.Perfil_Permissao x WHERE x.ID_PERFIL = pp.ID_PERFIL AND x.ID_ITEM_ACAO = n.ID_ITEM_ACAO);
+
+INSERT INTO SIS.Usuario_Permissao (ID_USUARIO, ID_ITEM_ACAO, TIPO, USUARIO_CRIACAO)
+SELECT up.ID_USUARIO, n.ID_ITEM_ACAO, up.TIPO, N'instalacao'
+FROM @NovosBanco n
+INNER JOIN SIS.Usuario_Permissao up ON up.ID_ITEM_ACAO = @IdAlterarPagar
+WHERE NOT EXISTS (SELECT 1 FROM SIS.Usuario_Permissao x WHERE x.ID_USUARIO = up.ID_USUARIO AND x.ID_ITEM_ACAO = n.ID_ITEM_ACAO);
+GO
+
+-- 04h1: tela inicial = Agenda financeira (P03, P04)
+INSERT INTO SIS.Item (ID_MODULO, ID_ITEM_PAI, CODIGO, NOME, TIPO, CAMINHO, ORDEM, EXCLUSIVO_GERAL, HABILITADO, TABELAS_DA_TELA)
+SELECT m.ID_MODULO, NULL, 'FIN_AGENDA', N'Agenda financeira', 'TELA', 'index.html', 5, 0, 0, ''
+FROM SIS.Modulo m
+WHERE m.CODIGO = 'FIN'
+  AND NOT EXISTS (SELECT 1 FROM SIS.Item i WHERE i.CODIGO = 'FIN_AGENDA');
+GO
+
+DECLARE @NovosAgenda TABLE (ID_ITEM_ACAO INT NOT NULL, ACAO VARCHAR(20) NULL);
+
+INSERT INTO SIS.Item_Acao (ID_ITEM, ID_ACAO)
+OUTPUT inserted.ID_ITEM_ACAO, NULL INTO @NovosAgenda (ID_ITEM_ACAO, ACAO)
+SELECT i.ID_ITEM, a.ID_ACAO
+FROM (VALUES (CAST('VER' AS VARCHAR(20))), ('EXPORTAR'), ('VER_TOTAIS')) v (ACAO)
+INNER JOIN SIS.Item i ON i.CODIGO = 'FIN_AGENDA'
+INNER JOIN SIS.Acao a ON a.CODIGO = v.ACAO
+WHERE NOT EXISTS (SELECT 1 FROM SIS.Item_Acao ia WHERE ia.ID_ITEM = i.ID_ITEM AND ia.ID_ACAO = a.ID_ACAO);
+
+UPDATE n SET n.ACAO = a.CODIGO
+FROM @NovosAgenda n
+INNER JOIN SIS.Item_Acao ia ON ia.ID_ITEM_ACAO = n.ID_ITEM_ACAO
+INNER JOIN SIS.Acao a ON a.ID_ACAO = ia.ID_ACAO;
+
+-- VER e EXPORTAR: para quem já tinha a mesma ação em Contas a pagar ou a receber (só quando nascem)
+INSERT INTO SIS.Perfil_Permissao (ID_PERFIL, ID_ITEM_ACAO, USUARIO_CRIACAO)
+SELECT DISTINCT pp.ID_PERFIL, n.ID_ITEM_ACAO, N'instalacao'
+FROM @NovosAgenda n
+INNER JOIN SIS.Acao a ON a.CODIGO = n.ACAO
+INNER JOIN SIS.Item_Acao iaf ON iaf.ID_ACAO = a.ID_ACAO
+INNER JOIN SIS.Item i ON i.ID_ITEM = iaf.ID_ITEM AND i.CODIGO IN ('FIN_PAGAR', 'FIN_RECEBER')
+INNER JOIN SIS.Perfil_Permissao pp ON pp.ID_ITEM_ACAO = iaf.ID_ITEM_ACAO
+WHERE n.ACAO IN ('VER', 'EXPORTAR')
+  AND NOT EXISTS (SELECT 1 FROM SIS.Perfil_Permissao x WHERE x.ID_PERFIL = pp.ID_PERFIL AND x.ID_ITEM_ACAO = n.ID_ITEM_ACAO);
+
+INSERT INTO SIS.Usuario_Permissao (ID_USUARIO, ID_ITEM_ACAO, TIPO, USUARIO_CRIACAO)
+SELECT up.ID_USUARIO, n.ID_ITEM_ACAO, 'C', N'instalacao'
+FROM @NovosAgenda n
+INNER JOIN SIS.Acao a ON a.CODIGO = n.ACAO
+INNER JOIN SIS.Item_Acao iaf ON iaf.ID_ACAO = a.ID_ACAO
+INNER JOIN SIS.Item i ON i.ID_ITEM = iaf.ID_ITEM AND i.CODIGO IN ('FIN_PAGAR', 'FIN_RECEBER')
+INNER JOIN SIS.Usuario_Permissao up ON up.ID_ITEM_ACAO = iaf.ID_ITEM_ACAO AND up.TIPO = 'C'
+WHERE n.ACAO IN ('VER', 'EXPORTAR')
+  AND NOT EXISTS (SELECT 1 FROM SIS.Usuario_Permissao x WHERE x.ID_USUARIO = up.ID_USUARIO AND x.ID_ITEM_ACAO = n.ID_ITEM_ACAO)
+GROUP BY up.ID_USUARIO, n.ID_ITEM_ACAO;
+GO
+
+-- 04i1: conciliação pelo OFX
+INSERT INTO SIS.Item (ID_MODULO, ID_ITEM_PAI, CODIGO, NOME, TIPO, CAMINHO, ORDEM, EXCLUSIVO_GERAL, HABILITADO, TABELAS_DA_TELA)
+SELECT m.ID_MODULO, NULL, 'BANCO_CONCILIACAO', N'Conciliação', 'TELA', 'banco/conciliacao.html', 60, 0, 0,
+       'BANCO.Extrato_Arquivo,BANCO.Extrato_Linha,BANCO.Movimento'
+FROM SIS.Modulo m
+WHERE m.CODIGO = 'BANCO'
+  AND NOT EXISTS (SELECT 1 FROM SIS.Item i WHERE i.CODIGO = 'BANCO_CONCILIACAO');
+GO
+
+DECLARE @NovosConc TABLE (ID_ITEM_ACAO INT NOT NULL);
+DECLARE @IdAlterarPagar INT = (SELECT ia.ID_ITEM_ACAO FROM SIS.Item_Acao ia
+                               INNER JOIN SIS.Item i ON i.ID_ITEM = ia.ID_ITEM AND i.CODIGO = 'FIN_PAGAR'
+                               INNER JOIN SIS.Acao a ON a.ID_ACAO = ia.ID_ACAO AND a.CODIGO = 'ALTERAR');
+
+INSERT INTO SIS.Item_Acao (ID_ITEM, ID_ACAO)
+OUTPUT inserted.ID_ITEM_ACAO INTO @NovosConc (ID_ITEM_ACAO)
+SELECT i.ID_ITEM, a.ID_ACAO
+FROM (VALUES (CAST('VER' AS VARCHAR(20))), ('IMPORTAR'), ('ALTERAR'), ('INCLUIR'), ('EXCLUIR'), ('EXPORTAR')) v (ACAO)
+INNER JOIN SIS.Item i ON i.CODIGO = 'BANCO_CONCILIACAO'
+INNER JOIN SIS.Acao a ON a.CODIGO = v.ACAO
+WHERE NOT EXISTS (SELECT 1 FROM SIS.Item_Acao ia WHERE ia.ID_ITEM = i.ID_ITEM AND ia.ID_ACAO = a.ID_ACAO);
+
+INSERT INTO SIS.Perfil_Permissao (ID_PERFIL, ID_ITEM_ACAO, USUARIO_CRIACAO)
+SELECT pp.ID_PERFIL, n.ID_ITEM_ACAO, N'instalacao'
+FROM @NovosConc n
+INNER JOIN SIS.Perfil_Permissao pp ON pp.ID_ITEM_ACAO = @IdAlterarPagar
+WHERE NOT EXISTS (SELECT 1 FROM SIS.Perfil_Permissao x WHERE x.ID_PERFIL = pp.ID_PERFIL AND x.ID_ITEM_ACAO = n.ID_ITEM_ACAO);
+
+INSERT INTO SIS.Usuario_Permissao (ID_USUARIO, ID_ITEM_ACAO, TIPO, USUARIO_CRIACAO)
+SELECT up.ID_USUARIO, n.ID_ITEM_ACAO, up.TIPO, N'instalacao'
+FROM @NovosConc n
+INNER JOIN SIS.Usuario_Permissao up ON up.ID_ITEM_ACAO = @IdAlterarPagar
+WHERE NOT EXISTS (SELECT 1 FROM SIS.Usuario_Permissao x WHERE x.ID_USUARIO = up.ID_USUARIO AND x.ID_ITEM_ACAO = n.ID_ITEM_ACAO);
+GO
+
+-- =============================================================================
+-- Arquivo: sql/objetos/BANCO/BANCO.fn_BANCO_Conta_Identificar.sql
+-- =============================================================================
+/*******************************************************************************
+  Objeto      : [BANCO].[fn_BANCO_Conta_Identificar]
+  Autor       : Celso de Freitas
+  Refatorado  : Claude
+  Criação     : 30/11/2026
+  Descrição   : Acha a conta bancária do sistema pelos dados que vêm dentro do
+                arquivo OFX (etapa 04i1; decisão de 17/11/2026: a conta é
+                identificada pelo banco/agência/conta do arquivo, nunca pelo
+                nome do arquivo). Fonte única: a importação e a tela usam
+                esta função.
+                Compara só os dígitos, sem zeros à esquerda:
+                  banco    código do banco (BANKID "0748" = 748); vazio = não
+                           compara;
+                  agência  com ou sem o dígito; vazio = não compara;
+                  conta    número com dígito, número sem dígito, ou agência +
+                           número (+ dígito) juntos (há bancos que mandam
+                           assim no ACCTID).
+                PRIORIDADE 1 = número com dígito e agência conferidos;
+                2 = demais acertos. Só contas ativas, fora da lixeira e com
+                banco (caixa e permuta não têm extrato).
+                Function em linha (entra no plano de quem chama).
+  Changelog:
+    v1.0 (30/11/2026) - Criação (etapa 04i1).
+
+  Homologação (LOCAL):
+    -- SELECT * FROM BANCO.fn_BANCO_Conta_Identificar('0748', '0217', '73623-5');
+*******************************************************************************/
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
+CREATE OR ALTER FUNCTION [BANCO].[fn_BANCO_Conta_Identificar] (@BancoOfx VARCHAR(10), @AgenciaOfx VARCHAR(20), @ContaOfx VARCHAR(30))
+RETURNS TABLE
+AS
+RETURN
+    WITH Arq AS
+    (
+        SELECT B = SUBSTRING(d.B, PATINDEX('%[^0]%', d.B + 'x'), 10),
+               A = SUBSTRING(d.A, PATINDEX('%[^0]%', d.A + 'x'), 20),
+               C = SUBSTRING(d.C, PATINDEX('%[^0]%', d.C + 'x'), 30)
+        FROM (SELECT B = REPLACE(REPLACE(REPLACE(REPLACE(ISNULL(@BancoOfx, ''),   '-', ''), '.', ''), ' ', ''), '/', ''),
+                     A = REPLACE(REPLACE(REPLACE(REPLACE(ISNULL(@AgenciaOfx, ''), '-', ''), '.', ''), ' ', ''), '/', ''),
+                     C = REPLACE(REPLACE(REPLACE(REPLACE(ISNULL(@ContaOfx, ''),   '-', ''), '.', ''), ' ', ''), '/', '')) d
+    ),
+    Cta AS
+    (
+        SELECT c.ID_CONTA, c.ID_EMPRESA, c.DESCRICAO, c.TIPO, c.CONCILIA, c.DT_SALDO_INICIAL,
+               BCO  = SUBSTRING(b.CODIGO, PATINDEX('%[^0]%', b.CODIGO + 'x'), 10),
+               AG   = SUBSTRING(n.AG, PATINDEX('%[^0]%', n.AG + 'x'), 20),
+               AGDV = SUBSTRING(n.AG + n.AGDV, PATINDEX('%[^0]%', n.AG + n.AGDV + 'x'), 22),
+               NUM  = SUBSTRING(n.NUM, PATINDEX('%[^0]%', n.NUM + 'x'), 30),
+               NUMDV = SUBSTRING(n.NUM + n.NUMDV, PATINDEX('%[^0]%', n.NUM + n.NUMDV + 'x'), 32),
+               AGNUM = SUBSTRING(n.AG + n.NUM, PATINDEX('%[^0]%', n.AG + n.NUM + 'x'), 50),
+               AGNUMDV = SUBSTRING(n.AG + n.NUM + n.NUMDV, PATINDEX('%[^0]%', n.AG + n.NUM + n.NUMDV + 'x'), 52)
+        FROM BANCO.Conta c WITH (NOLOCK)
+        INNER JOIN BANCO.Banco b WITH (NOLOCK) ON b.ID_BANCO = c.ID_BANCO
+        CROSS APPLY (SELECT AG    = REPLACE(REPLACE(REPLACE(c.AGENCIA,    '-', ''), '.', ''), ' ', ''),
+                            AGDV  = REPLACE(REPLACE(REPLACE(c.AGENCIA_DV, '-', ''), '.', ''), ' ', ''),
+                            NUM   = REPLACE(REPLACE(REPLACE(c.NUMERO,     '-', ''), '.', ''), ' ', ''),
+                            NUMDV = REPLACE(REPLACE(REPLACE(c.NUMERO_DV,  '-', ''), '.', ''), ' ', '')) n
+        WHERE c.ATIVO = 1
+          AND c.DT_EXCLUSAO IS NULL
+    )
+    SELECT x.ID_CONTA, x.ID_EMPRESA, x.DESCRICAO, x.TIPO, x.CONCILIA, x.DT_SALDO_INICIAL,
+           CAST(CASE WHEN a.C = x.NUMDV AND a.A <> '' THEN 1 ELSE 2 END AS TINYINT) AS PRIORIDADE
+    FROM Cta x
+    CROSS JOIN Arq a
+    WHERE a.C <> ''
+      AND x.NUM <> ''
+      AND (a.B = '' OR a.B = x.BCO)
+      AND (a.A = '' OR a.A IN (x.AG, x.AGDV))
+      AND a.C IN (x.NUMDV, x.NUM, x.AGNUM, x.AGNUMDV);
+GO
+
+-- =============================================================================
+-- Arquivo: sql/objetos/BANCO/BANCO.BANCO_Extrato_Importar.sql
+-- =============================================================================
+/*******************************************************************************
+  Objeto      : [BANCO].[BANCO_Extrato_Importar]
+  Autor       : Celso de Freitas
+  Refatorado  : Claude
+  Criação     : 30/11/2026
+  Descrição   : Importa um extrato OFX já lido pelo programa (etapa 04i1,
+                desenho aprovado em 30/11/2026). O programa lê o arquivo,
+                calcula o hash SHA-256 e manda o cabeçalho e as linhas em
+                JSON: [{fitid, data, valor, tipo, documento, historico}].
+                Grava BANCO.Extrato_Arquivo e as linhas novas em
+                BANCO.Extrato_Linha (situação PENDENTE). Tudo-ou-nada.
+                Conta: pela BANCO.fn_BANCO_Conta_Identificar (banco/agência/
+                conta de dentro do arquivo); @IdConta = conta escolhida pelo
+                usuário quando o sistema não achou ou achou mais de uma.
+                FITID: vazio vira "SEM_ID-aaaammdd-valor"; repetido dentro
+                do mesmo arquivo ganha "#2", "#3"... (cada linha do arquivo
+                é um lançamento do banco); já importado por outro arquivo da
+                mesma conta (períodos que se cruzam) é pulado.
+                Regras (mesmo contrato da baixa: BLOQUEIO, AVISO;
+                @SomenteConferir = 1 é a prévia):
+                  BLOQUEIO  arquivo já importado (hash); conta não achada ou
+                            achada mais de uma (CONTAS traz as candidatas);
+                            conta inativa, na lixeira ou sem banco; todas as
+                            linhas já importadas;
+                  AVISO     linhas já importadas puladas (LINHAS_REPETIDAS);
+                            linhas antes do saldo inicial da conta, que
+                            entram IGNORADAS (ANTES_SALDO_INICIAL); conta
+                            marcada para não conciliar (CONTA_NAO_CONCILIA);
+                            conta escolhida diferente da do arquivo
+                            (CONTA_DIFERENTE).
+                Saldo: devolve o saldo do banco (LEDGERBAL) e o do sistema na
+                mesma data (BANCO.fn_BANCO_Conta_Saldo), só para conferência
+                (diferença antes de conciliar é normal).
+                Avisos confirmados em SIS.Aviso_Confirmado (TABELA
+                BANCO.Extrato_Arquivo).
+                Permissão: IMPORTAR em BANCO_CONCILIACAO.
+                Devolve 1 linha: SUCESSO, MENSAGEM, ID, ID_CONTA,
+                CONTA_DESCRICAO, QTD_LINHAS, QTD_NOVAS, QTD_REPETIDAS,
+                QTD_ANTES_SALDO, SALDO_BANCO, DT_SALDO, SALDO_SISTEMA,
+                PENDENTE, AVISOS (JSON: codigo, nivel, mensagem,
+                idReferencia, campo), CONTAS (JSON: idConta, descricao).
+  Changelog:
+    v1.0 (30/11/2026) - Criação (etapa 04i1).
+
+  Homologação (LOCAL): ver sql/testes/BANCO/04i1_Homologacao_Importar_OFX.sql.
+*******************************************************************************/
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
+CREATE OR ALTER PROCEDURE [BANCO].[BANCO_Extrato_Importar]
+    @IdUsuario          INT,
+    @NomeArquivo        NVARCHAR(260)   = NULL,
+    @Hash               VARCHAR(64)     = NULL,
+    @Origem             VARCHAR(10)     = 'ENVIO',
+    @BancoOfx           VARCHAR(10)     = NULL,
+    @AgenciaOfx         VARCHAR(20)     = NULL,
+    @ContaOfx           VARCHAR(30)     = NULL,
+    @DtInicio           DATE            = NULL,
+    @DtFim              DATE            = NULL,
+    @SaldoFinal         DECIMAL(18,2)   = NULL,
+    @DtSaldoFinal       DATE            = NULL,
+    @Linhas             NVARCHAR(MAX)   = NULL,
+    @IdConta            INT             = NULL,
+    @AvisosConfirmados  NVARCHAR(1000)  = NULL,
+    @SomenteConferir    BIT             = 0
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET XACT_ABORT ON;
+
+    DECLARE @NomeProc      NVARCHAR(128) = N'[BANCO].[BANCO_Extrato_Importar]';
+    DECLARE @EtapaAtual    VARCHAR(100)  = 'Validação';
+    DECLARE @Sucesso       BIT           = 0;
+    DECLARE @Mensagem      NVARCHAR(400) = N'';
+    DECLARE @Usuario       NVARCHAR(100);
+    DECLARE @Avisos        NVARCHAR(MAX) = N'[]';
+    DECLARE @Contas        NVARCHAR(MAX) = N'[]';
+    DECLARE @Pendente      BIT = 0;
+    DECLARE @Id            BIGINT;
+    DECLARE @IdContaUsada  INT;
+    DECLARE @Descricao     NVARCHAR(60)  = N'';
+    DECLARE @Concilia      BIT;
+    DECLARE @DtSaldoIni    DATE;
+    DECLARE @TemBanco      BIT;
+    DECLARE @Ativa         BIT;
+    DECLARE @QtdLinhas     INT = 0;
+    DECLARE @QtdNovas      INT = 0;
+    DECLARE @QtdRepetidas  INT = 0;
+    DECLARE @QtdAntes      INT = 0;
+    DECLARE @SaldoSistema  DECIMAL(18,2);
+    DECLARE @TemSaldo      BIT;
+    DECLARE @Prioridade    TINYINT;
+    DECLARE @QtdCand       INT;
+    DECLARE @DadosArquivo  NVARCHAR(200);
+    DECLARE @Quando        NVARCHAR(200);
+
+    CREATE TABLE #L (SEQ INT IDENTITY(1,1) PRIMARY KEY, FITID VARCHAR(100) NOT NULL, DT DATE NULL, VALOR DECIMAL(18,2) NULL,
+                     TIPO_OFX VARCHAR(20) NOT NULL, DOCUMENTO NVARCHAR(40) NOT NULL, HISTORICO NVARCHAR(255) NOT NULL,
+                     REPETIDA BIT NOT NULL DEFAULT (0), ANTES BIT NOT NULL DEFAULT (0));
+    CREATE TABLE #Cand (ID_CONTA INT NOT NULL PRIMARY KEY, DESCRICAO NVARCHAR(60) NOT NULL, PRIORIDADE TINYINT NOT NULL);
+    CREATE TABLE #Regra (ORDEM INT IDENTITY(1,1), CODIGO VARCHAR(40) NOT NULL, NIVEL VARCHAR(12) NOT NULL,
+                         MENSAGEM NVARCHAR(400) NOT NULL, ID_REFERENCIA BIGINT NULL, CAMPO VARCHAR(40) NOT NULL DEFAULT (''));
+
+    BEGIN TRY
+        SET @NomeArquivo       = LTRIM(RTRIM(ISNULL(@NomeArquivo, N'')));
+        SET @Hash              = LOWER(LTRIM(RTRIM(ISNULL(@Hash, ''))));
+        SET @Origem            = CASE WHEN UPPER(ISNULL(@Origem, '')) = 'PASTA' THEN 'PASTA' ELSE 'ENVIO' END;
+        SET @BancoOfx          = LTRIM(RTRIM(ISNULL(@BancoOfx, '')));
+        SET @AgenciaOfx        = LTRIM(RTRIM(ISNULL(@AgenciaOfx, '')));
+        SET @ContaOfx          = LTRIM(RTRIM(ISNULL(@ContaOfx, '')));
+        SET @AvisosConfirmados = ISNULL(@AvisosConfirmados, N'');
+        SET @DadosArquivo      = N'banco ' + CASE WHEN @BancoOfx = '' THEN N'(vazio)' ELSE CONVERT(NVARCHAR(10), @BancoOfx) END
+                                 + N', agência ' + CASE WHEN @AgenciaOfx = '' THEN N'(vazia)' ELSE CONVERT(NVARCHAR(20), @AgenciaOfx) END
+                                 + N', conta ' + CASE WHEN @ContaOfx = '' THEN N'(vazia)' ELSE CONVERT(NVARCHAR(30), @ContaOfx) END;
+
+        IF SIS.fn_SIS_Tem_Permissao(@IdUsuario, 'BANCO_CONCILIACAO', 'IMPORTAR') = 0
+            SET @Mensagem = N'Você não tem permissão para importar extratos.';
+        IF @Mensagem = N'' AND (@NomeArquivo = N'' OR LEN(@Hash) <> 64)
+            SET @Mensagem = N'Arquivo inválido (sem nome ou sem a identificação do conteúdo).';
+        IF @Mensagem = N'' AND ISJSON(ISNULL(@Linhas, N'')) = 0
+            SET @Mensagem = N'Não foi possível ler os lançamentos do arquivo.';
+        IF @Mensagem <> N'' GOTO Fim;
+
+        ---------------------------------------------------------------------
+        -- Linhas do arquivo
+        ---------------------------------------------------------------------
+        SET @EtapaAtual = 'Leitura das linhas';
+        INSERT INTO #L (FITID, DT, VALOR, TIPO_OFX, DOCUMENTO, HISTORICO)
+        SELECT LEFT(LTRIM(RTRIM(ISNULL(j.fitid, ''))), 90), TRY_CONVERT(DATE, j.data, 23), TRY_CONVERT(DECIMAL(18,2), j.valor),
+               LEFT(UPPER(LTRIM(RTRIM(ISNULL(j.tipo, '')))), 20), LEFT(LTRIM(RTRIM(ISNULL(j.documento, N''))), 40),
+               LEFT(LTRIM(RTRIM(ISNULL(j.historico, N''))), 255)
+        FROM OPENJSON(@Linhas) WITH (fitid VARCHAR(200) '$.fitid', data VARCHAR(30) '$.data', valor VARCHAR(40) '$.valor',
+                                     tipo VARCHAR(40) '$.tipo', documento NVARCHAR(100) '$.documento', historico NVARCHAR(400) '$.historico') j;
+        SET @QtdLinhas = @@ROWCOUNT;
+
+        IF @QtdLinhas = 0
+            SET @Mensagem = N'O arquivo não tem lançamentos (mês sem movimento não gera extrato; nada a importar).';
+        IF @Mensagem = N'' AND EXISTS (SELECT 1 FROM #L WHERE DT IS NULL OR VALOR IS NULL)
+            SET @Mensagem = N'O arquivo tem lançamento sem data ou sem valor válido. Confira se é um extrato OFX do banco.';
+        IF @Mensagem <> N'' GOTO Fim;
+
+        -- FITID vazio: identificação montada pela data e valor; repetido no mesmo arquivo ganha #2, #3...
+        UPDATE #L SET FITID = 'SEM_ID-' + CONVERT(VARCHAR(8), DT, 112) + '-' + CONVERT(VARCHAR(30), VALOR) WHERE FITID = '';
+        WITH r AS (SELECT FITID, ROW_NUMBER() OVER (PARTITION BY FITID ORDER BY SEQ) AS RN FROM #L)
+        UPDATE r SET FITID = FITID + '#' + CONVERT(VARCHAR(10), RN) WHERE RN > 1;
+
+        IF @DtInicio IS NULL SELECT @DtInicio = MIN(DT) FROM #L;
+        IF @DtFim    IS NULL SELECT @DtFim    = MAX(DT) FROM #L;
+
+        ---------------------------------------------------------------------
+        -- Arquivo repetido e conta
+        ---------------------------------------------------------------------
+        SET @EtapaAtual = 'Conta';
+        SELECT TOP 1 @Quando = N'Este arquivo já foi importado em ' + CONVERT(NVARCHAR(10), a.DT_CRIACAO, 103) + N' por '
+                               + a.USUARIO_CRIACAO + N' (conta ' + c.DESCRICAO + N').'
+        FROM BANCO.Extrato_Arquivo a WITH (NOLOCK)
+        INNER JOIN BANCO.Conta c WITH (NOLOCK) ON c.ID_CONTA = a.ID_CONTA
+        WHERE a.HASH_SHA256 = @Hash
+        ORDER BY a.ID_EXTRATO_ARQUIVO;
+        IF @Quando IS NOT NULL
+            INSERT INTO #Regra (CODIGO, NIVEL, MENSAGEM) VALUES ('ARQUIVO_REPETIDO', 'BLOQUEIO', @Quando);
+
+        INSERT INTO #Cand (ID_CONTA, DESCRICAO, PRIORIDADE)
+        SELECT f.ID_CONTA, f.DESCRICAO, MIN(f.PRIORIDADE)
+        FROM BANCO.fn_BANCO_Conta_Identificar(@BancoOfx, @AgenciaOfx, @ContaOfx) f
+        GROUP BY f.ID_CONTA, f.DESCRICAO;
+
+        SELECT @Prioridade = MIN(PRIORIDADE) FROM #Cand;
+        SELECT @QtdCand = COUNT(*) FROM #Cand WHERE PRIORIDADE = @Prioridade;
+        SET @Contas = ISNULL((SELECT c.ID_CONTA AS idConta, c.DESCRICAO AS descricao FROM #Cand c ORDER BY c.PRIORIDADE, c.DESCRICAO FOR JSON PATH), N'[]');
+
+        IF @IdConta IS NULL AND ISNULL(@QtdCand, 0) = 1
+            SELECT @IdContaUsada = ID_CONTA FROM #Cand WHERE PRIORIDADE = @Prioridade;
+        IF @IdConta IS NOT NULL
+            SET @IdContaUsada = @IdConta;
+
+        IF @IdContaUsada IS NULL AND ISNULL(@QtdCand, 0) = 0
+            INSERT INTO #Regra (CODIGO, NIVEL, MENSAGEM, CAMPO)
+            VALUES ('CONTA_NAO_ENCONTRADA', 'BLOQUEIO',
+                    N'Nenhuma conta do sistema confere com o arquivo (' + @DadosArquivo + N'). Confira o cadastro da conta ou escolha a conta.', 'idConta');
+        IF @IdContaUsada IS NULL AND ISNULL(@QtdCand, 0) > 1
+            INSERT INTO #Regra (CODIGO, NIVEL, MENSAGEM, CAMPO)
+            VALUES ('CONTA_AMBIGUA', 'BLOQUEIO',
+                    N'Mais de uma conta do sistema confere com o arquivo (' + @DadosArquivo + N'). Escolha a conta.', 'idConta');
+
+        IF @IdContaUsada IS NOT NULL
+        BEGIN
+            SELECT @Descricao = c.DESCRICAO, @Concilia = c.CONCILIA, @DtSaldoIni = c.DT_SALDO_INICIAL,
+                   @TemBanco = CAST(CASE WHEN c.ID_BANCO IS NULL THEN 0 ELSE 1 END AS BIT),
+                   @Ativa = CAST(CASE WHEN c.ATIVO = 1 AND c.DT_EXCLUSAO IS NULL THEN 1 ELSE 0 END AS BIT)
+            FROM BANCO.Conta c
+            WHERE c.ID_CONTA = @IdContaUsada;
+
+            IF @Ativa IS NULL
+                INSERT INTO #Regra (CODIGO, NIVEL, MENSAGEM, CAMPO) VALUES ('CONTA_INVALIDA', 'BLOQUEIO', N'Conta não encontrada.', 'idConta');
+            IF @Ativa = 0
+                INSERT INTO #Regra (CODIGO, NIVEL, MENSAGEM, ID_REFERENCIA, CAMPO)
+                VALUES ('CONTA_INATIVA', 'BLOQUEIO', N'A conta ' + @Descricao + N' está desativada ou na lixeira.', @IdContaUsada, 'idConta');
+            IF @TemBanco = 0
+                INSERT INTO #Regra (CODIGO, NIVEL, MENSAGEM, ID_REFERENCIA, CAMPO)
+                VALUES ('CONTA_SEM_BANCO', 'BLOQUEIO', N'A conta ' + @Descricao + N' não é de banco (caixa ou permuta não têm extrato).', @IdContaUsada, 'idConta');
+            IF @IdConta IS NOT NULL AND EXISTS (SELECT 1 FROM #Cand) AND NOT EXISTS (SELECT 1 FROM #Cand WHERE ID_CONTA = @IdConta)
+                INSERT INTO #Regra (CODIGO, NIVEL, MENSAGEM, ID_REFERENCIA, CAMPO)
+                VALUES ('CONTA_DIFERENTE', 'AVISO',
+                        N'O arquivo é de outra conta (' + @DadosArquivo + N'), diferente de ' + @Descricao + N'. Confirme que é a conta certa.', @IdContaUsada, 'idConta');
+            IF @Concilia = 0
+                INSERT INTO #Regra (CODIGO, NIVEL, MENSAGEM, ID_REFERENCIA)
+                VALUES ('CONTA_NAO_CONCILIA', 'AVISO',
+                        N'A conta ' + @Descricao + N' está marcada para não conciliar. O extrato será importado mesmo assim.', @IdContaUsada);
+
+            -- Linhas já importadas (outro arquivo da mesma conta) e anteriores ao saldo inicial
+            UPDATE l SET REPETIDA = 1
+            FROM #L l
+            WHERE EXISTS (SELECT 1 FROM BANCO.Extrato_Linha e WITH (NOLOCK) WHERE e.ID_CONTA = @IdContaUsada AND e.FITID = l.FITID);
+            SET @QtdRepetidas = @@ROWCOUNT;
+
+            IF @DtSaldoIni IS NOT NULL
+                UPDATE #L SET ANTES = 1 WHERE REPETIDA = 0 AND DT < @DtSaldoIni;
+            SELECT @QtdAntes = COUNT(*) FROM #L WHERE ANTES = 1;
+            SET @QtdNovas = @QtdLinhas - @QtdRepetidas;
+
+            IF @QtdNovas = 0
+                INSERT INTO #Regra (CODIGO, NIVEL, MENSAGEM)
+                VALUES ('NADA_NOVO', 'BLOQUEIO', N'Todas as ' + CONVERT(NVARCHAR(10), @QtdLinhas) + N' linhas deste arquivo já foram importadas antes (conta ' + @Descricao + N').');
+            IF @QtdNovas > 0 AND @QtdRepetidas > 0
+                INSERT INTO #Regra (CODIGO, NIVEL, MENSAGEM)
+                VALUES ('LINHAS_REPETIDAS', 'AVISO',
+                        CONVERT(NVARCHAR(10), @QtdRepetidas) + N' das ' + CONVERT(NVARCHAR(10), @QtdLinhas)
+                        + N' linhas já foram importadas por outro arquivo da mesma conta e serão puladas.');
+            IF @QtdAntes > 0
+                INSERT INTO #Regra (CODIGO, NIVEL, MENSAGEM)
+                VALUES ('ANTES_SALDO_INICIAL', 'AVISO',
+                        CONVERT(NVARCHAR(10), @QtdAntes) + N' linhas são anteriores ao saldo inicial da conta ('
+                        + CONVERT(NVARCHAR(10), @DtSaldoIni, 103) + N') e entram como ignoradas.');
+
+            IF @DtSaldoFinal IS NOT NULL
+                SELECT @SaldoSistema = CASE WHEN s.TEM_SALDO = 1 THEN s.SALDO END
+                FROM BANCO.fn_BANCO_Conta_Saldo(@IdContaUsada, @DtSaldoFinal) s;
+        END;
+
+        SET @Avisos = ISNULL((SELECT r.CODIGO AS codigo, r.NIVEL AS nivel, r.MENSAGEM AS mensagem, r.ID_REFERENCIA AS idReferencia, r.CAMPO AS campo
+                              FROM #Regra r
+                              ORDER BY CASE r.NIVEL WHEN 'BLOQUEIO' THEN 0 ELSE 1 END, r.ORDEM
+                              FOR JSON PATH, INCLUDE_NULL_VALUES), N'[]');
+
+        IF EXISTS (SELECT 1 FROM #Regra WHERE NIVEL = 'BLOQUEIO')
+        BEGIN
+            SELECT TOP 1 @Mensagem = r.MENSAGEM FROM #Regra r WHERE r.NIVEL = 'BLOQUEIO' ORDER BY r.ORDEM;
+            GOTO Fim;
+        END;
+
+        IF EXISTS (SELECT 1 FROM #Regra r WHERE r.NIVEL = 'AVISO'
+                     AND NOT EXISTS (SELECT 1 FROM STRING_SPLIT(@AvisosConfirmados, N',') s WHERE LTRIM(RTRIM(s.value)) = r.CODIGO))
+            SET @Pendente = 1;
+
+        IF @SomenteConferir = 1 OR @Pendente = 1
+        BEGIN
+            SET @Sucesso  = @SomenteConferir;
+            SET @Mensagem = CASE WHEN @Pendente = 1 THEN N'Confira os avisos antes de importar.' ELSE N'Pronto para importar.' END;
+            GOTO Fim;
+        END;
+
+        ---------------------------------------------------------------------
+        -- Gravação (tudo-ou-nada)
+        ---------------------------------------------------------------------
+        SET @EtapaAtual = 'Gravação';
+        SET @Usuario = ISNULL(SIS.fn_SIS_Usuario_Login(@IdUsuario), N'sistema');
+
+        BEGIN TRANSACTION;
+
+        IF EXISTS (SELECT 1 FROM BANCO.Extrato_Arquivo a WITH (UPDLOCK, HOLDLOCK) WHERE a.HASH_SHA256 = @Hash)
+        BEGIN
+            ROLLBACK TRANSACTION;
+            SET @Mensagem = N'Este arquivo acabou de ser importado por outra pessoa.';
+            GOTO Fim;
+        END;
+
+        INSERT INTO BANCO.Extrato_Arquivo (ID_CONTA, NOME_ARQUIVO, HASH_SHA256, DT_INICIO, DT_FIM, SALDO_FINAL, QTD_LINHAS,
+                                           BANCO_OFX, AGENCIA_OFX, CONTA_OFX, DT_SALDO_FINAL, SALDO_SISTEMA, ORIGEM, USUARIO_CRIACAO)
+        VALUES (@IdContaUsada, LEFT(@NomeArquivo, 260), @Hash, @DtInicio, @DtFim, @SaldoFinal, 0,
+                ISNULL(@BancoOfx, ''), ISNULL(@AgenciaOfx, ''), ISNULL(@ContaOfx, ''), @DtSaldoFinal, @SaldoSistema, @Origem, @Usuario);
+        SET @Id = SCOPE_IDENTITY();
+
+        INSERT INTO BANCO.Extrato_Linha (ID_EXTRATO_ARQUIVO, ID_CONTA, FITID, DT_LANCAMENTO, VALOR, TIPO_OFX, DOCUMENTO, HISTORICO,
+                                         SITUACAO, MOTIVO, DT_SITUACAO, USUARIO_SITUACAO, USUARIO_CRIACAO)
+        SELECT @Id, @IdContaUsada, l.FITID, l.DT, l.VALOR, ISNULL(l.TIPO_OFX, ''), ISNULL(l.DOCUMENTO, N''), ISNULL(l.HISTORICO, N''),
+               CASE WHEN l.ANTES = 1 THEN 'IGNORADA' ELSE 'PENDENTE' END,
+               CASE WHEN l.ANTES = 1 THEN N'Anterior ao saldo inicial da conta (' + CONVERT(NVARCHAR(10), @DtSaldoIni, 103) + N').' ELSE N'' END,
+               CASE WHEN l.ANTES = 1 THEN SYSDATETIME() END,
+               CASE WHEN l.ANTES = 1 THEN @Usuario END,
+               @Usuario
+        FROM #L l
+        WHERE l.REPETIDA = 0
+          AND NOT EXISTS (SELECT 1 FROM BANCO.Extrato_Linha e WITH (UPDLOCK, HOLDLOCK) WHERE e.ID_CONTA = @IdContaUsada AND e.FITID = l.FITID)
+        ORDER BY l.SEQ;
+        SET @QtdNovas = @@ROWCOUNT;
+
+        UPDATE BANCO.Extrato_Arquivo SET QTD_LINHAS = @QtdNovas WHERE ID_EXTRATO_ARQUIVO = @Id;
+
+        INSERT INTO SIS.Aviso_Confirmado (TABELA, ID_REGISTRO, CODIGO_REGRA, NIVEL, MENSAGEM, MOTIVO, ID_REFERENCIA, ID_USUARIO, USUARIO_CRIACAO)
+        SELECT N'BANCO.Extrato_Arquivo', @Id, r.CODIGO, r.NIVEL, r.MENSAGEM, N'', r.ID_REFERENCIA, @IdUsuario, @Usuario
+        FROM #Regra r
+        WHERE r.NIVEL = 'AVISO';
+
+        COMMIT TRANSACTION;
+
+        SET @Sucesso  = 1;
+        SET @Mensagem = N'Extrato importado: ' + CONVERT(NVARCHAR(10), @QtdNovas) + N' linhas na conta ' + @Descricao + N'.';
+
+Fim:
+        SELECT @Sucesso AS SUCESSO, CAST(@Mensagem AS NVARCHAR(400)) AS MENSAGEM, CAST(@Id AS BIGINT) AS ID,
+               CAST(@IdContaUsada AS INT) AS ID_CONTA, CAST(ISNULL(@Descricao, N'') AS NVARCHAR(60)) AS CONTA_DESCRICAO,
+               CAST(@QtdLinhas AS INT) AS QTD_LINHAS, CAST(@QtdNovas AS INT) AS QTD_NOVAS, CAST(@QtdRepetidas AS INT) AS QTD_REPETIDAS,
+               CAST(@QtdAntes AS INT) AS QTD_ANTES_SALDO, CAST(@SaldoFinal AS DECIMAL(18,2)) AS SALDO_BANCO, CAST(@DtSaldoFinal AS DATE) AS DT_SALDO,
+               CAST(@SaldoSistema AS DECIMAL(18,2)) AS SALDO_SISTEMA, @Pendente AS PENDENTE,
+               CAST(@Avisos AS NVARCHAR(MAX)) AS AVISOS, CAST(@Contas AS NVARCHAR(MAX)) AS CONTAS;
+
+        DROP TABLE IF EXISTS #L; DROP TABLE IF EXISTS #Cand; DROP TABLE IF EXISTS #Regra;
+    END TRY
+    BEGIN CATCH
+        IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;
+
+        IF XACT_STATE() <> -1
+            INSERT INTO SIS.Log_Erro (ROTINA, ETAPA, NUMERO_ERRO, MENSAGEM, LINHA, DT_ERRO)
+            VALUES (@NomeProc, @EtapaAtual, ERROR_NUMBER(), ERROR_MESSAGE(), ERROR_LINE(), SYSDATETIME());
+
+        DROP TABLE IF EXISTS #L; DROP TABLE IF EXISTS #Cand; DROP TABLE IF EXISTS #Regra;
+
+        SELECT CAST(0 AS BIT) AS SUCESSO, CAST(N'Não foi possível importar o extrato. O erro foi registrado para análise.' AS NVARCHAR(400)) AS MENSAGEM,
+               CAST(NULL AS BIGINT) AS ID, CAST(NULL AS INT) AS ID_CONTA, CAST(N'' AS NVARCHAR(60)) AS CONTA_DESCRICAO,
+               CAST(0 AS INT) AS QTD_LINHAS, CAST(0 AS INT) AS QTD_NOVAS, CAST(0 AS INT) AS QTD_REPETIDAS, CAST(0 AS INT) AS QTD_ANTES_SALDO,
+               CAST(NULL AS DECIMAL(18,2)) AS SALDO_BANCO, CAST(NULL AS DATE) AS DT_SALDO, CAST(NULL AS DECIMAL(18,2)) AS SALDO_SISTEMA,
+               CAST(0 AS BIT) AS PENDENTE, CAST(N'[]' AS NVARCHAR(MAX)) AS AVISOS, CAST(N'[]' AS NVARCHAR(MAX)) AS CONTAS;
+    END CATCH;
+END;
+GO
+
+PRINT N'Pacote 04i concluído sem erro.';
+GO
+
+SET NOEXEC OFF;
+GO

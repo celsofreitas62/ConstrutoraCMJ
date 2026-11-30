@@ -10,6 +10,12 @@
 
   Changelog:
     v1.0 (17/11/2026) - Criação (etapa 03c).
+    v1.1 (30/11/2026) - Etapa 04i1: MOTIVO, DT_SITUACAO e USUARIO_SITUACAO
+                        (quem e por que conciliou, desfez ou ignorou; a
+                        tabela não tem trigger de auditoria porque as
+                        linhas vêm do arquivo do banco). Linha anterior ao
+                        saldo inicial da conta já entra IGNORADA, com o
+                        motivo.
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -41,4 +47,13 @@ BEGIN
     );
     CREATE INDEX IX_Extrato_Linha_CONTA_DATA ON [BANCO].[Extrato_Linha] (ID_CONTA, DT_LANCAMENTO, SITUACAO);
 END;
+GO
+
+-- v1.1 (04i1): decisão sobre a linha
+IF COL_LENGTH(N'BANCO.Extrato_Linha', N'MOTIVO') IS NULL
+    ALTER TABLE [BANCO].[Extrato_Linha] ADD MOTIVO NVARCHAR(400) NOT NULL CONSTRAINT DF_Extrato_Linha_MOTIVO DEFAULT (N'');
+IF COL_LENGTH(N'BANCO.Extrato_Linha', N'DT_SITUACAO') IS NULL
+    ALTER TABLE [BANCO].[Extrato_Linha] ADD DT_SITUACAO DATETIME2(0) NULL;
+IF COL_LENGTH(N'BANCO.Extrato_Linha', N'USUARIO_SITUACAO') IS NULL
+    ALTER TABLE [BANCO].[Extrato_Linha] ADD USUARIO_SITUACAO NVARCHAR(100) NULL;
 GO

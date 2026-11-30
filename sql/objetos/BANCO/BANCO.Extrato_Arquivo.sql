@@ -9,6 +9,12 @@
 
   Changelog:
     v1.0 (17/11/2026) - Criação (etapa 03c).
+    v1.1 (30/11/2026) - Etapa 04i1: BANCO_OFX, AGENCIA_OFX e CONTA_OFX (como
+                        vieram no arquivo, para conferência), DT_SALDO_FINAL
+                        (data do saldo informado pelo banco), SALDO_SISTEMA
+                        (saldo do sistema nessa data, na hora da importação)
+                        e ORIGEM (ENVIO = escolhido na tela, PASTA = lido da
+                        pasta do OFX da empresa).
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -35,4 +41,19 @@ BEGIN
         CONSTRAINT FK_Extrato_Arquivo_Conta FOREIGN KEY (ID_CONTA) REFERENCES [BANCO].[Conta] (ID_CONTA)
     );
 END;
+GO
+
+-- v1.1 (04i1): dados de conferência da importação
+IF COL_LENGTH(N'BANCO.Extrato_Arquivo', N'BANCO_OFX') IS NULL
+    ALTER TABLE [BANCO].[Extrato_Arquivo] ADD BANCO_OFX VARCHAR(10) NOT NULL CONSTRAINT DF_Extrato_Arquivo_BANCO_OFX DEFAULT ('');
+IF COL_LENGTH(N'BANCO.Extrato_Arquivo', N'AGENCIA_OFX') IS NULL
+    ALTER TABLE [BANCO].[Extrato_Arquivo] ADD AGENCIA_OFX VARCHAR(20) NOT NULL CONSTRAINT DF_Extrato_Arquivo_AGENCIA_OFX DEFAULT ('');
+IF COL_LENGTH(N'BANCO.Extrato_Arquivo', N'CONTA_OFX') IS NULL
+    ALTER TABLE [BANCO].[Extrato_Arquivo] ADD CONTA_OFX VARCHAR(30) NOT NULL CONSTRAINT DF_Extrato_Arquivo_CONTA_OFX DEFAULT ('');
+IF COL_LENGTH(N'BANCO.Extrato_Arquivo', N'DT_SALDO_FINAL') IS NULL
+    ALTER TABLE [BANCO].[Extrato_Arquivo] ADD DT_SALDO_FINAL DATE NULL;
+IF COL_LENGTH(N'BANCO.Extrato_Arquivo', N'SALDO_SISTEMA') IS NULL
+    ALTER TABLE [BANCO].[Extrato_Arquivo] ADD SALDO_SISTEMA DECIMAL(18,2) NULL;
+IF COL_LENGTH(N'BANCO.Extrato_Arquivo', N'ORIGEM') IS NULL
+    ALTER TABLE [BANCO].[Extrato_Arquivo] ADD ORIGEM VARCHAR(10) NOT NULL CONSTRAINT DF_Extrato_Arquivo_ORIGEM DEFAULT ('ENVIO');
 GO

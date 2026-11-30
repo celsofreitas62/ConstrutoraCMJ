@@ -29,6 +29,12 @@
     v1.5 (27/11/2026) - Etapa 04g3: FIN_BAIXA_FORMA_PADRAO (forma de pagamento
                         que a janela de baixa já traz escolhida). Aprovado
                         pelo Celso em 27/11/2026.
+    v1.6 (30/11/2026) - Etapa 04i1 (conciliação pelo OFX, aprovada pelo
+                        Celso em 30/11/2026): BANCO_OFX_TAMANHO_MAX_KB,
+                        BANCO_CONCILIA_DIAS_TOLERANCIA,
+                        BANCO_CONCILIA_AUTOMATICA e
+                        BANCO_CONCILIA_ATRASO_DIAS (aviso de conta sem
+                        conciliar, sugestão 3 aprovada).
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -119,7 +125,15 @@ FROM (VALUES
         ('FIN_CAIXA_FECHAMENTO_ATRASO_DIAS', N'1', 'INTEIRO',
          N'Fechamento de caixa: dias com movimento sem fechar até a conta aparecer como "fechamento atrasado". 0 = não avisa.', 1, N''),
         ('FIN_BAIXA_FORMA_PADRAO', N'PIX', 'TEXTO',
-         N'Janela de baixa: forma de pagamento que já vem escolhida (o usuário pode trocar).', 1, N'PIX;BOLETO;TED;DOC;DEBITO;DINHEIRO;CHEQUE;PERMUTA;CARTAO;OUTRA')
+         N'Janela de baixa: forma de pagamento que já vem escolhida (o usuário pode trocar).', 1, N'PIX;BOLETO;TED;DOC;DEBITO;DINHEIRO;CHEQUE;PERMUTA;CARTAO;OUTRA'),
+        ('BANCO_OFX_TAMANHO_MAX_KB', N'5120', 'INTEIRO',
+         N'Conciliação: tamanho máximo de cada arquivo OFX importado, em KB.', 1, N''),
+        ('BANCO_CONCILIA_DIAS_TOLERANCIA', N'3', 'INTEIRO',
+         N'Conciliação: diferença máxima de dias entre a data do extrato e a do movimento do sistema para formar um par (mesmo valor).', 1, N''),
+        ('BANCO_CONCILIA_AUTOMATICA', N'S', 'SN',
+         N'Conciliação: conciliar sozinho na importação quando houver um único par possível (N = tudo vira sugestão para o usuário confirmar).', 1, N''),
+        ('BANCO_CONCILIA_ATRASO_DIAS', N'7', 'INTEIRO',
+         N'Conciliação: dias com movimento sem conciliar até a conta aparecer como "conciliação atrasada" na tela de saldos. 0 = não avisa.', 1, N'')
      ) v (CHAVE, VALOR, TIPO, DESCRICAO, NIVEL, OPCOES);
 
 INSERT INTO SIS.Parametro (CHAVE, VALOR, VALOR_PADRAO, TIPO, DESCRICAO, ID_MODULO, EDITAVEL_ADMIN, NIVEL_MINIMO, OPCOES)
