@@ -62,6 +62,7 @@ Lista revista em 16/11/2026, junto com o novo plano de fases (CLAUDE.md, seção
 - **Produção** (`SISTEMACMJ`, servidor da CMJ): só você roda, e só o que já foi aprovado e está no arquivo MASTER.
 - **Gravar no Git** ao fim de cada etapa (seção 6).
 - Responder as pendências da CMJ quando tiver as respostas (seção 6 do `CLAUDE.md`).
+- **Testes da Renata** (desde 30/11/2026): cada rodada de teste tem uma pasta `C:\SistemaCMJ\Testes_SisCMJ\<dd-mm-aaaa>\` com os documentos numerados (01 primeiros passos, 02 roteiro, 03 achados, 04 questionário, 05 critérios da virada). Para uma rodada nova, peça: "gere os documentos de teste para a data X". Para o Claude ler o que ela anotou: "leia os achados da Renata da pasta X". A senha provisória você passa a ela por telefone, nunca por escrito.
 
 ## 6. Git: guardar o trabalho
 
