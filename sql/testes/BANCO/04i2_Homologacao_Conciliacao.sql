@@ -12,6 +12,9 @@
                 já conciliado, data distante com aviso), desfazer, ignorar,
                 voltar a pendente (e a linha antiga que não volta), devolução
                 em par e estorno de baixa travado com movimento conciliado.
+                v1.2 (04i2c): resumo, linhas (filtros, sugestões, movimentos
+                ligados, procurar), movimentos do sistema e aviso de conta sem
+                conciliar na tela de saldos.
   Autor       : Celso de Freitas / Refatorado: Claude
   Criação     : 30/11/2026 (v1.0). Roda no SISTEMACMJ_LOCAL e no banco do MASTER
                 (sem empresa ou sem o usuário de teste, os casos com dados
@@ -31,6 +34,11 @@ DECLARE @s TABLE (SUCESSO BIT, MENSAGEM NVARCHAR(400), QTD_LINHAS INT, QTD_MOVIM
 DECLARE @e TABLE (SUCESSO BIT, MENSAGEM NVARCHAR(400), ID BIGINT, QTD_BAIXAS INT, VALOR DECIMAL(18,2), PENDENTE BIT, AVISOS NVARCHAR(MAX));
 DECLARE @M12 BIGINT, @M13 BIGINT, @LF BIGINT, @LG BIGINT, @LJ BIGINT, @LK BIGINT, @LP BIGINT, @LQ BIGINT, @LR BIGINT, @LS BIGINT, @Baixa BIGINT, @MovBaixa BIGINT;
 DECLARE @Lst NVARCHAR(200);
+CREATE TABLE #rs (C01 NVARCHAR(MAX), C02 NVARCHAR(MAX), C03 NVARCHAR(MAX), C04 NVARCHAR(MAX), C05 NVARCHAR(MAX), C06 NVARCHAR(MAX), C07 NVARCHAR(MAX), C08 NVARCHAR(MAX), C09 NVARCHAR(MAX), C10 NVARCHAR(MAX), C11 NVARCHAR(MAX), C12 NVARCHAR(MAX), C13 NVARCHAR(MAX), C14 NVARCHAR(MAX), C15 NVARCHAR(MAX), C16 NVARCHAR(MAX), C17 NVARCHAR(MAX), C18 NVARCHAR(MAX), C19 NVARCHAR(MAX), C20 NVARCHAR(MAX), C21 NVARCHAR(MAX), C22 NVARCHAR(MAX), C23 NVARCHAR(MAX), C24 NVARCHAR(MAX), C25 NVARCHAR(MAX), C26 NVARCHAR(MAX), C27 NVARCHAR(MAX), C28 NVARCHAR(MAX), C29 NVARCHAR(MAX), C30 NVARCHAR(MAX), C31 NVARCHAR(MAX), C32 NVARCHAR(MAX), C33 NVARCHAR(MAX), C34 NVARCHAR(MAX), C35 NVARCHAR(MAX), C36 NVARCHAR(MAX), C37 NVARCHAR(MAX), C38 NVARCHAR(MAX));
+CREATE TABLE #ls (C01 NVARCHAR(MAX), C02 NVARCHAR(MAX), C03 NVARCHAR(MAX), C04 NVARCHAR(MAX), C05 NVARCHAR(MAX), C06 NVARCHAR(MAX), C07 NVARCHAR(MAX), C08 NVARCHAR(MAX), C09 NVARCHAR(MAX), C10 NVARCHAR(MAX), C11 NVARCHAR(MAX), C12 NVARCHAR(MAX), C13 NVARCHAR(MAX), C14 NVARCHAR(MAX), C15 NVARCHAR(MAX), C16 NVARCHAR(MAX), C17 NVARCHAR(MAX), C18 NVARCHAR(MAX));
+CREATE TABLE #ms (C01 NVARCHAR(MAX), C02 NVARCHAR(MAX), C03 NVARCHAR(MAX), C04 NVARCHAR(MAX), C05 NVARCHAR(MAX), C06 NVARCHAR(MAX), C07 NVARCHAR(MAX), C08 NVARCHAR(MAX), C09 NVARCHAR(MAX), C10 NVARCHAR(MAX), C11 NVARCHAR(MAX), C12 NVARCHAR(MAX), C13 NVARCHAR(MAX), C14 NVARCHAR(MAX), C15 NVARCHAR(MAX), C16 NVARCHAR(MAX), C17 NVARCHAR(MAX));
+CREATE TABLE #ss (C01 NVARCHAR(MAX), C02 NVARCHAR(MAX), C03 NVARCHAR(MAX), C04 NVARCHAR(MAX), C05 NVARCHAR(MAX), C06 NVARCHAR(MAX), C07 NVARCHAR(MAX), C08 NVARCHAR(MAX), C09 NVARCHAR(MAX), C10 NVARCHAR(MAX), C11 NVARCHAR(MAX), C12 NVARCHAR(MAX), C13 NVARCHAR(MAX), C14 NVARCHAR(MAX), C15 NVARCHAR(MAX), C16 NVARCHAR(MAX), C17 NVARCHAR(MAX), C18 NVARCHAR(MAX), C19 NVARCHAR(MAX), C20 NVARCHAR(MAX), C21 NVARCHAR(MAX), C22 NVARCHAR(MAX), C23 NVARCHAR(MAX), C24 NVARCHAR(MAX), C25 NVARCHAR(MAX), C26 NVARCHAR(MAX));
+DECLARE @Atr NVARCHAR(4000) = (SELECT VALOR FROM SIS.Parametro WHERE CHAVE = 'BANCO_CONCILIA_ATRASO_DIAS');
 DECLARE @Fin INT = (SELECT ID_USUARIO FROM SIS.Usuario WHERE LOGIN = 'teste.tela04a');
 DECLARE @Hoje DATE = CONVERT(DATE, SYSDATETIME());
 DECLARE @Empresa INT, @Sicredi INT, @Cta INT, @Cx INT, @Arq BIGINT, @L NVARCHAR(MAX);
@@ -64,6 +72,7 @@ BEGIN
       AND NOT EXISTS (SELECT 1 FROM SIS.Perfil_Permissao pp WHERE pp.ID_PERFIL = u.ID_PERFIL AND pp.ID_ITEM_ACAO = ia.ID_ITEM_ACAO);
     UPDATE SIS.Parametro SET VALOR = N'3' WHERE CHAVE = 'BANCO_CONCILIA_DIAS_TOLERANCIA';
     UPDATE SIS.Parametro SET VALOR = N'N' WHERE CHAVE = 'BANCO_CONCILIA_AUTOMATICA';
+    UPDATE SIS.Parametro SET VALOR = N'7' WHERE CHAVE = 'BANCO_CONCILIA_ATRASO_DIAS';
 
     INSERT INTO BANCO.Conta (ID_EMPRESA, DESCRICAO, TIPO, ID_BANCO, AGENCIA, NUMERO, NUMERO_DV, SALDO_INICIAL, DT_SALDO_INICIAL, CONCILIA)
     VALUES (@Empresa, N'Sicredi Teste 04i2', 'CORRENTE', @Sicredi, '9217', '993624', '6', 1000.00, DATEADD(DAY, -20, @Hoje), 1);
@@ -157,6 +166,54 @@ BEGIN
            (SELECT CONCAT(CAST(SUCESSO AS INT), '/', QTD_CONCILIADAS, '/', QTD_SUGESTOES) FROM @a); DELETE @a;
     INSERT @r SELECT N'conciliado sai dos candidatos', N'0',
            (SELECT CAST(COUNT(*) AS NVARCHAR(5)) FROM BANCO.fn_BANCO_Conciliacao_Candidatos(@Cta, 3) WHERE ID_MOVIMENTO IN (@M1, @M2));
+
+    -------------------------------------------------------------------------
+    -- 04i2c: consultas (A e B conciliadas; E, H, J, K com sugestão; F, G sem par)
+    -------------------------------------------------------------------------
+    INSERT #rs EXEC BANCO.BANCO_Conciliacao_Resumo @IdUsuario = @Fin, @IdConta = @Cta;
+    INSERT @r SELECT N'resumo: pend/sugestão/sem par/conc/ign', N'6/4/2/2/0', (SELECT CONCAT(C11, '/', C12, '/', C13, '/', C14, '/', C15) FROM #rs);
+    INSERT @r SELECT N'resumo: altas/devoluções/movimentos sem conciliar', N'2/0/6', (SELECT CONCAT(C17, '/', C18, '/', C19) FROM #rs);
+    INSERT @r SELECT N'resumo: último arquivo e conta atrasada (10 dias)', N't04i2.ofx/1/1', (SELECT CONCAT(C22, '/', C31, '/', C36) FROM #rs);
+    DELETE #rs;
+    INSERT #ls EXEC BANCO.BANCO_Conciliacao_Listar @IdUsuario = @Fin, @IdConta = @Cta;
+    INSERT @r SELECT N'linhas: todas', N'8', (SELECT CAST(COUNT(*) AS NVARCHAR(5)) FROM #ls);
+    INSERT @r SELECT N'linhas: E com 2 sugestões, a 1ª é M3', CONCAT('2/', @M3),
+           (SELECT CONCAT(C14, '/', JSON_VALUE(C15, '$[0].idMovimento')) FROM #ls WHERE C01 = CAST(@LE AS NVARCHAR(20)));
+    INSERT @r SELECT N'linhas: A conciliada mostra M1', CAST(@M1 AS NVARCHAR(20)),
+           (SELECT JSON_VALUE(C16, '$[0].idMovimento') FROM #ls WHERE C01 = CAST(@LA AS NVARCHAR(20)));
+    DELETE #ls;
+    INSERT #ls EXEC BANCO.BANCO_Conciliacao_Listar @IdUsuario = @Fin, @IdConta = @Cta, @Situacao = 'SUGESTAO';
+    INSERT #ls EXEC BANCO.BANCO_Conciliacao_Listar @IdUsuario = @Fin, @IdConta = @Cta, @Situacao = 'SEM_PAR';
+    INSERT @r SELECT N'linhas: filtro sugestão + sem par', N'EHJK/FG',
+           (SELECT CONCAT(STRING_AGG(CASE WHEN C14 <> '0' THEN C07 END, '') WITHIN GROUP (ORDER BY C07), '/',
+                          STRING_AGG(CASE WHEN C14 = '0' THEN C07 END, '') WITHIN GROUP (ORDER BY C07)) FROM #ls);
+    DELETE #ls;
+    INSERT #ls EXEC BANCO.BANCO_Conciliacao_Listar @IdUsuario = @Fin, @IdConta = @Cta, @Procurar = N'cheque';
+    INSERT #ls EXEC BANCO.BANCO_Conciliacao_Listar @IdUsuario = @Fin, @IdConta = @Cta, @Procurar = N'55,00';
+    INSERT @r SELECT N'linhas: procurar por texto e por valor', N'HJK', (SELECT STRING_AGG(C07, '') WITHIN GROUP (ORDER BY C07) FROM #ls);
+    DELETE #ls;
+    INSERT #ms EXEC BANCO.BANCO_Conciliacao_Movimentos_Listar @IdUsuario = @Fin, @IdConta = @Cta;
+    INSERT @r SELECT N'movimentos sem conciliar; M10 serve a 2 linhas', N'6/2',
+           (SELECT CONCAT(COUNT(*), '/', MAX(CASE WHEN C01 = CAST(@M10 AS NVARCHAR(20)) THEN C17 END)) FROM #ms);
+    DELETE #ms;
+    INSERT #ms EXEC BANCO.BANCO_Conciliacao_Movimentos_Listar @IdUsuario = @Fin, @IdConta = @Cta, @SoNaoConciliados = 0;
+    INSERT @r SELECT N'movimentos: todos (com conciliados e estornado)', N'9', (SELECT CAST(COUNT(*) AS NVARCHAR(5)) FROM #ms);
+    DELETE #ms;
+    UPDATE SIS.Item SET HABILITADO = 1 WHERE CODIGO = 'BANCO_EXTRATO' AND HABILITADO = 0;
+    INSERT INTO SIS.Perfil_Permissao (ID_PERFIL, ID_ITEM_ACAO)
+    SELECT u.ID_PERFIL, ia.ID_ITEM_ACAO
+    FROM SIS.Usuario u CROSS JOIN SIS.Item_Acao ia INNER JOIN SIS.Item i ON i.ID_ITEM = ia.ID_ITEM INNER JOIN SIS.Acao a ON a.ID_ACAO = ia.ID_ACAO
+    WHERE u.ID_USUARIO = @Fin AND i.CODIGO = 'BANCO_EXTRATO' AND a.CODIGO = 'VER'
+      AND NOT EXISTS (SELECT 1 FROM SIS.Perfil_Permissao pp WHERE pp.ID_PERFIL = u.ID_PERFIL AND pp.ID_ITEM_ACAO = ia.ID_ITEM_ACAO);
+    INSERT #ss EXEC BANCO.BANCO_Saldo_Listar @IdUsuario = @Fin, @Todas = 1;
+    INSERT @r SELECT N'saldos: extrato pendente, primeiro sem conciliar, atrasada', CONCAT('6/', CONVERT(VARCHAR(10), DATEADD(DAY, -10, @Hoje), 23), '/1'),
+           (SELECT CONCAT(C24, '/', C25, '/', C26) FROM #ss WHERE C01 = CAST(@Cta AS NVARCHAR(20)));
+    DELETE #ss;
+    UPDATE SIS.Parametro SET VALOR = N'0' WHERE CHAVE = 'BANCO_CONCILIA_ATRASO_DIAS';
+    INSERT #ss EXEC BANCO.BANCO_Saldo_Listar @IdUsuario = @Fin, @Todas = 1;
+    INSERT @r SELECT N'saldos: atraso 0 não avisa', N'0', (SELECT C26 FROM #ss WHERE C01 = CAST(@Cta AS NVARCHAR(20)));
+    DELETE #ss;
+    UPDATE SIS.Parametro SET VALOR = N'7' WHERE CHAVE = 'BANCO_CONCILIA_ATRASO_DIAS';
 
     -- importação já concilia sozinha (automática ligada)
     INSERT INTO BANCO.Movimento (ID_CONTA, DT_MOVIMENTO, VALOR, TIPO, HISTORICO, DOCUMENTO) VALUES (@Cta, DATEADD(DAY, -1, @Hoje), 25.00, 'BAIXA', N'M11', N'');
@@ -328,9 +385,11 @@ BEGIN
 END;
 ROLLBACK;
 
-INSERT @r SELECT N'parâmetros voltaram ao que eram', CONCAT(@Auto, '/', @Tol),
-       (SELECT CONCAT(MAX(CASE WHEN CHAVE = 'BANCO_CONCILIA_AUTOMATICA' THEN VALOR END), '/', MAX(CASE WHEN CHAVE = 'BANCO_CONCILIA_DIAS_TOLERANCIA' THEN VALOR END))
-        FROM SIS.Parametro WHERE CHAVE IN ('BANCO_CONCILIA_AUTOMATICA', 'BANCO_CONCILIA_DIAS_TOLERANCIA'));
+INSERT @r SELECT N'parâmetros voltaram ao que eram', CONCAT(@Auto, '/', @Tol, '/', @Atr),
+       (SELECT CONCAT(MAX(CASE WHEN CHAVE = 'BANCO_CONCILIA_AUTOMATICA' THEN VALOR END), '/', MAX(CASE WHEN CHAVE = 'BANCO_CONCILIA_DIAS_TOLERANCIA' THEN VALOR END), '/',
+                      MAX(CASE WHEN CHAVE = 'BANCO_CONCILIA_ATRASO_DIAS' THEN VALOR END))
+        FROM SIS.Parametro WHERE CHAVE IN ('BANCO_CONCILIA_AUTOMATICA', 'BANCO_CONCILIA_DIAS_TOLERANCIA', 'BANCO_CONCILIA_ATRASO_DIAS'));
 
 SELECT CASO, ESPERADO, OBTIDO, CASE WHEN ESPERADO = OBTIDO THEN 'OK' ELSE 'FALHOU' END AS RESULTADO FROM @r;
 SELECT SUM(CASE WHEN ESPERADO = OBTIDO THEN 1 ELSE 0 END) AS OK, SUM(CASE WHEN ESPERADO = OBTIDO THEN 0 ELSE 1 END) AS FALHOU FROM @r;
+DROP TABLE IF EXISTS #rs; DROP TABLE IF EXISTS #ls; DROP TABLE IF EXISTS #ms; DROP TABLE IF EXISTS #ss;

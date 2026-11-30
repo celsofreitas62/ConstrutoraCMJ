@@ -2290,6 +2290,530 @@ END;
 GO
 
 -- =============================================================================
+-- Arquivo: sql/objetos/BANCO/BANCO.BANCO_Conciliacao_Resumo.sql
+-- =============================================================================
+/*******************************************************************************
+  Objeto      : [BANCO].[BANCO_Conciliacao_Resumo]
+  Autor       : Celso de Freitas
+  Refatorado  : Claude
+  Criação     : 30/11/2026
+  Descrição   : Cabeçalho da tela Bancos › Conciliação (etapa 04i2c): contadores
+                das linhas do extrato no período (pendentes, com sugestão, sem
+                par, conciliadas, ignoradas), sugestões de alta confiança
+                aceitáveis, devoluções em par, movimentos do sistema sem
+                conciliar no período, último arquivo importado (saldo do
+                banco × saldo do sistema na mesma data), primeiro item sem
+                conciliar e se a conta está atrasada (parâmetro
+                BANCO_CONCILIA_ATRASO_DIAS; 0 = não avisa), parâmetros e
+                permissões da tela.
+                Período padrão: últimos 30 dias; no máximo
+                BANCO_EXTRATO_MAX_DIAS.
+                Permissão: VER em BANCO_CONCILIACAO (recusa por THROW 50001).
+  Changelog:
+    v1.0 (30/11/2026) - Criação (etapa 04i2c).
+
+  Homologação (LOCAL): ver sql/testes/BANCO/04i2_Homologacao_Conciliacao.sql.
+    -- EXEC BANCO.BANCO_Conciliacao_Resumo @IdUsuario = 2, @IdConta = 1;
+*******************************************************************************/
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
+CREATE OR ALTER PROCEDURE [BANCO].[BANCO_Conciliacao_Resumo]
+    @IdUsuario  INT,
+    @IdConta    INT,
+    @De         DATE = NULL,
+    @Ate        DATE = NULL
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET XACT_ABORT ON;
+
+    DECLARE @NomeProc    NVARCHAR(128) = N'[BANCO].[BANCO_Conciliacao_Resumo]';
+    DECLARE @EtapaAtual  VARCHAR(100)  = 'Permissão';
+    DECLARE @Hoje        DATE = CONVERT(DATE, SYSDATETIME());
+    DECLARE @MaxDias     INT;
+    DECLARE @Tolerancia  INT;
+
+    BEGIN TRY
+        IF SIS.fn_SIS_Tem_Permissao(@IdUsuario, 'BANCO_CONCILIACAO', 'VER') = 0
+            THROW 50001, N'Você não tem permissão para ver a conciliação.', 1;
+        IF NOT EXISTS (SELECT 1 FROM BANCO.Conta c WHERE c.ID_CONTA = @IdConta AND c.DT_EXCLUSAO IS NULL AND c.ID_BANCO IS NOT NULL)
+            THROW 50001, N'Conta não encontrada ou sem banco (caixa e permuta não têm extrato).', 1;
+
+        SET @MaxDias    = ISNULL(SIS.fn_SIS_Parametro_Inteiro('BANCO_EXTRATO_MAX_DIAS'), 400);
+        SET @Tolerancia = ISNULL(SIS.fn_SIS_Parametro_Inteiro('BANCO_CONCILIA_DIAS_TOLERANCIA'), 3);
+        IF @Tolerancia < 0 SET @Tolerancia = 0;
+        SET @Ate = ISNULL(@Ate, @Hoje);
+        SET @De  = ISNULL(@De, DATEADD(DAY, -30, @Ate));
+        IF @De > @Ate
+            THROW 50001, N'A data inicial é depois da final.', 1;
+        IF DATEDIFF(DAY, @De, @Ate) > @MaxDias
+            THROW 50001, N'Período grande demais para a conciliação. Escolha um período menor.', 1;
+        DECLARE @Atraso INT = ISNULL(SIS.fn_SIS_Parametro_Inteiro('BANCO_CONCILIA_ATRASO_DIAS'), 7);
+
+        SET @EtapaAtual = 'Consulta';
+
+        CREATE TABLE #RC (ID_EXTRATO_LINHA BIGINT NOT NULL, ID_MOVIMENTO BIGINT NOT NULL, CONFIANCA VARCHAR(5) NOT NULL,
+                          PRIMARY KEY (ID_EXTRATO_LINHA, ID_MOVIMENTO));
+        INSERT INTO #RC (ID_EXTRATO_LINHA, ID_MOVIMENTO, CONFIANCA)
+        SELECT c.ID_EXTRATO_LINHA, c.ID_MOVIMENTO, c.CONFIANCA FROM BANCO.fn_BANCO_Conciliacao_Candidatos(@IdConta, @Tolerancia) c;
+
+        SELECT c.ID_CONTA, c.DESCRICAO, c.CONCILIA, ISNULL(b.NOME, N'') AS BANCO, c.AGENCIA, c.NUMERO, c.NUMERO_DV,
+               ISNULL(CONVERT(VARCHAR(10), c.DT_SALDO_INICIAL, 23), '') AS DT_SALDO_INICIAL,
+               CONVERT(VARCHAR(10), @De, 23) AS DE, CONVERT(VARCHAR(10), @Ate, 23) AS ATE,
+               ISNULL(q.QTD_PENDENTES, 0) AS QTD_PENDENTES, ISNULL(q.QTD_SUGESTAO, 0) AS QTD_SUGESTAO, ISNULL(q.QTD_SEM_PAR, 0) AS QTD_SEM_PAR,
+               ISNULL(q.QTD_CONCILIADAS, 0) AS QTD_CONCILIADAS, ISNULL(q.QTD_IGNORADAS, 0) AS QTD_IGNORADAS,
+               ISNULL(q.TOTAL_PENDENTE, 0) AS TOTAL_PENDENTE,
+               ISNULL(al.QTD, 0) AS QTD_ALTAS,
+               (SELECT COUNT(*) FROM BANCO.fn_BANCO_Conciliacao_Devolucoes(@IdConta, @Tolerancia)) AS QTD_DEVOLUCOES,
+               ISNULL(mv.QTD, 0) AS QTD_MOV_SEM_CONCILIAR, ISNULL(mv.TOTAL, 0) AS TOTAL_MOV_SEM_CONCILIAR,
+               ISNULL(ua.ID_EXTRATO_ARQUIVO, 0) AS ID_ULTIMO_ARQUIVO, ISNULL(ua.NOME_ARQUIVO, N'') AS ULTIMO_ARQUIVO,
+               ISNULL(CONVERT(VARCHAR(19), ua.DT_CRIACAO, 120), '') AS DT_ULTIMA_IMPORTACAO, ISNULL(ua.USUARIO_CRIACAO, N'') AS USUARIO_ULTIMA_IMPORTACAO,
+               ISNULL(CONVERT(VARCHAR(10), ua.DT_FIM, 23), '') AS ULTIMO_ARQUIVO_ATE,
+               ua.SALDO_FINAL AS SALDO_BANCO, ISNULL(CONVERT(VARCHAR(10), ua.DT_SALDO_FINAL, 23), '') AS DT_SALDO_BANCO,
+               sb.SALDO_SISTEMA, CAST(ua.SALDO_FINAL - sb.SALDO_SISTEMA AS DECIMAL(18,2)) AS DIFERENCA_SALDO,
+               ISNULL(CONVERT(VARCHAR(10), ps.DT, 23), '') AS DT_PRIMEIRO_SEM_CONCILIAR,
+               CAST(CASE WHEN c.CONCILIA = 1 AND @Atraso > 0 AND ps.DT IS NOT NULL AND DATEDIFF(DAY, ps.DT, @Hoje) >= @Atraso THEN 1 ELSE 0 END AS BIT) AS ATRASADA,
+               @Atraso AS ATRASO_DIAS, @Tolerancia AS TOLERANCIA_DIAS,
+               CAST(CASE WHEN UPPER(ISNULL(SIS.fn_SIS_Parametro('BANCO_CONCILIA_AUTOMATICA'), N'S')) = N'S' THEN 1 ELSE 0 END AS BIT) AS AUTOMATICA,
+               SIS.fn_SIS_Tem_Permissao(@IdUsuario, 'BANCO_CONCILIACAO', 'IMPORTAR') AS PODE_IMPORTAR,
+               SIS.fn_SIS_Tem_Permissao(@IdUsuario, 'BANCO_CONCILIACAO', 'ALTERAR')  AS PODE_ALTERAR,
+               SIS.fn_SIS_Tem_Permissao(@IdUsuario, 'BANCO_CONCILIACAO', 'INCLUIR')  AS PODE_INCLUIR,
+               SIS.fn_SIS_Tem_Permissao(@IdUsuario, 'BANCO_CONCILIACAO', 'EXPORTAR') AS PODE_EXPORTAR
+        FROM BANCO.Conta c WITH (NOLOCK)
+        LEFT JOIN BANCO.Banco b WITH (NOLOCK) ON b.ID_BANCO = c.ID_BANCO
+        OUTER APPLY (SELECT SUM(CASE WHEN l.SITUACAO = 'PENDENTE' THEN 1 ELSE 0 END) AS QTD_PENDENTES,
+                            SUM(CASE WHEN l.SITUACAO = 'PENDENTE' AND r.ID_EXTRATO_LINHA IS NOT NULL THEN 1 ELSE 0 END) AS QTD_SUGESTAO,
+                            SUM(CASE WHEN l.SITUACAO = 'PENDENTE' AND r.ID_EXTRATO_LINHA IS NULL THEN 1 ELSE 0 END) AS QTD_SEM_PAR,
+                            SUM(CASE WHEN l.SITUACAO = 'CONCILIADA' THEN 1 ELSE 0 END) AS QTD_CONCILIADAS,
+                            SUM(CASE WHEN l.SITUACAO = 'IGNORADA' THEN 1 ELSE 0 END) AS QTD_IGNORADAS,
+                            CAST(SUM(CASE WHEN l.SITUACAO = 'PENDENTE' THEN l.VALOR ELSE 0 END) AS DECIMAL(18,2)) AS TOTAL_PENDENTE
+                     FROM BANCO.Extrato_Linha l WITH (NOLOCK)
+                     LEFT JOIN (SELECT DISTINCT x.ID_EXTRATO_LINHA FROM #RC x) r ON r.ID_EXTRATO_LINHA = l.ID_EXTRATO_LINHA
+                     WHERE l.ID_CONTA = c.ID_CONTA AND l.DT_LANCAMENTO BETWEEN @De AND @Ate) q
+        OUTER APPLY (SELECT COUNT(*) AS QTD
+                     FROM (SELECT a.ID_EXTRATO_LINHA, a.ID_MOVIMENTO FROM #RC a WHERE a.CONFIANCA = 'ALTA') a
+                     WHERE NOT EXISTS (SELECT 1 FROM #RC x WHERE x.CONFIANCA = 'ALTA' AND x.ID_EXTRATO_LINHA = a.ID_EXTRATO_LINHA AND x.ID_MOVIMENTO <> a.ID_MOVIMENTO)
+                       AND NOT EXISTS (SELECT 1 FROM #RC y WHERE y.CONFIANCA = 'ALTA' AND y.ID_MOVIMENTO = a.ID_MOVIMENTO AND y.ID_EXTRATO_LINHA <> a.ID_EXTRATO_LINHA)) al
+        OUTER APPLY (SELECT COUNT(*) AS QTD, CAST(SUM(m.VALOR) AS DECIMAL(18,2)) AS TOTAL
+                     FROM BANCO.Movimento m WITH (NOLOCK)
+                     WHERE m.ID_CONTA = c.ID_CONTA AND m.CONCILIADO = 0 AND m.SITUACAO = 'ATIVO' AND m.TIPO <> 'SALDO_INICIAL'
+                       AND m.DT_MOVIMENTO BETWEEN @De AND @Ate
+                       AND (c.DT_SALDO_INICIAL IS NULL OR m.DT_MOVIMENTO >= c.DT_SALDO_INICIAL)) mv
+        OUTER APPLY (SELECT TOP 1 a.ID_EXTRATO_ARQUIVO, a.NOME_ARQUIVO, a.DT_CRIACAO, a.USUARIO_CRIACAO, a.DT_FIM, a.SALDO_FINAL, a.DT_SALDO_FINAL
+                     FROM BANCO.Extrato_Arquivo a WITH (NOLOCK) WHERE a.ID_CONTA = c.ID_CONTA
+                     ORDER BY ISNULL(a.DT_FIM, '19000101') DESC, a.ID_EXTRATO_ARQUIVO DESC) ua
+        OUTER APPLY (SELECT CASE WHEN s.TEM_SALDO = 1 THEN s.SALDO END AS SALDO_SISTEMA
+                     FROM BANCO.fn_BANCO_Conta_Saldo(c.ID_CONTA, ua.DT_SALDO_FINAL) s WHERE ua.DT_SALDO_FINAL IS NOT NULL) sb
+        OUTER APPLY (SELECT MIN(x.DT) AS DT
+                     FROM (SELECT MIN(l.DT_LANCAMENTO) AS DT FROM BANCO.Extrato_Linha l WITH (NOLOCK) WHERE l.ID_CONTA = c.ID_CONTA AND l.SITUACAO = 'PENDENTE'
+                           UNION ALL
+                           SELECT MIN(m.DT_MOVIMENTO) FROM BANCO.Movimento m WITH (NOLOCK)
+                           WHERE m.ID_CONTA = c.ID_CONTA AND m.CONCILIADO = 0 AND m.SITUACAO = 'ATIVO' AND m.TIPO <> 'SALDO_INICIAL' AND m.DT_MOVIMENTO <= @Hoje
+                             AND (c.DT_SALDO_INICIAL IS NULL OR m.DT_MOVIMENTO >= c.DT_SALDO_INICIAL)) x) ps
+        WHERE c.ID_CONTA = @IdConta;
+
+        DROP TABLE IF EXISTS #RC;
+    END TRY
+    BEGIN CATCH
+        IF ERROR_NUMBER() = 50001 THROW;
+
+        IF XACT_STATE() <> -1
+            INSERT INTO SIS.Log_Erro (ROTINA, ETAPA, NUMERO_ERRO, MENSAGEM, LINHA, DT_ERRO)
+            VALUES (@NomeProc, @EtapaAtual, ERROR_NUMBER(), ERROR_MESSAGE(), ERROR_LINE(), SYSDATETIME());
+
+        THROW 50001, N'Não foi possível consultar a conciliação. O erro foi registrado para análise.', 1;
+    END CATCH;
+END;
+GO
+
+-- =============================================================================
+-- Arquivo: sql/objetos/BANCO/BANCO.BANCO_Conciliacao_Listar.sql
+-- =============================================================================
+/*******************************************************************************
+  Objeto      : [BANCO].[BANCO_Conciliacao_Listar]
+  Autor       : Celso de Freitas
+  Refatorado  : Claude
+  Criação     : 30/11/2026
+  Descrição   : Linhas do extrato do banco no período, lado esquerdo da tela
+                Bancos › Conciliação (etapa 04i2c), com as sugestões de cada
+                linha pendente (até 5, pelos PONTOS da
+                BANCO.fn_BANCO_Conciliacao_Candidatos), os movimentos já
+                ligados (conciliadas) e o par da devolução do banco.
+                @Situacao: TODAS (padrão), PENDENTE, SUGESTAO (pendente com
+                candidato), SEM_PAR (pendente sem candidato), CONCILIADA,
+                IGNORADA. @Procurar: histórico, documento ou valor.
+                Período padrão: últimos 30 dias; no máximo
+                BANCO_EXTRATO_MAX_DIAS.
+                Permissão: VER em BANCO_CONCILIACAO (recusa por THROW 50001).
+                Colunas: ID_EXTRATO_LINHA, DT_LANCAMENTO, VALOR, TIPO_OFX,
+                DOCUMENTO, HISTORICO, FITID, SITUACAO, MOTIVO, DT_SITUACAO,
+                USUARIO_SITUACAO, ID_EXTRATO_ARQUIVO, ARQUIVO, QTD_SUGESTOES,
+                SUGESTOES (JSON: idMovimento, data, valor, tipo, historico,
+                documento, pessoa, idLancamento, dias, docIgual, pontos,
+                confianca), MOVIMENTOS (JSON: idMovimento, data, valor, tipo,
+                historico, documento, pessoa, idLancamento),
+                ID_DEVOLUCAO_PAR, ANTES_SALDO_INICIAL.
+  Changelog:
+    v1.0 (30/11/2026) - Criação (etapa 04i2c).
+
+  Homologação (LOCAL): ver sql/testes/BANCO/04i2_Homologacao_Conciliacao.sql.
+    -- EXEC BANCO.BANCO_Conciliacao_Listar @IdUsuario = 2, @IdConta = 1, @Situacao = 'PENDENTE';
+*******************************************************************************/
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
+CREATE OR ALTER PROCEDURE [BANCO].[BANCO_Conciliacao_Listar]
+    @IdUsuario  INT,
+    @IdConta    INT,
+    @De         DATE          = NULL,
+    @Ate        DATE          = NULL,
+    @Situacao   VARCHAR(10)   = 'TODAS',
+    @Procurar   NVARCHAR(100) = NULL
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET XACT_ABORT ON;
+
+    DECLARE @NomeProc    NVARCHAR(128) = N'[BANCO].[BANCO_Conciliacao_Listar]';
+    DECLARE @EtapaAtual  VARCHAR(100)  = 'Permissão';
+    DECLARE @Hoje        DATE = CONVERT(DATE, SYSDATETIME());
+    DECLARE @MaxDias     INT;
+    DECLARE @Tolerancia  INT;
+
+    BEGIN TRY
+        IF SIS.fn_SIS_Tem_Permissao(@IdUsuario, 'BANCO_CONCILIACAO', 'VER') = 0
+            THROW 50001, N'Você não tem permissão para ver a conciliação.', 1;
+        IF NOT EXISTS (SELECT 1 FROM BANCO.Conta c WHERE c.ID_CONTA = @IdConta AND c.DT_EXCLUSAO IS NULL AND c.ID_BANCO IS NOT NULL)
+            THROW 50001, N'Conta não encontrada ou sem banco (caixa e permuta não têm extrato).', 1;
+
+        SET @MaxDias    = ISNULL(SIS.fn_SIS_Parametro_Inteiro('BANCO_EXTRATO_MAX_DIAS'), 400);
+        SET @Tolerancia = ISNULL(SIS.fn_SIS_Parametro_Inteiro('BANCO_CONCILIA_DIAS_TOLERANCIA'), 3);
+        IF @Tolerancia < 0 SET @Tolerancia = 0;
+        SET @Ate = ISNULL(@Ate, @Hoje);
+        SET @De  = ISNULL(@De, DATEADD(DAY, -30, @Ate));
+        IF @De > @Ate
+            THROW 50001, N'A data inicial é depois da final.', 1;
+        IF DATEDIFF(DAY, @De, @Ate) > @MaxDias
+            THROW 50001, N'Período grande demais para a conciliação. Escolha um período menor.', 1;
+        DECLARE @ProcValor DECIMAL(18,2);
+
+        SET @Situacao = UPPER(ISNULL(NULLIF(LTRIM(RTRIM(@Situacao)), ''), 'TODAS'));
+        SET @Procurar = NULLIF(LTRIM(RTRIM(ISNULL(@Procurar, N''))), N'');
+        SET @ProcValor = TRY_CONVERT(DECIMAL(18,2), REPLACE(REPLACE(@Procurar, N'.', N''), N',', N'.'));
+
+        SET @EtapaAtual = 'Consulta';
+
+        CREATE TABLE #LC (ID_EXTRATO_LINHA BIGINT NOT NULL, ID_MOVIMENTO BIGINT NOT NULL, DIAS INT NOT NULL, DOC_IGUAL BIT NOT NULL,
+                          PONTOS INT NOT NULL, CONFIANCA VARCHAR(5) NOT NULL, PRIMARY KEY (ID_EXTRATO_LINHA, ID_MOVIMENTO));
+        INSERT INTO #LC (ID_EXTRATO_LINHA, ID_MOVIMENTO, DIAS, DOC_IGUAL, PONTOS, CONFIANCA)
+        SELECT c.ID_EXTRATO_LINHA, c.ID_MOVIMENTO, c.DIAS, c.DOC_IGUAL, c.PONTOS, c.CONFIANCA
+        FROM BANCO.fn_BANCO_Conciliacao_Candidatos(@IdConta, @Tolerancia) c;
+
+        CREATE TABLE #LD (ID_A BIGINT NOT NULL, ID_B BIGINT NOT NULL);
+        INSERT INTO #LD (ID_A, ID_B)
+        SELECT d.ID_EXTRATO_LINHA_SAIDA, d.ID_EXTRATO_LINHA_VOLTA FROM BANCO.fn_BANCO_Conciliacao_Devolucoes(@IdConta, @Tolerancia) d
+        UNION ALL
+        SELECT d.ID_EXTRATO_LINHA_VOLTA, d.ID_EXTRATO_LINHA_SAIDA FROM BANCO.fn_BANCO_Conciliacao_Devolucoes(@IdConta, @Tolerancia) d;
+
+        SELECT l.ID_EXTRATO_LINHA, CONVERT(VARCHAR(10), l.DT_LANCAMENTO, 23) AS DT_LANCAMENTO, l.VALOR, l.TIPO_OFX, l.DOCUMENTO, l.HISTORICO, l.FITID,
+               l.SITUACAO, l.MOTIVO, ISNULL(CONVERT(VARCHAR(19), l.DT_SITUACAO, 120), '') AS DT_SITUACAO, ISNULL(l.USUARIO_SITUACAO, N'') AS USUARIO_SITUACAO,
+               l.ID_EXTRATO_ARQUIVO, a.NOME_ARQUIVO AS ARQUIVO,
+               (SELECT COUNT(*) FROM #LC x WHERE x.ID_EXTRATO_LINHA = l.ID_EXTRATO_LINHA) AS QTD_SUGESTOES,
+               ISNULL((SELECT TOP 5 m.ID_MOVIMENTO AS idMovimento, CONVERT(VARCHAR(10), m.DT_MOVIMENTO, 23) AS data, m.VALOR AS valor, m.TIPO AS tipo,
+                              m.HISTORICO AS historico, m.DOCUMENTO AS documento, ISNULL(o.PESSOA, N'') AS pessoa, ISNULL(o.ID_LANCAMENTO, 0) AS idLancamento,
+                              x.DIAS AS dias, x.DOC_IGUAL AS docIgual, x.PONTOS AS pontos, x.CONFIANCA AS confianca
+                       FROM #LC x
+                       INNER JOIN BANCO.Movimento m WITH (NOLOCK) ON m.ID_MOVIMENTO = x.ID_MOVIMENTO
+                       OUTER APPLY (SELECT TOP 1 lc.ID_LANCAMENTO, ISNULL(NULLIF(pe.NOME_FANTASIA, N''), pe.NOME) AS PESSOA
+                                    FROM FIN.Baixa bx WITH (NOLOCK)
+                                    INNER JOIN FIN.Parcela p     WITH (NOLOCK) ON p.ID_PARCELA = bx.ID_PARCELA
+                                    INNER JOIN FIN.Lancamento lc WITH (NOLOCK) ON lc.ID_LANCAMENTO = p.ID_LANCAMENTO
+                                    LEFT  JOIN CAD.Pessoa pe     WITH (NOLOCK) ON pe.ID_PESSOA = lc.ID_PESSOA
+                                    WHERE bx.ID_MOVIMENTO = m.ID_MOVIMENTO ORDER BY bx.ID_BAIXA) o
+                       WHERE x.ID_EXTRATO_LINHA = l.ID_EXTRATO_LINHA
+                       ORDER BY x.PONTOS DESC, m.DT_MOVIMENTO, m.ID_MOVIMENTO
+                       FOR JSON PATH), N'[]') AS SUGESTOES,
+               ISNULL((SELECT m.ID_MOVIMENTO AS idMovimento, CONVERT(VARCHAR(10), m.DT_MOVIMENTO, 23) AS data, m.VALOR AS valor, m.TIPO AS tipo,
+                              m.HISTORICO AS historico, m.DOCUMENTO AS documento, ISNULL(o.PESSOA, N'') AS pessoa, ISNULL(o.ID_LANCAMENTO, 0) AS idLancamento
+                       FROM BANCO.Movimento m WITH (NOLOCK)
+                       OUTER APPLY (SELECT TOP 1 lc.ID_LANCAMENTO, ISNULL(NULLIF(pe.NOME_FANTASIA, N''), pe.NOME) AS PESSOA
+                                    FROM FIN.Baixa bx WITH (NOLOCK)
+                                    INNER JOIN FIN.Parcela p     WITH (NOLOCK) ON p.ID_PARCELA = bx.ID_PARCELA
+                                    INNER JOIN FIN.Lancamento lc WITH (NOLOCK) ON lc.ID_LANCAMENTO = p.ID_LANCAMENTO
+                                    LEFT  JOIN CAD.Pessoa pe     WITH (NOLOCK) ON pe.ID_PESSOA = lc.ID_PESSOA
+                                    WHERE bx.ID_MOVIMENTO = m.ID_MOVIMENTO ORDER BY bx.ID_BAIXA) o
+                       WHERE m.ID_EXTRATO_LINHA = l.ID_EXTRATO_LINHA AND l.SITUACAO = 'CONCILIADA'
+                       ORDER BY m.DT_MOVIMENTO, m.ID_MOVIMENTO
+                       FOR JSON PATH), N'[]') AS MOVIMENTOS,
+               (SELECT TOP 1 d.ID_B FROM #LD d WHERE d.ID_A = l.ID_EXTRATO_LINHA) AS ID_DEVOLUCAO_PAR,
+               CAST(CASE WHEN l.DT_LANCAMENTO < c.DT_SALDO_INICIAL THEN 1 ELSE 0 END AS BIT) AS ANTES_SALDO_INICIAL
+        FROM BANCO.Extrato_Linha l WITH (NOLOCK)
+        INNER JOIN BANCO.Conta c WITH (NOLOCK) ON c.ID_CONTA = l.ID_CONTA
+        INNER JOIN BANCO.Extrato_Arquivo a WITH (NOLOCK) ON a.ID_EXTRATO_ARQUIVO = l.ID_EXTRATO_ARQUIVO
+        WHERE l.ID_CONTA = @IdConta
+          AND l.DT_LANCAMENTO BETWEEN @De AND @Ate
+          AND (@Situacao = 'TODAS'
+               OR (@Situacao IN ('PENDENTE', 'CONCILIADA', 'IGNORADA') AND l.SITUACAO = @Situacao)
+               OR (@Situacao = 'SUGESTAO' AND l.SITUACAO = 'PENDENTE' AND EXISTS (SELECT 1 FROM #LC x WHERE x.ID_EXTRATO_LINHA = l.ID_EXTRATO_LINHA))
+               OR (@Situacao = 'SEM_PAR' AND l.SITUACAO = 'PENDENTE' AND NOT EXISTS (SELECT 1 FROM #LC x WHERE x.ID_EXTRATO_LINHA = l.ID_EXTRATO_LINHA)))
+          AND (@Procurar IS NULL OR l.HISTORICO LIKE N'%' + @Procurar + N'%' OR l.DOCUMENTO LIKE N'%' + @Procurar + N'%'
+               OR (@ProcValor IS NOT NULL AND ABS(l.VALOR) = ABS(@ProcValor)))
+        ORDER BY l.DT_LANCAMENTO, l.ID_EXTRATO_LINHA;
+
+        DROP TABLE IF EXISTS #LC; DROP TABLE IF EXISTS #LD;
+    END TRY
+    BEGIN CATCH
+        IF ERROR_NUMBER() = 50001 THROW;
+
+        IF XACT_STATE() <> -1
+            INSERT INTO SIS.Log_Erro (ROTINA, ETAPA, NUMERO_ERRO, MENSAGEM, LINHA, DT_ERRO)
+            VALUES (@NomeProc, @EtapaAtual, ERROR_NUMBER(), ERROR_MESSAGE(), ERROR_LINE(), SYSDATETIME());
+
+        THROW 50001, N'Não foi possível consultar a conciliação. O erro foi registrado para análise.', 1;
+    END CATCH;
+END;
+GO
+
+-- =============================================================================
+-- Arquivo: sql/objetos/BANCO/BANCO.BANCO_Conciliacao_Movimentos_Listar.sql
+-- =============================================================================
+/*******************************************************************************
+  Objeto      : [BANCO].[BANCO_Conciliacao_Movimentos_Listar]
+  Autor       : Celso de Freitas
+  Refatorado  : Claude
+  Criação     : 30/11/2026
+  Descrição   : Movimentos do sistema da conta no período, lado direito da tela
+                Bancos › Conciliação (etapa 04i2c): por padrão só os ainda não
+                conciliados (@SoNaoConciliados = 1), ativos, sem o saldo
+                inicial e não anteriores a ele. Origem como no extrato
+                (lançamento e parceiro da baixa, quantidade de baixas do lote,
+                outra conta da transferência) e quantas linhas do extrato
+                servem para cada um (QTD_LINHAS_CANDIDATAS).
+                @Procurar: histórico, documento, parceiro ou valor.
+                Período padrão: últimos 30 dias; no máximo
+                BANCO_EXTRATO_MAX_DIAS.
+                Permissão: VER em BANCO_CONCILIACAO (recusa por THROW 50001).
+  Changelog:
+    v1.0 (30/11/2026) - Criação (etapa 04i2c).
+
+  Homologação (LOCAL): ver sql/testes/BANCO/04i2_Homologacao_Conciliacao.sql.
+    -- EXEC BANCO.BANCO_Conciliacao_Movimentos_Listar @IdUsuario = 2, @IdConta = 1;
+*******************************************************************************/
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
+CREATE OR ALTER PROCEDURE [BANCO].[BANCO_Conciliacao_Movimentos_Listar]
+    @IdUsuario         INT,
+    @IdConta           INT,
+    @De                DATE          = NULL,
+    @Ate               DATE          = NULL,
+    @SoNaoConciliados  BIT           = 1,
+    @Procurar          NVARCHAR(100) = NULL
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET XACT_ABORT ON;
+
+    DECLARE @NomeProc    NVARCHAR(128) = N'[BANCO].[BANCO_Conciliacao_Movimentos_Listar]';
+    DECLARE @EtapaAtual  VARCHAR(100)  = 'Permissão';
+    DECLARE @Hoje        DATE = CONVERT(DATE, SYSDATETIME());
+    DECLARE @MaxDias     INT;
+    DECLARE @Tolerancia  INT;
+
+    BEGIN TRY
+        IF SIS.fn_SIS_Tem_Permissao(@IdUsuario, 'BANCO_CONCILIACAO', 'VER') = 0
+            THROW 50001, N'Você não tem permissão para ver a conciliação.', 1;
+        IF NOT EXISTS (SELECT 1 FROM BANCO.Conta c WHERE c.ID_CONTA = @IdConta AND c.DT_EXCLUSAO IS NULL AND c.ID_BANCO IS NOT NULL)
+            THROW 50001, N'Conta não encontrada ou sem banco (caixa e permuta não têm extrato).', 1;
+
+        SET @MaxDias    = ISNULL(SIS.fn_SIS_Parametro_Inteiro('BANCO_EXTRATO_MAX_DIAS'), 400);
+        SET @Tolerancia = ISNULL(SIS.fn_SIS_Parametro_Inteiro('BANCO_CONCILIA_DIAS_TOLERANCIA'), 3);
+        IF @Tolerancia < 0 SET @Tolerancia = 0;
+        SET @Ate = ISNULL(@Ate, @Hoje);
+        SET @De  = ISNULL(@De, DATEADD(DAY, -30, @Ate));
+        IF @De > @Ate
+            THROW 50001, N'A data inicial é depois da final.', 1;
+        IF DATEDIFF(DAY, @De, @Ate) > @MaxDias
+            THROW 50001, N'Período grande demais para a conciliação. Escolha um período menor.', 1;
+        DECLARE @ProcValor DECIMAL(18,2);
+
+        SET @Procurar = NULLIF(LTRIM(RTRIM(ISNULL(@Procurar, N''))), N'');
+        SET @ProcValor = TRY_CONVERT(DECIMAL(18,2), REPLACE(REPLACE(@Procurar, N'.', N''), N',', N'.'));
+
+        SET @EtapaAtual = 'Consulta';
+
+        CREATE TABLE #MC (ID_MOVIMENTO BIGINT NOT NULL PRIMARY KEY, QTD INT NOT NULL);
+        INSERT INTO #MC (ID_MOVIMENTO, QTD)
+        SELECT c.ID_MOVIMENTO, COUNT(*) FROM BANCO.fn_BANCO_Conciliacao_Candidatos(@IdConta, @Tolerancia) c GROUP BY c.ID_MOVIMENTO;
+
+        SELECT m.ID_MOVIMENTO, CONVERT(VARCHAR(10), m.DT_MOVIMENTO, 23) AS DT_MOVIMENTO, m.VALOR, m.TIPO, m.HISTORICO, m.DOCUMENTO,
+               m.SITUACAO, m.CONCILIADO, m.ID_EXTRATO_LINHA, m.ID_TRANSFERENCIA, m.ID_LOTE,
+               ISNULL(o.ID_LANCAMENTO, 0) AS ID_LANCAMENTO, ISNULL(o.LANC_TIPO, '') AS LANCAMENTO_TIPO, ISNULL(o.PESSOA, N'') AS PESSOA,
+               ISNULL(o.QTD, 0) AS QTD_BAIXAS, ISNULL(oc.DESCRICAO, N'') AS OUTRA_CONTA,
+               ISNULL(mc.QTD, 0) AS QTD_LINHAS_CANDIDATAS
+        FROM BANCO.Movimento m WITH (NOLOCK)
+        INNER JOIN BANCO.Conta c WITH (NOLOCK) ON c.ID_CONTA = m.ID_CONTA
+        LEFT  JOIN #MC mc ON mc.ID_MOVIMENTO = m.ID_MOVIMENTO
+        OUTER APPLY (SELECT TOP 1 l.ID_LANCAMENTO, l.TIPO AS LANC_TIPO, ISNULL(NULLIF(pe.NOME_FANTASIA, N''), pe.NOME) AS PESSOA,
+                            COUNT(*) OVER () AS QTD
+                     FROM FIN.Baixa bx WITH (NOLOCK)
+                     INNER JOIN FIN.Parcela p    WITH (NOLOCK) ON p.ID_PARCELA = bx.ID_PARCELA
+                     INNER JOIN FIN.Lancamento l WITH (NOLOCK) ON l.ID_LANCAMENTO = p.ID_LANCAMENTO
+                     LEFT  JOIN CAD.Pessoa pe    WITH (NOLOCK) ON pe.ID_PESSOA = l.ID_PESSOA
+                     WHERE bx.ID_MOVIMENTO = m.ID_MOVIMENTO
+                     ORDER BY bx.ID_BAIXA) o
+        OUTER APPLY (SELECT TOP 1 k.DESCRICAO
+                     FROM FIN.Transferencia t WITH (NOLOCK)
+                     INNER JOIN BANCO.Conta k WITH (NOLOCK) ON k.ID_CONTA = CASE WHEN t.ID_CONTA_ORIGEM = @IdConta THEN t.ID_CONTA_DESTINO ELSE t.ID_CONTA_ORIGEM END
+                     WHERE m.ID_TRANSFERENCIA IS NOT NULL AND t.ID_TRANSFERENCIA = m.ID_TRANSFERENCIA) oc
+        WHERE m.ID_CONTA = @IdConta
+          AND m.DT_MOVIMENTO BETWEEN @De AND @Ate
+          AND m.TIPO <> 'SALDO_INICIAL'
+          AND (c.DT_SALDO_INICIAL IS NULL OR m.DT_MOVIMENTO >= c.DT_SALDO_INICIAL)
+          AND (ISNULL(@SoNaoConciliados, 1) = 0 OR (m.CONCILIADO = 0 AND m.SITUACAO = 'ATIVO'))
+          AND (@Procurar IS NULL OR m.HISTORICO LIKE N'%' + @Procurar + N'%' OR m.DOCUMENTO LIKE N'%' + @Procurar + N'%'
+               OR o.PESSOA LIKE N'%' + @Procurar + N'%' OR (@ProcValor IS NOT NULL AND ABS(m.VALOR) = ABS(@ProcValor)))
+        ORDER BY m.DT_MOVIMENTO, m.ID_MOVIMENTO;
+
+        DROP TABLE IF EXISTS #MC;
+    END TRY
+    BEGIN CATCH
+        IF ERROR_NUMBER() = 50001 THROW;
+
+        IF XACT_STATE() <> -1
+            INSERT INTO SIS.Log_Erro (ROTINA, ETAPA, NUMERO_ERRO, MENSAGEM, LINHA, DT_ERRO)
+            VALUES (@NomeProc, @EtapaAtual, ERROR_NUMBER(), ERROR_MESSAGE(), ERROR_LINE(), SYSDATETIME());
+
+        THROW 50001, N'Não foi possível consultar a conciliação. O erro foi registrado para análise.', 1;
+    END CATCH;
+END;
+GO
+
+-- =============================================================================
+-- Arquivo: sql/objetos/BANCO/BANCO.BANCO_Saldo_Listar.sql
+-- =============================================================================
+/*******************************************************************************
+  Objeto      : [BANCO].[BANCO_Saldo_Listar]
+  Autor       : Celso de Freitas
+  Refatorado  : Claude
+  Criação     : 27/11/2026
+  Descrição   : Saldos por conta numa data (tela Bancos › Extrato e saldos,
+                etapa 04g2). Por padrão só as contas ativas marcadas "mostra
+                saldo"; @Todas = 1 traz também as outras ativas e
+                @IncluirInativas = 1 as desativadas. Saldo pela
+                BANCO.fn_BANCO_Conta_Saldo (fonte única), disponível = saldo +
+                limite, último movimento, movimentos não conciliados (contas
+                que conciliam) e, para os tipos de FIN_CAIXA_FECHAMENTO_TIPOS,
+                o último fechamento e se está atrasado (movimento em dia
+                ainda não fechado há mais de FIN_CAIXA_FECHAMENTO_ATRASO_DIAS
+                dias; 0 = não avisa).
+                Permissão: VER em BANCO_EXTRATO ou BANCO_CAIXA (recusa por
+                THROW 50001).
+  Changelog:
+    v1.0 (27/11/2026) - Criação (etapa 04g2).
+    v1.1 (30/11/2026) - Etapa 04i2c: aviso de conta sem conciliar (sugestão
+                        aprovada na 04i): DT_PRIMEIRO_SEM_CONCILIAR (linha do
+                        extrato pendente ou movimento não conciliado mais
+                        antigos, até hoje) e CONCILIACAO_ATRASADA (conta que
+                        concilia, há BANCO_CONCILIA_ATRASO_DIAS dias ou mais;
+                        0 = não avisa); QTD_EXTRATO_PENDENTES.
+
+  Homologação (LOCAL):
+    -- EXEC BANCO.BANCO_Saldo_Listar @IdUsuario = 2, @Data = '2026-11-27';
+*******************************************************************************/
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
+CREATE OR ALTER PROCEDURE [BANCO].[BANCO_Saldo_Listar]
+    @IdUsuario        INT,
+    @Data             DATE  = NULL,
+    @IdEmpresa        INT   = NULL,
+    @Todas            BIT   = 0,
+    @IncluirInativas  BIT   = 0
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET XACT_ABORT ON;
+
+    DECLARE @NomeProc    NVARCHAR(128) = N'[BANCO].[BANCO_Saldo_Listar]';
+    DECLARE @EtapaAtual  VARCHAR(100)  = 'Permissão';
+    DECLARE @Tipos       NVARCHAR(400);
+    DECLARE @Atraso      INT;
+    DECLARE @AtrasoConc  INT;
+    DECLARE @Hoje        DATE = CONVERT(DATE, SYSDATETIME());
+
+    BEGIN TRY
+        IF SIS.fn_SIS_Tem_Permissao(@IdUsuario, 'BANCO_EXTRATO', 'VER') = 0
+           AND SIS.fn_SIS_Tem_Permissao(@IdUsuario, 'BANCO_CAIXA', 'VER') = 0
+            THROW 50001, N'Você não tem permissão para ver os saldos das contas.', 1;
+
+        SET @Data   = ISNULL(@Data, @Hoje);
+        SET @Tipos  = N',' + REPLACE(UPPER(ISNULL(SIS.fn_SIS_Parametro('FIN_CAIXA_FECHAMENTO_TIPOS'), N'')), N' ', N'') + N',';
+        SET @Atraso = ISNULL(SIS.fn_SIS_Parametro_Inteiro('FIN_CAIXA_FECHAMENTO_ATRASO_DIAS'), 1);
+        SET @AtrasoConc = ISNULL(SIS.fn_SIS_Parametro_Inteiro('BANCO_CONCILIA_ATRASO_DIAS'), 7);
+
+        SET @EtapaAtual = 'Consulta';
+        SELECT c.ID_CONTA, c.ID_EMPRESA, ISNULL(NULLIF(e.NOME_FANTASIA, N''), e.RAZAO_SOCIAL) AS EMPRESA,
+               c.DESCRICAO, c.TIPO, ISNULL(b.NOME, N'') AS BANCO, c.AGENCIA, c.NUMERO, c.ORDEM, c.ATIVO, c.MOSTRA_SALDO, c.CONCILIA,
+               s.SALDO, s.LIMITE_CREDITO, CAST(s.SALDO + s.LIMITE_CREDITO AS DECIMAL(18,2)) AS DISPONIVEL, s.TEM_SALDO,
+               ISNULL(CONVERT(VARCHAR(10), s.DT_SALDO_INICIAL, 23), '') AS DT_SALDO_INICIAL,
+               ISNULL(CONVERT(VARCHAR(10), um.DT, 23), '') AS DT_ULTIMO_MOVIMENTO,
+               CAST(CASE WHEN c.CONCILIA = 1 THEN ISNULL(nc.QTD, 0) ELSE 0 END AS INT) AS QTD_NAO_CONCILIADOS,
+               CAST(CASE WHEN CHARINDEX(N',' + c.TIPO + N',', @Tipos) > 0 THEN 1 ELSE 0 END AS BIT) AS USA_FECHAMENTO,
+               ISNULL(CONVERT(VARCHAR(10), f.DT_FECHAMENTO, 23), '') AS DT_ULTIMO_FECHAMENTO,
+               CAST(CASE WHEN CHARINDEX(N',' + c.TIPO + N',', @Tipos) > 0 AND @Atraso > 0 AND pf.DT IS NOT NULL
+                              AND DATEDIFF(DAY, pf.DT, @Hoje) >= @Atraso THEN 1 ELSE 0 END AS BIT) AS FECHAMENTO_ATRASADO,
+               ISNULL(CONVERT(VARCHAR(10), pf.DT, 23), '') AS DT_PRIMEIRO_SEM_FECHAR,
+               CAST(CASE WHEN c.CONCILIA = 1 THEN ISNULL(ep.QTD, 0) ELSE 0 END AS INT) AS QTD_EXTRATO_PENDENTES,
+               CASE WHEN c.CONCILIA = 1 THEN ISNULL(CONVERT(VARCHAR(10), psc.DT, 23), '') ELSE '' END AS DT_PRIMEIRO_SEM_CONCILIAR,
+               CAST(CASE WHEN c.CONCILIA = 1 AND @AtrasoConc > 0 AND psc.DT IS NOT NULL AND DATEDIFF(DAY, psc.DT, @Hoje) >= @AtrasoConc THEN 1 ELSE 0 END AS BIT) AS CONCILIACAO_ATRASADA
+        FROM BANCO.Conta c WITH (NOLOCK)
+        INNER JOIN CAD.Empresa e WITH (NOLOCK) ON e.ID_EMPRESA = c.ID_EMPRESA
+        LEFT  JOIN BANCO.Banco b WITH (NOLOCK) ON b.ID_BANCO = c.ID_BANCO
+        CROSS APPLY BANCO.fn_BANCO_Conta_Saldo(c.ID_CONTA, @Data) s
+        OUTER APPLY (SELECT MAX(m.DT_MOVIMENTO) AS DT FROM BANCO.Movimento m WITH (NOLOCK) WHERE m.ID_CONTA = c.ID_CONTA AND m.DT_MOVIMENTO <= @Data) um
+        OUTER APPLY (SELECT COUNT(*) AS QTD FROM BANCO.Movimento m WITH (NOLOCK)
+                     WHERE m.ID_CONTA = c.ID_CONTA AND m.CONCILIADO = 0 AND m.SITUACAO = 'ATIVO' AND m.DT_MOVIMENTO <= @Data
+                       AND (c.DT_SALDO_INICIAL IS NULL OR m.DT_MOVIMENTO >= c.DT_SALDO_INICIAL)) nc
+        OUTER APPLY (SELECT MAX(x.DT_FECHAMENTO) AS DT_FECHAMENTO FROM BANCO.Caixa_Fechamento x WITH (NOLOCK)
+                     WHERE x.ID_CONTA = c.ID_CONTA AND x.SITUACAO = 'FECHADO') f
+        OUTER APPLY (SELECT MIN(m.DT_MOVIMENTO) AS DT FROM BANCO.Movimento m WITH (NOLOCK)
+                     WHERE m.ID_CONTA = c.ID_CONTA AND m.DT_MOVIMENTO < @Hoje
+                       AND (f.DT_FECHAMENTO IS NULL OR m.DT_MOVIMENTO > f.DT_FECHAMENTO)
+                       AND (c.DT_SALDO_INICIAL IS NULL OR m.DT_MOVIMENTO >= c.DT_SALDO_INICIAL)) pf
+        OUTER APPLY (SELECT COUNT(*) AS QTD, MIN(l.DT_LANCAMENTO) AS DT FROM BANCO.Extrato_Linha l WITH (NOLOCK)
+                     WHERE l.ID_CONTA = c.ID_CONTA AND l.SITUACAO = 'PENDENTE') ep
+        OUTER APPLY (SELECT MIN(x.DT) AS DT
+                     FROM (SELECT ep.DT AS DT
+                           UNION ALL
+                           SELECT MIN(m.DT_MOVIMENTO) FROM BANCO.Movimento m WITH (NOLOCK)
+                           WHERE m.ID_CONTA = c.ID_CONTA AND m.CONCILIADO = 0 AND m.SITUACAO = 'ATIVO' AND m.TIPO <> 'SALDO_INICIAL'
+                             AND m.DT_MOVIMENTO <= @Hoje
+                             AND (c.DT_SALDO_INICIAL IS NULL OR m.DT_MOVIMENTO >= c.DT_SALDO_INICIAL)) x) psc
+        WHERE c.DT_EXCLUSAO IS NULL
+          AND (@IdEmpresa IS NULL OR c.ID_EMPRESA = @IdEmpresa)
+          AND (c.ATIVO = 1 OR ISNULL(@IncluirInativas, 0) = 1)
+          AND (c.MOSTRA_SALDO = 1 OR ISNULL(@Todas, 0) = 1 OR ISNULL(@IncluirInativas, 0) = 1)
+        ORDER BY ISNULL(NULLIF(e.NOME_FANTASIA, N''), e.RAZAO_SOCIAL), c.ORDEM, c.DESCRICAO;
+    END TRY
+    BEGIN CATCH
+        IF ERROR_NUMBER() = 50001 THROW;
+
+        IF XACT_STATE() <> -1
+            INSERT INTO SIS.Log_Erro (ROTINA, ETAPA, NUMERO_ERRO, MENSAGEM, LINHA, DT_ERRO)
+            VALUES (@NomeProc, @EtapaAtual, ERROR_NUMBER(), ERROR_MESSAGE(), ERROR_LINE(), SYSDATETIME());
+
+        THROW 50001, N'Não foi possível listar os saldos. O erro foi registrado para análise.', 1;
+    END CATCH;
+END;
+GO
+
+-- =============================================================================
 -- Arquivo: sql/objetos/SIS/SIS.rl_sistemacmj_api.sql
 -- =============================================================================
 /*******************************************************************************

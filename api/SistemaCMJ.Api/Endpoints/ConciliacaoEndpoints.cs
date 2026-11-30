@@ -20,19 +20,208 @@
 //                tipo OK        importado / prévia sem bloqueio
 //                tipo PENDENTE  há aviso a confirmar
 //                tipo ATENCAO   bloqueio ou arquivo inválido (dados.avisos)
+//              04i2c (30/11/2026): conciliação (banco nas procedures
+//              BANCO_Conciliacao_*):
+//                GET  /api/banco/conciliacao/resumo       idConta, de, ate
+//                GET  /api/banco/conciliacao/linhas       idConta, de, ate,
+//                                                         situacao, procurar
+//                GET  /api/banco/conciliacao/movimentos   idConta, de, ate,
+//                                                         todos, procurar
+//                POST /api/banco/conciliacao/automatica[/conferir]
+//                POST /api/banco/conciliacao/confirmar[/conferir]
+//                POST /api/banco/conciliacao/altas[/conferir]
+//                POST /api/banco/conciliacao/situacao     DESFAZER, IGNORAR,
+//                                                         REABRIR
+//              A importação devolve também qtdConciliadas, qtdSugestoes e
+//              qtdSemPar (conciliação automática das linhas novas).
 // =============================================================================
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Text.Json;
 using SistemaCMJ.Api.Infra;
 
 namespace SistemaCMJ.Api.Endpoints;
 
+public sealed record ConciliacaoContaPedido(int? IdConta, string[]? Pares = null);
+
+public sealed record ConciliacaoConfirmarPedido(long? IdExtratoLinha, long[]? Movimentos, string[]? AvisosConfirmados = null);
+
+public sealed record ConciliacaoSituacaoPedido(string? Acao, long[]? Linhas, string? Motivo);
+
 public static class ConciliacaoEndpoints
 {
     public static void Mapear(WebApplication app)
     {
         app.MapPost("/api/banco/conciliacao/importar", Importar);
+        app.MapGet("/api/banco/conciliacao/resumo", Resumo);
+        app.MapGet("/api/banco/conciliacao/linhas", Linhas);
+        app.MapGet("/api/banco/conciliacao/movimentos", Movimentos);
+        app.MapPost("/api/banco/conciliacao/automatica/conferir", (ConciliacaoContaPedido p, HttpContext h, Banco b, ILogger<Program> l) => Automatica(p, h, b, l, conferir: true));
+        app.MapPost("/api/banco/conciliacao/automatica", (ConciliacaoContaPedido p, HttpContext h, Banco b, ILogger<Program> l) => Automatica(p, h, b, l, conferir: false));
+        app.MapPost("/api/banco/conciliacao/altas/conferir", (ConciliacaoContaPedido p, HttpContext h, Banco b, ILogger<Program> l) => Altas(p, h, b, l, conferir: true));
+        app.MapPost("/api/banco/conciliacao/altas", (ConciliacaoContaPedido p, HttpContext h, Banco b, ILogger<Program> l) => Altas(p, h, b, l, conferir: false));
+        app.MapPost("/api/banco/conciliacao/confirmar/conferir", (ConciliacaoConfirmarPedido p, HttpContext h, Banco b, ILogger<Program> l) => Confirmar(p, h, b, l, conferir: true));
+        app.MapPost("/api/banco/conciliacao/confirmar", (ConciliacaoConfirmarPedido p, HttpContext h, Banco b, ILogger<Program> l) => Confirmar(p, h, b, l, conferir: false));
+        app.MapPost("/api/banco/conciliacao/situacao", Situacao);
     }
+
+    // ------------------------------------------------------------- consultas
+    private static Task<IResult> Resumo(int? idConta, DateOnly? de, DateOnly? ate, HttpContext http, Banco banco, ILogger<Program> logger) =>
+        Resposta.Rodar(http, banco, logger, async () =>
+        {
+            var usuario = http.Usuario();
+            if (idConta is not > 0)
+                return Resposta.Atencao("Escolha a conta.");
+            var linhas = await banco.ExecutarAsync("BANCO.BANCO_Conciliacao_Resumo", new Dictionary<string, object?>
+            {
+                ["IdUsuario"] = usuario.IdUsuario,
+                ["IdConta"] = idConta,
+                ["De"] = de,
+                ["Ate"] = ate
+            }, usuario, http.RequestAborted);
+            return Resposta.Ok(linhas.FirstOrDefault());
+        });
+
+    private static Task<IResult> Linhas(int? idConta, DateOnly? de, DateOnly? ate, string? situacao, string? procurar,
+                                        HttpContext http, Banco banco, ILogger<Program> logger) =>
+        Resposta.Rodar(http, banco, logger, async () =>
+        {
+            var usuario = http.Usuario();
+            if (idConta is not > 0)
+                return Resposta.Atencao("Escolha a conta.");
+            var linhas = await banco.ExecutarAsync("BANCO.BANCO_Conciliacao_Listar", new Dictionary<string, object?>
+            {
+                ["IdUsuario"] = usuario.IdUsuario,
+                ["IdConta"] = idConta,
+                ["De"] = de,
+                ["Ate"] = ate,
+                ["Situacao"] = Banco.Cortar(situacao?.Trim().ToUpperInvariant(), 10),
+                ["Procurar"] = Banco.Cortar(procurar?.Trim(), 100)
+            }, usuario, http.RequestAborted);
+            return Resposta.Ok(linhas);
+        });
+
+    private static Task<IResult> Movimentos(int? idConta, DateOnly? de, DateOnly? ate, bool? todos, string? procurar,
+                                            HttpContext http, Banco banco, ILogger<Program> logger) =>
+        Resposta.Rodar(http, banco, logger, async () =>
+        {
+            var usuario = http.Usuario();
+            if (idConta is not > 0)
+                return Resposta.Atencao("Escolha a conta.");
+            var linhas = await banco.ExecutarAsync("BANCO.BANCO_Conciliacao_Movimentos_Listar", new Dictionary<string, object?>
+            {
+                ["IdUsuario"] = usuario.IdUsuario,
+                ["IdConta"] = idConta,
+                ["De"] = de,
+                ["Ate"] = ate,
+                ["SoNaoConciliados"] = todos != true,
+                ["Procurar"] = Banco.Cortar(procurar?.Trim(), 100)
+            }, usuario, http.RequestAborted);
+            return Resposta.Ok(linhas);
+        });
+
+    // ------------------------------------------------------------- ações
+    private static Task<IResult> Automatica(ConciliacaoContaPedido p, HttpContext http, Banco banco, ILogger<Program> logger, bool conferir) =>
+        Resposta.Rodar(http, banco, logger, async () =>
+        {
+            var usuario = http.Usuario();
+            if (p.IdConta is not > 0)
+                return Resposta.Atencao("Escolha a conta.");
+            var linha = await banco.ExecutarUmaLinhaAsync("BANCO.BANCO_Conciliacao_Automatica", new Dictionary<string, object?>
+            {
+                ["IdUsuario"] = usuario.IdUsuario,
+                ["IdConta"] = p.IdConta,
+                ["SomenteConferir"] = conferir
+            }, usuario, http.RequestAborted);
+            var dados = new
+            {
+                idConta = linha.Int("ID_CONTA"),
+                qtdConciliadas = linha.Int("QTD_CONCILIADAS"),
+                qtdSugestoes = linha.Int("QTD_SUGESTOES"),
+                qtdSemPar = linha.Int("QTD_SEM_PAR")
+            };
+            return linha.Bool("SUCESSO") ? Resposta.Ok(dados, linha.Texto("MENSAGEM"))
+                                         : Results.Json(new { sucesso = false, tipo = "ATENCAO", mensagem = linha.Texto("MENSAGEM"), dados });
+        });
+
+    private static Task<IResult> Altas(ConciliacaoContaPedido p, HttpContext http, Banco banco, ILogger<Program> logger, bool conferir) =>
+        Resposta.Rodar(http, banco, logger, async () =>
+        {
+            var usuario = http.Usuario();
+            if (p.IdConta is not > 0)
+                return Resposta.Atencao("Escolha a conta.");
+            var pares = (p.Pares ?? []).Select(x => x.Trim()).Where(x => x.Contains(':')).ToArray();
+            if (!conferir && pares.Length == 0)
+                return Resposta.Atencao("Marque pelo menos uma sugestão para aceitar.");
+            var linha = await banco.ExecutarUmaLinhaAsync("BANCO.BANCO_Conciliacao_Aceitar_Altas", new Dictionary<string, object?>
+            {
+                ["IdUsuario"] = usuario.IdUsuario,
+                ["IdConta"] = p.IdConta,
+                ["Pares"] = pares.Length == 0 ? null : string.Join(",", pares),
+                ["SomenteConferir"] = conferir
+            }, usuario, http.RequestAborted);
+            var dados = new { idConta = linha.Int("ID_CONTA"), qtd = linha.Int("QTD"), pares = ComoJson(linha.Texto("PARES")) };
+            return linha.Bool("SUCESSO") ? Resposta.Ok(dados, linha.Texto("MENSAGEM"))
+                                         : Results.Json(new { sucesso = false, tipo = "ATENCAO", mensagem = linha.Texto("MENSAGEM"), dados });
+        });
+
+    private static Task<IResult> Confirmar(ConciliacaoConfirmarPedido p, HttpContext http, Banco banco, ILogger<Program> logger, bool conferir) =>
+        Resposta.Rodar(http, banco, logger, async () =>
+        {
+            var usuario = http.Usuario();
+            if (p.IdExtratoLinha is not > 0)
+                return Resposta.Atencao("Escolha a linha do extrato.");
+            var movimentos = (p.Movimentos ?? []).Where(m => m > 0).Distinct().ToArray();
+            if (movimentos.Length == 0)
+                return Resposta.Atencao("Escolha pelo menos um movimento do sistema.");
+            var linha = await banco.ExecutarUmaLinhaAsync("BANCO.BANCO_Conciliacao_Confirmar", new Dictionary<string, object?>
+            {
+                ["IdUsuario"] = usuario.IdUsuario,
+                ["IdExtratoLinha"] = p.IdExtratoLinha,
+                ["Movimentos"] = string.Join(",", movimentos.Select(m => m.ToString(CultureInfo.InvariantCulture))),
+                ["AvisosConfirmados"] = Banco.Cortar(string.Join(",", (p.AvisosConfirmados ?? []).Select(a => a.Trim().ToUpperInvariant())), 1000),
+                ["SomenteConferir"] = conferir
+            }, usuario, http.RequestAborted);
+            var dados = new
+            {
+                id = linha.Long("ID"),
+                qtdMovimentos = linha.Int("QTD_MOVIMENTOS"),
+                soma = linha.GetValueOrDefault("SOMA"),
+                valorLinha = linha.GetValueOrDefault("VALOR_LINHA"),
+                pendente = linha.Bool("PENDENTE"),
+                avisos = ComoJson(linha.Texto("AVISOS"))
+            };
+            var mensagem = linha.Texto("MENSAGEM");
+            if (!linha.Bool("SUCESSO"))
+                return Results.Json(new { sucesso = false, tipo = linha.Bool("PENDENTE") ? "PENDENTE" : "ATENCAO", mensagem, dados });
+            if (conferir && linha.Bool("PENDENTE"))
+                return Results.Json(new { sucesso = true, tipo = "PENDENTE", mensagem, dados });
+            return Resposta.Ok(dados, mensagem);
+        });
+
+    private static Task<IResult> Situacao(ConciliacaoSituacaoPedido p, HttpContext http, Banco banco, ILogger<Program> logger) =>
+        Resposta.Rodar(http, banco, logger, async () =>
+        {
+            var usuario = http.Usuario();
+            var acao = (p.Acao ?? "").Trim().ToUpperInvariant();
+            if (acao is not ("DESFAZER" or "IGNORAR" or "REABRIR"))
+                return Resposta.Atencao("Ação inválida.");
+            var linhas = (p.Linhas ?? []).Where(x => x > 0).Distinct().ToArray();
+            if (linhas.Length == 0)
+                return Resposta.Atencao("Escolha pelo menos uma linha do extrato.");
+            var linha = await banco.ExecutarUmaLinhaAsync("BANCO.BANCO_Conciliacao_Situacao_Gravar", new Dictionary<string, object?>
+            {
+                ["IdUsuario"] = usuario.IdUsuario,
+                ["Acao"] = acao,
+                ["Linhas"] = string.Join(",", linhas.Select(x => x.ToString(CultureInfo.InvariantCulture))),
+                ["Motivo"] = Banco.Cortar(p.Motivo?.Trim(), 300)
+            }, usuario, http.RequestAborted);
+            var dados = new { qtdLinhas = linha.Int("QTD_LINHAS"), qtdMovimentos = linha.Int("QTD_MOVIMENTOS") };
+            return linha.Bool("SUCESSO") ? Resposta.Ok(dados, linha.Texto("MENSAGEM"))
+                                         : Results.Json(new { sucesso = false, tipo = "ATENCAO", mensagem = linha.Texto("MENSAGEM"), dados });
+        });
+
+    // ------------------------------------------------------------- importação
 
     private static Task<IResult> Importar(HttpContext http, Banco banco, ILogger<Program> logger) =>
         Resposta.Rodar(http, banco, logger, async () =>
@@ -125,6 +314,9 @@ public static class ConciliacaoEndpoints
                 pendente = linha.Bool("PENDENTE"),
                 avisos = ComoJson(linha.Texto("AVISOS")),
                 contas = ComoJson(linha.Texto("CONTAS")),
+                qtdConciliadas = linha.Int("QTD_CONCILIADAS"),
+                qtdSugestoes = linha.Int("QTD_SUGESTOES"),
+                qtdSemPar = linha.Int("QTD_SEM_PAR"),
                 arquivo = new
                 {
                     nome,

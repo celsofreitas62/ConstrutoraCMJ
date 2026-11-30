@@ -9,7 +9,7 @@
                 motivo, ajuste com permissão, reabrir o último com o ajuste
                 desfeito, lista); permissões.
   Autor       : Celso de Freitas / Refatorado: Claude
-  Criação     : 27/11/2026 (v1.0). Roda no SISTEMACMJ_LOCAL e no banco do MASTER
+  Criação     : 27/11/2026 (v1.0; v1.1 em 30/11/2026: 3 colunas novas do BANCO_Saldo_Listar, 04i2c). Roda no SISTEMACMJ_LOCAL e no banco do MASTER
                 (no banco sem empresa ou sem o usuário de teste, os casos com
                 dados passam direto).
   Observação  : não muda nada (tudo desfeito com ROLLBACK). Datas calculadas a
@@ -180,7 +180,8 @@ BEGIN
     DECLARE @sal TABLE (ID_CONTA INT, ID_EMPRESA INT, EMPRESA NVARCHAR(150), DESCRICAO NVARCHAR(60), TIPO VARCHAR(10), BANCO NVARCHAR(80), AGENCIA VARCHAR(10), NUMERO VARCHAR(20),
                         ORDEM SMALLINT, ATIVO BIT, MOSTRA_SALDO BIT, CONCILIA BIT, SALDO DECIMAL(18,2), LIMITE_CREDITO DECIMAL(18,2), DISPONIVEL DECIMAL(18,2), TEM_SALDO BIT,
                         DT_SALDO_INICIAL VARCHAR(10), DT_ULTIMO_MOVIMENTO VARCHAR(10), QTD_NAO_CONCILIADOS INT, USA_FECHAMENTO BIT, DT_ULTIMO_FECHAMENTO VARCHAR(10),
-                        FECHAMENTO_ATRASADO BIT, DT_PRIMEIRO_SEM_FECHAR VARCHAR(10));
+                        FECHAMENTO_ATRASADO BIT, DT_PRIMEIRO_SEM_FECHAR VARCHAR(10),
+                        QTD_EXTRATO_PENDENTES INT, DT_PRIMEIRO_SEM_CONCILIAR VARCHAR(10), CONCILIACAO_ATRASADA BIT);
     INSERT @sal EXEC BANCO.BANCO_Saldo_Listar @IdUsuario = @Fin, @IdEmpresa = @Empresa;
     INSERT @r SELECT N'saldos: conta A', N'-4000.00/1/0', (SELECT CONCAT(CONVERT(NVARCHAR(20), SALDO), '/', CAST(USA_FECHAMENTO AS INT), '/', CAST(FECHAMENTO_ATRASADO AS INT)) FROM @sal WHERE ID_CONTA = @CxA);
     INSERT @r SELECT N'saldos: conta B com movimento de ontem sem fechar', N'5050.00/1', (SELECT CONCAT(CONVERT(NVARCHAR(20), SALDO), '/', CAST(FECHAMENTO_ATRASADO AS INT)) FROM @sal WHERE ID_CONTA = @CxB);
