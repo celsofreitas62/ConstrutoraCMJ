@@ -9,7 +9,7 @@
                 arquivo repetido, nada novo, conta sem banco, JSON inválido,
                 linha sem data e permissão.
   Autor       : Celso de Freitas / Refatorado: Claude
-  Criação     : 30/11/2026 (v1.0). Roda no SISTEMACMJ_LOCAL e no banco do MASTER
+  Criação     : 30/11/2026 (v1.0; v1.1 em 30/11/2026: 3 colunas novas da importação, 04i2a). Roda no SISTEMACMJ_LOCAL e no banco do MASTER
                 (sem empresa ou sem o usuário de teste, os casos com dados
                 passam direto).
   Observação  : não muda nada (tudo desfeito com ROLLBACK). Datas calculadas a
@@ -19,7 +19,7 @@ SET NOCOUNT ON;
 DECLARE @r TABLE (CASO NVARCHAR(100), ESPERADO NVARCHAR(200), OBTIDO NVARCHAR(200));
 DECLARE @i TABLE (SUCESSO BIT, MENSAGEM NVARCHAR(400), ID BIGINT, ID_CONTA INT, CONTA_DESCRICAO NVARCHAR(60), QTD_LINHAS INT, QTD_NOVAS INT,
                   QTD_REPETIDAS INT, QTD_ANTES_SALDO INT, SALDO_BANCO DECIMAL(18,2), DT_SALDO DATE, SALDO_SISTEMA DECIMAL(18,2), PENDENTE BIT,
-                  AVISOS NVARCHAR(MAX), CONTAS NVARCHAR(MAX));
+                  AVISOS NVARCHAR(MAX), CONTAS NVARCHAR(MAX), QTD_CONCILIADAS INT, QTD_SUGESTOES INT, QTD_SEM_PAR INT);
 DECLARE @Fin INT = (SELECT ID_USUARIO FROM SIS.Usuario WHERE LOGIN = 'teste.tela04a');
 DECLARE @Hoje DATE = CONVERT(DATE, SYSDATETIME());
 DECLARE @D1 VARCHAR(10) = CONVERT(VARCHAR(10), DATEADD(DAY, -5, CONVERT(DATE, SYSDATETIME())), 23);

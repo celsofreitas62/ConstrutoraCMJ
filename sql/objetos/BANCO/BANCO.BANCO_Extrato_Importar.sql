@@ -38,9 +38,16 @@
                 CONTA_DESCRICAO, QTD_LINHAS, QTD_NOVAS, QTD_REPETIDAS,
                 QTD_ANTES_SALDO, SALDO_BANCO, DT_SALDO, SALDO_SISTEMA,
                 PENDENTE, AVISOS (JSON: codigo, nivel, mensagem,
-                idReferencia, campo), CONTAS (JSON: idConta, descricao).
+                idReferencia, campo), CONTAS (JSON: idConta, descricao),
+                QTD_CONCILIADAS, QTD_SUGESTOES, QTD_SEM_PAR.
   Changelog:
     v1.0 (30/11/2026) - Criação (etapa 04i1).
+    v1.1 (30/11/2026) - Etapa 04i2a: com BANCO_CONCILIA_AUTOMATICA = S, as
+                        linhas novas passam pela conciliação automática na
+                        mesma transação (BANCO_Conciliacao_Auto_Aplicar:
+                        só o par único dos dois lados); trava por conta
+                        (sp_getapplock); devolve também QTD_CONCILIADAS,
+                        QTD_SUGESTOES e QTD_SEM_PAR.
 
   Homologação (LOCAL): ver sql/testes/BANCO/04i1_Homologacao_Importar_OFX.sql.
 *******************************************************************************/
@@ -94,6 +101,11 @@ BEGIN
     DECLARE @QtdCand       INT;
     DECLARE @DadosArquivo  NVARCHAR(200);
     DECLARE @Quando        NVARCHAR(200);
+    DECLARE @QtdConciliadas INT = 0;
+    DECLARE @QtdSugestoes  INT = 0;
+    DECLARE @QtdSemPar     INT = 0;
+    DECLARE @Trava         INT;
+    DECLARE @NomeTrava     NVARCHAR(255);
 
     CREATE TABLE #L (SEQ INT IDENTITY(1,1) PRIMARY KEY, FITID VARCHAR(100) NOT NULL, DT DATE NULL, VALOR DECIMAL(18,2) NULL,
                      TIPO_OFX VARCHAR(20) NOT NULL, DOCUMENTO NVARCHAR(40) NOT NULL, HISTORICO NVARCHAR(255) NOT NULL,
@@ -267,7 +279,17 @@ BEGIN
         SET @EtapaAtual = 'Gravação';
         SET @Usuario = ISNULL(SIS.fn_SIS_Usuario_Login(@IdUsuario), N'sistema');
 
+        SET @NomeTrava = N'BANCO_CONCILIACAO_' + CONVERT(NVARCHAR(12), @IdContaUsada);
+
         BEGIN TRANSACTION;
+
+        EXEC @Trava = sys.sp_getapplock @Resource = @NomeTrava, @LockMode = 'Exclusive', @LockOwner = 'Transaction', @LockTimeout = 10000;
+        IF @Trava < 0
+        BEGIN
+            ROLLBACK TRANSACTION;
+            SET @Mensagem = N'Outra pessoa está importando ou conciliando esta conta agora. Tente de novo em alguns segundos.';
+            GOTO Fim;
+        END;
 
         IF EXISTS (SELECT 1 FROM BANCO.Extrato_Arquivo a WITH (UPDLOCK, HOLDLOCK) WHERE a.HASH_SHA256 = @Hash)
         BEGIN
@@ -303,10 +325,16 @@ BEGIN
         FROM #Regra r
         WHERE r.NIVEL = 'AVISO';
 
+        -- conciliação automática das linhas novas (04i2a)
+        IF UPPER(ISNULL(SIS.fn_SIS_Parametro('BANCO_CONCILIA_AUTOMATICA'), N'S')) = N'S' AND @QtdNovas > 0
+            EXEC BANCO.BANCO_Conciliacao_Auto_Aplicar @IdConta = @IdContaUsada, @IdExtratoArquivo = @Id, @Usuario = @Usuario, @Gravar = 1,
+                 @QtdConciliadas = @QtdConciliadas OUTPUT, @QtdSugestoes = @QtdSugestoes OUTPUT, @QtdSemPar = @QtdSemPar OUTPUT;
+
         COMMIT TRANSACTION;
 
         SET @Sucesso  = 1;
-        SET @Mensagem = N'Extrato importado: ' + CONVERT(NVARCHAR(10), @QtdNovas) + N' linhas na conta ' + @Descricao + N'.';
+        SET @Mensagem = N'Extrato importado: ' + CONVERT(NVARCHAR(10), @QtdNovas) + N' linhas na conta ' + @Descricao + N'.'
+                        + CASE WHEN @QtdConciliadas > 0 THEN N' ' + CONVERT(NVARCHAR(10), @QtdConciliadas) + N' conciliadas automaticamente.' ELSE N'' END;
 
 Fim:
         SELECT @Sucesso AS SUCESSO, CAST(@Mensagem AS NVARCHAR(400)) AS MENSAGEM, CAST(@Id AS BIGINT) AS ID,
@@ -314,7 +342,8 @@ Fim:
                CAST(@QtdLinhas AS INT) AS QTD_LINHAS, CAST(@QtdNovas AS INT) AS QTD_NOVAS, CAST(@QtdRepetidas AS INT) AS QTD_REPETIDAS,
                CAST(@QtdAntes AS INT) AS QTD_ANTES_SALDO, CAST(@SaldoFinal AS DECIMAL(18,2)) AS SALDO_BANCO, CAST(@DtSaldoFinal AS DATE) AS DT_SALDO,
                CAST(@SaldoSistema AS DECIMAL(18,2)) AS SALDO_SISTEMA, @Pendente AS PENDENTE,
-               CAST(@Avisos AS NVARCHAR(MAX)) AS AVISOS, CAST(@Contas AS NVARCHAR(MAX)) AS CONTAS;
+               CAST(@Avisos AS NVARCHAR(MAX)) AS AVISOS, CAST(@Contas AS NVARCHAR(MAX)) AS CONTAS,
+               CAST(@QtdConciliadas AS INT) AS QTD_CONCILIADAS, CAST(@QtdSugestoes AS INT) AS QTD_SUGESTOES, CAST(@QtdSemPar AS INT) AS QTD_SEM_PAR;
 
         DROP TABLE IF EXISTS #L; DROP TABLE IF EXISTS #Cand; DROP TABLE IF EXISTS #Regra;
     END TRY
@@ -331,7 +360,8 @@ Fim:
                CAST(NULL AS BIGINT) AS ID, CAST(NULL AS INT) AS ID_CONTA, CAST(N'' AS NVARCHAR(60)) AS CONTA_DESCRICAO,
                CAST(0 AS INT) AS QTD_LINHAS, CAST(0 AS INT) AS QTD_NOVAS, CAST(0 AS INT) AS QTD_REPETIDAS, CAST(0 AS INT) AS QTD_ANTES_SALDO,
                CAST(NULL AS DECIMAL(18,2)) AS SALDO_BANCO, CAST(NULL AS DATE) AS DT_SALDO, CAST(NULL AS DECIMAL(18,2)) AS SALDO_SISTEMA,
-               CAST(0 AS BIT) AS PENDENTE, CAST(N'[]' AS NVARCHAR(MAX)) AS AVISOS, CAST(N'[]' AS NVARCHAR(MAX)) AS CONTAS;
+               CAST(0 AS BIT) AS PENDENTE, CAST(N'[]' AS NVARCHAR(MAX)) AS AVISOS, CAST(N'[]' AS NVARCHAR(MAX)) AS CONTAS,
+               CAST(0 AS INT) AS QTD_CONCILIADAS, CAST(0 AS INT) AS QTD_SUGESTOES, CAST(0 AS INT) AS QTD_SEM_PAR;
     END CATCH;
 END;
 GO

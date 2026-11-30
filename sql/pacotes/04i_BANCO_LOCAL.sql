@@ -1,5 +1,5 @@
 ﻿/*******************************************************************************
-  Pacote      : 04i - conciliacao pelo OFX: importacao do extrato (conta identificada pelo arquivo, arquivo e linhas repetidos recusados), tela BANCO_CONCILIACAO e parametros; banco continua 2.8 ate a publicacao
+  Pacote      : 04i - conciliacao pelo OFX: importacao do extrato (conta identificada pelo arquivo, arquivo e linhas repetidos recusados), conciliacao automatica (par unico dos dois lados), tela BANCO_CONCILIACAO e parametros; banco continua 2.8 ate a publicacao
   Banco       : SISTEMACMJ_LOCAL (somente desenvolvimento)
   Gerado em   : 30/11/2026 pelo Claude, juntando os arquivos de sql/objetos/
                 na ordem da regra 59. NÃO EDITAR ESTE ARQUIVO: corrigir o
@@ -7,7 +7,7 @@
   Pré-requisito: pacotes 02a a p28d já rodados (banco 2.8).
   Como rodar  : SSMS > Arquivo > Abrir > este arquivo > F5.
                 Pode rodar de novo: é idempotente.
-  Depois      : rodar sql/local/04i_Habilitar_Conciliacao_LOCAL.sql e sql/testes/BANCO/04i1_Homologacao_Importar_OFX.sql.
+  Depois      : rodar sql/local/04i_Habilitar_Conciliacao_LOCAL.sql, sql/testes/BANCO/04i1_Homologacao_Importar_OFX.sql e 04i2_Homologacao_Conciliacao.sql.
 *******************************************************************************/
 USE [SISTEMACMJ_LOCAL];
 GO
@@ -702,6 +702,336 @@ RETURN
 GO
 
 -- =============================================================================
+-- Arquivo: sql/objetos/BANCO/BANCO.fn_BANCO_Conciliacao_Candidatos.sql
+-- =============================================================================
+/*******************************************************************************
+  Objeto      : [BANCO].[fn_BANCO_Conciliacao_Candidatos]
+  Autor       : Celso de Freitas
+  Refatorado  : Claude
+  Criação     : 30/11/2026
+  Descrição   : Pares possíveis entre as linhas PENDENTES do extrato de uma
+                conta e os movimentos do sistema ainda não conciliados (etapa
+                04i2a, desenho aprovado em 30/11/2026). Fonte única: a
+                conciliação automática, as sugestões da tela e o "aceitar
+                todas as de alta confiança" usam esta função.
+                Regras do par:
+                  - mesma conta, VALOR exato e com o mesmo sinal;
+                  - data do movimento dentro de ± @Tolerancia dias da data
+                    do extrato (parâmetro BANCO_CONCILIA_DIAS_TOLERANCIA);
+                  - movimento ATIVO (estornado não entra), não conciliado,
+                    que não seja SALDO_INICIAL e não anterior ao saldo
+                    inicial da conta (movimento anterior é só histórico,
+                    decisão de 19/11/2026).
+                DOC_IGUAL: documento do extrato = documento do movimento,
+                comparando sem pontuação, espaços e zeros à esquerda (vazio
+                nunca é igual).
+                PONTOS = 100 - 10 por dia de diferença + 30 se o documento
+                bate (ordena as sugestões).
+                CONFIANCA: ALTA = mesma data ou mesmo documento; MEDIA = o
+                resto. A conciliação sozinha não olha a confiança: só o par
+                único dos dois lados (BANCO_Conciliacao_Auto_Aplicar).
+                Function em linha (entra no plano de quem chama).
+  Changelog:
+    v1.0 (30/11/2026) - Criação (etapa 04i2a).
+
+  Homologação (LOCAL): ver sql/testes/BANCO/04i2_Homologacao_Conciliacao.sql.
+    -- SELECT * FROM BANCO.fn_BANCO_Conciliacao_Candidatos(1, 3);
+*******************************************************************************/
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
+CREATE OR ALTER FUNCTION [BANCO].[fn_BANCO_Conciliacao_Candidatos] (@IdConta INT, @Tolerancia INT)
+RETURNS TABLE
+AS
+RETURN
+    WITH Lin AS
+    (
+        SELECT l.ID_EXTRATO_LINHA, l.DT_LANCAMENTO, l.VALOR,
+               DOC = SUBSTRING(d.D, PATINDEX('%[^0]%', d.D + 'x'), 40)
+        FROM BANCO.Extrato_Linha l WITH (NOLOCK)
+        CROSS APPLY (SELECT D = REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(l.DOCUMENTO, N'-', N''), N'.', N''), N' ', N''), N'/', N''), N'#', N'')) d
+        WHERE l.ID_CONTA = @IdConta
+          AND l.SITUACAO = 'PENDENTE'
+    ),
+    Mov AS
+    (
+        SELECT m.ID_MOVIMENTO, m.DT_MOVIMENTO, m.VALOR,
+               DOC = SUBSTRING(d.D, PATINDEX('%[^0]%', d.D + 'x'), 40)
+        FROM BANCO.Movimento m WITH (NOLOCK)
+        INNER JOIN BANCO.Conta c WITH (NOLOCK) ON c.ID_CONTA = m.ID_CONTA
+        CROSS APPLY (SELECT D = REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(m.DOCUMENTO, N'-', N''), N'.', N''), N' ', N''), N'/', N''), N'#', N'')) d
+        WHERE m.ID_CONTA = @IdConta
+          AND m.SITUACAO = 'ATIVO'
+          AND m.CONCILIADO = 0
+          AND m.TIPO <> 'SALDO_INICIAL'
+          AND (c.DT_SALDO_INICIAL IS NULL OR m.DT_MOVIMENTO >= c.DT_SALDO_INICIAL)
+    )
+    SELECT x.ID_EXTRATO_LINHA, x.ID_MOVIMENTO, x.DIAS, x.DOC_IGUAL,
+           CAST(100 - 10 * x.DIAS + 30 * x.DOC_IGUAL AS INT) AS PONTOS,
+           CAST(CASE WHEN x.DIAS = 0 OR x.DOC_IGUAL = 1 THEN 'ALTA' ELSE 'MEDIA' END AS VARCHAR(5)) AS CONFIANCA
+    FROM
+    (
+        SELECT l.ID_EXTRATO_LINHA, m.ID_MOVIMENTO,
+               DIAS = ABS(DATEDIFF(DAY, l.DT_LANCAMENTO, m.DT_MOVIMENTO)),
+               DOC_IGUAL = CAST(CASE WHEN l.DOC <> N'' AND l.DOC = m.DOC THEN 1 ELSE 0 END AS BIT)
+        FROM Lin l
+        INNER JOIN Mov m
+                ON m.VALOR = l.VALOR
+               AND m.DT_MOVIMENTO BETWEEN DATEADD(DAY, -ISNULL(@Tolerancia, 0), l.DT_LANCAMENTO)
+                                      AND DATEADD(DAY,  ISNULL(@Tolerancia, 0), l.DT_LANCAMENTO)
+    ) x;
+GO
+
+-- =============================================================================
+-- Arquivo: sql/objetos/BANCO/BANCO.BANCO_Conciliacao_Auto_Aplicar.sql
+-- =============================================================================
+/*******************************************************************************
+  Objeto      : [BANCO].[BANCO_Conciliacao_Auto_Aplicar]
+  Autor       : Celso de Freitas
+  Refatorado  : Claude
+  Criação     : 30/11/2026
+  Descrição   : Motor da conciliação automática (etapa 04i2a). INTERNA:
+                chamada por BANCO_Conciliacao_Automatica e por
+                BANCO_Extrato_Importar, sempre DENTRO da transação de quem
+                chama (não abre nem desfaz transação; erro sobe para quem
+                chama). DENY para a API (SIS.rl_sistemacmj_api).
+                Concilia sozinho só o PAR ÚNICO DOS DOIS LADOS: a linha do
+                extrato tem um só candidato e esse movimento só serve para
+                essa linha (BANCO.fn_BANCO_Conciliacao_Candidatos, tolerância
+                do parâmetro BANCO_CONCILIA_DIAS_TOLERANCIA). O resto fica
+                como sugestão para a pessoa decidir.
+                @IdExtratoArquivo: só as linhas desse arquivo (o movimento
+                continua sendo comparado com todas as linhas pendentes da
+                conta, para não tirar o par de outra linha).
+                @Gravar = 0: só conta (prévia).
+                Conciliar = movimento CONCILIADO 1 + ID_EXTRATO_LINHA; linha
+                CONCILIADA com MOTIVO, DT_SITUACAO e USUARIO_SITUACAO.
+                Não confere permissão nem o parâmetro BANCO_CONCILIA_AUTOMATICA
+                (quem chama confere).
+  Changelog:
+    v1.0 (30/11/2026) - Criação (etapa 04i2a).
+
+  Homologação (LOCAL): ver sql/testes/BANCO/04i2_Homologacao_Conciliacao.sql.
+*******************************************************************************/
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
+CREATE OR ALTER PROCEDURE [BANCO].[BANCO_Conciliacao_Auto_Aplicar]
+    @IdConta            INT,
+    @IdExtratoArquivo   BIGINT          = NULL,
+    @Usuario            NVARCHAR(100)   = NULL,
+    @Gravar             BIT             = 1,
+    @QtdConciliadas     INT             = 0 OUTPUT,
+    @QtdSugestoes       INT             = 0 OUTPUT,
+    @QtdSemPar          INT             = 0 OUTPUT
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET XACT_ABORT ON;
+
+    DECLARE @Tolerancia INT = ISNULL(SIS.fn_SIS_Parametro_Inteiro('BANCO_CONCILIA_DIAS_TOLERANCIA'), 3);
+    DECLARE @Agora      DATETIME2(0) = SYSDATETIME();
+
+    IF @Tolerancia < 0 SET @Tolerancia = 0;
+    SET @Usuario = ISNULL(NULLIF(@Usuario, N''), N'sistema');
+
+    CREATE TABLE #CA_Lin  (ID_EXTRATO_LINHA BIGINT NOT NULL PRIMARY KEY);
+    CREATE TABLE #CA_Cand (ID_EXTRATO_LINHA BIGINT NOT NULL, ID_MOVIMENTO BIGINT NOT NULL, DIAS INT NOT NULL, DOC_IGUAL BIT NOT NULL,
+                        PRIMARY KEY (ID_EXTRATO_LINHA, ID_MOVIMENTO));
+    CREATE TABLE #CA_Par  (ID_EXTRATO_LINHA BIGINT NOT NULL PRIMARY KEY, ID_MOVIMENTO BIGINT NOT NULL UNIQUE, DIAS INT NOT NULL, DOC_IGUAL BIT NOT NULL);
+    CREATE TABLE #CA_Feito (ID_MOVIMENTO BIGINT NOT NULL PRIMARY KEY, ID_EXTRATO_LINHA BIGINT NOT NULL UNIQUE);
+
+    -- linhas que esta chamada trata
+    INSERT INTO #CA_Lin (ID_EXTRATO_LINHA)
+    SELECT l.ID_EXTRATO_LINHA
+    FROM BANCO.Extrato_Linha l
+    WHERE l.ID_CONTA = @IdConta
+      AND l.SITUACAO = 'PENDENTE'
+      AND (@IdExtratoArquivo IS NULL OR l.ID_EXTRATO_ARQUIVO = @IdExtratoArquivo);
+
+    -- todos os pares possíveis da conta
+    INSERT INTO #CA_Cand (ID_EXTRATO_LINHA, ID_MOVIMENTO, DIAS, DOC_IGUAL)
+    SELECT c.ID_EXTRATO_LINHA, c.ID_MOVIMENTO, c.DIAS, c.DOC_IGUAL
+    FROM BANCO.fn_BANCO_Conciliacao_Candidatos(@IdConta, @Tolerancia) c;
+
+    -- par único dos dois lados, só nas linhas tratadas
+    INSERT INTO #CA_Par (ID_EXTRATO_LINHA, ID_MOVIMENTO, DIAS, DOC_IGUAL)
+    SELECT c.ID_EXTRATO_LINHA, c.ID_MOVIMENTO, c.DIAS, c.DOC_IGUAL
+    FROM #CA_Cand c
+    INNER JOIN #CA_Lin l ON l.ID_EXTRATO_LINHA = c.ID_EXTRATO_LINHA
+    WHERE NOT EXISTS (SELECT 1 FROM #CA_Cand x WHERE x.ID_EXTRATO_LINHA = c.ID_EXTRATO_LINHA AND x.ID_MOVIMENTO <> c.ID_MOVIMENTO)
+      AND NOT EXISTS (SELECT 1 FROM #CA_Cand y WHERE y.ID_MOVIMENTO = c.ID_MOVIMENTO AND y.ID_EXTRATO_LINHA <> c.ID_EXTRATO_LINHA);
+
+    IF @Gravar = 1 AND EXISTS (SELECT 1 FROM #CA_Par)
+    BEGIN
+        -- movimento: só se continua livre (outra pessoa pode ter conciliado agora)
+        UPDATE m
+        SET m.CONCILIADO = 1,
+            m.ID_EXTRATO_LINHA = p.ID_EXTRATO_LINHA,
+            m.DT_ALTERACAO = @Agora,
+            m.USUARIO_ALTERACAO = @Usuario
+        OUTPUT inserted.ID_MOVIMENTO, inserted.ID_EXTRATO_LINHA INTO #CA_Feito (ID_MOVIMENTO, ID_EXTRATO_LINHA)
+        FROM BANCO.Movimento m WITH (UPDLOCK, HOLDLOCK)
+        INNER JOIN #CA_Par p ON p.ID_MOVIMENTO = m.ID_MOVIMENTO
+        INNER JOIN BANCO.Extrato_Linha l WITH (UPDLOCK, HOLDLOCK) ON l.ID_EXTRATO_LINHA = p.ID_EXTRATO_LINHA
+        WHERE m.CONCILIADO = 0
+          AND m.SITUACAO = 'ATIVO'
+          AND l.SITUACAO = 'PENDENTE';
+
+        UPDATE l
+        SET l.SITUACAO = 'CONCILIADA',
+            l.MOTIVO = N'Conciliada automaticamente (valor igual'
+                       + CASE WHEN p.DIAS = 0 THEN N', mesma data' ELSE N', ' + CONVERT(NVARCHAR(5), p.DIAS) + N' dia(s) de diferença' END
+                       + CASE WHEN p.DOC_IGUAL = 1 THEN N', mesmo documento' ELSE N'' END + N').',
+            l.DT_SITUACAO = @Agora,
+            l.USUARIO_SITUACAO = @Usuario,
+            l.DT_ALTERACAO = @Agora,
+            l.USUARIO_ALTERACAO = @Usuario
+        FROM BANCO.Extrato_Linha l
+        INNER JOIN #CA_Feito f ON f.ID_EXTRATO_LINHA = l.ID_EXTRATO_LINHA
+        INNER JOIN #CA_Par p ON p.ID_EXTRATO_LINHA = l.ID_EXTRATO_LINHA;
+
+        SET @QtdConciliadas = (SELECT COUNT(*) FROM #CA_Feito);
+    END
+    ELSE
+        SET @QtdConciliadas = (SELECT COUNT(*) FROM #CA_Par);
+
+    -- o que sobrou nas linhas tratadas
+    SET @QtdSugestoes = (SELECT COUNT(*) FROM #CA_Lin l
+                         WHERE EXISTS (SELECT 1 FROM #CA_Cand c WHERE c.ID_EXTRATO_LINHA = l.ID_EXTRATO_LINHA)
+                           AND NOT EXISTS (SELECT 1 FROM #CA_Par p WHERE p.ID_EXTRATO_LINHA = l.ID_EXTRATO_LINHA));
+    SET @QtdSemPar    = (SELECT COUNT(*) FROM #CA_Lin l
+                         WHERE NOT EXISTS (SELECT 1 FROM #CA_Cand c WHERE c.ID_EXTRATO_LINHA = l.ID_EXTRATO_LINHA));
+
+    DROP TABLE IF EXISTS #CA_Lin; DROP TABLE IF EXISTS #CA_Cand; DROP TABLE IF EXISTS #CA_Par; DROP TABLE IF EXISTS #CA_Feito;
+END;
+GO
+
+-- =============================================================================
+-- Arquivo: sql/objetos/BANCO/BANCO.BANCO_Conciliacao_Automatica.sql
+-- =============================================================================
+/*******************************************************************************
+  Objeto      : [BANCO].[BANCO_Conciliacao_Automatica]
+  Autor       : Celso de Freitas
+  Refatorado  : Claude
+  Criação     : 30/11/2026
+  Descrição   : Botão "Conciliar automaticamente" da tela Bancos ›
+                Conciliação (etapa 04i2a, desenho aprovado em 30/11/2026).
+                Roda o motor BANCO_Conciliacao_Auto_Aplicar em todas as
+                linhas pendentes da conta: concilia sozinho só o par único
+                dos dois lados (valor exato, data dentro da tolerância);
+                o resto fica como sugestão. Tudo-ou-nada.
+                Regras: permissão ALTERAR em BANCO_CONCILIACAO; conta ativa,
+                fora da lixeira e com banco; parâmetro
+                BANCO_CONCILIA_AUTOMATICA = S (desligado: só a prévia
+                funciona). @SomenteConferir = 1 só conta, sem gravar.
+                Uma conciliação por conta de cada vez (sp_getapplock).
+                Devolve 1 linha: SUCESSO, MENSAGEM, ID_CONTA,
+                QTD_CONCILIADAS, QTD_SUGESTOES, QTD_SEM_PAR.
+  Changelog:
+    v1.0 (30/11/2026) - Criação (etapa 04i2a).
+
+  Homologação (LOCAL): ver sql/testes/BANCO/04i2_Homologacao_Conciliacao.sql.
+*******************************************************************************/
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
+CREATE OR ALTER PROCEDURE [BANCO].[BANCO_Conciliacao_Automatica]
+    @IdUsuario          INT,
+    @IdConta            INT,
+    @SomenteConferir    BIT = 0
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET XACT_ABORT ON;
+
+    DECLARE @NomeProc       NVARCHAR(128) = N'[BANCO].[BANCO_Conciliacao_Automatica]';
+    DECLARE @EtapaAtual     VARCHAR(100)  = 'Validação';
+    DECLARE @Sucesso        BIT           = 0;
+    DECLARE @Mensagem       NVARCHAR(400) = N'';
+    DECLARE @Usuario        NVARCHAR(100);
+    DECLARE @Ligada         BIT;
+    DECLARE @QtdConciliadas INT = 0;
+    DECLARE @QtdSugestoes   INT = 0;
+    DECLARE @QtdSemPar      INT = 0;
+    DECLARE @Trava          INT;
+    DECLARE @NomeTrava      NVARCHAR(255);
+
+    BEGIN TRY
+        SET @Ligada = CASE WHEN UPPER(ISNULL(SIS.fn_SIS_Parametro('BANCO_CONCILIA_AUTOMATICA'), N'S')) = N'S' THEN 1 ELSE 0 END;
+
+        IF SIS.fn_SIS_Tem_Permissao(@IdUsuario, 'BANCO_CONCILIACAO', 'ALTERAR') = 0
+            SET @Mensagem = N'Você não tem permissão para conciliar extratos.';
+        IF @Mensagem = N'' AND NOT EXISTS (SELECT 1 FROM BANCO.Conta c
+                                            WHERE c.ID_CONTA = @IdConta AND c.ATIVO = 1 AND c.DT_EXCLUSAO IS NULL AND c.ID_BANCO IS NOT NULL)
+            SET @Mensagem = N'Conta não encontrada, desativada ou sem banco (caixa e permuta não têm extrato).';
+        IF @Mensagem = N'' AND @Ligada = 0 AND ISNULL(@SomenteConferir, 0) = 0
+            SET @Mensagem = N'A conciliação automática está desligada (parâmetro BANCO_CONCILIA_AUTOMATICA). Concilie as linhas uma a uma.';
+        IF @Mensagem <> N''
+            GOTO Fim;
+
+        SET @NomeTrava = N'BANCO_CONCILIACAO_' + CONVERT(NVARCHAR(12), @IdConta);
+
+        IF ISNULL(@SomenteConferir, 0) = 1
+        BEGIN
+            SET @EtapaAtual = 'Prévia';
+            EXEC BANCO.BANCO_Conciliacao_Auto_Aplicar @IdConta = @IdConta, @Gravar = 0,
+                 @QtdConciliadas = @QtdConciliadas OUTPUT, @QtdSugestoes = @QtdSugestoes OUTPUT, @QtdSemPar = @QtdSemPar OUTPUT;
+            SET @Sucesso  = 1;
+            SET @Mensagem = CONVERT(NVARCHAR(10), @QtdConciliadas) + N' linhas podem ser conciliadas sozinhas, '
+                            + CONVERT(NVARCHAR(10), @QtdSugestoes) + N' ficam como sugestão e '
+                            + CONVERT(NVARCHAR(10), @QtdSemPar) + N' não têm par no sistema.';
+            GOTO Fim;
+        END;
+
+        ---------------------------------------------------------------------
+        -- Gravação (tudo-ou-nada)
+        ---------------------------------------------------------------------
+        SET @EtapaAtual = 'Gravação';
+        SET @Usuario = ISNULL(SIS.fn_SIS_Usuario_Login(@IdUsuario), N'sistema');
+
+        BEGIN TRANSACTION;
+
+        EXEC @Trava = sys.sp_getapplock @Resource = @NomeTrava, @LockMode = 'Exclusive', @LockOwner = 'Transaction', @LockTimeout = 10000;
+        IF @Trava < 0
+        BEGIN
+            ROLLBACK TRANSACTION;
+            SET @Mensagem = N'Outra pessoa está conciliando esta conta agora. Tente de novo em alguns segundos.';
+            GOTO Fim;
+        END;
+
+        EXEC BANCO.BANCO_Conciliacao_Auto_Aplicar @IdConta = @IdConta, @Usuario = @Usuario, @Gravar = 1,
+             @QtdConciliadas = @QtdConciliadas OUTPUT, @QtdSugestoes = @QtdSugestoes OUTPUT, @QtdSemPar = @QtdSemPar OUTPUT;
+
+        COMMIT TRANSACTION;
+
+        SET @Sucesso  = 1;
+        SET @Mensagem = CASE WHEN @QtdConciliadas = 0 THEN N'Nenhuma linha pôde ser conciliada sozinha.'
+                             ELSE CONVERT(NVARCHAR(10), @QtdConciliadas) + N' linhas conciliadas automaticamente.' END
+                        + CASE WHEN @QtdSugestoes > 0 THEN N' ' + CONVERT(NVARCHAR(10), @QtdSugestoes) + N' têm sugestão para você conferir.' ELSE N'' END
+                        + CASE WHEN @QtdSemPar > 0 THEN N' ' + CONVERT(NVARCHAR(10), @QtdSemPar) + N' não têm par no sistema.' ELSE N'' END;
+
+Fim:
+        SELECT @Sucesso AS SUCESSO, CAST(@Mensagem AS NVARCHAR(400)) AS MENSAGEM, CAST(@IdConta AS INT) AS ID_CONTA,
+               CAST(@QtdConciliadas AS INT) AS QTD_CONCILIADAS, CAST(@QtdSugestoes AS INT) AS QTD_SUGESTOES, CAST(@QtdSemPar AS INT) AS QTD_SEM_PAR;
+    END TRY
+    BEGIN CATCH
+        IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;
+
+        IF XACT_STATE() <> -1
+            INSERT INTO SIS.Log_Erro (ROTINA, ETAPA, NUMERO_ERRO, MENSAGEM, LINHA, DT_ERRO)
+            VALUES (@NomeProc, @EtapaAtual, ERROR_NUMBER(), ERROR_MESSAGE(), ERROR_LINE(), SYSDATETIME());
+
+        SELECT CAST(0 AS BIT) AS SUCESSO, CAST(N'Não foi possível conciliar. O erro foi registrado para análise.' AS NVARCHAR(400)) AS MENSAGEM,
+               CAST(@IdConta AS INT) AS ID_CONTA, CAST(0 AS INT) AS QTD_CONCILIADAS, CAST(0 AS INT) AS QTD_SUGESTOES, CAST(0 AS INT) AS QTD_SEM_PAR;
+    END CATCH;
+END;
+GO
+
+-- =============================================================================
 -- Arquivo: sql/objetos/BANCO/BANCO.BANCO_Extrato_Importar.sql
 -- =============================================================================
 /*******************************************************************************
@@ -744,9 +1074,16 @@ GO
                 CONTA_DESCRICAO, QTD_LINHAS, QTD_NOVAS, QTD_REPETIDAS,
                 QTD_ANTES_SALDO, SALDO_BANCO, DT_SALDO, SALDO_SISTEMA,
                 PENDENTE, AVISOS (JSON: codigo, nivel, mensagem,
-                idReferencia, campo), CONTAS (JSON: idConta, descricao).
+                idReferencia, campo), CONTAS (JSON: idConta, descricao),
+                QTD_CONCILIADAS, QTD_SUGESTOES, QTD_SEM_PAR.
   Changelog:
     v1.0 (30/11/2026) - Criação (etapa 04i1).
+    v1.1 (30/11/2026) - Etapa 04i2a: com BANCO_CONCILIA_AUTOMATICA = S, as
+                        linhas novas passam pela conciliação automática na
+                        mesma transação (BANCO_Conciliacao_Auto_Aplicar:
+                        só o par único dos dois lados); trava por conta
+                        (sp_getapplock); devolve também QTD_CONCILIADAS,
+                        QTD_SUGESTOES e QTD_SEM_PAR.
 
   Homologação (LOCAL): ver sql/testes/BANCO/04i1_Homologacao_Importar_OFX.sql.
 *******************************************************************************/
@@ -800,6 +1137,11 @@ BEGIN
     DECLARE @QtdCand       INT;
     DECLARE @DadosArquivo  NVARCHAR(200);
     DECLARE @Quando        NVARCHAR(200);
+    DECLARE @QtdConciliadas INT = 0;
+    DECLARE @QtdSugestoes  INT = 0;
+    DECLARE @QtdSemPar     INT = 0;
+    DECLARE @Trava         INT;
+    DECLARE @NomeTrava     NVARCHAR(255);
 
     CREATE TABLE #L (SEQ INT IDENTITY(1,1) PRIMARY KEY, FITID VARCHAR(100) NOT NULL, DT DATE NULL, VALOR DECIMAL(18,2) NULL,
                      TIPO_OFX VARCHAR(20) NOT NULL, DOCUMENTO NVARCHAR(40) NOT NULL, HISTORICO NVARCHAR(255) NOT NULL,
@@ -973,7 +1315,17 @@ BEGIN
         SET @EtapaAtual = 'Gravação';
         SET @Usuario = ISNULL(SIS.fn_SIS_Usuario_Login(@IdUsuario), N'sistema');
 
+        SET @NomeTrava = N'BANCO_CONCILIACAO_' + CONVERT(NVARCHAR(12), @IdContaUsada);
+
         BEGIN TRANSACTION;
+
+        EXEC @Trava = sys.sp_getapplock @Resource = @NomeTrava, @LockMode = 'Exclusive', @LockOwner = 'Transaction', @LockTimeout = 10000;
+        IF @Trava < 0
+        BEGIN
+            ROLLBACK TRANSACTION;
+            SET @Mensagem = N'Outra pessoa está importando ou conciliando esta conta agora. Tente de novo em alguns segundos.';
+            GOTO Fim;
+        END;
 
         IF EXISTS (SELECT 1 FROM BANCO.Extrato_Arquivo a WITH (UPDLOCK, HOLDLOCK) WHERE a.HASH_SHA256 = @Hash)
         BEGIN
@@ -1009,10 +1361,16 @@ BEGIN
         FROM #Regra r
         WHERE r.NIVEL = 'AVISO';
 
+        -- conciliação automática das linhas novas (04i2a)
+        IF UPPER(ISNULL(SIS.fn_SIS_Parametro('BANCO_CONCILIA_AUTOMATICA'), N'S')) = N'S' AND @QtdNovas > 0
+            EXEC BANCO.BANCO_Conciliacao_Auto_Aplicar @IdConta = @IdContaUsada, @IdExtratoArquivo = @Id, @Usuario = @Usuario, @Gravar = 1,
+                 @QtdConciliadas = @QtdConciliadas OUTPUT, @QtdSugestoes = @QtdSugestoes OUTPUT, @QtdSemPar = @QtdSemPar OUTPUT;
+
         COMMIT TRANSACTION;
 
         SET @Sucesso  = 1;
-        SET @Mensagem = N'Extrato importado: ' + CONVERT(NVARCHAR(10), @QtdNovas) + N' linhas na conta ' + @Descricao + N'.';
+        SET @Mensagem = N'Extrato importado: ' + CONVERT(NVARCHAR(10), @QtdNovas) + N' linhas na conta ' + @Descricao + N'.'
+                        + CASE WHEN @QtdConciliadas > 0 THEN N' ' + CONVERT(NVARCHAR(10), @QtdConciliadas) + N' conciliadas automaticamente.' ELSE N'' END;
 
 Fim:
         SELECT @Sucesso AS SUCESSO, CAST(@Mensagem AS NVARCHAR(400)) AS MENSAGEM, CAST(@Id AS BIGINT) AS ID,
@@ -1020,7 +1378,8 @@ Fim:
                CAST(@QtdLinhas AS INT) AS QTD_LINHAS, CAST(@QtdNovas AS INT) AS QTD_NOVAS, CAST(@QtdRepetidas AS INT) AS QTD_REPETIDAS,
                CAST(@QtdAntes AS INT) AS QTD_ANTES_SALDO, CAST(@SaldoFinal AS DECIMAL(18,2)) AS SALDO_BANCO, CAST(@DtSaldoFinal AS DATE) AS DT_SALDO,
                CAST(@SaldoSistema AS DECIMAL(18,2)) AS SALDO_SISTEMA, @Pendente AS PENDENTE,
-               CAST(@Avisos AS NVARCHAR(MAX)) AS AVISOS, CAST(@Contas AS NVARCHAR(MAX)) AS CONTAS;
+               CAST(@Avisos AS NVARCHAR(MAX)) AS AVISOS, CAST(@Contas AS NVARCHAR(MAX)) AS CONTAS,
+               CAST(@QtdConciliadas AS INT) AS QTD_CONCILIADAS, CAST(@QtdSugestoes AS INT) AS QTD_SUGESTOES, CAST(@QtdSemPar AS INT) AS QTD_SEM_PAR;
 
         DROP TABLE IF EXISTS #L; DROP TABLE IF EXISTS #Cand; DROP TABLE IF EXISTS #Regra;
     END TRY
@@ -1037,9 +1396,79 @@ Fim:
                CAST(NULL AS BIGINT) AS ID, CAST(NULL AS INT) AS ID_CONTA, CAST(N'' AS NVARCHAR(60)) AS CONTA_DESCRICAO,
                CAST(0 AS INT) AS QTD_LINHAS, CAST(0 AS INT) AS QTD_NOVAS, CAST(0 AS INT) AS QTD_REPETIDAS, CAST(0 AS INT) AS QTD_ANTES_SALDO,
                CAST(NULL AS DECIMAL(18,2)) AS SALDO_BANCO, CAST(NULL AS DATE) AS DT_SALDO, CAST(NULL AS DECIMAL(18,2)) AS SALDO_SISTEMA,
-               CAST(0 AS BIT) AS PENDENTE, CAST(N'[]' AS NVARCHAR(MAX)) AS AVISOS, CAST(N'[]' AS NVARCHAR(MAX)) AS CONTAS;
+               CAST(0 AS BIT) AS PENDENTE, CAST(N'[]' AS NVARCHAR(MAX)) AS AVISOS, CAST(N'[]' AS NVARCHAR(MAX)) AS CONTAS,
+               CAST(0 AS INT) AS QTD_CONCILIADAS, CAST(0 AS INT) AS QTD_SUGESTOES, CAST(0 AS INT) AS QTD_SEM_PAR;
     END CATCH;
 END;
+GO
+
+-- =============================================================================
+-- Arquivo: sql/objetos/SIS/SIS.rl_sistemacmj_api.sql
+-- =============================================================================
+/*******************************************************************************
+  Objeto      : papel [rl_sistemacmj_api]
+  Autor       : Celso de Freitas
+  Refatorado  : Claude
+  Criação     : 16/11/2026
+  Descrição   : Papel do banco usado pelo login da API e do serviço do
+                sistema (CLAUDE.md seção 2): só EXECUTA procedures e
+                functions dos schemas do sistema; não lê nem grava tabela
+                direto (as procedures fazem isso por encadeamento de dono).
+                Proteções a mais:
+                  - DENY de INSERT/UPDATE/DELETE em SIS.Auditoria (além da
+                    trigger de proteção);
+                  - DENY de EXECUTE no gerador de triggers (só instalação);
+                  - DENY de EXECUTE no registro de atualização (só o atualizar.cmd);
+                  - DENY de EXECUTE nas procedures internas da lixeira e do
+                    desfazer (só chamadas por dentro, pelas procedures das
+                    telas, com EXECUTE AS OWNER).
+                O login e o usuário do banco (ex.: sistemacmj_api) são
+                criados na instalação do servidor (instalador / MASTER), que
+                também coloca o usuário neste papel: a senha nunca fica em
+                arquivo do projeto.
+                Idempotente: pode rodar de novo.
+
+  Changelog:
+    v1.0 (16/11/2026) - Criação (etapa 02d).
+    v1.1 (22/11/2026) - DENY em SIS_Atualizacao_Registrar (etapa 03h).
+    v1.2 (22/11/2026) - Etapa 04b (P20): DENY nas procedures internas da
+                        lixeira e do desfazer.
+    v1.3 (25/11/2026) - Etapa 04f: DENY na trava própria do lançamento
+                        (FIN_Lancamento_Trava_Conferir).
+    v1.4 (30/11/2026) - Etapa 04i2a: DENY no motor da conciliação automática
+                        (BANCO_Conciliacao_Auto_Aplicar).
+*******************************************************************************/
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
+IF DATABASE_PRINCIPAL_ID(N'rl_sistemacmj_api') IS NULL
+    CREATE ROLE [rl_sistemacmj_api] AUTHORIZATION [dbo];
+GO
+
+DECLARE @Sql NVARCHAR(MAX) = N'';
+
+SELECT @Sql = @Sql + N'GRANT EXECUTE ON SCHEMA::' + QUOTENAME(s.name) + N' TO [rl_sistemacmj_api];' + NCHAR(13) + NCHAR(10)
+FROM sys.schemas s
+WHERE s.name IN (N'SIS', N'CAD', N'BANCO', N'IMOB', N'VENDA', N'FIN', N'COBR', N'OBRA', N'GER', N'COMP');
+
+EXEC sys.sp_executesql @Sql;
+GO
+
+DENY INSERT, UPDATE, DELETE ON [SIS].[Auditoria] TO [rl_sistemacmj_api];
+DENY EXECUTE ON [SIS].[SIS_Auditoria_Trigger_Gerar] TO [rl_sistemacmj_api];
+IF OBJECT_ID(N'[SIS].[SIS_Atualizacao_Registrar]', N'P') IS NOT NULL
+    DENY EXECUTE ON [SIS].[SIS_Atualizacao_Registrar] TO [rl_sistemacmj_api];
+GO
+
+DECLARE @Internas NVARCHAR(MAX) = N'';
+SELECT @Internas = @Internas + N'DENY EXECUTE ON ' + QUOTENAME(OBJECT_SCHEMA_NAME(o.object_id)) + N'.' + QUOTENAME(o.name) + N' TO [rl_sistemacmj_api];' + NCHAR(13) + NCHAR(10)
+FROM sys.objects o
+WHERE o.type = 'P'
+  AND o.object_id IN (OBJECT_ID(N'[SIS].[SIS_Lixeira_Marcar]'), OBJECT_ID(N'[SIS].[SIS_Lixeira_Apagar]'), OBJECT_ID(N'[SIS].[SIS_Lixeira_Referencias]'),
+                      OBJECT_ID(N'[SIS].[SIS_Tabela_Trava_Conferir]'), OBJECT_ID(N'[SIS].[SIS_Historico_Desfazer_Montar]'),
+                      OBJECT_ID(N'[FIN].[FIN_Lancamento_Trava_Conferir]'), OBJECT_ID(N'[BANCO].[BANCO_Conciliacao_Auto_Aplicar]'));
+EXEC sys.sp_executesql @Internas;
 GO
 
 PRINT N'Pacote 04i concluído sem erro.';
