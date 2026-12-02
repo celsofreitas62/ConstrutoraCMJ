@@ -1,5 +1,7 @@
 # Tailscale – Módulo 1: conta da CMJ e servidor
 
+> **02/12/2026: SUBSTITUÍDO pelo NetBird** (`docs/NetBird_Modulo1_Servidor.md`). Motivo: o plano grátis do Tailscale não vale para empresa, e o plano pago exige e-mail de domínio próprio. Mantido só como referência.
+
 **Versão 1.1 (02/12/2026).** Acesso de fora pelo Tailscale (substitui a VPN do item 12 do roteiro de instalação).
 **Objetivo:** servidor da CMJ acessível pelo Tailscale, sempre ligado, e teste a partir do notebook do Celso.
 **Quem faz:** Celso, como administrador do servidor (pelo AnyViewer). **Tempo:** 30 a 45 minutos.

@@ -169,7 +169,7 @@ Decisão de 20/11/2026: até a CMJ ter o e-mail do domínio próprio, **tudo sai
 
 ## 12. Acesso de fora (VPN)
 
-> **02/12/2026: a CMJ está avaliando o Tailscale no lugar da VPN WireGuard.** Roteiro em `docs/Tailscale_Modulo1_Servidor.md`. No servidor: `instalacao\configurar_tailscale_servidor.cmd` (como administrador). Ele acrescenta `100.64.0.0/10` às redes permitidas, na regra do firewall e no `instalacao.json`, sem parar o sistema. Pendente: plano do Tailscale (conta com Gmail só pode usar o plano gratuito Personal, que não vale para empresa).
+> **02/12/2026: decidido testar o NetBird** (nuvem, plano gratuito até 5 usuários). O Tailscale foi deixado de lado: o plano grátis dele não vale para empresa. Roteiro em `docs/NetBird_Modulo1_Servidor.md`. No servidor: `instalacao\configurar_netbird_servidor.cmd` (como administrador). Ele acrescenta `100.64.0.0/10` às redes permitidas e `servidor.netbird.cloud` aos nomes extras, na regra do firewall e no `instalacao.json`, e refaz o certificado (sistema fora do ar de 1 a 2 minutos). Celso não é usuário do NetBird: faz a manutenção pelo AnyDesk.
 
 Decidido em 19/11/2026 (P08): **VPN** para a Renata (home office) e, depois da virada, para os proprietários (celular: módulo pago à parte). Depende das respostas do técnico (WireGuard no roteador ou no servidor). Quando estiver pronto:
 
