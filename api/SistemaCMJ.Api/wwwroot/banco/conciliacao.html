@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SistemaCMJ – Conciliação</title>
+  <link rel="stylesheet" href="/css/app.css">
+  <script src="/js/api.js" defer></script>
+  <script src="/js/mensagens.js" defer></script>
+  <script src="/js/dicas.js" defer></script>
+  <script src="/js/layout.js" defer></script>
+  <script src="/js/seletor.js" defer></script>
+  <script src="/js/banco/conciliacao.js" defer></script>
+</head>
+<body data-tela="banco/conciliacao.html" data-ajuda="banco-conciliacao" data-exige-tela>
+  <header class="topo" id="topo"></header>
+  <div class="corpo">
+    <nav class="menu" id="menu"></nav>
+    <main class="conteudo">
+      <div class="cabecalho">
+        <div class="cabecalho-titulo">
+          <div class="caminho">Bancos › Conciliação</div>
+          <h1>Conciliação</h1>
+        </div>
+        <a data-dica="Abre o extrato da conta no mesmo período." class="botao" href="/banco/extrato.html" id="link-extrato" hidden>Extrato</a>
+        <button type="button" class="botao botao-ajuda" id="botao-ajuda" aria-label="Ajuda desta tela">?</button>
+      </div>
+
+      <section class="cartao" aria-labelledby="titulo-filtros">
+        <form class="filtros" id="filtros" role="search">
+          <h2 class="secao-titulo" id="titulo-filtros">Conta e período</h2>
+          <div class="campo f-2" data-dica="Conta bancária a conciliar com o extrato do banco (arquivo OFX). Digite parte da descrição ou o número e escolha na lista. Obrigatória.">Conta *<div id="seletor-conta"></div></div>
+          <label data-dica="Primeiro dia das linhas do extrato. Obrigatório." class="campo f-1">De *
+            <input type="date" id="de">
+          </label>
+          <label data-dica="Último dia das linhas do extrato. Obrigatório." class="campo f-1">Até *
+            <input type="date" id="ate">
+          </label>
+          <div class="grupo-botoes" role="group" aria-label="Períodos rápidos">
+            <button type="button" class="botao botao-pequeno" data-periodo="mes" data-dica="Do dia 1º deste mês até hoje.">Este mês</button>
+            <button type="button" class="botao botao-pequeno" data-periodo="anterior" data-dica="O mês passado inteiro.">Mês passado</button>
+            <button type="button" class="botao botao-pequeno" data-periodo="90" data-dica="Os últimos 90 dias, até hoje.">90 dias</button>
+          </div>
+        </form>
+
+        <div class="aviso-faixa aviso-aviso" id="aviso-conta" hidden></div>
+
+        <div class="contadores contadores-fixos" id="resumo" hidden>
+          <div class="contador contador-fixo"><span class="contador-rotulo" id="rotulo-banco">Saldo do banco</span><span class="contador-valor" id="valor-banco">–</span></div>
+          <div class="contador contador-fixo"><span class="contador-rotulo">Saldo do sistema</span><span class="contador-valor" id="valor-sistema">–</span></div>
+          <div class="contador contador-fixo contador-final"><span class="contador-rotulo">Diferença</span><span class="contador-valor" id="valor-diferenca">–</span></div>
+          <div class="contador contador-fixo contador-pendencia"><span class="contador-rotulo">Extrato pendente</span><span class="contador-valor" id="valor-pendente">–</span></div>
+          <div class="contador contador-fixo"><span class="contador-rotulo">Movimentos sem conciliar</span><span class="contador-valor" id="valor-movimentos">–</span></div>
+        </div>
+        <div class="rodape-lista"><span id="resumo-arquivo" aria-live="polite"></span></div>
+      </section>
+
+      <section class="cartao" aria-labelledby="titulo-linhas">
+        <form class="filtros" id="filtros-linhas" role="search">
+          <h2 class="secao-titulo" id="titulo-linhas">Linhas do extrato</h2>
+          <div class="grupo-botoes alternar-visao" role="group" aria-label="Situação" id="situacoes">
+            <button type="button" class="botao botao-pequeno" data-situacao="PENDENTE" data-dica="Linhas do extrato ainda sem par confirmado no sistema.">Pendentes <span data-qtd></span></button>
+            <button type="button" class="botao botao-pequeno" data-situacao="SUGESTAO" data-dica="Pendentes que têm um ou mais movimentos do sistema parecidos (mesmo valor e data perto).">Com sugestão <span data-qtd></span></button>
+            <button type="button" class="botao botao-pequeno" data-situacao="SEM_PAR" data-dica="Pendentes sem nenhum movimento parecido no sistema: falta lançar ou o valor está diferente.">Sem par <span data-qtd></span></button>
+            <button type="button" class="botao botao-pequeno" data-situacao="CONCILIADA" data-dica="Linhas já ligadas a movimentos do sistema.">Conciliadas <span data-qtd></span></button>
+            <button type="button" class="botao botao-pequeno" data-situacao="IGNORADA" data-dica="Linhas que alguém decidiu não conciliar (com o motivo).">Ignoradas <span data-qtd></span></button>
+            <button type="button" class="botao botao-pequeno" data-situacao="TODAS" data-dica="Todas as linhas do período.">Todas</button>
+          </div>
+          <label data-dica="Procura no histórico ou no documento da linha do extrato, ou pelo valor (ex.: 150,00)." class="campo f-2">Procurar
+            <input type="search" id="procurar" maxlength="100" placeholder="Ex.: tarifa ou 150,00" autocomplete="off">
+          </label>
+          <button data-dica="Baixa as linhas que estão na tela num arquivo que o Excel abre." type="button" class="botao" id="exportar" hidden>Exportar Excel</button>
+        </form>
+        <div class="rolagem">
+          <table class="tabela tabela-larga">
+            <thead>
+              <tr>
+                <th scope="col">Data</th>
+                <th scope="col">Histórico do banco</th>
+                <th scope="col">Documento</th>
+                <th scope="col" class="numero">Entrada</th>
+                <th scope="col" class="numero">Saída</th>
+                <th scope="col">Situação</th>
+                <th scope="col">No sistema</th>
+              </tr>
+            </thead>
+            <tbody id="linhas"></tbody>
+          </table>
+        </div>
+        <div class="rodape-lista">
+          <span id="contagem" aria-live="polite"></span>
+          <span>Clique na linha para ver as sugestões ou os movimentos ligados</span>
+        </div>
+      </section>
+      <aside class="cartao ajuda" id="ajuda" hidden></aside>
+    </main>
+  </div>
+</body>
+</html>

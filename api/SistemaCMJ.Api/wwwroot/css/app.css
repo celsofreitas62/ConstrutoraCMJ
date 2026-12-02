@@ -780,3 +780,8 @@ button.cal-quadro:hover, button.cal-quadro:focus-visible { border-color: var(--c
   html[data-tema="escuro"] .rodape-previa { background: #FFFFFF; color: #555555; border-top-color: #A8A8A8; border-radius: 4px; }
 }
 
+
+/* 04i3b: Bancos › Conciliação (detalhe da linha do extrato) */
+.linha-detalhe td { background: var(--superficie-funda); padding: 8px 14px; }
+.linha-detalhe ul { margin: 6px 0; padding-left: 20px; }
+.linha-detalhe .texto-apagado { color: var(--texto-apagado); font-size: 12px; }
