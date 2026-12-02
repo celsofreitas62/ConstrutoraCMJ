@@ -33,12 +33,13 @@
                       2.6 (27/11/2026) baixa e estorno, transferências, extrato e saldos, fechamento de caixa; baixa estornada não trava o lançamento (etapas 04g a 04g5).
                       2.7 (27/11/2026) agenda financeira na tela inicial (lista e calendário), Minhas preferências, tamanho das letras e tema claro/escuro (P03, P04, P06; etapas 04h a 04h4).
                       2.8 (28/11/2026) instalação de teste na CMJ: ambiente de teste (faixa, e-mails desviados com dicas de configuração) e referência da venda do Access nos lançamentos migrados (P28; etapas P28b a P28d).
+                      2.9 (02/12/2026) conciliação pelo OFX: importar o extrato, conciliação automática com sugestões, confirmar/desfazer/ignorar, lançar pela linha e regras de classificação aprendidas (etapas 04i a 04i5).
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
 GO
 
-DECLARE @Versao VARCHAR(20) = '2.8';
+DECLARE @Versao VARCHAR(20) = '2.9';
 INSERT INTO SIS.Versao_Banco (VERSAO, ORIGEM)
 VALUES (@Versao, CASE WHEN DB_NAME() LIKE N'%[_]LOCAL' THEN 'PACOTE_LOCAL' ELSE 'MASTER' END);
 PRINT N'Versão do banco registrada: ' + @Versao;

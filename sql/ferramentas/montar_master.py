@@ -22,6 +22,9 @@
 #                     das functions): nao precisam de ANTES.
 # v2.4 (28/11/2026) - Etapa P28d: pacotes p28b, p28c e p28d (ambiente de teste, dicas dos e-mails, referencia da
 #                     venda do Access; banco 2.8). fn_SIS_Email_Aviso_Teste so e chamada por procedure: sem ANTES.
+# v2.5 (02/12/2026) - Etapa 04i5: pacotes 04i e 04i5 (conciliacao pelo OFX, lancar pela linha, regras de
+#                     classificacao; banco 2.9). Functions novas so chamadas por procedures ou por functions do
+#                     mesmo pacote que vem depois na ordem: sem ANTES.
 # v1.7 (23/11/2026) - Etapa 04c: pacote 04c (versoes e notas, P22); gera antes a carga das notas (montar_notas.py).
 # Uso: python3 sql/ferramentas/montar_master.py   (SISTEMACMJ_SQL = pasta sql)
 import os, re, datetime
@@ -33,7 +36,7 @@ subprocess.run([_sys.executable, os.path.join(BASE, 'ferramentas', 'montar_notas
 src = open(os.path.join(BASE, 'ferramentas', 'montar_pacote.py'), encoding='utf-8').read()
 ns = {}
 exec(src.split('PARTE = sys.argv')[0], ns)
-PACOTES = ['ORDEM_02A', 'ORDEM_02B', 'ORDEM_02B2', 'ORDEM_02C', 'ORDEM_02D', 'ORDEM_03A', 'ORDEM_03C', 'ORDEM_03C2', 'ORDEM_03C2B', 'ORDEM_03D', 'ORDEM_03G', 'ORDEM_03H', 'ORDEM_04A', 'ORDEM_04B', 'ORDEM_04B2', 'ORDEM_04C', 'ORDEM_04C2', 'ORDEM_04D', 'ORDEM_04D2', 'ORDEM_04E', 'ORDEM_04F', 'ORDEM_04F2A', 'ORDEM_04F2C', 'ORDEM_04F2D', 'ORDEM_04F2E', 'ORDEM_04G', 'ORDEM_04G5', 'ORDEM_04H', 'ORDEM_04H4', 'ORDEM_P28B', 'ORDEM_P28C', 'ORDEM_P28D']
+PACOTES = ['ORDEM_02A', 'ORDEM_02B', 'ORDEM_02B2', 'ORDEM_02C', 'ORDEM_02D', 'ORDEM_03A', 'ORDEM_03C', 'ORDEM_03C2', 'ORDEM_03C2B', 'ORDEM_03D', 'ORDEM_03G', 'ORDEM_03H', 'ORDEM_04A', 'ORDEM_04B', 'ORDEM_04B2', 'ORDEM_04C', 'ORDEM_04C2', 'ORDEM_04D', 'ORDEM_04D2', 'ORDEM_04E', 'ORDEM_04F', 'ORDEM_04F2A', 'ORDEM_04F2C', 'ORDEM_04F2D', 'ORDEM_04F2E', 'ORDEM_04G', 'ORDEM_04G5', 'ORDEM_04H', 'ORDEM_04H4', 'ORDEM_P28B', 'ORDEM_P28C', 'ORDEM_P28D', 'ORDEM_04I', 'ORDEM_04I5']
 ordem = []
 for k in PACOTES:
     for f in ns[k]:
@@ -78,7 +81,7 @@ cab = """/**********************************************************************
   Autor       : Celso de Freitas
   Refatorado  : Claude
   Gerado em   : """ + hoje + """ por sql/ferramentas/montar_master.py, juntando os
-                arquivos de sql/objetos aprovados (pacotes 02a a 04h4), sem o schema
+                arquivos de sql/objetos aprovados (pacotes 02a a 04i5), sem o schema
                 MIG (regra 60). NAO EDITAR ESTE ARQUIVO: corrigir o arquivo do
                 objeto e gerar o MASTER de novo.
   Descricao   : Instala (ou atualiza) TODO o banco do SisCMJ no servidor do

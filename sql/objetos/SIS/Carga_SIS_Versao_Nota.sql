@@ -9,7 +9,7 @@
                 Sincroniza a tabela com o .md (as notas são do sistema, não da
                 CMJ): inclui o que falta, acerta o texto do que mudou e tira o
                 item que saiu do .md. Idempotente.
-                Versões no arquivo: 2.8, 2.7, 2.6, 2.5, 2.4, 2.3, 2.2, 2.1, 2.0, 1.9, 1.8.
+                Versões no arquivo: 2.9, 2.8, 2.7, 2.6, 2.5, 2.4, 2.3, 2.2, 2.1, 2.0, 1.9, 1.8.
   Changelog:
     v1.0 (23/11/2026) - Criação (etapa 04c, P22).
 *******************************************************************************/
@@ -21,8 +21,32 @@ DROP TABLE IF EXISTS #CargaNota;
 SELECT v.VERSAO, SIS.fn_SIS_Versao_Numero(v.VERSAO) AS VERSAO_NUMERO, v.DT_VERSAO, v.ORDEM, v.TIPO, v.PUBLICO, v.TEXTO, v.TEXTO_HTML
 INTO #CargaNota
 FROM (VALUES
-       (CAST('2.8' AS VARCHAR(20)), CAST('2026-11-28' AS DATE), CAST(1 AS SMALLINT), CAST('NOVO' AS VARCHAR(10)), CAST('TODOS' AS VARCHAR(10)),
-         CAST(N'ambiente de teste para a instalação de homologação na CMJ: faixa amarela "AMBIENTE DE TESTE" no alto de todas as telas (também no login e na impressão) e "[TESTE]" no título da aba do navegador, para ninguém confundir com o sistema oficial.' AS NVARCHAR(2000)), CAST(N'<b>ambiente de teste</b> para a instalação de homologação na CMJ: faixa amarela "AMBIENTE DE TESTE" no alto de todas as telas (também no login e na impressão) e "[TESTE]" no título da aba do navegador, para ninguém confundir com o sistema oficial.' AS NVARCHAR(4000)))
+       (CAST('2.9' AS VARCHAR(20)), CAST('2026-12-02' AS DATE), CAST(1 AS SMALLINT), CAST('NOVO' AS VARCHAR(10)), CAST('TODOS' AS VARCHAR(10)),
+         CAST(N'tela Bancos › Conciliação: importe o extrato do banco em arquivo OFX (um ou vários de uma vez, ou lendo a pasta da empresa). O sistema reconhece a conta pelo próprio arquivo, recusa arquivo e linha já importados e mostra lado a lado o saldo do banco e o do sistema.' AS NVARCHAR(2000)), CAST(N'tela <b>Bancos › Conciliação</b>: importe o extrato do banco em arquivo <b>OFX</b> (um ou vários de uma vez, ou lendo a pasta da empresa). O sistema reconhece a conta pelo próprio arquivo, recusa arquivo e linha já importados e mostra lado a lado o saldo do banco e o do sistema.' AS NVARCHAR(4000)))
+      ,('2.9', '2026-12-02', 2, 'NOVO', 'TODOS',
+         N'conciliação automática: cada linha do extrato é comparada com os pagamentos, recebimentos e transferências do sistema (mesmo valor, data próxima e número do documento ou do cheque). Quando só existe um par possível, ela concilia sozinha; quando há mais de um, mostra as sugestões com a confiança (alta ou média).',
+         N'<b>conciliação automática</b>: cada linha do extrato é comparada com os pagamentos, recebimentos e transferências do sistema (mesmo valor, data próxima e número do documento ou do cheque). Quando só existe um par possível, ela concilia sozinha; quando há mais de um, mostra as sugestões com a confiança (alta ou média).')
+      ,('2.9', '2026-12-02', 3, 'NOVO', 'TODOS',
+         N'nas linhas do extrato é possível confirmar pela sugestão ou procurando outros movimentos (inclusive vários movimentos que somam o valor da linha, como a liquidação de cobrança), aceitar de uma vez as de alta confiança, desfazer, ignorar (a devolução do banco é ignorada em par, a saída junto com a volta) e voltar a pendente, sempre com o motivo guardado.',
+         N'nas linhas do extrato é possível <b>confirmar</b> pela sugestão ou procurando outros movimentos (inclusive vários movimentos que somam o valor da linha, como a liquidação de cobrança), <b>aceitar de uma vez as de alta confiança</b>, <b>desfazer</b>, <b>ignorar</b> (a devolução do banco é ignorada em par, a saída junto com a volta) e <b>voltar a pendente</b>, sempre com o motivo guardado.')
+      ,('2.9', '2026-12-02', 4, 'NOVO', 'TODOS',
+         N'Lançar pela linha: tarifa, IOF, PIX avulso e outras linhas sem par no sistema viram um lançamento já pago ou recebido e conciliado, sem precisar sair da tela.',
+         N'<b>Lançar pela linha</b>: tarifa, IOF, PIX avulso e outras linhas sem par no sistema viram um lançamento já pago ou recebido e conciliado, sem precisar sair da tela.')
+      ,('2.9', '2026-12-02', 5, 'NOVO', 'TODOS',
+         N'regras de classificação: ao lançar uma linha, o sistema aprende a conta do plano e o centro de custo para as próximas com o mesmo histórico. As regras também podem ser criadas e alteradas à mão, e o botão Lançar pelas regras lança várias linhas de uma vez. O lançamento automático já na importação fica desligado e pode ser ligado em Parâmetros de uso (BANCO_REGRA_LANCAR_AUTOMATICO).',
+         N'<b>regras de classificação</b>: ao lançar uma linha, o sistema aprende a conta do plano e o centro de custo para as próximas com o mesmo histórico. As regras também podem ser criadas e alteradas à mão, e o botão <b>Lançar pelas regras</b> lança várias linhas de uma vez. O lançamento automático já na importação fica desligado e pode ser ligado em Parâmetros de uso (BANCO_REGRA_LANCAR_AUTOMATICO).')
+      ,('2.9', '2026-12-02', 6, 'NOVO', 'TODOS',
+         N'na ficha da conta bancária, campo Parceiro padrão na conciliação (normalmente o próprio banco), usado nos lançamentos feitos pela linha do extrato.',
+         N'na ficha da conta bancária, campo <b>Parceiro padrão na conciliação</b> (normalmente o próprio banco), usado nos lançamentos feitos pela linha do extrato.')
+      ,('2.9', '2026-12-02', 7, 'MELHORIA', 'TODOS',
+         N'movimento conciliado fica travado: para estornar a baixa ou mexer na transferência, é preciso primeiro desfazer a conciliação.',
+         N'movimento conciliado fica <b>travado</b>: para estornar a baixa ou mexer na transferência, é preciso primeiro desfazer a conciliação.')
+      ,('2.9', '2026-12-02', 8, 'MELHORIA', 'TODOS',
+         N'a tela de saldos avisa quando uma conta que concilia está sem conciliar há mais dias do que o definido em Parâmetros de uso (BANCO_CONCILIA_ATRASO_DIAS).',
+         N'a tela de saldos avisa quando uma conta que concilia está <b>sem conciliar</b> há mais dias do que o definido em Parâmetros de uso (BANCO_CONCILIA_ATRASO_DIAS).')
+      ,('2.8', '2026-11-28', 1, 'NOVO', 'TODOS',
+         N'ambiente de teste para a instalação de homologação na CMJ: faixa amarela "AMBIENTE DE TESTE" no alto de todas as telas (também no login e na impressão) e "[TESTE]" no título da aba do navegador, para ninguém confundir com o sistema oficial.',
+         N'<b>ambiente de teste</b> para a instalação de homologação na CMJ: faixa amarela "AMBIENTE DE TESTE" no alto de todas as telas (também no login e na impressão) e "[TESTE]" no título da aba do navegador, para ninguém confundir com o sistema oficial.')
       ,('2.8', '2026-11-28', 2, 'NOVO', 'TODOS',
          N'no ambiente de teste, todos os e-mails do sistema vão só para os endereços da equipe de teste, com "[TESTE]" no assunto e um quadro no topo dizendo para quem o e-mail iria de verdade. Nenhum e-mail sai para cliente ou fornecedor.',
          N'no ambiente de teste, <b>todos os e-mails do sistema vão só para os endereços da equipe de teste</b>, com "[TESTE]" no assunto e um quadro no topo dizendo para quem o e-mail iria de verdade. Nenhum e-mail sai para cliente ou fornecedor.')

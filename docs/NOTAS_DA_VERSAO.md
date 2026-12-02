@@ -4,6 +4,16 @@ Fonte única das notas de cada versão (o que foi corrigido e o que é novo), em
 O `api\publicar.cmd` copia a seção da versão do pacote para `NOTAS_DA_VERSAO.txt`; o `atualizar.cmd` mostra e grava no banco (`SIS.Atualizacao`), base da futura tela **Sistema › Versões** (pedido P22).
 **Regra**: toda versão nova ganha a sua seção aqui **antes** de publicar (o publicar recusa pacote sem nota). Título da seção = versão do banco (`## 1.8 (22/11/2026)`). Itens começam por **Novo:**, **Melhoria:** ou **Correção:**.
 
+## 2.9 (02/12/2026)
+- Novo: tela **Bancos › Conciliação**: importe o extrato do banco em arquivo **OFX** (um ou vários de uma vez, ou lendo a pasta da empresa). O sistema reconhece a conta pelo próprio arquivo, recusa arquivo e linha já importados e mostra lado a lado o saldo do banco e o do sistema.
+- Novo: **conciliação automática**: cada linha do extrato é comparada com os pagamentos, recebimentos e transferências do sistema (mesmo valor, data próxima e número do documento ou do cheque). Quando só existe um par possível, ela concilia sozinha; quando há mais de um, mostra as sugestões com a confiança (alta ou média).
+- Novo: nas linhas do extrato é possível **confirmar** pela sugestão ou procurando outros movimentos (inclusive vários movimentos que somam o valor da linha, como a liquidação de cobrança), **aceitar de uma vez as de alta confiança**, **desfazer**, **ignorar** (a devolução do banco é ignorada em par, a saída junto com a volta) e **voltar a pendente**, sempre com o motivo guardado.
+- Novo: **Lançar pela linha**: tarifa, IOF, PIX avulso e outras linhas sem par no sistema viram um lançamento já pago ou recebido e conciliado, sem precisar sair da tela.
+- Novo: **regras de classificação**: ao lançar uma linha, o sistema aprende a conta do plano e o centro de custo para as próximas com o mesmo histórico. As regras também podem ser criadas e alteradas à mão, e o botão **Lançar pelas regras** lança várias linhas de uma vez. O lançamento automático já na importação fica desligado e pode ser ligado em Parâmetros de uso (BANCO_REGRA_LANCAR_AUTOMATICO).
+- Novo: na ficha da conta bancária, campo **Parceiro padrão na conciliação** (normalmente o próprio banco), usado nos lançamentos feitos pela linha do extrato.
+- Melhoria: movimento conciliado fica **travado**: para estornar a baixa ou mexer na transferência, é preciso primeiro desfazer a conciliação.
+- Melhoria: a tela de saldos avisa quando uma conta que concilia está **sem conciliar** há mais dias do que o definido em Parâmetros de uso (BANCO_CONCILIA_ATRASO_DIAS).
+
 ## 2.8 (28/11/2026)
 - Novo: **ambiente de teste** para a instalação de homologação na CMJ: faixa amarela "AMBIENTE DE TESTE" no alto de todas as telas (também no login e na impressão) e "[TESTE]" no título da aba do navegador, para ninguém confundir com o sistema oficial.
 - Novo: no ambiente de teste, **todos os e-mails do sistema vão só para os endereços da equipe de teste**, com "[TESTE]" no assunto e um quadro no topo dizendo para quem o e-mail iria de verdade. Nenhum e-mail sai para cliente ou fornecedor.
