@@ -13,6 +13,7 @@
     v1.1 (26/11/2026) - Etapa 04f2c (P27): FIN.Pendencia_Tipo e
                         FIN.Lancamento_Pendencia.
     v1.2 (26/11/2026) - Etapa 04g: BANCO.Caixa_Fechamento.
+    v1.3 (02/12/2026) - Etapa 04i4b: BANCO.Regra_Classificacao.
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -29,4 +30,5 @@ EXEC SIS.SIS_Auditoria_Trigger_Gerar @Tabela = N'FIN.Baixa',            @Criar =
 EXEC SIS.SIS_Auditoria_Trigger_Gerar @Tabela = N'FIN.Pendencia_Tipo',   @Criar = 1;
 EXEC SIS.SIS_Auditoria_Trigger_Gerar @Tabela = N'FIN.Lancamento_Pendencia', @Criar = 1;
 EXEC SIS.SIS_Auditoria_Trigger_Gerar @Tabela = N'BANCO.Caixa_Fechamento', @Criar = 1;
+EXEC SIS.SIS_Auditoria_Trigger_Gerar @Tabela = N'BANCO.Regra_Classificacao', @Criar = 1;
 GO

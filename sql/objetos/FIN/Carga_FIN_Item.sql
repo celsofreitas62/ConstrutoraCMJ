@@ -48,6 +48,8 @@
                         nascem: todas para quem já tinha ALTERAR em Contas
                         a pagar (perfil e permissão individual), como as
                         outras telas do Bancos.
+    v1.7 (02/12/2026) - Etapa 04i4b: BANCO.Regra_Classificacao entra nas
+                        tabelas da tela BANCO_CONCILIACAO (histórico).
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -309,4 +311,11 @@ SELECT up.ID_USUARIO, n.ID_ITEM_ACAO, up.TIPO, N'instalacao'
 FROM @NovosConc n
 INNER JOIN SIS.Usuario_Permissao up ON up.ID_ITEM_ACAO = @IdAlterarPagar
 WHERE NOT EXISTS (SELECT 1 FROM SIS.Usuario_Permissao x WHERE x.ID_USUARIO = up.ID_USUARIO AND x.ID_ITEM_ACAO = n.ID_ITEM_ACAO);
+GO
+
+-- 04i4b: regras de classificação na tela da conciliação
+UPDATE SIS.Item
+   SET TABELAS_DA_TELA = 'BANCO.Extrato_Arquivo,BANCO.Extrato_Linha,BANCO.Movimento,BANCO.Regra_Classificacao'
+WHERE CODIGO = 'BANCO_CONCILIACAO'
+  AND TABELAS_DA_TELA <> 'BANCO.Extrato_Arquivo,BANCO.Extrato_Linha,BANCO.Movimento,BANCO.Regra_Classificacao';
 GO

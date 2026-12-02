@@ -43,6 +43,19 @@
                 idReferencia, campo).
   Changelog:
     v1.0 (02/12/2026) - Criação (etapa 04i4a).
+    v1.1 (02/12/2026) - Etapa 04i4b: regras de classificação. Campos não
+                        informados (parceiro, centro, conta do plano,
+                        histórico, forma) vêm da regra que vale para a linha
+                        (BANCO.fn_BANCO_Regra_Escolher; parceiro também do
+                        padrão da conta). Ao gravar, @LembrarRegra = 1 aprende:
+                        a regra usada sem mudança só soma um uso; com outra
+                        classificação (ou sem regra), grava/atualiza a regra
+                        IGUAL da conta para o texto-chave do histórico
+                        (ORIGEM APRENDIDA). @LancarAutomatico (NULL = não
+                        muda) marca a regra para lançar sozinha. O aviso
+                        DUPLIC_VALOR do lançamento (mesmo parceiro e valor em
+                        poucos dias) vale como confirmado: a linha do extrato
+                        prova que houve as duas saídas (ex.: tarifas de saque).
   Homologação (LOCAL): ver sql/testes/BANCO/04i4_Homologacao_Lancar_Regras.sql.
 *******************************************************************************/
 SET ANSI_NULLS ON;
@@ -63,6 +76,8 @@ CREATE OR ALTER PROCEDURE [BANCO].[BANCO_Conciliacao_Lancar]
     @AvisosConfirmados   NVARCHAR(1000)  = NULL,
     @Motivo              NVARCHAR(400)   = NULL,
     @MarcarTipoParceiro  BIT             = 0,
+    @LembrarRegra        BIT             = 1,
+    @LancarAutomatico    BIT             = NULL,
     @SomenteConferir     BIT             = 0,
     @SemResultado        BIT             = 0,
     @SucessoSaida        BIT             = NULL OUTPUT,
@@ -102,6 +117,10 @@ BEGIN
     DECLARE @NomeTrava    NVARCHAR(255);
     DECLARE @Agora        DATETIME2(0) = SYSDATETIME();
     DECLARE @TranEntrada  INT = @@TRANCOUNT;
+    DECLARE @PessoaConta  INT;
+    DECLARE @RgId INT, @RgPessoa INT, @RgCentro INT, @RgPlano INT, @RgHist NVARCHAR(200), @RgForma VARCHAR(12), @RgCondicao VARCHAR(10);
+    DECLARE @Chave        NVARCHAR(200);
+    DECLARE @Sinal        CHAR(1);
 
     DROP TABLE IF EXISTS #LcRegra; DROP TABLE IF EXISTS #LcLanc; DROP TABLE IF EXISTS #LcBaixa;
     CREATE TABLE #LcRegra (ORDEM INT IDENTITY(1,1), CODIGO VARCHAR(40) NOT NULL, NIVEL VARCHAR(12) NOT NULL,
@@ -111,7 +130,7 @@ BEGIN
                            PENDENTE BIT NULL, AVISOS NVARCHAR(MAX) NULL);
 
     BEGIN TRY
-        SET @AvisosConfirmados = ISNULL(@AvisosConfirmados, N'');
+        SET @AvisosConfirmados = ISNULL(@AvisosConfirmados, N'') + N',DUPLIC_VALOR';
         SET @Motivo            = LTRIM(RTRIM(ISNULL(@Motivo, N'')));
         SET @Observacao        = LTRIM(RTRIM(ISNULL(@Observacao, N'')));
 
@@ -120,7 +139,7 @@ BEGIN
 
         SELECT @IdConta = l.ID_CONTA, @Situacao = l.SITUACAO, @DtLinha = l.DT_LANCAMENTO, @ValorLinha = l.VALOR,
                @HistLinha = l.HISTORICO, @DocLinha = LEFT(l.DOCUMENTO, 40),
-               @IdEmpresaConta = c.ID_EMPRESA, @DtSaldoIni = c.DT_SALDO_INICIAL,
+               @IdEmpresaConta = c.ID_EMPRESA, @DtSaldoIni = c.DT_SALDO_INICIAL, @PessoaConta = c.ID_PESSOA_PADRAO,
                @Tipo = s.TIPO, @FormaSug = s.FORMA, @Liquidacao = s.LIQUIDACAO
         FROM BANCO.Extrato_Linha l
         INNER JOIN BANCO.Conta c ON c.ID_CONTA = l.ID_CONTA
@@ -132,6 +151,18 @@ BEGIN
             SET @Mensagem = N'Linha do extrato com valor zero: ignore-a em vez de lançar.';
         IF @Mensagem <> N''
             GOTO Fim;
+
+        -- campos não informados vêm da regra (04i4b) e do padrão da conta
+        SELECT @RgId = g.ID_REGRA, @RgPessoa = g.ID_PESSOA, @RgCentro = g.ID_CENTRO_CUSTO, @RgPlano = g.ID_PLANO_CONTA,
+               @RgHist = NULLIF(g.HISTORICO, N''), @RgForma = NULLIF(g.FORMA, ''), @RgCondicao = g.CONDICAO
+        FROM BANCO.fn_BANCO_Regra_Escolher(@IdExtratoLinha) g;
+        SET @IdPessoa      = ISNULL(@IdPessoa, ISNULL(@RgPessoa, @PessoaConta));
+        SET @IdCentroCusto = ISNULL(@IdCentroCusto, @RgCentro);
+        SET @IdPlanoConta  = ISNULL(@IdPlanoConta, @RgPlano);
+        SET @Historico     = ISNULL(@Historico, @RgHist);
+        SET @Forma         = ISNULL(NULLIF(LTRIM(RTRIM(@Forma)), ''), @RgForma);
+        SET @Chave         = BANCO.fn_BANCO_Texto_Chave(@HistLinha);
+        SET @Sinal         = CASE @Tipo WHEN 'P' THEN 'D' ELSE 'C' END;
 
         SET @Valor     = ABS(@ValorLinha);
         SET @Historico = LEFT(ISNULL(NULLIF(LTRIM(RTRIM(@Historico)), N''), @HistLinha), 200);
@@ -304,6 +335,33 @@ BEGIN
         INSERT INTO SIS.Aviso_Confirmado (TABELA, ID_REGISTRO, CODIGO_REGRA, NIVEL, MENSAGEM, MOTIVO, ID_REFERENCIA, ID_USUARIO, USUARIO_CRIACAO)
         SELECT N'BANCO.Extrato_Linha', @IdExtratoLinha, r.CODIGO, r.NIVEL, r.MENSAGEM, N'', r.ID_REFERENCIA, @IdUsuario, @Usuario
         FROM #LcRegra r WHERE r.CODIGO IN ('LIQUIDACAO_COBRANCA');
+
+        -- regra de classificação (04i4b)
+        SET @EtapaAtual = 'Regra';
+        IF @RgId IS NOT NULL AND ISNULL(@RgPessoa, -1) = ISNULL(@IdPessoa, -1) AND @RgCentro = @IdCentroCusto AND @RgPlano = @IdPlanoConta
+            UPDATE r
+               SET r.QTD_USOS = r.QTD_USOS + 1, r.DT_ULTIMO_USO = @Agora,
+                   r.LANCAR_AUTOMATICO = CASE WHEN @LembrarRegra = 1 THEN ISNULL(@LancarAutomatico, r.LANCAR_AUTOMATICO) ELSE r.LANCAR_AUTOMATICO END
+            FROM BANCO.Regra_Classificacao r WHERE r.ID_REGRA = @RgId;
+        ELSE IF @LembrarRegra = 1 AND @Chave <> N''
+        BEGIN
+            UPDATE r
+               SET r.ID_PESSOA = @IdPessoa, r.ID_CENTRO_CUSTO = @IdCentroCusto, r.ID_PLANO_CONTA = @IdPlanoConta,
+                   r.HISTORICO = CASE WHEN @Historico = LEFT(@HistLinha, 200) THEN N'' ELSE @Historico END,
+                   r.FORMA = CASE WHEN @Forma = @FormaSug THEN '' ELSE @Forma END,
+                   r.LANCAR_AUTOMATICO = ISNULL(@LancarAutomatico, r.LANCAR_AUTOMATICO), r.ORIGEM = 'APRENDIDA', r.ATIVO = 1,
+                   r.QTD_USOS = r.QTD_USOS + 1, r.DT_ULTIMO_USO = @Agora, r.DT_ALTERACAO = @Agora, r.USUARIO_ALTERACAO = @Usuario
+            FROM BANCO.Regra_Classificacao r
+            WHERE r.DT_EXCLUSAO IS NULL AND r.ID_CONTA = @IdConta AND r.SINAL = @Sinal AND r.CONDICAO = 'IGUAL' AND r.TEXTO = @Chave;
+
+            IF @@ROWCOUNT = 0
+                INSERT INTO BANCO.Regra_Classificacao (ID_CONTA, SINAL, CONDICAO, TEXTO, ID_PESSOA, ID_CENTRO_CUSTO, ID_PLANO_CONTA, HISTORICO, FORMA,
+                                                       LANCAR_AUTOMATICO, ORIGEM, QTD_USOS, DT_ULTIMO_USO, USUARIO_CRIACAO)
+                VALUES (@IdConta, @Sinal, 'IGUAL', @Chave, @IdPessoa, @IdCentroCusto, @IdPlanoConta,
+                        CASE WHEN @Historico = LEFT(@HistLinha, 200) THEN N'' ELSE @Historico END,
+                        CASE WHEN @Forma = @FormaSug THEN '' ELSE @Forma END,
+                        ISNULL(@LancarAutomatico, 0), 'APRENDIDA', 1, @Agora, @Usuario);
+        END;
 
         IF @TranEntrada = 0 COMMIT TRANSACTION;
 

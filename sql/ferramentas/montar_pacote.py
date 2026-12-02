@@ -261,11 +261,15 @@ ORDEM_04I = ['objetos/BANCO/BANCO.Extrato_Arquivo.sql', 'objetos/BANCO/BANCO.Ext
              'objetos/BANCO/BANCO.BANCO_Extrato_Importar.sql', 'objetos/BANCO/BANCO.fn_BANCO_Conciliacao_Devolucoes.sql',
              'objetos/BANCO/BANCO.BANCO_Conciliacao_Confirmar.sql', 'objetos/BANCO/BANCO.BANCO_Conciliacao_Situacao_Gravar.sql',
              'objetos/BANCO/BANCO.BANCO_Conciliacao_Aceitar_Altas.sql', 'objetos/FIN/FIN.FIN_Baixa_Estornar.sql',
-             'objetos/BANCO/BANCO.BANCO_Conciliacao_Resumo.sql', 'objetos/BANCO/BANCO.BANCO_Conciliacao_Listar.sql',
+             'objetos/BANCO/BANCO.BANCO_Conciliacao_Resumo.sql',
              'objetos/BANCO/BANCO.BANCO_Conciliacao_Movimentos_Listar.sql', 'objetos/BANCO/BANCO.BANCO_Saldo_Listar.sql',
              'objetos/BANCO/BANCO.BANCO_Conta_Gravar.sql', 'objetos/BANCO/BANCO.BANCO_Conta_Obter.sql',
-             'objetos/BANCO/BANCO.fn_BANCO_Linha_Sugestao.sql', 'objetos/BANCO/BANCO.BANCO_Conciliacao_Lancar_Obter.sql',
-             'objetos/BANCO/BANCO.BANCO_Conciliacao_Lancar.sql',
+             'objetos/BANCO/BANCO.fn_BANCO_Linha_Sugestao.sql',
+             'objetos/BANCO/BANCO.fn_BANCO_Texto_Chave.sql', 'objetos/BANCO/BANCO.Regra_Classificacao.sql',
+             'objetos/FIN/Carga_FIN_Auditoria_Triggers.sql', 'objetos/BANCO/BANCO.fn_BANCO_Regra_Escolher.sql',
+             'objetos/BANCO/BANCO.BANCO_Conciliacao_Lancar.sql', 'objetos/BANCO/BANCO.BANCO_Conciliacao_Lancar_Obter.sql',
+             'objetos/BANCO/BANCO.BANCO_Conciliacao_Listar.sql', 'objetos/BANCO/BANCO.BANCO_Conciliacao_Regras_Aplicar.sql',
+             'objetos/BANCO/BANCO.BANCO_Regra_Listar.sql', 'objetos/BANCO/BANCO.BANCO_Regra_Gravar.sql', 'objetos/BANCO/BANCO.BANCO_Regra_Excluir.sql',
              'objetos/SIS/SIS.rl_sistemacmj_api.sql']
 PARTE = sys.argv[1] if len(sys.argv) > 1 else '02a'
 

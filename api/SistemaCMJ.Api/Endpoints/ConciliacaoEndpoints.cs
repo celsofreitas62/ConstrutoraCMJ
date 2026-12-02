@@ -38,6 +38,16 @@
 //              e conciliado, BANCO_Conciliacao_Lancar):
 //                GET  /api/banco/conciliacao/lancar/{idLinha}   ficha
 //                POST /api/banco/conciliacao/lancar[/conferir]
+//              04i4b (02/12/2026): regras de classificação
+//                GET  /api/banco/conciliacao/regras          idConta, procurar,
+//                                                            soAtivas
+//                POST /api/banco/conciliacao/regras          gravar (id null = nova)
+//                POST /api/banco/conciliacao/regras/{id}/excluir
+//                POST /api/banco/conciliacao/regras/aplicar[/conferir]
+//                                                            lançar as linhas com regra
+//              Depois de importar (gravação), lança sozinho pelas regras
+//              marcadas (BANCO_REGRA_LANCAR_AUTOMATICO = S); a resposta
+//              traz qtdLancadasRegra (falha aqui só vai para o registro).
 // =============================================================================
 using System.Globalization;
 using System.Security.Cryptography;
@@ -55,7 +65,13 @@ public sealed record ConciliacaoSituacaoPedido(string? Acao, long[]? Linhas, str
 public sealed record ConciliacaoLancarPedido(long? IdExtratoLinha, int? IdPessoa, int? IdCentroCusto, int? IdPlanoConta, int? IdHistoricoPadrao,
                                              string? Historico, string? Documento, string? Forma, string? Observacao,
                                              string[]? AvisosConfirmados = null, string? Motivo = null, bool MarcarTipoParceiro = false,
-                                             bool LembrarRegra = true, bool LancarAutomatico = false);
+                                             bool LembrarRegra = true, bool? LancarAutomatico = null);
+
+public sealed record ConciliacaoRegraPedido(int? IdRegra, int? IdConta, string? Sinal, string? Condicao, string? Texto, int? IdPessoa,
+                                            int? IdCentroCusto, int? IdPlanoConta, string? Historico, string? Forma,
+                                            bool LancarAutomatico = false, bool Ativo = true);
+
+public sealed record ConciliacaoAplicarPedido(int? IdConta, long[]? Linhas);
 
 public static class ConciliacaoEndpoints
 {
@@ -75,6 +91,11 @@ public static class ConciliacaoEndpoints
         app.MapGet("/api/banco/conciliacao/lancar/{idLinha:long}", LancarObter);
         app.MapPost("/api/banco/conciliacao/lancar/conferir", (ConciliacaoLancarPedido p, HttpContext h, Banco b, ILogger<Program> l) => Lancar(p, h, b, l, conferir: true));
         app.MapPost("/api/banco/conciliacao/lancar", (ConciliacaoLancarPedido p, HttpContext h, Banco b, ILogger<Program> l) => Lancar(p, h, b, l, conferir: false));
+        app.MapGet("/api/banco/conciliacao/regras", RegrasListar);
+        app.MapPost("/api/banco/conciliacao/regras", RegraGravar);
+        app.MapPost("/api/banco/conciliacao/regras/{id:int}/excluir", RegraExcluir);
+        app.MapPost("/api/banco/conciliacao/regras/aplicar/conferir", (ConciliacaoAplicarPedido p, HttpContext h, Banco b, ILogger<Program> l) => Aplicar(p, h, b, l, conferir: true));
+        app.MapPost("/api/banco/conciliacao/regras/aplicar", (ConciliacaoAplicarPedido p, HttpContext h, Banco b, ILogger<Program> l) => Aplicar(p, h, b, l, conferir: false));
     }
 
     // ------------------------------------------------------------- consultas
@@ -267,6 +288,8 @@ public static class ConciliacaoEndpoints
                 ["AvisosConfirmados"] = Banco.Cortar(string.Join(",", (p.AvisosConfirmados ?? []).Select(a => a.Trim().ToUpperInvariant())), 1000),
                 ["Motivo"] = Banco.Cortar(p.Motivo?.Trim(), 400),
                 ["MarcarTipoParceiro"] = p.MarcarTipoParceiro,
+                ["LembrarRegra"] = p.LembrarRegra,
+                ["LancarAutomatico"] = p.LancarAutomatico,
                 ["SomenteConferir"] = conferir
             };
             var linha = await banco.ExecutarUmaLinhaAsync("BANCO.BANCO_Conciliacao_Lancar", parametros, usuario, http.RequestAborted);
@@ -285,6 +308,104 @@ public static class ConciliacaoEndpoints
                 return Results.Json(new { sucesso = true, tipo = "PENDENTE", mensagem, dados });
             return Resposta.Ok(dados, mensagem);
         });
+
+    // ------------------------------------------------------------- regras (04i4b)
+    private static Task<IResult> RegrasListar(int? idConta, string? procurar, bool? soAtivas, HttpContext http, Banco banco, ILogger<Program> logger) =>
+        Resposta.Rodar(http, banco, logger, async () =>
+        {
+            var usuario = http.Usuario();
+            var linhas = await banco.ExecutarAsync("BANCO.BANCO_Regra_Listar", new Dictionary<string, object?>
+            {
+                ["IdUsuario"] = usuario.IdUsuario,
+                ["IdConta"] = idConta is > 0 ? idConta : null,
+                ["Procurar"] = Banco.Cortar(procurar?.Trim(), 100),
+                ["SoAtivas"] = soAtivas == true
+            }, usuario, http.RequestAborted);
+            return Resposta.Ok(linhas);
+        });
+
+    private static Task<IResult> RegraGravar(ConciliacaoRegraPedido p, HttpContext http, Banco banco, ILogger<Program> logger) =>
+        Resposta.Rodar(http, banco, logger, async () =>
+        {
+            var usuario = http.Usuario();
+            var resultado = await banco.ExecutarUmaLinhaAsync("BANCO.BANCO_Regra_Gravar", new Dictionary<string, object?>
+            {
+                ["IdUsuario"] = usuario.IdUsuario,
+                ["IdRegra"] = p.IdRegra is > 0 ? p.IdRegra : null,
+                ["IdConta"] = p.IdConta is > 0 ? p.IdConta : null,
+                ["Sinal"] = Banco.Cortar(p.Sinal?.Trim().ToUpperInvariant(), 1),
+                ["Condicao"] = Banco.Cortar(p.Condicao?.Trim().ToUpperInvariant(), 10),
+                ["Texto"] = Banco.Cortar(p.Texto?.Trim(), 400),
+                ["IdPessoa"] = p.IdPessoa is > 0 ? p.IdPessoa : null,
+                ["IdCentroCusto"] = p.IdCentroCusto is > 0 ? p.IdCentroCusto : null,
+                ["IdPlanoConta"] = p.IdPlanoConta is > 0 ? p.IdPlanoConta : null,
+                ["Historico"] = Banco.Cortar(p.Historico?.Trim(), 200),
+                ["Forma"] = Banco.Cortar(p.Forma?.Trim().ToUpperInvariant(), 12),
+                ["LancarAutomatico"] = p.LancarAutomatico,
+                ["Ativo"] = p.Ativo
+            }, usuario, http.RequestAborted);
+            return Resposta.DeGravacao(resultado);
+        });
+
+    private static Task<IResult> RegraExcluir(int id, HttpContext http, Banco banco, ILogger<Program> logger) =>
+        Resposta.Rodar(http, banco, logger, async () =>
+        {
+            var usuario = http.Usuario();
+            var resultado = await banco.ExecutarUmaLinhaAsync("BANCO.BANCO_Regra_Excluir", new Dictionary<string, object?>
+            {
+                ["IdUsuario"] = usuario.IdUsuario,
+                ["IdRegra"] = id
+            }, usuario, http.RequestAborted);
+            return Resposta.DeGravacao(resultado);
+        });
+
+    private static Task<IResult> Aplicar(ConciliacaoAplicarPedido p, HttpContext http, Banco banco, ILogger<Program> logger, bool conferir) =>
+        Resposta.Rodar(http, banco, logger, async () =>
+        {
+            var usuario = http.Usuario();
+            if (p.IdConta is not > 0)
+                return Resposta.Atencao("Escolha a conta.");
+            var linhas = (p.Linhas ?? []).Where(x => x > 0).Distinct().ToArray();
+            if (linhas.Length == 0)
+                return Resposta.Atencao("Marque pelo menos uma linha com regra.");
+            var linha = await banco.ExecutarUmaLinhaAsync("BANCO.BANCO_Conciliacao_Regras_Aplicar", new Dictionary<string, object?>
+            {
+                ["IdUsuario"] = usuario.IdUsuario,
+                ["IdConta"] = p.IdConta,
+                ["Linhas"] = string.Join(",", linhas.Select(x => x.ToString(CultureInfo.InvariantCulture))),
+                ["SomenteConferir"] = conferir
+            }, usuario, http.RequestAborted);
+            var dados = new
+            {
+                qtd = linha.Int("QTD"),
+                qtdOk = linha.Int("QTD_OK"),
+                qtdPendentes = linha.Int("QTD_PENDENTES"),
+                qtdRecusadas = linha.Int("QTD_RECUSADAS"),
+                linhas = ComoJson(linha.Texto("LINHAS"))
+            };
+            return linha.Bool("SUCESSO") ? Resposta.Ok(dados, linha.Texto("MENSAGEM"))
+                                         : Results.Json(new { sucesso = false, tipo = "ATENCAO", mensagem = linha.Texto("MENSAGEM"), dados });
+        });
+
+    private static async Task<int> LancarPelasRegras(Banco banco, ILogger logger, Contexto usuario, int idConta, CancellationToken ct)
+    {
+        try
+        {
+            var linha = await banco.ExecutarUmaLinhaAsync("BANCO.BANCO_Conciliacao_Regras_Aplicar", new Dictionary<string, object?>
+            {
+                ["IdUsuario"] = usuario.IdUsuario,
+                ["IdConta"] = idConta,
+                ["SoAutomaticas"] = true,
+                ["SomenteConferir"] = false
+            }, usuario, ct);
+            return linha.Int("QTD_OK") ?? 0;
+        }
+        catch (Exception e)
+        {
+            logger.LogWarning(e, "Extrato importado, mas o lançamento automático pelas regras falhou (conta {Conta}).", idConta);
+            return 0;
+        }
+    }
 
     // ------------------------------------------------------------- importação
 
@@ -361,8 +482,13 @@ public static class ConciliacaoEndpoints
                 ["SomenteConferir"] = conferir
             }, usuario, http.RequestAborted);
 
+            var qtdLancadasRegra = 0;
             if (!conferir && linha.Bool("SUCESSO"))
+            {
                 await GuardarCopia(banco, logger, conteudo, hash, http.RequestAborted);
+                if (linha.Int("ID_CONTA") is int contaImportada and > 0)
+                    qtdLancadasRegra = await LancarPelasRegras(banco, logger, usuario, contaImportada, http.RequestAborted);
+            }
 
             var dados = new
             {
@@ -382,6 +508,7 @@ public static class ConciliacaoEndpoints
                 qtdConciliadas = linha.Int("QTD_CONCILIADAS"),
                 qtdSugestoes = linha.Int("QTD_SUGESTOES"),
                 qtdSemPar = linha.Int("QTD_SEM_PAR"),
+                qtdLancadasRegra,
                 arquivo = new
                 {
                     nome,

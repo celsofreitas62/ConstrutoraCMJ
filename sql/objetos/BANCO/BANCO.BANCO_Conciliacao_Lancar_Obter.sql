@@ -14,6 +14,11 @@
                 Permissão: VER em BANCO_CONCILIACAO.
   Changelog:
     v1.0 (02/12/2026) - Criação (etapa 04i4a).
+    v1.1 (02/12/2026) - Etapa 04i4b: classificação pela regra que vale para a
+                        linha (ID_REGRA, REGRA_TEXTO, REGRA_CONDICAO,
+                        REGRA_AUTOMATICA, ID_CENTRO_CUSTO, ID_PLANO_CONTA,
+                        HISTORICO_REGRA, FORMA da regra quando houver) e
+                        TEXTO_CHAVE (o que a regra aprendida vai guardar).
   Homologação (LOCAL):
     -- EXEC BANCO.BANCO_Conciliacao_Lancar_Obter @IdUsuario = 2, @IdExtratoLinha = 1;
 *******************************************************************************/
@@ -42,8 +47,11 @@ BEGIN
         SELECT l.ID_EXTRATO_LINHA, l.ID_CONTA, c.DESCRICAO AS CONTA_DESCRICAO, c.ID_EMPRESA,
                l.DT_LANCAMENTO, l.VALOR, CAST(ABS(l.VALOR) AS DECIMAL(18,2)) AS VALOR_LANCAMENTO,
                l.TIPO_OFX, l.DOCUMENTO, l.HISTORICO, l.SITUACAO,
-               s.TIPO, s.FORMA, s.LIQUIDACAO,
-               c.ID_PESSOA_PADRAO AS ID_PESSOA,
+               s.TIPO, CAST(ISNULL(NULLIF(g.FORMA, ''), s.FORMA) AS VARCHAR(12)) AS FORMA, s.LIQUIDACAO,
+               ISNULL(g.ID_PESSOA, c.ID_PESSOA_PADRAO) AS ID_PESSOA, g.ID_CENTRO_CUSTO, g.ID_PLANO_CONTA,
+               ISNULL(g.HISTORICO, N'') AS HISTORICO_REGRA, g.ID_REGRA, ISNULL(g.TEXTO, N'') AS REGRA_TEXTO,
+               ISNULL(g.CONDICAO, '') AS REGRA_CONDICAO, ISNULL(g.LANCAR_AUTOMATICO, 0) AS REGRA_AUTOMATICA,
+               BANCO.fn_BANCO_Texto_Chave(l.HISTORICO) AS TEXTO_CHAVE,
                CAST(CASE WHEN c.DT_SALDO_INICIAL IS NOT NULL AND l.DT_LANCAMENTO < c.DT_SALDO_INICIAL THEN 1 ELSE 0 END AS BIT) AS ANTES_SALDO_INICIAL,
                CAST(CASE WHEN SIS.fn_SIS_Tem_Permissao(@IdUsuario, 'BANCO_CONCILIACAO', 'ALTERAR') = 1
                           AND SIS.fn_SIS_Tem_Permissao(@IdUsuario, CASE s.TIPO WHEN 'P' THEN 'FIN_PAGAR' ELSE 'FIN_RECEBER' END, 'INCLUIR') = 1
@@ -52,6 +60,7 @@ BEGIN
         FROM BANCO.Extrato_Linha l WITH (NOLOCK)
         INNER JOIN BANCO.Conta c WITH (NOLOCK) ON c.ID_CONTA = l.ID_CONTA
         CROSS APPLY BANCO.fn_BANCO_Linha_Sugestao(l.ID_EXTRATO_LINHA) s
+        OUTER APPLY BANCO.fn_BANCO_Regra_Escolher(l.ID_EXTRATO_LINHA) g
         WHERE l.ID_EXTRATO_LINHA = @IdExtratoLinha;
     END TRY
     BEGIN CATCH
