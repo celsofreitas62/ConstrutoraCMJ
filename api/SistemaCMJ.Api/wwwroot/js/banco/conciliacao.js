@@ -12,7 +12,8 @@
                04i3c: importar o OFX (prévia, avisos, gravação) e a conciliação
                automática (prévia e gravação). 04i3d1: confirmar a linha com
                um ou mais movimentos (sugestões ou escolher outros, soma na hora)
-               e aceitar as de alta confiança. 04i3d2: desfazer, ignorar, voltar.
+               e aceitar as de alta confiança. 04i3d2: desfazer (conciliada), ignorar
+               (pendente; devolução em par ignora as duas) e voltar a pendente.
                Endereço: ?conta=ID[&de=aaaa-mm-dd&ate=aaaa-mm-dd].
    ========================================================================== */
 'use strict';
@@ -159,6 +160,20 @@ document.addEventListener('DOMContentLoaded', async () => {
       b2.addEventListener('click', (e) => { e.stopPropagation(); procurarMovimentos(l); });
       barra.append(b2);
       td.append(barra);
+    }
+    if (podeAlterar && !l.ANTES_SALDO_INICIAL) {
+      const barra2 = Util.el('div', 'grupo-botoes');
+      const botao = (texto, dica, fn) => {
+        const b = Util.el('button', 'botao botao-pequeno', texto);
+        b.type = 'button'; b.dataset.dica = dica;
+        b.addEventListener('click', (e) => { e.stopPropagation(); fn(); });
+        barra2.append(b);
+      };
+      if (l.SITUACAO === 'CONCILIADA') botao('Desfazer a conciliação', 'Solta esta linha dos movimentos ligados; ela volta a pendente. Pede o motivo.', () => mudarSituacao('DESFAZER', [l.ID_EXTRATO_LINHA]));
+      if (l.SITUACAO === 'PENDENTE') botao('Ignorar', 'Marca esta linha para não conciliar (ex.: lançamento do banco que não entra no sistema). Pede o motivo.', () => mudarSituacao('IGNORAR', [l.ID_EXTRATO_LINHA]));
+      if (l.SITUACAO === 'PENDENTE' && l.ID_DEVOLUCAO_PAR) botao('Ignorar com a devolução', 'Esta linha e a devolução do mesmo valor se anulam: ignora as duas com o mesmo motivo.', () => mudarSituacao('IGNORAR', [l.ID_EXTRATO_LINHA, l.ID_DEVOLUCAO_PAR], 'Saída e devolução do mesmo valor pelo banco'));
+      if (l.SITUACAO === 'IGNORADA') botao('Voltar a pendente', 'Tira a marca de ignorada; a linha volta para conciliar.', () => mudarSituacao('REABRIR', [l.ID_EXTRATO_LINHA]));
+      if (barra2.childElementCount) td.append(barra2);
     }
     if (l.FITID) td.append(Util.el('div', 'texto-apagado', 'Arquivo: ' + l.ARQUIVO + ' · identificação no banco: ' + l.FITID));
     tr.append(td);
@@ -336,6 +351,23 @@ document.addEventListener('DOMContentLoaded', async () => {
       itens, alvo: Number(l.VALOR), textoBotao: 'Conciliar', procurar: true
     });
     if (ids && ids.length) await confirmarLinha(l, ids);
+  }
+
+  // ------------------------------------------------------------ desfazer, ignorar, voltar (04i3d2)
+  async function mudarSituacao(acao, ids, motivoPadrao) {
+    const textos = {
+      DESFAZER: ['Desfazer a conciliação', 'A linha volta a pendente e os movimentos ficam livres para conciliar de novo.', 'Desfazer', true],
+      IGNORAR: [ids.length > 1 ? 'Ignorar as duas linhas' : 'Ignorar a linha', 'A linha fica fora da conciliação até alguém voltá-la a pendente.', 'Ignorar', true],
+      REABRIR: ['Voltar a pendente', 'A linha volta para a lista de pendentes. O motivo é opcional.', 'Voltar', false]
+    }[acao];
+    const motivo = await Mensagens.pedirTexto(textos[0], textos[1], {
+      rotulo: 'Motivo' + (textos[3] ? ' *' : ''), botao: textos[2], obrigatorio: textos[3], minimo: textos[3] ? 5 : 0, valor: motivoPadrao || ''
+    });
+    if (motivo === null) return;
+    const g = await Api.post('/api/banco/conciliacao/situacao', { acao, linhas: ids, motivo });
+    if (!(await Mensagens.tratar(g))) return;
+    await Mensagens.concluido(g.mensagem || 'Feito.');
+    await carregar();
   }
 
   // ------------------------------------------------------------ aceitar as de alta confiança (04i3d1)
