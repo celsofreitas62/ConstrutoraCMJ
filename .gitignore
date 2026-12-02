@@ -74,3 +74,6 @@ api/licenca/
 # Documentos do teste na CMJ (preenchidos pela Renata; gerados por docs/testes_cmj/gerar_documentos_teste.py)
 Testes_SisCMJ/
 testes/api/*_resultado.txt
+
+# Entregas temporarias para o servidor da CMJ (pelo Google Drive): nao versionar
+Entrega_CMJ/

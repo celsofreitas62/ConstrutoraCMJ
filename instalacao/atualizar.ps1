@@ -31,6 +31,9 @@
                       tentava mais registrar (o vazio do SQL, DBNull, contava como "existe").
   -Sim responde S as perguntas (so para ensaio). -Endereco: endereco dos usuarios, so
   quando nao houver instalacao.json.
+  v1.2 (02/12/2026) - Etapa 04i5: o servidor da CMJ tem o sqlcmd novo (go-sqlcmd 1.10, winget),
+                      que recusa -f 65001 ('f': Unknown Option) e ja le UTF-8: o -f so vai
+                      quando o sqlcmd aceita (achado na atualizacao 2.8 -> 2.9 na CMJ).
 #>
 param(
     [string]$Endereco = '',
@@ -193,7 +196,11 @@ try {
     Passo '4/8 Banco: MASTER pelo sqlcmd'
     $SaidaMaster = Join-Path $PSScriptRoot ('master_' + $Marca + '.txt')
     $MexeuBanco = $true
-    & $Sqlcmd -S $Cfg.Instancia -d $Cfg.Banco -E -C -b -f 65001 -I -i $Master -o $SaidaMaster
+    # v1.2: o sqlcmd novo da Microsoft (go-sqlcmd, instalado pelo winget) nao aceita -f e ja le UTF-8
+    $TesteF = (& $Sqlcmd -f 65001 -? 2>&1 | Out-String)
+    $ArgsCodigo = if ($TesteF -match 'Unknown Option|unknown shorthand flag|unknown flag') { @() } else { @('-f', '65001') }
+    Write-Host ('sqlcmd ' + $(if ($ArgsCodigo.Count -gt 0) { 'classico (-f 65001)' } else { 'novo (go-sqlcmd, UTF-8 direto)' }))
+    & $Sqlcmd -S $Cfg.Instancia -d $Cfg.Banco -E -C -b @ArgsCodigo -I -i $Master -o $SaidaMaster
     $CodigoMaster = $LASTEXITCODE
     $TextoMaster = if (Test-Path -LiteralPath $SaidaMaster) { [System.IO.File]::ReadAllText($SaidaMaster, [System.Text.Encoding]::UTF8) } else { '' }
     $Erros = [regex]::Matches($TextoMaster, 'Msg \d+, Level (1[1-9]|2\d)[^\r\n]*(\r?\n[^\r\n]*){0,2}')
