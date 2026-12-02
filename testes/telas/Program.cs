@@ -39,6 +39,9 @@
 //                   com a resposta do /api/identidade trocada para TESTE (só no navegador
 //                   do teste, o banco não muda), a faixa aparece no alto, fica parada ao
 //                   rolar, o topo desce, "[TESTE]" no título, também no login.
+//                20) conciliação (04i4d): "Lançar" na linha sem par da Orion abre a ficha
+//                   com o histórico (Cancelar, nada gravado), "Lançar pelas regras" com a
+//                   contagem, cartão "Regras de classificação" e janela "Nova regra".
 //              Resultado: uma linha por conferência, "RESULTADO: OK" ou
 //              "RESULTADO: FALHAS (n)" no fim; código de saída = falhas.
 //              Foto da tela em cada falha em %LOCALAPPDATA%\SistemaCMJ\testes_telas.
@@ -1511,6 +1514,71 @@ foreach (var (rota, oque) in new[] { ("/api/cad/consulta/cep/37701000", "consult
         Linha(await pagina.Locator("#faixa-ambiente").CountAsync() == 0 && !(await pagina.TitleAsync()).StartsWith("[TESTE]"), "ambiente: sem a troca, a faixa some");
     }
     catch (Exception erro) { Linha(false, "ambiente de teste (faixa)", erro.Message.Split('\n')[0]); }
+}
+
+// ---------------------------------------------------------------- 20) Conciliação: lançar pela linha e regras (04i4d, 02/12/2026)
+// Só leitura (não grava: o LOCAL tem o extrato real da Orion e a gravação já é conferida pelo teste SQL
+// sql/testes/BANCO/04i4_Homologacao_Lancar_Regras.sql). Conta "Sicredi Orion", ago a out/2026, "Sem par":
+// abre a primeira linha, "Lançar" abre a ficha com o histórico do extrato, Cancelar; botão "Lançar pelas
+// regras" com a contagem; cartão "Regras de classificação" carrega; "Nova regra" abre a janela, Cancelar.
+{
+    errosJs.Clear();
+    errosApi.Clear();
+    var relogio20 = Stopwatch.StartNew();
+    var motivo20 = "";
+    try
+    {
+        long idOrion = 0;
+        var saldos20 = await Api("/api/banco/saldos?todas=true&inativas=true");
+        foreach (var s in saldos20.GetProperty("dados").EnumerateArray())
+            if (s.GetProperty("DESCRICAO").GetString() == "Sicredi Orion") idOrion = s.GetProperty("ID_CONTA").GetInt64();
+        if (idOrion == 0) motivo20 = "conta Sicredi Orion nao encontrada (OFX reais do LOCAL: testes/api/04i3b_Importar_OFX_LOCAL.cmd)";
+
+        if (motivo20.Length == 0)
+        {
+            await pagina.GotoAsync(endereco + "/banco/conciliacao.html?conta=" + idOrion + "&de=2026-08-01&ate=2026-10-31", new() { WaitUntil = WaitUntilState.NetworkIdle, Timeout = 30000 });
+            await pagina.Locator("#situacoes [data-situacao=SEM_PAR]").ClickAsync();
+            await pagina.WaitForLoadStateAsync(LoadState.NetworkIdle);
+            var primeira = pagina.Locator("#linhas tr.clicavel").First;
+            if (await pagina.Locator("#linhas tr.clicavel").CountAsync() == 0) motivo20 = "nenhuma linha sem par na Orion (ago a out/2026)";
+            else
+            {
+                await primeira.ClickAsync();
+                var lancar = pagina.Locator("#linhas tr.linha-detalhe button", new() { HasText = "Lançar" });
+                await lancar.First.ClickAsync();
+                var ficha = pagina.Locator("dialog.janela", new() { HasText = "Lançar " });
+                await ficha.WaitForAsync(new() { Timeout = 10000 });
+                await pagina.WaitForLoadStateAsync(LoadState.NetworkIdle);
+                var historico = await ficha.Locator("label.campo", new() { HasText = "Histórico *" }).Locator("input").InputValueAsync();
+                if (historico.Trim().Length == 0) motivo20 = "ficha do lancar sem o historico do extrato";
+                await Foto("visual_conciliacao_lancar");
+                await ficha.Locator(".janela-botoes .botao", new() { HasText = "Cancelar" }).ClickAsync();
+                if (await pagina.Locator("dialog.janela").CountAsync() > 0) motivo20 = motivo20.Length > 0 ? motivo20 : "a ficha do lancar nao fechou no Cancelar";
+            }
+        }
+        if (motivo20.Length == 0 && !(await pagina.Locator("#lancar-regras").InnerTextAsync()).StartsWith("Lançar pelas regras ("))
+            motivo20 = "botao Lancar pelas regras sem a contagem";
+        if (motivo20.Length == 0)
+        {
+            await pagina.Locator("#mostrar-regras").ClickAsync();
+            await pagina.Locator("#cartao-regras").WaitForAsync(new() { State = WaitForSelectorState.Visible, Timeout = 10000 });
+            await pagina.WaitForFunctionAsync("() => document.querySelector('#contagem-regras').textContent !== 'Buscando…'", null, new() { Timeout = 10000 });
+            if (await pagina.Locator("#nova-regra").IsVisibleAsync())
+            {
+                await pagina.Locator("#nova-regra").ClickAsync();
+                var janelaRegra = pagina.Locator("dialog.janela", new() { HasText = "Nova regra de classificação" });
+                await janelaRegra.WaitForAsync(new() { Timeout = 10000 });
+                await janelaRegra.Locator(".janela-botoes .botao", new() { HasText = "Cancelar" }).ClickAsync();
+            }
+            var j20 = await JanelaAberta();
+            if (j20 is not null) motivo20 = "janela aberta: " + j20.Value.Titulo + ": " + j20.Value.Texto;
+        }
+        if (motivo20.Length == 0 && errosJs.Count > 0) motivo20 = "erro de JavaScript: " + errosJs[0];
+        if (motivo20.Length == 0 && errosApi.Count > 0) motivo20 = "API respondeu " + errosApi[0];
+        if (motivo20.Length > 0) await Foto("falha_conciliacao_04i4");
+        Linha(motivo20.Length == 0, "conciliacao: Lancar pela linha (ficha), Lancar pelas regras e Regras de classificacao (" + relogio20.Elapsed.TotalSeconds.ToString("0.0") + " s)", motivo20);
+    }
+    catch (Exception erro) { await Foto("falha_conciliacao_04i4"); Linha(false, "conciliacao: lancar e regras", erro.Message.Split('\n')[0]); }
 }
 
 // ---------------------------------------------------------------- Fim

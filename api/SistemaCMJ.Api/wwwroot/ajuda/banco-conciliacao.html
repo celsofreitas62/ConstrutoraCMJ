@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <title>Ajuda: Conciliação</title>
+</head>
+<body>
+  <p><strong>Para que serve:</strong> conferir o extrato do banco (arquivo OFX) com o que está no sistema, linha por linha, até o saldo do banco bater com o do sistema. O que o banco fez e o sistema não tem (tarifa, IOF, PIX avulso) pode ser lançado daqui mesmo.</p>
+  <h2>Importar o extrato</h2>
+  <ul>
+    <li>Baixe o arquivo <strong>OFX</strong> no site do banco e clique em <strong>Importar extrato (OFX)</strong>. O sistema acha a conta pelo próprio arquivo, mostra uma prévia e pede confirmação.</li>
+    <li>O mesmo arquivo não entra duas vezes; linhas que já vieram em outro arquivo são puladas.</li>
+    <li>Na importação, as linhas que têm um único movimento igual no sistema já ficam <strong>conciliadas</strong>. As regras marcadas "lançar sozinho" também lançam as suas linhas (só com o parâmetro BANCO_REGRA_LANCAR_AUTOMATICO = S).</li>
+  </ul>
+  <h2>Conferir as linhas</h2>
+  <ul>
+    <li>Escolha a <strong>conta</strong> e o <strong>período</strong>. Os quadros no alto mostram o saldo do banco, o do sistema e a diferença.</li>
+    <li>Os botões de situação filtram: <strong>Pendentes</strong>, <strong>Com sugestão</strong> (há movimento parecido no sistema), <strong>Sem par</strong>, <strong>Conciliadas</strong>, <strong>Ignoradas</strong>.</li>
+    <li>Clique na linha para ver as sugestões. <strong>Confirmar esta sugestão</strong> liga a linha ao movimento; <strong>Procurar outros movimentos</strong> deixa marcar vários (a soma tem que bater). É assim que se resolve a <strong>liquidação de cobrança</strong>: o banco credita junto as parcelas recebidas no dia e você marca as baixas delas.</li>
+    <li><strong>Aceitar as de alta confiança</strong> liga de uma vez as linhas com um único movimento muito parecido. <strong>Conciliar automaticamente</strong> faz o mesmo com o par único.</li>
+    <li><strong>Ignorar</strong> tira a linha da conciliação (com o motivo); <strong>Desfazer a conciliação</strong> e <strong>Voltar a pendente</strong> desfazem.</li>
+  </ul>
+  <h2>Lançar pela linha</h2>
+  <ul>
+    <li>Para o que só existe no banco (tarifa, IOF, juros, PIX avulso, rendimento), abra a linha e clique em <strong>Lançar</strong>. O sistema cria o lançamento a pagar (saída) ou a receber (entrada) <strong>já pago ou recebido</strong> nesta conta e data, com o valor da linha, e concilia.</li>
+    <li>A ficha pede <strong>parceiro</strong>, <strong>centro de custo</strong> e <strong>conta do plano</strong>. O parceiro já vem com o <strong>parceiro padrão</strong> da conta bancária (ficha da conta, normalmente o próprio banco). Histórico, documento e forma já vêm do extrato.</li>
+    <li>Valem os mesmos avisos e travas do lançamento e da baixa (mês fechado, trava de datas, parceiro inativo…). O aviso de possível duplicidade por valor não aparece aqui: a linha do extrato prova o lançamento.</li>
+    <li>Se a linha parece <strong>liquidação de cobrança</strong>, a tela avisa: o certo é "Procurar outros movimentos", para não lançar a receita duas vezes. Os trechos que indicam isso ficam no parâmetro BANCO_LIQUIDACAO_TEXTOS.</li>
+    <li>Para desfazer, use <strong>Desfazer a conciliação</strong> na linha e estorne ou cancele o lançamento pela ficha dele.</li>
+  </ul>
+  <h2>Regras de classificação</h2>
+  <ul>
+    <li>Ao lançar uma linha com <strong>Lembrar esta classificação</strong> marcado, o sistema guarda uma regra: o histórico do banco (sem os números, como datas e CPF) leva àquele parceiro, centro e conta do plano. Na próxima vez, a ficha já vem preenchida e a lista mostra "Regra: …" na coluna No sistema.</li>
+    <li><strong>Lançar pelas regras</strong> lança de uma vez as linhas pendentes da lista que têm regra (ex.: as tarifas do mês). Mostra a lista para desmarcar e uma prévia; linha com aviso a confirmar fica de fora e é lançada uma a uma.</li>
+    <li>O botão <strong>Regras de classificação</strong> mostra as regras da conta e as gerais. Clique numa regra para alterar, desativar ou excluir; <strong>Nova regra</strong> cria uma à mão, por exemplo "o histórico contém IOF". Uma regra pode valer só para a conta ou para todas.</li>
+    <li><strong>Lançar sozinho nas próximas importações</strong>: para o que se repete sempre igual. Só funciona com o parâmetro BANCO_REGRA_LANCAR_AUTOMATICO = S, sem aviso e quando a linha não tem par no sistema.</li>
+  </ul>
+  <h2>Cuidados</h2>
+  <ul>
+    <li>Movimento conciliado não pode ser estornado: desfaça a conciliação antes.</li>
+    <li>Linhas anteriores ao saldo inicial da conta entram como ignoradas (são só histórico).</li>
+    <li>A conta precisa estar marcada "Concilia pelo extrato" na ficha para entrar no aviso de conciliação atrasada.</li>
+    <li>Só aparecem os botões que o seu usuário pode usar.</li>
+  </ul>
+</body>
+</html>
