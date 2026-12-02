@@ -2,6 +2,7 @@
 """
 Gera os documentos do teste da CMJ (P28f) na pasta Testes_SisCMJ\<data>.
 v1.1 - 30/11/2026 - Claude, para o Celso (larguras de coluna fixas; linhas altas no caderno de achados).
+v1.2 - 02/12/2026 - 04i5: documento 06 = roteiro da conciliacao bancaria (versao 2.9); OFX saiu da lista do que falta.
 Uso: python gerar_documentos_teste.py <pasta_raiz_SistemaCMJ> <dd-mm-aaaa> [01,02,...]
 Nao sobrescreve arquivo que ja exista (a Renata pode ter preenchido).
 """
@@ -254,7 +255,7 @@ def roteiro():
         'Exportar para o Excel: experimente em pelo menos 3 telas (agenda, contas a pagar, extrato).',
         'Anexos: anexe a nota fiscal (PDF ou foto) num lançamento a pagar, na aba Anexos.',
         'E-mails: se chegar algum e-mail do sistema ao e-mail interno da CMJ, confira "[TESTE]" no assunto e o quadro "E-MAIL DE TESTE".',
-        'Ainda NÃO estão no sistema (virão nas próximas versões): boletos do Sicredi, leitura do extrato do banco (OFX), vendas e contratos de imóveis, relatórios em PDF. Anote se sentir falta de algo para o dia a dia.',
+        'Ainda NÃO estão no sistema (virão nas próximas versões): boletos do Sicredi, vendas e contratos de imóveis, relatórios em PDF. Anote se sentir falta de algo para o dia a dia.',
     ], '10')
     d.add_heading('11. Ao terminar', level=1)
     d.add_paragraph('Responda o 04_Questionario_de_Impressoes, salve todos os arquivos desta pasta e avise o Celso.')
@@ -349,9 +350,71 @@ def criterios():
     gravar(d, '05_Criterios_de_Aprovacao_da_Virada.docx')
 
 
+# ---------------------------------------------------------------- 06
+def conciliacao():
+    """Roteiro da conciliacao pelo OFX (versao 2.9, etapa 04i5)."""
+    global VERSAO
+    VERSAO = '2.9'
+    d = novo()
+    d.add_heading('SisCMJ – Roteiro de teste da Conciliação bancária (versão 2.9)', 0)
+    d.add_paragraph(f'Para: Renata. Preparado em {DATA_BR}. '
+                    'A versão 2.9 traz a tela Bancos › Conciliação: o sistema lê o extrato do banco (arquivo OFX) e '
+                    'compara cada linha com os pagamentos e recebimentos já lançados. '
+                    'Siga os blocos na ordem; não precisa fazer tudo no mesmo dia. '
+                    'Na coluna da direita escreva "OK" ou o que aconteceu. '
+                    'Os achados continuam no caderno 03_Anotacoes_de_Achados da pasta 30-11-2026.')
+    d.add_heading('Antes de começar', level=1)
+    itens(d, [
+        'Confirme no alto da tela a versão v2.9 e a faixa "AMBIENTE DE TESTE". Clique em v2.9 para ler as novidades.',
+        'O Celso já deixou marcada(s) para conciliar a(s) conta(s) do Sicredi usada(s) no teste, com o parceiro padrão (o próprio banco).',
+        'Use um extrato de um mês que já esteja no teste (até outubro/2026 ou o começo de novembro/2026): os dados do teste vieram do Access de 28/11/2026.',
+        'Os saldos não vão bater (falta o saldo inicial oficial, como explicado no documento 01). Confira as linhas, não o saldo.',
+        'Em qualquer tela, o "?" abre a ajuda. A ajuda da Conciliação explica cada botão.',
+    ])
+    bloco(d, '1. Baixar o extrato do banco', [
+        'No internet banking do Sicredi, abra o extrato da conta, escolha o mês e salve no formato OFX (às vezes aparece como "Money" ou "OFX").',
+        'Guarde o arquivo numa pasta do servidor da CMJ (por exemplo, Documentos\\Extratos). Se baixar no seu computador, peça ajuda ao Celso para copiar pelo AnyViewer.',
+    ], '1')
+    bloco(d, '2. Importar o extrato', [
+        'Abra Bancos › Conciliação e clique em "Importar OFX". Escolha o arquivo.',
+        'Na prévia, confira: a conta foi reconhecida sozinha? O período e a quantidade de linhas estão certos? Clique em Gravar.',
+        'Anote os números que aparecem: quantas linhas foram conciliadas sozinhas, quantas ficaram com sugestão e quantas ficaram sem par.',
+        'Importe o MESMO arquivo outra vez: o sistema deve recusar (arquivo já importado). Confira a mensagem.',
+    ], '2')
+    bloco(d, '3. Conferir as conciliadas sozinhas', [
+        'Filtre por "Conciliadas". Abra pelo menos 5 linhas e confira se o pagamento ou recebimento ligado é mesmo aquele (valor, data, parceiro).',
+        'Se alguma estiver errada, use "Desfazer" com o motivo e anote no caderno de achados.',
+    ], '3')
+    bloco(d, '4. Sugestões', [
+        'Clique em "Aceitar as de alta confiança". Leia a lista, desmarque qualquer uma que não pareça certa e confirme.',
+        'Filtre por "Com sugestão". Abra uma linha, escolha a sugestão certa e clique em Confirmar.',
+        'Numa linha de liquidação de cobrança (o banco credita o total do dia), use "Procurar outros movimentos" e marque as parcelas recebidas que somam o valor da linha.',
+    ], '4')
+    bloco(d, '5. Lançar pela linha (tarifas, IOF, PIX avulso)', [
+        'Filtre por "Sem par". Ache uma tarifa do banco e clique em "Lançar". Confira a ficha (conta do plano, centro de custo, parceiro) e grave.',
+        'Abra Lançamentos › Contas a pagar e confira que a tarifa está lá, já paga. Volte à Conciliação: a linha deve estar conciliada.',
+        'Abra o cartão "Regras de classificação": deve haver uma regra nova aprendida com essa tarifa.',
+        'Se houver outras linhas parecidas, use "Lançar pelas regras": confira a lista e grave só as que estiverem certas.',
+        'Crie uma regra à mão (por exemplo, para o IOF) e veja se ela passa a ser oferecida.',
+    ], '5')
+    bloco(d, '6. Ignorar, desfazer e voltar a pendente', [
+        'Ignore uma linha que não deve entrar no sistema (por exemplo, aplicação automática), informando o motivo.',
+        'Se aparecer uma devolução do banco (saída e volta do mesmo valor), confira que o sistema propõe ignorar as duas juntas.',
+        'Use "Voltar a pendente" numa linha ignorada e "Desfazer" numa conciliada. Confira que voltaram para pendente.',
+    ], '6')
+    bloco(d, '7. Travas e avisos', [
+        'Abra um recebimento já conciliado e tente estornar a baixa: o sistema deve impedir e pedir para desfazer a conciliação antes.',
+        'Abra Bancos › Extrato e saldos: a conta que concilia deve mostrar o aviso de "sem conciliar" quando estiver atrasada.',
+    ], '7')
+    d.add_heading('8. Ao terminar', level=1)
+    d.add_paragraph('Diga ao Celso, numa frase, se a conciliação poupa trabalho em relação ao que você faz hoje, '
+                    'e salve este arquivo. Erros e pedidos vão para o caderno de achados.')
+    gravar(d, '01_Roteiro_Conciliacao_Bancaria_v2.9.docx')
+
+
 if __name__ == '__main__':
     os.makedirs(PASTA, exist_ok=True)
     quais = sys.argv[3].split(',') if len(sys.argv) > 3 else ['01', '02', '03', '04', '05']
-    for q, f in [('01', primeiros_passos), ('02', roteiro), ('03', achados), ('04', questionario), ('05', criterios)]:
+    for q, f in [('01', primeiros_passos), ('02', roteiro), ('03', achados), ('04', questionario), ('05', criterios), ('06', conciliacao)]:
         if q in quais:
             f()
