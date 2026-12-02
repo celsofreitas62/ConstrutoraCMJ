@@ -36,6 +36,9 @@
                       quando o sqlcmd aceita (achado na atualizacao 2.8 -> 2.9 na CMJ).
   v1.3 (02/12/2026) - Etapa 04i5: o teste do -f roda com ErrorActionPreference Continue (no
                       Windows PowerShell 5.1 o stderr do sqlcmd virava erro e parava a atualizacao).
+  v1.4 (02/12/2026) - Etapa 04i5: o MASTER roda pela conexao .NET (a mesma do backup e do sistema),
+                      separado nos GO, como o executor; o go-sqlcmd nao conectava no .\SQL2025
+                      (pipe SQLLocal). O sqlcmd deixa de ser obrigatorio.
 #>
 param(
     [string]$Endereco = '',
@@ -160,8 +163,8 @@ try {
         $Candidatos = @(Join-Path $Pacote 'ferramentas\sqlcmd.exe') + @(Get-ChildItem -Path 'C:\Program Files\Microsoft SQL Server\Client SDK\ODBC\*\Tools\Binn\SQLCMD.EXE', 'C:\Program Files\SqlCmd\sqlcmd.exe' -ErrorAction SilentlyContinue | Sort-Object FullName -Descending | ForEach-Object { $_.FullName })
         $Sqlcmd = $Candidatos | Where-Object { $_ -and (Test-Path -LiteralPath $_) } | Select-Object -First 1
     }
-    if (-not $Sqlcmd) { throw 'Nao achei o sqlcmd neste servidor (nem no pacote, pasta ferramentas). Nada foi alterado. Instale o sqlcmd ou fale com o Celso.' }
-    Write-Host ('sqlcmd: ' + $Sqlcmd)
+    # v1.4: o MASTER nao usa mais o sqlcmd (roda pela conexao .NET); fica so a informacao
+    Write-Host ('sqlcmd: ' + $(if ($Sqlcmd) { $Sqlcmd + ' (nao usado: o MASTER roda pela conexao .NET)' } else { 'nao encontrado (nao precisa)' }))
 
     $SaudeAntes = Saude
     Write-Host ('Saude agora: ' + $(if ($SaudeAntes) { $SaudeAntes.situacao } else { 'sem resposta' }))
@@ -195,24 +198,54 @@ try {
     if ($LASTEXITCODE -ge 8) { throw ('Falha ao guardar o programa atual (robocopy ' + $LASTEXITCODE + ').') }
     Write-Host ('Programa atual guardado em ' + $ProgAnterior)
 
-    Passo '4/8 Banco: MASTER pelo sqlcmd'
+    Passo '4/8 Banco: MASTER'
     $SaidaMaster = Join-Path $PSScriptRoot ('master_' + $Marca + '.txt')
     $MexeuBanco = $true
-    # v1.2: o sqlcmd novo da Microsoft (go-sqlcmd, instalado pelo winget) nao aceita -f e ja le UTF-8
-    # v1.3: com ErrorActionPreference Stop, a recusa do sqlcmd (stderr) viraria erro e pararia tudo
-    $PrefAntes = $ErrorActionPreference
-    $ErrorActionPreference = 'Continue'
-    try { $TesteF = (& $Sqlcmd -f 65001 -? 2>&1 | ForEach-Object { "$_" }) -join "`n" } catch { $TesteF = $_.Exception.Message }
-    finally { $ErrorActionPreference = $PrefAntes }
-    $ArgsCodigo = if ($TesteF -match 'Unknown Option|unknown shorthand flag|unknown flag') { @() } else { @('-f', '65001') }
-    Write-Host ('sqlcmd ' + $(if ($ArgsCodigo.Count -gt 0) { 'classico (-f 65001)' } else { 'novo (go-sqlcmd, UTF-8 direto)' }))
-    & $Sqlcmd -S $Cfg.Instancia -d $Cfg.Banco -E -C -b @ArgsCodigo -I -i $Master -o $SaidaMaster
-    $CodigoMaster = $LASTEXITCODE
-    $TextoMaster = if (Test-Path -LiteralPath $SaidaMaster) { [System.IO.File]::ReadAllText($SaidaMaster, [System.Text.Encoding]::UTF8) } else { '' }
-    $Erros = [regex]::Matches($TextoMaster, 'Msg \d+, Level (1[1-9]|2\d)[^\r\n]*(\r?\n[^\r\n]*){0,2}')
-    if ($CodigoMaster -ne 0 -or $Erros.Count -gt 0) {
-        throw ('O MASTER deu erro (sqlcmd ' + $CodigoMaster + '): ' + $(if ($Erros.Count -gt 0) { $Erros[0].Value.Trim() } else { ($TextoMaster -split "`n" | Select-Object -Last 5) -join ' ' }) + ' | saida completa: ' + $SaidaMaster)
+    # v1.4: o MASTER roda pela mesma conexao .NET do backup (memoria compartilhada, como o sistema),
+    # separado nos GO sozinhos na linha, igual ao executor do notebook. O sqlcmd novo (go-sqlcmd)
+    # nao conecta no .\SQL2025 por memoria compartilhada (achado na CMJ, 02/12/2026).
+    $TextoArq = [System.IO.File]::ReadAllText($Master, [System.Text.Encoding]::UTF8)
+    $LotesM = New-Object System.Collections.Generic.List[object]
+    $AtualM = New-Object System.Text.StringBuilder
+    $IniLoteM = 1; $LinhasM = $TextoArq -split "`r?`n"
+    for ($kM = 0; $kM -lt $LinhasM.Length; $kM++) {
+        if ($LinhasM[$kM] -match '^\s*GO\s*(--.*)?$') {
+            if ($AtualM.ToString().Trim() -ne '') { $LotesM.Add(@($AtualM.ToString(), $IniLoteM)) }
+            [void]$AtualM.Clear(); $IniLoteM = $kM + 2
+        } else { [void]$AtualM.AppendLine($LinhasM[$kM]) }
     }
+    if ($AtualM.ToString().Trim() -ne '') { $LotesM.Add(@($AtualM.ToString(), $IniLoteM)) }
+    $script:SbMaster = New-Object System.Text.StringBuilder
+    $script:ErrosMaster = New-Object System.Collections.Generic.List[string]
+    $ConM = New-Object System.Data.SqlClient.SqlConnection("Server=$($Cfg.Instancia);Database=$($Cfg.Banco);Integrated Security=SSPI;Pooling=false;Application Name=SisCMJ atualizador (MASTER)")
+    $ConM.FireInfoMessageEventOnUserErrors = $true
+    $ConM.add_InfoMessage({
+        param($Origem, $Ev)
+        foreach ($E in $Ev.Errors) {
+            if ($E.Class -gt 10) {
+                $LinM = 'Msg ' + $E.Number + ', Level ' + $E.Class + ', linha ' + ($E.LineNumber + $script:OffsetMaster) + ': ' + $E.Message
+                $script:ErrosMaster.Add($LinM); [void]$script:SbMaster.AppendLine($LinM)
+            } else { [void]$script:SbMaster.AppendLine($E.Message) }
+        }
+    })
+    $nM = 0
+    try {
+        $ConM.Open()
+        foreach ($LoteM in $LotesM) {
+            $nM++; $script:OffsetMaster = [int]$LoteM[1] - 1
+            $Cm = $ConM.CreateCommand(); $Cm.CommandText = $LoteM[0]; $Cm.CommandTimeout = 0
+            try { [void]$Cm.ExecuteNonQuery() }
+            catch { $LinM = 'Msg (lote ' + $nM + ', linha ' + $LoteM[1] + '): ' + $_.Exception.Message; $script:ErrosMaster.Add($LinM); [void]$script:SbMaster.AppendLine($LinM) }
+            if ($script:ErrosMaster.Count -gt 0 -or $ConM.State -ne 'Open') { break }
+        }
+    } catch { $script:ErrosMaster.Add('Conexao: ' + $_.Exception.Message) }
+    finally { $ConM.Close() }
+    [void]$script:SbMaster.AppendLine('Lotes: ' + $nM + ' de ' + $LotesM.Count)
+    [System.IO.File]::WriteAllText($SaidaMaster, $script:SbMaster.ToString(), [System.Text.UTF8Encoding]::new($false))
+    if ($script:ErrosMaster.Count -gt 0) {
+        throw ('O MASTER deu erro: ' + $script:ErrosMaster[0] + ' | saida completa: ' + $SaidaMaster)
+    }
+    Write-Host ('MASTER rodado: ' + $nM + ' lotes')
     if ($EnsaioFalha -eq 'MASTER') { throw 'Falha SIMULADA depois do MASTER (ensaio da volta automatica).' }
     $BancoAgora = [string](Sql $Cfg.Banco 'SELECT SIS.fn_SIS_Versao_Banco()')
     if ($BancoAgora -ne $PkgBanco) { throw ('Depois do MASTER o banco ficou na versao ' + $BancoAgora + ', e o pacote e ' + $PkgBanco + '.') }
