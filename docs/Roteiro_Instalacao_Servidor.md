@@ -11,6 +11,7 @@ Convenções: `[ ]` = marcar quando feito. **⚠️** = ponto em que um erro dá
 1. **Ensaiar toda versão nova na máquina virtual antes de levar à CMJ.** Leva uns 10 minutos com os scripts prontos (como fazer: item 14).
 2. **Pedir IP fixo e rede Privada ao técnico como pré-requisito**, antes de marcar o dia da instalação (item 1). Sem isso, os usuários podem não conseguir entrar no sistema.
 3. **Guardar a chave do BitLocker do servidor junto com a chave da licença.** As duas são as "chaves de casa" do sistema: sem a do BitLocker, uma troca de placa ou de disco pode deixar o banco e os backups ilegíveis; sem a da licença, não se gera licença nova. Lugar: gerenciador de senhas do Celso + cópia no Google Drive dele (como a chave da licença) e uma cópia impressa guardada pela CMJ (item 2).
+4. **A VM do ensaio tem as mesmas ferramentas do servidor** (02/12/2026, achado da 2.9): o servidor da CMJ tem o sqlcmd novo (go-sqlcmd, winget) e a VM tinha o antigo; o `atualizar.ps1` passou nas VMs e falhou na CMJ. Desde a v1.4 o MASTER não usa mais o sqlcmd, mas qualquer mudança no `atualizar.ps1` ou no instalador passa pela VM antes da CMJ.
 
 ---
 
@@ -209,7 +210,7 @@ O que já está decidido e entra no roteiro da virada:
    - confere `/api/saude` (situação ok e as versões novas, até 1 minuto);
    - registra no banco (`SIS.Atualizacao`: versões, tempo fora do ar, resultado e a nota da versão) e faz um backup completo da versão nova.
    - ⚠️ **Se algo falhar** depois de parar o sistema: **volta sozinho** (restaura o backup de segurança, se o MASTER chegou a rodar; recoloca o programa anterior; religa e confere) e termina com **ATUALIZAÇÃO DESFEITA** e o motivo; o aviso vai também por e-mail (`EMAIL_ADMIN_ALERTA`). **ATUALIZAÇÃO COM ERRO** = nem a volta funcionou: o Celso resolve pelo SSMS com o backup de segurança e o `programa_anterior`.
-   - Precisa do **`sqlcmd`** no servidor; sem ele, para antes de mexer em qualquer coisa e avisa (instalar o sqlcmd ou levar no pacote em `ferramentas\sqlcmd.exe`).
+   - **Desde a v1.4 (02/12/2026) o MASTER roda pela conexão .NET** (a mesma do backup e do sistema), separado nos `GO`; **o `sqlcmd` não é mais necessário** (o go-sqlcmd do winget não conecta no `.\SQL2025` por memória compartilhada). A saída do MASTER continua em `instalacao\master_<data>.txt`, com o lote e a linha de um erro.
    - Registro: `instalacao\atualizacao_<data>.log` do pacote (cópia em `C:\ProgramData\SisCMJ\logs`) e a saída do MASTER em `instalacao\master_<data>.txt`.
    - Pelo Terminal (PowerShell) como administrador: entrar na pasta do pacote (`cd C:\SisCMJ_Instalacao\SisCMJ_<versão>_<data>`) e rodar **`.\atualizar.cmd`** (o PowerShell exige o `.\` antes do nome).
    - Ensaio da volta (só na VM): `.\atualizar.cmd -EnsaioFalha MASTER` ou `-EnsaioFalha SAUDE` (ensaiado em 22/11/2026: volta OK).
