@@ -13,6 +13,9 @@
     v1.0 (16/11/2026) - Criação (etapa 03a).
     v1.1 (22/11/2026) - Etapa 04b (P20): DT_EXCLUSAO e USUARIO_EXCLUSAO
                         (lixeira: preenchidas = registro na lixeira).
+    v1.2 (02/12/2026) - Etapa 04i4: ID_PESSOA_PADRAO (parceiro que já vem
+                        escolhido ao lançar uma linha do extrato sem regra,
+                        normalmente o próprio banco, para tarifas e IOF).
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -60,4 +63,8 @@ IF COL_LENGTH(N'BANCO.Conta', N'DT_EXCLUSAO') IS NULL
 GO
 IF COL_LENGTH(N'BANCO.Conta', N'USUARIO_EXCLUSAO') IS NULL
     ALTER TABLE [BANCO].[Conta] ADD USUARIO_EXCLUSAO NVARCHAR(100) NULL;
+GO
+IF COL_LENGTH(N'BANCO.Conta', N'ID_PESSOA_PADRAO') IS NULL
+    ALTER TABLE [BANCO].[Conta] ADD ID_PESSOA_PADRAO INT NULL
+        CONSTRAINT FK_Conta_Pessoa_Padrao FOREIGN KEY REFERENCES [CAD].[Pessoa] (ID_PESSOA);
 GO

@@ -9,6 +9,8 @@
                Permuta escondem banco, agência e conta. Com movimento
                (TEM_MOVIMENTO), empresa, tipo e saldo inicial ficam travados;
                a trava que vale está no BANCO_Conta_Gravar.
+               04i4 (02/12/2026): parceiro padrão na conciliação
+               (ID_PESSOA_PADRAO), escolha com busca.
    ========================================================================== */
 'use strict';
 
@@ -23,6 +25,10 @@ document.addEventListener('DOMContentLoaded', async () => {
   let temMovimento = false;
   let podeEditar = idConta ? acoes.has('ALTERAR') : acoes.has('INCLUIR');
   const carregadas = new Set();
+  const seletorPessoa = Seletor.criar($('seletor-pessoa-padrao'), {
+    tipo: 'PESSOA', rotulo: 'Parceiro padrão na conciliação',
+    aoMudar: () => { sujo = true; }
+  });
 
   // ---------- Abas ----------
   const abas = [...document.querySelectorAll('.aba')];
@@ -107,6 +113,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     $('saldoInicial').value = Util.moeda(c.SALDO_INICIAL);
     $('dtSaldoInicial').value = Util.dataIso(c.DT_SALDO_INICIAL);
     $('concilia').checked = !!c.CONCILIA;
+    await seletorPessoa.definir(c.ID_PESSOA_PADRAO || null);
     $('mostraSaldo').checked = !!c.MOSTRA_SALDO;
     ativo = !!c.ATIVO;
     naLixeira = !!c.NA_LIXEIRA;
@@ -140,7 +147,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   if (naLixeira) podeEditar = false;
   $('botao-gravar').hidden = !podeEditar;
-  if (!podeEditar) for (const el of $('ficha').querySelectorAll('input, select, textarea')) el.disabled = true;
+  if (!podeEditar) { for (const el of $('ficha').querySelectorAll('input, select, textarea')) el.disabled = true; seletorPessoa.habilitar(false); }
   else if (temMovimento) for (const id of ['idEmpresa', 'tipo', 'saldoInicial', 'dtSaldoInicial']) $(id).disabled = true;
   $('ficha').addEventListener('input', () => { sujo = true; });
   $('ficha').addEventListener('change', () => { sujo = true; });
@@ -175,7 +182,8 @@ document.addEventListener('DOMContentLoaded', async () => {
       agencia: $('agencia').value, agenciaDv: $('agenciaDv').value, numero: $('numero').value, numeroDv: $('numeroDv').value,
       limiteCredito: temBanco() ? limite : 0, saldoInicial: saldo, dtSaldoInicial: $('dtSaldoInicial').value || null,
       concilia: temBanco() && $('concilia').checked, mostraSaldo: $('mostraSaldo').checked,
-      contaContabilRef: $('contaContabilRef').value, ordem: $('ordem').value === '' ? 0 : Number($('ordem').value)
+      contaContabilRef: $('contaContabilRef').value, ordem: $('ordem').value === '' ? 0 : Number($('ordem').value),
+      idPessoaPadrao: temBanco() ? (seletorPessoa.valor() || null) : null
     };
     const botao = $('botao-gravar');
     botao.disabled = true;

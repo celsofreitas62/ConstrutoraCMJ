@@ -34,6 +34,10 @@
 //                                                         REABRIR
 //              A importação devolve também qtdConciliadas, qtdSugestoes e
 //              qtdSemPar (conciliação automática das linhas novas).
+//              04i4a (02/12/2026): lançar pela linha (lançamento já baixado
+//              e conciliado, BANCO_Conciliacao_Lancar):
+//                GET  /api/banco/conciliacao/lancar/{idLinha}   ficha
+//                POST /api/banco/conciliacao/lancar[/conferir]
 // =============================================================================
 using System.Globalization;
 using System.Security.Cryptography;
@@ -47,6 +51,11 @@ public sealed record ConciliacaoContaPedido(int? IdConta, string[]? Pares = null
 public sealed record ConciliacaoConfirmarPedido(long? IdExtratoLinha, long[]? Movimentos, string[]? AvisosConfirmados = null);
 
 public sealed record ConciliacaoSituacaoPedido(string? Acao, long[]? Linhas, string? Motivo);
+
+public sealed record ConciliacaoLancarPedido(long? IdExtratoLinha, int? IdPessoa, int? IdCentroCusto, int? IdPlanoConta, int? IdHistoricoPadrao,
+                                             string? Historico, string? Documento, string? Forma, string? Observacao,
+                                             string[]? AvisosConfirmados = null, string? Motivo = null, bool MarcarTipoParceiro = false,
+                                             bool LembrarRegra = true, bool LancarAutomatico = false);
 
 public static class ConciliacaoEndpoints
 {
@@ -63,6 +72,9 @@ public static class ConciliacaoEndpoints
         app.MapPost("/api/banco/conciliacao/confirmar/conferir", (ConciliacaoConfirmarPedido p, HttpContext h, Banco b, ILogger<Program> l) => Confirmar(p, h, b, l, conferir: true));
         app.MapPost("/api/banco/conciliacao/confirmar", (ConciliacaoConfirmarPedido p, HttpContext h, Banco b, ILogger<Program> l) => Confirmar(p, h, b, l, conferir: false));
         app.MapPost("/api/banco/conciliacao/situacao", Situacao);
+        app.MapGet("/api/banco/conciliacao/lancar/{idLinha:long}", LancarObter);
+        app.MapPost("/api/banco/conciliacao/lancar/conferir", (ConciliacaoLancarPedido p, HttpContext h, Banco b, ILogger<Program> l) => Lancar(p, h, b, l, conferir: true));
+        app.MapPost("/api/banco/conciliacao/lancar", (ConciliacaoLancarPedido p, HttpContext h, Banco b, ILogger<Program> l) => Lancar(p, h, b, l, conferir: false));
     }
 
     // ------------------------------------------------------------- consultas
@@ -219,6 +231,59 @@ public static class ConciliacaoEndpoints
             var dados = new { qtdLinhas = linha.Int("QTD_LINHAS"), qtdMovimentos = linha.Int("QTD_MOVIMENTOS") };
             return linha.Bool("SUCESSO") ? Resposta.Ok(dados, linha.Texto("MENSAGEM"))
                                          : Results.Json(new { sucesso = false, tipo = "ATENCAO", mensagem = linha.Texto("MENSAGEM"), dados });
+        });
+
+    // ------------------------------------------------------------- lançar pela linha (04i4)
+    private static Task<IResult> LancarObter(long idLinha, HttpContext http, Banco banco, ILogger<Program> logger) =>
+        Resposta.Rodar(http, banco, logger, async () =>
+        {
+            var usuario = http.Usuario();
+            var linhas = await banco.ExecutarAsync("BANCO.BANCO_Conciliacao_Lancar_Obter", new Dictionary<string, object?>
+            {
+                ["IdUsuario"] = usuario.IdUsuario,
+                ["IdExtratoLinha"] = idLinha
+            }, usuario, http.RequestAborted);
+            return Resposta.Ok(linhas.FirstOrDefault());
+        });
+
+    private static Task<IResult> Lancar(ConciliacaoLancarPedido p, HttpContext http, Banco banco, ILogger<Program> logger, bool conferir) =>
+        Resposta.Rodar(http, banco, logger, async () =>
+        {
+            var usuario = http.Usuario();
+            if (p.IdExtratoLinha is not > 0)
+                return Resposta.Atencao("Escolha a linha do extrato.");
+            var parametros = new Dictionary<string, object?>
+            {
+                ["IdUsuario"] = usuario.IdUsuario,
+                ["IdExtratoLinha"] = p.IdExtratoLinha,
+                ["IdPessoa"] = p.IdPessoa is > 0 ? p.IdPessoa : null,
+                ["IdCentroCusto"] = p.IdCentroCusto is > 0 ? p.IdCentroCusto : null,
+                ["IdPlanoConta"] = p.IdPlanoConta is > 0 ? p.IdPlanoConta : null,
+                ["IdHistoricoPadrao"] = p.IdHistoricoPadrao is > 0 ? p.IdHistoricoPadrao : null,
+                ["Historico"] = Banco.Cortar(p.Historico?.Trim(), 200),
+                ["Documento"] = Banco.Cortar(p.Documento?.Trim() ?? "", 40),
+                ["Forma"] = Banco.Cortar(p.Forma?.Trim().ToUpperInvariant(), 12),
+                ["Observacao"] = Banco.Cortar(p.Observacao?.Trim(), 400),
+                ["AvisosConfirmados"] = Banco.Cortar(string.Join(",", (p.AvisosConfirmados ?? []).Select(a => a.Trim().ToUpperInvariant())), 1000),
+                ["Motivo"] = Banco.Cortar(p.Motivo?.Trim(), 400),
+                ["MarcarTipoParceiro"] = p.MarcarTipoParceiro,
+                ["SomenteConferir"] = conferir
+            };
+            var linha = await banco.ExecutarUmaLinhaAsync("BANCO.BANCO_Conciliacao_Lancar", parametros, usuario, http.RequestAborted);
+            var dados = new
+            {
+                id = linha.Long("ID"),
+                idLancamento = linha.GetValueOrDefault("ID_LANCAMENTO"),
+                idMovimento = linha.GetValueOrDefault("ID_MOVIMENTO"),
+                pendente = linha.Bool("PENDENTE"),
+                avisos = ComoJson(linha.Texto("AVISOS"))
+            };
+            var mensagem = linha.Texto("MENSAGEM");
+            if (!linha.Bool("SUCESSO"))
+                return Results.Json(new { sucesso = false, tipo = linha.Bool("PENDENTE") ? "PENDENTE" : "ATENCAO", mensagem, dados });
+            if (conferir && linha.Bool("PENDENTE"))
+                return Results.Json(new { sucesso = true, tipo = "PENDENTE", mensagem, dados });
+            return Resposta.Ok(dados, mensagem);
         });
 
     // ------------------------------------------------------------- importação

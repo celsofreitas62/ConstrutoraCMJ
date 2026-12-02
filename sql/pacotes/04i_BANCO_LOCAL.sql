@@ -1,13 +1,13 @@
 ﻿/*******************************************************************************
-  Pacote      : 04i - conciliacao pelo OFX: importacao do extrato (conta identificada pelo arquivo, arquivo e linhas repetidos recusados), conciliacao automatica (par unico dos dois lados), confirmar/desfazer/ignorar, aceitar as de alta confianca, devolucao em par, estorno de baixa conciliada travado, tela BANCO_CONCILIACAO e parametros; banco continua 2.8 ate a publicacao
+  Pacote      : 04i - conciliacao pelo OFX: importacao do extrato (conta identificada pelo arquivo, arquivo e linhas repetidos recusados), conciliacao automatica (par unico dos dois lados), confirmar/desfazer/ignorar, aceitar as de alta confianca, devolucao em par, estorno de baixa conciliada travado, lancar pela linha (04i4), tela BANCO_CONCILIACAO e parametros; banco continua 2.8 ate a publicacao
   Banco       : SISTEMACMJ_LOCAL (somente desenvolvimento)
-  Gerado em   : 30/11/2026 pelo Claude, juntando os arquivos de sql/objetos/
+  Gerado em   : 02/12/2026 pelo Claude, juntando os arquivos de sql/objetos/
                 na ordem da regra 59. NÃO EDITAR ESTE ARQUIVO: corrigir o
                 arquivo do objeto e gerar o pacote de novo.
   Pré-requisito: pacotes 02a a p28d já rodados (banco 2.8).
   Como rodar  : SSMS > Arquivo > Abrir > este arquivo > F5.
                 Pode rodar de novo: é idempotente.
-  Depois      : rodar sql/local/04i_Habilitar_Conciliacao_LOCAL.sql, sql/testes/BANCO/04i1_Homologacao_Importar_OFX.sql e 04i2_Homologacao_Conciliacao.sql.
+  Depois      : rodar sql/local/04i_Habilitar_Conciliacao_LOCAL.sql, sql/testes/BANCO/04i1_Homologacao_Importar_OFX.sql, 04i2_Homologacao_Conciliacao.sql e 04i4_Homologacao_Lancar_Regras.sql.
 *******************************************************************************/
 USE [SISTEMACMJ_LOCAL];
 GO
@@ -146,6 +146,115 @@ IF COL_LENGTH(N'BANCO.Extrato_Linha', N'USUARIO_SITUACAO') IS NULL
 GO
 
 -- =============================================================================
+-- Arquivo: sql/objetos/BANCO/BANCO.Conta.sql
+-- =============================================================================
+/*******************************************************************************
+  Objeto      : [BANCO].[Conta]
+  Autor       : Celso de Freitas
+  Refatorado  : Claude
+  Criação     : 16/11/2026
+  Descrição   : Contas da empresa: corrente, poupança, aplicação, CAIXA (dinheiro) e
+                PERMUTA (quitação sem dinheiro). Conta de banco exige o banco; caixa e
+                permuta não. SALDO_INICIAL + DT_SALDO_INICIAL: saldo de abertura.
+                CONCILIA: entra na conciliação; MOSTRA_SALDO: aparece no resumo de
+                saldos e no fluxo de caixa. Dados de cobrança do Sicredi ficam no COBR.
+
+  Changelog:
+    v1.0 (16/11/2026) - Criação (etapa 03a).
+    v1.1 (22/11/2026) - Etapa 04b (P20): DT_EXCLUSAO e USUARIO_EXCLUSAO
+                        (lixeira: preenchidas = registro na lixeira).
+    v1.2 (02/12/2026) - Etapa 04i4: ID_PESSOA_PADRAO (parceiro que já vem
+                        escolhido ao lançar uma linha do extrato sem regra,
+                        normalmente o próprio banco, para tarifas e IOF).
+*******************************************************************************/
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
+IF OBJECT_ID(N'[BANCO].[Conta]', N'U') IS NULL
+BEGIN
+    CREATE TABLE [BANCO].[Conta]
+    (
+        ID_CONTA            INT            IDENTITY(1,1) NOT NULL,
+        ID_EMPRESA          INT            NOT NULL,
+        DESCRICAO           NVARCHAR(60)   NOT NULL,
+        TIPO                VARCHAR(10)    NOT NULL,
+        ID_BANCO            INT            NULL,
+        AGENCIA             VARCHAR(10)    NOT NULL CONSTRAINT DF_Conta_AGENCIA            DEFAULT (''),
+        AGENCIA_DV          VARCHAR(2)     NOT NULL CONSTRAINT DF_Conta_AGENCIA_DV         DEFAULT (''),
+        NUMERO              VARCHAR(20)    NOT NULL CONSTRAINT DF_Conta_NUMERO             DEFAULT (''),
+        NUMERO_DV           VARCHAR(2)     NOT NULL CONSTRAINT DF_Conta_NUMERO_DV          DEFAULT (''),
+        LIMITE_CREDITO      DECIMAL(18,2)  NOT NULL CONSTRAINT DF_Conta_LIMITE_CREDITO     DEFAULT (0),
+        SALDO_INICIAL       DECIMAL(18,2)  NOT NULL CONSTRAINT DF_Conta_SALDO_INICIAL      DEFAULT (0),
+        DT_SALDO_INICIAL    DATE           NULL,
+        CONCILIA            BIT            NOT NULL CONSTRAINT DF_Conta_CONCILIA           DEFAULT (0),
+        MOSTRA_SALDO        BIT            NOT NULL CONSTRAINT DF_Conta_MOSTRA_SALDO       DEFAULT (1),
+        CONTA_CONTABIL_REF  VARCHAR(30)    NOT NULL CONSTRAINT DF_Conta_CONTA_CONTABIL_REF DEFAULT (''),
+        ORDEM               SMALLINT       NOT NULL CONSTRAINT DF_Conta_ORDEM              DEFAULT (0),
+        ATIVO               BIT            NOT NULL CONSTRAINT DF_Conta_ATIVO              DEFAULT (1),
+        CODIGO_ACCESS       INT            NULL,
+        DT_CRIACAO         DATETIME2(0)   NOT NULL CONSTRAINT DF_Conta_DT_CRIACAO      DEFAULT (SYSDATETIME()),
+        USUARIO_CRIACAO    NVARCHAR(100)  NOT NULL CONSTRAINT DF_Conta_USUARIO_CRIACAO DEFAULT (ISNULL(CONVERT(NVARCHAR(100), SESSION_CONTEXT(N'USUARIO')), SUSER_SNAME())),
+        DT_ALTERACAO       DATETIME2(0)   NULL,
+        USUARIO_ALTERACAO  NVARCHAR(100)  NULL,
+        CONSTRAINT PK_Conta               PRIMARY KEY CLUSTERED (ID_CONTA),
+        CONSTRAINT UQ_Conta_DESCRICAO     UNIQUE (ID_EMPRESA, DESCRICAO),
+        CONSTRAINT FK_Conta_Empresa       FOREIGN KEY (ID_EMPRESA) REFERENCES [CAD].[Empresa] (ID_EMPRESA),
+        CONSTRAINT FK_Conta_Banco         FOREIGN KEY (ID_BANCO)   REFERENCES [BANCO].[Banco] (ID_BANCO),
+        CONSTRAINT CK_Conta_TIPO          CHECK (TIPO IN ('CORRENTE', 'POUPANCA', 'APLICACAO', 'CAIXA', 'PERMUTA')),
+        CONSTRAINT CK_Conta_BANCO         CHECK (TIPO IN ('CAIXA', 'PERMUTA') OR ID_BANCO IS NOT NULL),
+        CONSTRAINT CK_Conta_SALDO_INICIAL CHECK (SALDO_INICIAL = 0 OR DT_SALDO_INICIAL IS NOT NULL)
+    );
+END;
+GO
+
+IF COL_LENGTH(N'BANCO.Conta', N'DT_EXCLUSAO') IS NULL
+    ALTER TABLE [BANCO].[Conta] ADD DT_EXCLUSAO DATETIME2(0) NULL;
+GO
+IF COL_LENGTH(N'BANCO.Conta', N'USUARIO_EXCLUSAO') IS NULL
+    ALTER TABLE [BANCO].[Conta] ADD USUARIO_EXCLUSAO NVARCHAR(100) NULL;
+GO
+IF COL_LENGTH(N'BANCO.Conta', N'ID_PESSOA_PADRAO') IS NULL
+    ALTER TABLE [BANCO].[Conta] ADD ID_PESSOA_PADRAO INT NULL
+        CONSTRAINT FK_Conta_Pessoa_Padrao FOREIGN KEY REFERENCES [CAD].[Pessoa] (ID_PESSOA);
+GO
+
+-- =============================================================================
+-- Arquivo: sql/objetos/CAD/Carga_CAD_Auditoria_Triggers.sql
+-- =============================================================================
+/*******************************************************************************
+  Objeto      : triggers de auditoria das tabelas do CAD e do BANCO
+  Autor       : Celso de Freitas
+  Refatorado  : Claude
+  Criação     : 16/11/2026
+  Descrição   : Liga a auditoria (seção 3.7) nas 11 tabelas da etapa 03a, gerando cada
+                trigger com SIS.SIS_Auditoria_Trigger_Gerar (@Criar = 1). Pode rodar de
+                novo: recria as triggers com a estrutura atual das tabelas. No MASTER
+                fica na parte 8 (triggers).
+
+  Changelog:
+    v1.0 (16/11/2026) - Criação (etapa 03a).
+*******************************************************************************/
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
+EXEC SIS.SIS_Auditoria_Trigger_Gerar @Tabela = N'BANCO.Banco',               @Criar = 1;
+EXEC SIS.SIS_Auditoria_Trigger_Gerar @Tabela = N'CAD.Empresa',               @Criar = 1;
+EXEC SIS.SIS_Auditoria_Trigger_Gerar @Tabela = N'BANCO.Conta',               @Criar = 1;
+EXEC SIS.SIS_Auditoria_Trigger_Gerar @Tabela = N'CAD.Centro_Custo',          @Criar = 1;
+EXEC SIS.SIS_Auditoria_Trigger_Gerar @Tabela = N'CAD.Pessoa',                @Criar = 1;
+EXEC SIS.SIS_Auditoria_Trigger_Gerar @Tabela = N'CAD.Pessoa_Contato',        @Criar = 1;
+EXEC SIS.SIS_Auditoria_Trigger_Gerar @Tabela = N'CAD.Pessoa_Vinculo',        @Criar = 1;
+EXEC SIS.SIS_Auditoria_Trigger_Gerar @Tabela = N'CAD.Pessoa_Dado_Bancario',  @Criar = 1;
+EXEC SIS.SIS_Auditoria_Trigger_Gerar @Tabela = N'CAD.Pessoa_Tipo',           @Criar = 1;
+EXEC SIS.SIS_Auditoria_Trigger_Gerar @Tabela = N'CAD.Parceiro_Tipo',         @Criar = 1;
+EXEC SIS.SIS_Auditoria_Trigger_Gerar @Tabela = N'CAD.Plano_Grupo',           @Criar = 1;
+EXEC SIS.SIS_Auditoria_Trigger_Gerar @Tabela = N'CAD.Plano_Subgrupo',        @Criar = 1;
+EXEC SIS.SIS_Auditoria_Trigger_Gerar @Tabela = N'CAD.Plano_Conta',           @Criar = 1;
+GO
+
+-- =============================================================================
 -- Arquivo: sql/objetos/FIN/Carga_FIN_Parametro.sql
 -- =============================================================================
 /*******************************************************************************
@@ -185,6 +294,11 @@ GO
                         BANCO_CONCILIA_AUTOMATICA e
                         BANCO_CONCILIA_ATRASO_DIAS (aviso de conta sem
                         conciliar, sugestão 3 aprovada).
+    v1.7 (02/12/2026) - Etapa 04i4 (lançar pela linha e regras, aprovado pelo
+                        Celso em 02/12/2026): BANCO_LIQUIDACAO_TEXTOS (aviso
+                        de liquidação de cobrança ao lançar pela linha) e
+                        BANCO_REGRA_LANCAR_AUTOMATICO (regras marcadas lançam
+                        sozinhas; nasce N).
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -283,7 +397,11 @@ FROM (VALUES
         ('BANCO_CONCILIA_AUTOMATICA', N'S', 'SN',
          N'Conciliação: conciliar sozinho na importação quando houver um único par possível (N = tudo vira sugestão para o usuário confirmar).', 1, N''),
         ('BANCO_CONCILIA_ATRASO_DIAS', N'7', 'INTEIRO',
-         N'Conciliação: dias com movimento sem conciliar até a conta aparecer como "conciliação atrasada" na tela de saldos. 0 = não avisa.', 1, N'')
+         N'Conciliação: dias com movimento sem conciliar até a conta aparecer como "conciliação atrasada" na tela de saldos. 0 = não avisa.', 1, N''),
+        ('BANCO_LIQUIDACAO_TEXTOS', N'LIQ.COBRANCA,RECEB. COB', 'TEXTO',
+         N'Conciliação: trechos do histórico do extrato (separados por vírgula) que indicam liquidação de cobrança (crédito agrupado das parcelas). Ao lançar uma linha assim, o sistema avisa para usar "Procurar outros movimentos" e não duplicar a receita.', 1, N''),
+        ('BANCO_REGRA_LANCAR_AUTOMATICO', N'N', 'SN',
+         N'Conciliação: S = as regras de classificação marcadas "lançar sozinho" criam o lançamento já baixado e conciliado na importação (só quando não há aviso). N = as regras só sugerem.', 1, N'')
      ) v (CHAVE, VALOR, TIPO, DESCRICAO, NIVEL, OPCOES);
 
 INSERT INTO SIS.Parametro (CHAVE, VALOR, VALOR_PADRAO, TIPO, DESCRICAO, ID_MODULO, EDITAVEL_ADMIN, NIVEL_MINIMO, OPCOES)
@@ -2829,6 +2947,701 @@ BEGIN
             VALUES (@NomeProc, @EtapaAtual, ERROR_NUMBER(), ERROR_MESSAGE(), ERROR_LINE(), SYSDATETIME());
 
         THROW 50001, N'Não foi possível listar os saldos. O erro foi registrado para análise.', 1;
+    END CATCH;
+END;
+GO
+
+-- =============================================================================
+-- Arquivo: sql/objetos/BANCO/BANCO.BANCO_Conta_Gravar.sql
+-- =============================================================================
+/*******************************************************************************
+  Objeto      : [BANCO].[BANCO_Conta_Gravar]
+  Autor       : Celso de Freitas
+  Refatorado  : Claude
+  Criação     : 16/11/2026
+  Descrição   : Inclui (@IdConta NULL) ou altera uma conta da empresa. Conta de banco
+                (corrente, poupança, aplicação) exige banco, agência e número; caixa e
+                permuta não usam banco. Descrição única dentro da empresa. Saldo
+                inicial diferente de zero exige a data.
+                Permissão: INCLUIR ou ALTERAR em BANCO_CONTA. Devolve SUCESSO, MENSAGEM, ID.
+
+  Changelog:
+    v1.0 (16/11/2026) - Criação (etapa 03a).
+    v1.1 (22/11/2026) - Etapa 04b (P20): recusa alterar registro que está na lixeira.
+    v1.2 (25/11/2026) - Etapa 04e: conta com movimento ou baixa não muda de
+                        empresa nem de tipo, e o saldo inicial (valor e data)
+                        fica travado; saldo inicial também não muda quando a data
+                        (atual ou nova) cai em mês fechado da empresa.
+    v1.3 (02/12/2026) - Etapa 04i4: @IdPessoaPadrao (parceiro padrão ao lançar
+                        uma linha do extrato; vazio = nenhum).
+
+  Homologação (LOCAL):
+    -- EXEC BANCO.BANCO_Conta_Gravar @IdUsuario = 2, @IdEmpresa = 1, @Descricao = N'Caixa Construtora', @Tipo = 'CAIXA';
+*******************************************************************************/
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
+CREATE OR ALTER PROCEDURE [BANCO].[BANCO_Conta_Gravar]
+    @IdUsuario         INT,
+    @IdConta           INT           = NULL,
+    @IdEmpresa         INT,
+    @Descricao         NVARCHAR(60),
+    @Tipo              VARCHAR(10),
+    @IdBanco           INT           = NULL,
+    @Agencia           VARCHAR(10)   = NULL,
+    @AgenciaDv         VARCHAR(2)    = NULL,
+    @Numero            VARCHAR(20)   = NULL,
+    @NumeroDv          VARCHAR(2)    = NULL,
+    @LimiteCredito     DECIMAL(18,2) = 0,
+    @SaldoInicial      DECIMAL(18,2) = 0,
+    @DtSaldoInicial    DATE          = NULL,
+    @Concilia          BIT           = 0,
+    @MostraSaldo       BIT           = 1,
+    @ContaContabilRef  VARCHAR(30)   = NULL,
+    @Ordem             SMALLINT      = 0,
+    @IdPessoaPadrao    INT           = NULL
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET XACT_ABORT ON;
+
+    DECLARE @NomeProc   NVARCHAR(128) = N'[BANCO].[BANCO_Conta_Gravar]';
+    DECLARE @EtapaAtual VARCHAR(100)  = 'Validação';
+    DECLARE @Recusa     NVARCHAR(400) = N'';
+    DECLARE @Usuario    NVARCHAR(100);
+
+    BEGIN TRY
+        SET @Descricao        = LTRIM(RTRIM(ISNULL(@Descricao, N'')));
+        SET @Tipo             = UPPER(LTRIM(RTRIM(ISNULL(@Tipo, ''))));
+        SET @Agencia          = CAD.fn_CAD_Somente_Digitos(@Agencia);
+        SET @AgenciaDv        = UPPER(LTRIM(RTRIM(ISNULL(@AgenciaDv, ''))));
+        SET @Numero           = CAD.fn_CAD_Somente_Digitos(@Numero);
+        SET @NumeroDv         = UPPER(LTRIM(RTRIM(ISNULL(@NumeroDv, ''))));
+        SET @LimiteCredito    = ISNULL(@LimiteCredito, 0);
+        SET @SaldoInicial     = ISNULL(@SaldoInicial, 0);
+        SET @Concilia         = ISNULL(@Concilia, 0);
+        SET @MostraSaldo      = ISNULL(@MostraSaldo, 1);
+        SET @ContaContabilRef = LTRIM(RTRIM(ISNULL(@ContaContabilRef, '')));
+        SET @Ordem            = ISNULL(@Ordem, 0);
+        IF @Tipo IN ('CAIXA', 'PERMUTA')
+            SELECT @IdBanco = NULL, @Agencia = '', @AgenciaDv = '', @Numero = '', @NumeroDv = '';
+
+        IF SIS.fn_SIS_Tem_Permissao(@IdUsuario, 'BANCO_CONTA', CASE WHEN @IdConta IS NULL THEN 'INCLUIR' ELSE 'ALTERAR' END) = 0
+            SET @Recusa = N'Você não tem permissão para gravar contas bancárias.';
+        IF @Recusa = N'' AND @IdConta IS NOT NULL AND SIS.fn_SIS_Na_Lixeira(N'BANCO.Conta', @IdConta) = 1
+            SET @Recusa = N'O registro está na lixeira: recupere-o antes de alterar (Sistema › Lixeira).';
+        IF @Recusa = N'' AND @IdConta IS NOT NULL AND NOT EXISTS (SELECT 1 FROM BANCO.Conta c WHERE c.ID_CONTA = @IdConta)
+            SET @Recusa = N'Conta não encontrada.';
+        IF @Recusa = N'' AND NOT EXISTS (SELECT 1 FROM CAD.Empresa e WHERE e.ID_EMPRESA = @IdEmpresa AND e.ATIVO = 1)
+            SET @Recusa = N'Escolha uma empresa ativa como titular da conta.';
+        IF @Recusa = N'' AND @Descricao = N''
+            SET @Recusa = N'Informe a descrição da conta (ex.: Sicredi Orion).';
+        IF @Recusa = N'' AND @Tipo NOT IN ('CORRENTE', 'POUPANCA', 'APLICACAO', 'CAIXA', 'PERMUTA')
+            SET @Recusa = N'Tipo de conta inválido.';
+        IF @Recusa = N'' AND @Tipo NOT IN ('CAIXA', 'PERMUTA')
+           AND NOT EXISTS (SELECT 1 FROM BANCO.Banco b WHERE b.ID_BANCO = @IdBanco AND b.ATIVO = 1)
+            SET @Recusa = N'Escolha o banco da conta.';
+        IF @Recusa = N'' AND @Tipo NOT IN ('CAIXA', 'PERMUTA') AND (@Agencia = '' OR @Numero = '')
+            SET @Recusa = N'Informe a agência e o número da conta.';
+        IF @Recusa = N'' AND @IdPessoaPadrao IS NOT NULL
+           AND NOT EXISTS (SELECT 1 FROM CAD.Pessoa p WHERE p.ID_PESSOA = @IdPessoaPadrao)
+            SET @Recusa = N'Parceiro padrão não encontrado.';
+        IF @Recusa = N'' AND @SaldoInicial <> 0 AND @DtSaldoInicial IS NULL
+            SET @Recusa = N'Informe a data do saldo inicial.';
+        IF @Recusa = N'' AND EXISTS (SELECT 1 FROM BANCO.Conta c WHERE c.ID_EMPRESA = @IdEmpresa AND c.DESCRICAO = @Descricao AND c.ID_CONTA <> ISNULL(@IdConta, 0))
+            SET @Recusa = N'Esta empresa já tem uma conta com esta descrição.';
+        IF @Recusa = N'' AND @IdConta IS NOT NULL
+        BEGIN
+            DECLARE @EmpresaAtual INT, @TipoAtual VARCHAR(10), @SaldoAtual DECIMAL(18,2), @DtSaldoAtual DATE, @TemMovimento BIT = 0;
+            SELECT @EmpresaAtual = c.ID_EMPRESA, @TipoAtual = c.TIPO, @SaldoAtual = c.SALDO_INICIAL, @DtSaldoAtual = c.DT_SALDO_INICIAL
+            FROM BANCO.Conta c WHERE c.ID_CONTA = @IdConta;
+            IF EXISTS (SELECT 1 FROM BANCO.Movimento m WHERE m.ID_CONTA = @IdConta)
+               OR EXISTS (SELECT 1 FROM FIN.Baixa x WHERE x.ID_CONTA = @IdConta)
+                SET @TemMovimento = 1;
+            IF @TemMovimento = 1 AND @EmpresaAtual <> @IdEmpresa
+                SET @Recusa = N'A conta já tem movimento: não pode mudar de empresa. Desative-a e crie uma conta nova na outra empresa.';
+            ELSE IF @TemMovimento = 1 AND @TipoAtual <> @Tipo
+                SET @Recusa = N'A conta já tem movimento: o tipo não pode mudar.';
+            ELSE IF @TemMovimento = 1 AND (@SaldoAtual <> @SaldoInicial OR ISNULL(@DtSaldoAtual, '19000101') <> ISNULL(@DtSaldoInicial, '19000101'))
+                SET @Recusa = N'A conta já tem movimento: o saldo inicial não pode mudar. Para acertar o saldo, faça um lançamento de ajuste.';
+            ELSE IF (@SaldoAtual <> @SaldoInicial OR ISNULL(@DtSaldoAtual, '19000101') <> ISNULL(@DtSaldoInicial, '19000101'))
+                 AND EXISTS (SELECT 1 FROM FIN.Mes_Fechado f
+                             WHERE f.ID_EMPRESA = @EmpresaAtual AND f.FECHADO = 1
+                               AND f.MES IN (DATEFROMPARTS(YEAR(@DtSaldoAtual), MONTH(@DtSaldoAtual), 1),
+                                             DATEFROMPARTS(YEAR(@DtSaldoInicial), MONTH(@DtSaldoInicial), 1)))
+                SET @Recusa = N'O saldo inicial cai num mês fechado: não pode mudar.';
+        END;
+        IF @Recusa <> N''
+        BEGIN
+            SELECT CAST(0 AS BIT) AS SUCESSO, CAST(@Recusa AS NVARCHAR(400)) AS MENSAGEM, @IdConta AS ID;
+            RETURN;
+        END;
+
+        SET @Usuario = SIS.fn_SIS_Usuario_Login(@IdUsuario);
+
+        SET @EtapaAtual = 'Gravação';
+        IF @IdConta IS NULL
+        BEGIN
+            INSERT INTO BANCO.Conta (ID_EMPRESA, DESCRICAO, TIPO, ID_BANCO, AGENCIA, AGENCIA_DV, NUMERO, NUMERO_DV, LIMITE_CREDITO,
+                                     SALDO_INICIAL, DT_SALDO_INICIAL, CONCILIA, MOSTRA_SALDO, CONTA_CONTABIL_REF, ORDEM, ID_PESSOA_PADRAO, USUARIO_CRIACAO)
+            VALUES (@IdEmpresa, @Descricao, @Tipo, @IdBanco, @Agencia, @AgenciaDv, @Numero, @NumeroDv, @LimiteCredito,
+                    @SaldoInicial, @DtSaldoInicial, @Concilia, @MostraSaldo, @ContaContabilRef, @Ordem, @IdPessoaPadrao, @Usuario);
+            SET @IdConta = SCOPE_IDENTITY();
+        END
+        ELSE
+            UPDATE c
+               SET c.ID_EMPRESA = @IdEmpresa, c.DESCRICAO = @Descricao, c.TIPO = @Tipo, c.ID_BANCO = @IdBanco,
+                   c.AGENCIA = @Agencia, c.AGENCIA_DV = @AgenciaDv, c.NUMERO = @Numero, c.NUMERO_DV = @NumeroDv,
+                   c.LIMITE_CREDITO = @LimiteCredito, c.SALDO_INICIAL = @SaldoInicial, c.DT_SALDO_INICIAL = @DtSaldoInicial,
+                   c.CONCILIA = @Concilia, c.MOSTRA_SALDO = @MostraSaldo, c.CONTA_CONTABIL_REF = @ContaContabilRef, c.ORDEM = @Ordem,
+                   c.ID_PESSOA_PADRAO = @IdPessoaPadrao, c.DT_ALTERACAO = SYSDATETIME(), c.USUARIO_ALTERACAO = @Usuario
+            FROM BANCO.Conta c
+            WHERE c.ID_CONTA = @IdConta;
+
+        SELECT CAST(1 AS BIT) AS SUCESSO, CAST(N'Conta gravada.' AS NVARCHAR(400)) AS MENSAGEM, @IdConta AS ID;
+    END TRY
+    BEGIN CATCH
+        IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;
+
+        IF XACT_STATE() <> -1
+            INSERT INTO SIS.Log_Erro (ROTINA, ETAPA, NUMERO_ERRO, MENSAGEM, LINHA, DT_ERRO)
+            VALUES (@NomeProc, @EtapaAtual, ERROR_NUMBER(), ERROR_MESSAGE(), ERROR_LINE(), SYSDATETIME());
+
+        SELECT CAST(0 AS BIT) AS SUCESSO, CAST(N'Não foi possível gravar a conta. O erro foi registrado para análise.' AS NVARCHAR(400)) AS MENSAGEM, @IdConta AS ID;
+    END CATCH;
+END;
+GO
+
+-- =============================================================================
+-- Arquivo: sql/objetos/BANCO/BANCO.BANCO_Conta_Obter.sql
+-- =============================================================================
+/*******************************************************************************
+  Objeto      : [BANCO].[BANCO_Conta_Obter]
+  Autor       : Celso de Freitas
+  Refatorado  : Claude
+  Criação     : 25/11/2026
+  Descrição   : Ficha de uma conta bancária, caixa ou conta de permuta (tela
+                BANCO_CONTA): todos os campos, empresa e banco, se é a conta
+                padrão da empresa, TEM_MOVIMENTO (já há movimento ou baixa: a
+                tela trava empresa, tipo e saldo inicial) e NA_LIXEIRA.
+                Permissão: VER em BANCO_CONTA. Padrão "Listar": THROW 50001.
+
+  Changelog:
+    v1.0 (25/11/2026) - Criação (etapa 04e).
+    v1.1 (02/12/2026) - Etapa 04i4: ID_PESSOA_PADRAO (parceiro padrão ao
+                        lançar uma linha do extrato).
+
+  Homologação (LOCAL):
+    -- EXEC BANCO.BANCO_Conta_Obter @IdUsuario = 2, @IdConta = 1;
+*******************************************************************************/
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
+CREATE OR ALTER PROCEDURE [BANCO].[BANCO_Conta_Obter]
+    @IdUsuario  INT,
+    @IdConta    INT
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET XACT_ABORT ON;
+
+    DECLARE @NomeProc   NVARCHAR(128) = N'[BANCO].[BANCO_Conta_Obter]';
+    DECLARE @EtapaAtual VARCHAR(100)  = 'Permissão';
+
+    BEGIN TRY
+        IF SIS.fn_SIS_Tem_Permissao(@IdUsuario, 'BANCO_CONTA', 'VER') = 0
+            THROW 50001, N'Você não tem permissão para ver as contas bancárias.', 1;
+        IF NOT EXISTS (SELECT 1 FROM BANCO.Conta c WITH (NOLOCK) WHERE c.ID_CONTA = @IdConta)
+            THROW 50001, N'Conta não encontrada.', 1;
+
+        SET @EtapaAtual = 'Consulta';
+        SELECT c.ID_CONTA, c.ID_EMPRESA, e.RAZAO_SOCIAL AS EMPRESA_RAZAO_SOCIAL, e.NOME_FANTASIA AS EMPRESA_NOME_FANTASIA,
+               c.DESCRICAO, c.TIPO, c.ID_BANCO, ISNULL(b.CODIGO, '') AS BANCO_CODIGO, ISNULL(b.NOME, N'') AS BANCO_NOME,
+               c.AGENCIA, c.AGENCIA_DV, c.NUMERO, c.NUMERO_DV, c.LIMITE_CREDITO, c.SALDO_INICIAL, c.DT_SALDO_INICIAL,
+               c.CONCILIA, c.MOSTRA_SALDO, c.CONTA_CONTABIL_REF, c.ORDEM, c.ID_PESSOA_PADRAO,
+               CAST(CASE WHEN e.ID_CONTA_BANCARIA_PADRAO = c.ID_CONTA THEN 1 ELSE 0 END AS BIT) AS PADRAO_DA_EMPRESA,
+               CAST(CASE WHEN EXISTS (SELECT 1 FROM BANCO.Movimento m WITH (NOLOCK) WHERE m.ID_CONTA = c.ID_CONTA)
+                           OR EXISTS (SELECT 1 FROM FIN.Baixa x WITH (NOLOCK) WHERE x.ID_CONTA = c.ID_CONTA)
+                         THEN 1 ELSE 0 END AS BIT) AS TEM_MOVIMENTO,
+               c.ATIVO, CAST(CASE WHEN c.DT_EXCLUSAO IS NULL THEN 0 ELSE 1 END AS BIT) AS NA_LIXEIRA,
+               c.CODIGO_ACCESS, c.DT_CRIACAO, c.USUARIO_CRIACAO, c.DT_ALTERACAO, ISNULL(c.USUARIO_ALTERACAO, N'') AS USUARIO_ALTERACAO
+        FROM BANCO.Conta c WITH (NOLOCK)
+        INNER JOIN CAD.Empresa e WITH (NOLOCK) ON e.ID_EMPRESA = c.ID_EMPRESA
+        LEFT  JOIN BANCO.Banco b WITH (NOLOCK) ON b.ID_BANCO = c.ID_BANCO
+        WHERE c.ID_CONTA = @IdConta;
+    END TRY
+    BEGIN CATCH
+        IF ERROR_NUMBER() = 50001 THROW;
+
+        IF XACT_STATE() <> -1
+            INSERT INTO SIS.Log_Erro (ROTINA, ETAPA, NUMERO_ERRO, MENSAGEM, LINHA, DT_ERRO)
+            VALUES (@NomeProc, @EtapaAtual, ERROR_NUMBER(), ERROR_MESSAGE(), ERROR_LINE(), SYSDATETIME());
+
+        THROW 50001, N'Não foi possível carregar a conta. O erro foi registrado para análise.', 1;
+    END CATCH;
+END;
+GO
+
+-- =============================================================================
+-- Arquivo: sql/objetos/BANCO/BANCO.fn_BANCO_Linha_Sugestao.sql
+-- =============================================================================
+/*******************************************************************************
+  Objeto      : [BANCO].[fn_BANCO_Linha_Sugestao]
+  Autor       : Celso de Freitas
+  Refatorado  : Claude
+  Criação     : 02/12/2026
+  Descrição   : O que o sistema deduz de uma linha do extrato para lançá-la
+                (etapa 04i4, aprovado em 02/12/2026): TIPO do lançamento (P
+                para débito, R para crédito), FORMA de pagamento sugerida pelo
+                tipo da transação e pelo histórico do OFX, e LIQUIDACAO = 1
+                quando o crédito parece liquidação de cobrança (trechos do
+                parâmetro BANCO_LIQUIDACAO_TEXTOS): essas linhas se resolvem
+                por "Procurar outros movimentos", não por lançamento novo.
+                Function em linha (fonte única para a ficha, a lista e a
+                gravação).
+  Changelog:
+    v1.0 (02/12/2026) - Criação (etapa 04i4a).
+  Homologação (LOCAL):
+    -- SELECT TOP 20 l.HISTORICO, s.* FROM BANCO.Extrato_Linha l CROSS APPLY BANCO.fn_BANCO_Linha_Sugestao(l.ID_EXTRATO_LINHA) s;
+*******************************************************************************/
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
+CREATE OR ALTER FUNCTION [BANCO].[fn_BANCO_Linha_Sugestao] (@IdExtratoLinha BIGINT)
+RETURNS TABLE
+AS
+RETURN
+    SELECT l.ID_EXTRATO_LINHA,
+           CAST(CASE WHEN l.VALOR < 0 THEN 'P' ELSE 'R' END AS CHAR(1)) AS TIPO,
+           CAST(CASE WHEN l.TIPO_OFX = 'CHECK' OR h.H LIKE N'%CHEQUE%' THEN 'CHEQUE'
+                     WHEN h.H LIKE N'%PIX%' THEN 'PIX'
+                     WHEN h.H LIKE N'%TED%' THEN 'TED'
+                     WHEN h.H LIKE N'%BOLETO%' OR h.H LIKE N'%COBRANCA%' OR h.H LIKE N'%COB %' THEN 'BOLETO'
+                     WHEN h.H LIKE N'%DINHEIRO%' OR h.H LIKE N'%SAQUE%' THEN 'DINHEIRO'
+                     WHEN l.VALOR < 0 THEN 'DEBITO'
+                     ELSE 'OUTRA' END AS VARCHAR(12)) AS FORMA,
+           CAST(CASE WHEN l.VALOR > 0
+                      AND EXISTS (SELECT 1 FROM STRING_SPLIT(ISNULL(SIS.fn_SIS_Parametro('BANCO_LIQUIDACAO_TEXTOS'), N''), N',') s
+                                  WHERE LTRIM(RTRIM(s.value)) <> N''
+                                    AND h.H LIKE N'%' + UPPER(LTRIM(RTRIM(s.value))) + N'%')
+                     THEN 1 ELSE 0 END AS BIT) AS LIQUIDACAO
+    FROM BANCO.Extrato_Linha l WITH (NOLOCK)
+    CROSS APPLY (SELECT UPPER(l.HISTORICO) AS H) h
+    WHERE l.ID_EXTRATO_LINHA = @IdExtratoLinha;
+GO
+
+-- =============================================================================
+-- Arquivo: sql/objetos/BANCO/BANCO.BANCO_Conciliacao_Lancar_Obter.sql
+-- =============================================================================
+/*******************************************************************************
+  Objeto      : [BANCO].[BANCO_Conciliacao_Lancar_Obter]
+  Autor       : Celso de Freitas
+  Refatorado  : Claude
+  Criação     : 02/12/2026
+  Descrição   : Dados para a ficha "Lançar pela linha" da conciliação (etapa
+                04i4a): a linha do extrato, o tipo (P débito, R crédito), a
+                forma sugerida, o aviso de liquidação de cobrança e o parceiro
+                que já vem escolhido (parceiro padrão da conta,
+                BANCO.Conta.ID_PESSOA_PADRAO). Conta do plano e centro de custo
+                a tela busca pelo padrão do parceiro (FIN_Lancamento_Padroes_Obter).
+                PODE_LANCAR = permissões ALTERAR na conciliação, INCLUIR e
+                BAIXAR em Contas a pagar (débito) ou a receber (crédito).
+                Permissão: VER em BANCO_CONCILIACAO.
+  Changelog:
+    v1.0 (02/12/2026) - Criação (etapa 04i4a).
+  Homologação (LOCAL):
+    -- EXEC BANCO.BANCO_Conciliacao_Lancar_Obter @IdUsuario = 2, @IdExtratoLinha = 1;
+*******************************************************************************/
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
+CREATE OR ALTER PROCEDURE [BANCO].[BANCO_Conciliacao_Lancar_Obter]
+    @IdUsuario       INT,
+    @IdExtratoLinha  BIGINT
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET XACT_ABORT ON;
+
+    DECLARE @NomeProc   NVARCHAR(128) = N'[BANCO].[BANCO_Conciliacao_Lancar_Obter]';
+    DECLARE @EtapaAtual VARCHAR(100)  = 'Permissão';
+
+    BEGIN TRY
+        IF SIS.fn_SIS_Tem_Permissao(@IdUsuario, 'BANCO_CONCILIACAO', 'VER') = 0
+            THROW 50001, N'Você não tem permissão para ver a conciliação.', 1;
+        IF NOT EXISTS (SELECT 1 FROM BANCO.Extrato_Linha l WITH (NOLOCK) WHERE l.ID_EXTRATO_LINHA = @IdExtratoLinha)
+            THROW 50001, N'Linha do extrato não encontrada.', 1;
+
+        SET @EtapaAtual = 'Consulta';
+        SELECT l.ID_EXTRATO_LINHA, l.ID_CONTA, c.DESCRICAO AS CONTA_DESCRICAO, c.ID_EMPRESA,
+               l.DT_LANCAMENTO, l.VALOR, CAST(ABS(l.VALOR) AS DECIMAL(18,2)) AS VALOR_LANCAMENTO,
+               l.TIPO_OFX, l.DOCUMENTO, l.HISTORICO, l.SITUACAO,
+               s.TIPO, s.FORMA, s.LIQUIDACAO,
+               c.ID_PESSOA_PADRAO AS ID_PESSOA,
+               CAST(CASE WHEN c.DT_SALDO_INICIAL IS NOT NULL AND l.DT_LANCAMENTO < c.DT_SALDO_INICIAL THEN 1 ELSE 0 END AS BIT) AS ANTES_SALDO_INICIAL,
+               CAST(CASE WHEN SIS.fn_SIS_Tem_Permissao(@IdUsuario, 'BANCO_CONCILIACAO', 'ALTERAR') = 1
+                          AND SIS.fn_SIS_Tem_Permissao(@IdUsuario, CASE s.TIPO WHEN 'P' THEN 'FIN_PAGAR' ELSE 'FIN_RECEBER' END, 'INCLUIR') = 1
+                          AND SIS.fn_SIS_Tem_Permissao(@IdUsuario, CASE s.TIPO WHEN 'P' THEN 'FIN_PAGAR' ELSE 'FIN_RECEBER' END, 'BAIXAR') = 1
+                         THEN 1 ELSE 0 END AS BIT) AS PODE_LANCAR
+        FROM BANCO.Extrato_Linha l WITH (NOLOCK)
+        INNER JOIN BANCO.Conta c WITH (NOLOCK) ON c.ID_CONTA = l.ID_CONTA
+        CROSS APPLY BANCO.fn_BANCO_Linha_Sugestao(l.ID_EXTRATO_LINHA) s
+        WHERE l.ID_EXTRATO_LINHA = @IdExtratoLinha;
+    END TRY
+    BEGIN CATCH
+        IF ERROR_NUMBER() = 50001 THROW;
+
+        IF XACT_STATE() <> -1
+            INSERT INTO SIS.Log_Erro (ROTINA, ETAPA, NUMERO_ERRO, MENSAGEM, LINHA, DT_ERRO)
+            VALUES (@NomeProc, @EtapaAtual, ERROR_NUMBER(), ERROR_MESSAGE(), ERROR_LINE(), SYSDATETIME());
+
+        THROW 50001, N'Não foi possível carregar a linha do extrato. O erro foi registrado para análise.', 1;
+    END CATCH;
+END;
+GO
+
+-- =============================================================================
+-- Arquivo: sql/objetos/BANCO/BANCO.BANCO_Conciliacao_Lancar.sql
+-- =============================================================================
+/*******************************************************************************
+  Objeto      : [BANCO].[BANCO_Conciliacao_Lancar]
+  Autor       : Celso de Freitas
+  Refatorado  : Claude
+  Criação     : 02/12/2026
+  Descrição   : Lança uma linha do extrato que não tem par no sistema (etapa
+                04i4a, aprovado pelo Celso em 02/12/2026): tarifa, IOF, PIX
+                avulso, rendimento. Numa só transação (tudo-ou-nada):
+                  1) cria o lançamento a pagar (débito) ou a receber
+                     (crédito), parcela única, emissão e vencimento na data
+                     da linha, valor da linha (FIN.FIN_Lancamento_Gravar);
+                  2) baixa a parcela na conta e na data da linha
+                     (FIN.FIN_Baixa_Gravar), que gera o BANCO.Movimento;
+                  3) concilia a linha com esse movimento.
+                As regras do lançamento e da baixa são as das próprias
+                procedures (nada repetido aqui): os avisos e o motivo valem
+                para as duas (mesmos @AvisosConfirmados e @Motivo).
+                Regras desta procedure:
+                  BLOQUEIO  linha não pendente (LINHA_SITUACAO), anterior ao
+                            saldo inicial (ANTES_SALDO_INICIAL);
+                  AVISO     crédito com cara de liquidação de cobrança
+                            (LIQUIDACAO_COBRANCA, parâmetro
+                            BANCO_LIQUIDACAO_TEXTOS: o normal é "Procurar
+                            outros movimentos", para não duplicar a receita);
+                            centro de custo de outra empresa
+                            (CONTA_OUTRA_EMPRESA, o mesmo código da baixa).
+                @SomenteConferir = 1: prévia (regras daqui + prévia do
+                lançamento); as regras da baixa aparecem na gravação: se ela
+                pedir confirmação, nada fica gravado e a resposta volta
+                PENDENTE com os avisos dela.
+                Chama as procedures do FIN por INSERT ... EXEC (o resultado
+                delas não vai para a API); tabelas temporárias com nomes
+                próprios (#Lc*) para não cruzar com as delas. Por isso quem
+                chama de dentro de outra rotina (ou de um teste) não pode
+                usar INSERT ... EXEC nesta: usa @SemResultado = 1 e as
+                saídas @SucessoSaida, @PendenteSaida, @MensagemSaida e
+                @IdLancamentoSaida. Dentro de transação aberta por quem
+                chama, desfaz só o que fez (SAVE TRANSACTION, regra 17).
+                Permissão: ALTERAR em BANCO_CONCILIACAO (e as do FIN: INCLUIR
+                e BAIXAR em Contas a pagar ou a receber).
+                Devolve 1 linha: SUCESSO, MENSAGEM, ID (linha), ID_LANCAMENTO,
+                ID_MOVIMENTO, PENDENTE, AVISOS (JSON: codigo, nivel, mensagem,
+                idReferencia, campo).
+  Changelog:
+    v1.0 (02/12/2026) - Criação (etapa 04i4a).
+  Homologação (LOCAL): ver sql/testes/BANCO/04i4_Homologacao_Lancar_Regras.sql.
+*******************************************************************************/
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
+CREATE OR ALTER PROCEDURE [BANCO].[BANCO_Conciliacao_Lancar]
+    @IdUsuario           INT,
+    @IdExtratoLinha      BIGINT,
+    @IdPessoa            INT             = NULL,
+    @IdCentroCusto       INT             = NULL,
+    @IdPlanoConta        INT             = NULL,
+    @IdHistoricoPadrao   INT             = NULL,
+    @Historico           NVARCHAR(200)   = NULL,
+    @Documento           NVARCHAR(40)    = NULL,
+    @Forma               VARCHAR(12)     = NULL,
+    @Observacao          NVARCHAR(400)   = NULL,
+    @AvisosConfirmados   NVARCHAR(1000)  = NULL,
+    @Motivo              NVARCHAR(400)   = NULL,
+    @MarcarTipoParceiro  BIT             = 0,
+    @SomenteConferir     BIT             = 0,
+    @SemResultado        BIT             = 0,
+    @SucessoSaida        BIT             = NULL OUTPUT,
+    @PendenteSaida       BIT             = NULL OUTPUT,
+    @MensagemSaida       NVARCHAR(400)   = NULL OUTPUT,
+    @IdLancamentoSaida   BIGINT          = NULL OUTPUT
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET XACT_ABORT ON;
+
+    DECLARE @NomeProc     NVARCHAR(128) = N'[BANCO].[BANCO_Conciliacao_Lancar]';
+    DECLARE @EtapaAtual   VARCHAR(100)  = 'Validação';
+    DECLARE @Sucesso      BIT           = 0;
+    DECLARE @Mensagem     NVARCHAR(400) = N'';
+    DECLARE @Usuario      NVARCHAR(100);
+    DECLARE @Avisos       NVARCHAR(MAX) = N'[]';
+    DECLARE @Pendente     BIT = 0;
+    DECLARE @IdConta      INT;
+    DECLARE @IdEmpresaConta INT;
+    DECLARE @Situacao     VARCHAR(10);
+    DECLARE @DtLinha      DATE;
+    DECLARE @ValorLinha   DECIMAL(18,2);
+    DECLARE @Valor        DECIMAL(18,2);
+    DECLARE @DtSaldoIni   DATE;
+    DECLARE @Tipo         CHAR(1);
+    DECLARE @FormaSug     VARCHAR(12);
+    DECLARE @Liquidacao   BIT = 0;
+    DECLARE @HistLinha    NVARCHAR(255);
+    DECLARE @DocLinha     NVARCHAR(40);
+    DECLARE @Parcelas     NVARCHAR(400);
+    DECLARE @Itens        NVARCHAR(400);
+    DECLARE @IdLancamento BIGINT;
+    DECLARE @IdParcela    BIGINT;
+    DECLARE @IdMovimento  BIGINT;
+    DECLARE @Trava        INT;
+    DECLARE @NomeTrava    NVARCHAR(255);
+    DECLARE @Agora        DATETIME2(0) = SYSDATETIME();
+    DECLARE @TranEntrada  INT = @@TRANCOUNT;
+
+    DROP TABLE IF EXISTS #LcRegra; DROP TABLE IF EXISTS #LcLanc; DROP TABLE IF EXISTS #LcBaixa;
+    CREATE TABLE #LcRegra (ORDEM INT IDENTITY(1,1), CODIGO VARCHAR(40) NOT NULL, NIVEL VARCHAR(12) NOT NULL,
+                           MENSAGEM NVARCHAR(400) NOT NULL, ID_REFERENCIA BIGINT NULL, CAMPO VARCHAR(40) NOT NULL DEFAULT (''));
+    CREATE TABLE #LcLanc  (SUCESSO BIT NULL, MENSAGEM NVARCHAR(400) NULL, ID BIGINT NULL, PENDENTE BIT NULL, AVISOS NVARCHAR(MAX) NULL);
+    CREATE TABLE #LcBaixa (SUCESSO BIT NULL, MENSAGEM NVARCHAR(400) NULL, ID BIGINT NULL, ID_MOVIMENTO BIGINT NULL, ID_LOTE BIGINT NULL,
+                           PENDENTE BIT NULL, AVISOS NVARCHAR(MAX) NULL);
+
+    BEGIN TRY
+        SET @AvisosConfirmados = ISNULL(@AvisosConfirmados, N'');
+        SET @Motivo            = LTRIM(RTRIM(ISNULL(@Motivo, N'')));
+        SET @Observacao        = LTRIM(RTRIM(ISNULL(@Observacao, N'')));
+
+        IF SIS.fn_SIS_Tem_Permissao(@IdUsuario, 'BANCO_CONCILIACAO', 'ALTERAR') = 0
+            SET @Mensagem = N'Você não tem permissão para conciliar extratos.';
+
+        SELECT @IdConta = l.ID_CONTA, @Situacao = l.SITUACAO, @DtLinha = l.DT_LANCAMENTO, @ValorLinha = l.VALOR,
+               @HistLinha = l.HISTORICO, @DocLinha = LEFT(l.DOCUMENTO, 40),
+               @IdEmpresaConta = c.ID_EMPRESA, @DtSaldoIni = c.DT_SALDO_INICIAL,
+               @Tipo = s.TIPO, @FormaSug = s.FORMA, @Liquidacao = s.LIQUIDACAO
+        FROM BANCO.Extrato_Linha l
+        INNER JOIN BANCO.Conta c ON c.ID_CONTA = l.ID_CONTA
+        CROSS APPLY BANCO.fn_BANCO_Linha_Sugestao(l.ID_EXTRATO_LINHA) s
+        WHERE l.ID_EXTRATO_LINHA = @IdExtratoLinha;
+        IF @Mensagem = N'' AND @IdConta IS NULL
+            SET @Mensagem = N'Linha do extrato não encontrada.';
+        IF @Mensagem = N'' AND ISNULL(@ValorLinha, 0) = 0
+            SET @Mensagem = N'Linha do extrato com valor zero: ignore-a em vez de lançar.';
+        IF @Mensagem <> N''
+            GOTO Fim;
+
+        SET @Valor     = ABS(@ValorLinha);
+        SET @Historico = LEFT(ISNULL(NULLIF(LTRIM(RTRIM(@Historico)), N''), @HistLinha), 200);
+        SET @Documento = LTRIM(RTRIM(ISNULL(@Documento, @DocLinha)));
+        SET @Forma     = UPPER(ISNULL(NULLIF(LTRIM(RTRIM(@Forma)), ''), @FormaSug));
+        SET @Parcelas  = N'[{"vencimento":"' + CONVERT(NVARCHAR(10), @DtLinha, 23) + N'","valor":' + CONVERT(NVARCHAR(30), @Valor) + N'}]';
+
+        IF @Situacao <> 'PENDENTE'
+            INSERT INTO #LcRegra (CODIGO, NIVEL, MENSAGEM)
+            VALUES ('LINHA_SITUACAO', 'BLOQUEIO', N'Esta linha do extrato não está pendente (' + LOWER(@Situacao) + N').');
+        IF @DtSaldoIni IS NOT NULL AND @DtLinha < @DtSaldoIni
+            INSERT INTO #LcRegra (CODIGO, NIVEL, MENSAGEM)
+            VALUES ('ANTES_SALDO_INICIAL', 'BLOQUEIO', N'A linha é anterior ao saldo inicial da conta (só histórico): não pode ser lançada.');
+        IF @Liquidacao = 1
+            INSERT INTO #LcRegra (CODIGO, NIVEL, MENSAGEM)
+            VALUES ('LIQUIDACAO_COBRANCA', 'AVISO', N'Esta linha parece liquidação de cobrança (o banco credita junto as parcelas recebidas no dia). '
+                    + N'O normal é usar "Procurar outros movimentos" e marcar as baixas das parcelas; lançar aqui pode duplicar a receita.');
+        INSERT INTO #LcRegra (CODIGO, NIVEL, MENSAGEM, CAMPO)
+        SELECT 'CONTA_OUTRA_EMPRESA', 'AVISO', N'O centro de custo é de outra empresa (' + ISNULL(e.NOME_FANTASIA, N'') + N') e a conta é de '
+               + ISNULL(ec.NOME_FANTASIA, N'') + N'. Confira se é isso mesmo.', 'idCentroCusto'
+        FROM CAD.Centro_Custo cc
+        INNER JOIN CAD.Empresa e  ON e.ID_EMPRESA = cc.ID_EMPRESA
+        INNER JOIN CAD.Empresa ec ON ec.ID_EMPRESA = @IdEmpresaConta
+        WHERE cc.ID_CENTRO_CUSTO = @IdCentroCusto AND cc.ID_EMPRESA <> @IdEmpresaConta;
+
+        IF NOT EXISTS (SELECT 1 FROM #LcRegra WHERE NIVEL = 'BLOQUEIO')
+        BEGIN
+            -- prévia do lançamento (as regras dele)
+            SET @EtapaAtual = 'Prévia do lançamento';
+            INSERT INTO #LcLanc (SUCESSO, MENSAGEM, ID, PENDENTE, AVISOS)
+            EXEC FIN.FIN_Lancamento_Gravar @IdUsuario = @IdUsuario, @Tipo = @Tipo, @IdCentroCusto = @IdCentroCusto, @IdPessoa = @IdPessoa,
+                 @IdPlanoConta = @IdPlanoConta, @IdHistoricoPadrao = @IdHistoricoPadrao, @Documento = @Documento,
+                 @DtEmissao = @DtLinha, @DtCompetencia = @DtLinha, @Historico = @Historico, @Observacao = @Observacao,
+                 @ValorTotal = @Valor, @Parcelas = @Parcelas, @AvisosConfirmados = @AvisosConfirmados,
+                 @MotivoRetroativo = @Motivo, @MarcarTipoParceiro = @MarcarTipoParceiro, @SomenteConferir = 1;
+
+            INSERT INTO #LcRegra (CODIGO, NIVEL, MENSAGEM, ID_REFERENCIA, CAMPO)
+            SELECT j.codigo, j.nivel, j.mensagem, j.idReferencia, ISNULL(j.campo, '')
+            FROM #LcLanc x
+            CROSS APPLY OPENJSON(ISNULL(x.AVISOS, N'[]')) WITH (codigo VARCHAR(40) '$.codigo', nivel VARCHAR(12) '$.nivel', mensagem NVARCHAR(400) '$.mensagem',
+                                                              idReferencia BIGINT '$.idReferencia', campo VARCHAR(40) '$.campo') j
+            WHERE NOT EXISTS (SELECT 1 FROM #LcRegra r WHERE r.CODIGO = j.codigo);
+
+            -- recusa sem aviso (campo obrigatório etc.)
+            IF EXISTS (SELECT 1 FROM #LcLanc x WHERE x.SUCESSO = 0 AND x.PENDENTE = 0)
+               AND NOT EXISTS (SELECT 1 FROM #LcRegra WHERE NIVEL = 'BLOQUEIO')
+                INSERT INTO #LcRegra (CODIGO, NIVEL, MENSAGEM)
+                SELECT TOP 1 'LANCAMENTO', 'BLOQUEIO', ISNULL(x.MENSAGEM, N'O lançamento foi recusado.') FROM #LcLanc x;
+        END;
+
+        SET @Avisos = ISNULL((SELECT r.CODIGO AS codigo, r.NIVEL AS nivel, r.MENSAGEM AS mensagem, r.ID_REFERENCIA AS idReferencia, r.CAMPO AS campo
+                              FROM #LcRegra r
+                              ORDER BY CASE r.NIVEL WHEN 'BLOQUEIO' THEN 0 WHEN 'MOTIVO' THEN 1 ELSE 2 END, r.ORDEM
+                              FOR JSON PATH, INCLUDE_NULL_VALUES), N'[]');
+
+        IF EXISTS (SELECT 1 FROM #LcRegra WHERE NIVEL = 'BLOQUEIO')
+        BEGIN
+            SELECT TOP 1 @Mensagem = r.MENSAGEM FROM #LcRegra r WHERE r.NIVEL = 'BLOQUEIO' ORDER BY r.ORDEM;
+            GOTO Fim;
+        END;
+
+        IF (EXISTS (SELECT 1 FROM #LcRegra WHERE NIVEL = 'MOTIVO') AND LEN(@Motivo) < 5)
+           OR EXISTS (SELECT 1 FROM #LcRegra r WHERE r.NIVEL = 'AVISO'
+                        AND NOT EXISTS (SELECT 1 FROM STRING_SPLIT(@AvisosConfirmados, N',') s WHERE LTRIM(RTRIM(s.value)) = r.CODIGO))
+            SET @Pendente = 1;
+
+        IF @SomenteConferir = 1 OR @Pendente = 1
+        BEGIN
+            SET @Sucesso  = @SomenteConferir;
+            SET @Mensagem = CASE WHEN @Pendente = 0 THEN N'Pronto para lançar.'
+                                 WHEN EXISTS (SELECT 1 FROM #LcRegra WHERE NIVEL = 'MOTIVO') AND LEN(@Motivo) < 5
+                                      THEN N'Data fora da trava de datas: informe o motivo para gravar.'
+                                 ELSE N'Confira os avisos antes de lançar.' END;
+            GOTO Fim;
+        END;
+
+        ---------------------------------------------------------------------
+        -- Gravação (tudo-ou-nada)
+        ---------------------------------------------------------------------
+        SET @EtapaAtual = 'Gravação';
+        SET @Usuario   = ISNULL(SIS.fn_SIS_Usuario_Login(@IdUsuario), N'sistema');
+        SET @NomeTrava = N'BANCO_CONCILIACAO_' + CONVERT(NVARCHAR(12), @IdConta);
+        DELETE FROM #LcLanc;
+
+        IF @TranEntrada = 0 BEGIN TRANSACTION; ELSE SAVE TRANSACTION LcLancar;
+
+        EXEC @Trava = sys.sp_getapplock @Resource = @NomeTrava, @LockMode = 'Exclusive', @LockOwner = 'Transaction', @LockTimeout = 10000;
+        IF @Trava < 0
+        BEGIN
+            IF @TranEntrada = 0 ROLLBACK TRANSACTION; ELSE ROLLBACK TRANSACTION LcLancar;
+            SET @Mensagem = N'Outra pessoa está conciliando esta conta agora. Tente de novo em alguns segundos.';
+            GOTO Fim;
+        END;
+
+        IF NOT EXISTS (SELECT 1 FROM BANCO.Extrato_Linha l WITH (UPDLOCK, HOLDLOCK) WHERE l.ID_EXTRATO_LINHA = @IdExtratoLinha AND l.SITUACAO = 'PENDENTE')
+        BEGIN
+            IF @TranEntrada = 0 ROLLBACK TRANSACTION; ELSE ROLLBACK TRANSACTION LcLancar;
+            SET @Mensagem = N'Esta linha acabou de ser alterada por outra pessoa. Atualize a tela.';
+            GOTO Fim;
+        END;
+
+        SET @EtapaAtual = 'Gravação do lançamento';
+        INSERT INTO #LcLanc (SUCESSO, MENSAGEM, ID, PENDENTE, AVISOS)
+        EXEC FIN.FIN_Lancamento_Gravar @IdUsuario = @IdUsuario, @Tipo = @Tipo, @IdCentroCusto = @IdCentroCusto, @IdPessoa = @IdPessoa,
+             @IdPlanoConta = @IdPlanoConta, @IdHistoricoPadrao = @IdHistoricoPadrao, @Documento = @Documento,
+             @DtEmissao = @DtLinha, @DtCompetencia = @DtLinha, @Historico = @Historico, @Observacao = @Observacao,
+             @ValorTotal = @Valor, @Parcelas = @Parcelas, @AvisosConfirmados = @AvisosConfirmados,
+             @MotivoRetroativo = @Motivo, @MarcarTipoParceiro = @MarcarTipoParceiro, @SomenteConferir = 0;
+
+        SELECT TOP 1 @IdLancamento = x.ID FROM #LcLanc x WHERE x.SUCESSO = 1;
+        IF @IdLancamento IS NULL
+        BEGIN
+            IF @TranEntrada = 0 ROLLBACK TRANSACTION; ELSE ROLLBACK TRANSACTION LcLancar;
+            SELECT TOP 1 @Mensagem = ISNULL(x.MENSAGEM, N'O lançamento foi recusado.'), @Pendente = ISNULL(x.PENDENTE, 0),
+                         @Avisos = ISNULL(NULLIF(x.AVISOS, N'[]'), @Avisos)
+            FROM #LcLanc x;
+            GOTO Fim;
+        END;
+
+        SELECT @IdParcela = p.ID_PARCELA FROM FIN.Parcela p WHERE p.ID_LANCAMENTO = @IdLancamento;
+        SET @Itens = N'[{"idParcela":' + CONVERT(NVARCHAR(20), @IdParcela) + N',"principal":' + CONVERT(NVARCHAR(30), @Valor) + N'}]';
+
+        SET @EtapaAtual = 'Gravação da baixa';
+        INSERT INTO #LcBaixa (SUCESSO, MENSAGEM, ID, ID_MOVIMENTO, ID_LOTE, PENDENTE, AVISOS)
+        EXEC FIN.FIN_Baixa_Gravar @IdUsuario = @IdUsuario, @DtPagamento = @DtLinha, @IdConta = @IdConta, @Forma = @Forma,
+             @Itens = @Itens, @Documento = @Documento, @Observacao = N'Lançado pela conciliação do extrato.',
+             @AvisosConfirmados = @AvisosConfirmados, @Motivo = @Motivo, @SomenteConferir = 0;
+
+        SELECT TOP 1 @IdMovimento = x.ID_MOVIMENTO FROM #LcBaixa x WHERE x.SUCESSO = 1;
+        IF @IdMovimento IS NULL
+        BEGIN
+            IF @TranEntrada = 0 ROLLBACK TRANSACTION; ELSE ROLLBACK TRANSACTION LcLancar;
+            SELECT TOP 1 @Mensagem = ISNULL(x.MENSAGEM, N'A baixa foi recusada.'), @Pendente = ISNULL(x.PENDENTE, 0)
+            FROM #LcBaixa x;
+            -- junta os avisos da baixa aos daqui, para a tela pedir a confirmação de todos
+            INSERT INTO #LcRegra (CODIGO, NIVEL, MENSAGEM, ID_REFERENCIA, CAMPO)
+            SELECT j.codigo, j.nivel, j.mensagem, j.idReferencia, ISNULL(j.campo, '')
+            FROM #LcBaixa x
+            CROSS APPLY OPENJSON(ISNULL(x.AVISOS, N'[]')) WITH (codigo VARCHAR(40) '$.codigo', nivel VARCHAR(12) '$.nivel', mensagem NVARCHAR(400) '$.mensagem',
+                                                              idReferencia BIGINT '$.idReferencia', campo VARCHAR(40) '$.campo') j
+            WHERE NOT EXISTS (SELECT 1 FROM #LcRegra r WHERE r.CODIGO = j.codigo);
+            SET @Avisos = ISNULL((SELECT r.CODIGO AS codigo, r.NIVEL AS nivel, r.MENSAGEM AS mensagem, r.ID_REFERENCIA AS idReferencia, r.CAMPO AS campo
+                                  FROM #LcRegra r
+                                  ORDER BY CASE r.NIVEL WHEN 'BLOQUEIO' THEN 0 WHEN 'MOTIVO' THEN 1 ELSE 2 END, r.ORDEM
+                                  FOR JSON PATH, INCLUDE_NULL_VALUES), N'[]');
+            SET @IdLancamento = NULL;
+            GOTO Fim;
+        END;
+
+        SET @EtapaAtual = 'Conciliação';
+        UPDATE l
+        SET l.SITUACAO = 'CONCILIADA', l.MOTIVO = N'Lançada pela conciliação (lançamento ' + CONVERT(NVARCHAR(20), @IdLancamento) + N').',
+            l.DT_SITUACAO = @Agora, l.USUARIO_SITUACAO = @Usuario, l.DT_ALTERACAO = @Agora, l.USUARIO_ALTERACAO = @Usuario
+        FROM BANCO.Extrato_Linha l
+        WHERE l.ID_EXTRATO_LINHA = @IdExtratoLinha AND l.SITUACAO = 'PENDENTE';
+
+        UPDATE m
+        SET m.CONCILIADO = 1, m.ID_EXTRATO_LINHA = @IdExtratoLinha, m.DT_ALTERACAO = @Agora, m.USUARIO_ALTERACAO = @Usuario
+        FROM BANCO.Movimento m
+        WHERE m.ID_MOVIMENTO = @IdMovimento AND m.CONCILIADO = 0;
+
+        IF @@ROWCOUNT <> 1 OR (SELECT m.VALOR FROM BANCO.Movimento m WHERE m.ID_MOVIMENTO = @IdMovimento) <> @ValorLinha
+        BEGIN
+            IF @TranEntrada = 0 ROLLBACK TRANSACTION; ELSE ROLLBACK TRANSACTION LcLancar;
+            SET @Mensagem = N'O movimento gerado não bate com a linha do extrato. Nada foi gravado.';
+            SET @IdLancamento = NULL;
+            GOTO Fim;
+        END;
+
+        INSERT INTO SIS.Aviso_Confirmado (TABELA, ID_REGISTRO, CODIGO_REGRA, NIVEL, MENSAGEM, MOTIVO, ID_REFERENCIA, ID_USUARIO, USUARIO_CRIACAO)
+        SELECT N'BANCO.Extrato_Linha', @IdExtratoLinha, r.CODIGO, r.NIVEL, r.MENSAGEM, N'', r.ID_REFERENCIA, @IdUsuario, @Usuario
+        FROM #LcRegra r WHERE r.CODIGO IN ('LIQUIDACAO_COBRANCA');
+
+        IF @TranEntrada = 0 COMMIT TRANSACTION;
+
+        SET @Sucesso  = 1;
+        SET @Mensagem = N'Linha lançada e conciliada.';
+
+Fim:
+        SELECT @SucessoSaida = @Sucesso, @PendenteSaida = @Pendente, @MensagemSaida = @Mensagem, @IdLancamentoSaida = @IdLancamento;
+        IF @SemResultado = 0
+        SELECT @Sucesso AS SUCESSO, CAST(@Mensagem AS NVARCHAR(400)) AS MENSAGEM, CAST(@IdExtratoLinha AS BIGINT) AS ID,
+               CAST(@IdLancamento AS BIGINT) AS ID_LANCAMENTO, CAST(@IdMovimento AS BIGINT) AS ID_MOVIMENTO,
+               @Pendente AS PENDENTE, CAST(@Avisos AS NVARCHAR(MAX)) AS AVISOS;
+
+        DROP TABLE IF EXISTS #LcRegra; DROP TABLE IF EXISTS #LcLanc; DROP TABLE IF EXISTS #LcBaixa;
+    END TRY
+    BEGIN CATCH
+        IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;
+        SELECT @SucessoSaida = 0, @PendenteSaida = 0, @MensagemSaida = N'Não foi possível lançar a linha. O erro foi registrado para análise.', @IdLancamentoSaida = NULL;
+
+        IF XACT_STATE() <> -1
+            INSERT INTO SIS.Log_Erro (ROTINA, ETAPA, NUMERO_ERRO, MENSAGEM, LINHA, DT_ERRO)
+            VALUES (@NomeProc, @EtapaAtual, ERROR_NUMBER(), ERROR_MESSAGE(), ERROR_LINE(), SYSDATETIME());
+
+        DROP TABLE IF EXISTS #LcRegra; DROP TABLE IF EXISTS #LcLanc; DROP TABLE IF EXISTS #LcBaixa;
+
+        IF @SemResultado = 0
+        SELECT CAST(0 AS BIT) AS SUCESSO, CAST(N'Não foi possível lançar a linha. O erro foi registrado para análise.' AS NVARCHAR(400)) AS MENSAGEM,
+               CAST(@IdExtratoLinha AS BIGINT) AS ID, CAST(NULL AS BIGINT) AS ID_LANCAMENTO, CAST(NULL AS BIGINT) AS ID_MOVIMENTO,
+               CAST(0 AS BIT) AS PENDENTE, CAST(N'[]' AS NVARCHAR(MAX)) AS AVISOS;
     END CATCH;
 END;
 GO

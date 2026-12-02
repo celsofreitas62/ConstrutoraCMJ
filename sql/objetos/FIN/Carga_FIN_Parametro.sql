@@ -35,6 +35,11 @@
                         BANCO_CONCILIA_AUTOMATICA e
                         BANCO_CONCILIA_ATRASO_DIAS (aviso de conta sem
                         conciliar, sugestão 3 aprovada).
+    v1.7 (02/12/2026) - Etapa 04i4 (lançar pela linha e regras, aprovado pelo
+                        Celso em 02/12/2026): BANCO_LIQUIDACAO_TEXTOS (aviso
+                        de liquidação de cobrança ao lançar pela linha) e
+                        BANCO_REGRA_LANCAR_AUTOMATICO (regras marcadas lançam
+                        sozinhas; nasce N).
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -133,7 +138,11 @@ FROM (VALUES
         ('BANCO_CONCILIA_AUTOMATICA', N'S', 'SN',
          N'Conciliação: conciliar sozinho na importação quando houver um único par possível (N = tudo vira sugestão para o usuário confirmar).', 1, N''),
         ('BANCO_CONCILIA_ATRASO_DIAS', N'7', 'INTEIRO',
-         N'Conciliação: dias com movimento sem conciliar até a conta aparecer como "conciliação atrasada" na tela de saldos. 0 = não avisa.', 1, N'')
+         N'Conciliação: dias com movimento sem conciliar até a conta aparecer como "conciliação atrasada" na tela de saldos. 0 = não avisa.', 1, N''),
+        ('BANCO_LIQUIDACAO_TEXTOS', N'LIQ.COBRANCA,RECEB. COB', 'TEXTO',
+         N'Conciliação: trechos do histórico do extrato (separados por vírgula) que indicam liquidação de cobrança (crédito agrupado das parcelas). Ao lançar uma linha assim, o sistema avisa para usar "Procurar outros movimentos" e não duplicar a receita.', 1, N''),
+        ('BANCO_REGRA_LANCAR_AUTOMATICO', N'N', 'SN',
+         N'Conciliação: S = as regras de classificação marcadas "lançar sozinho" criam o lançamento já baixado e conciliado na importação (só quando não há aviso). N = as regras só sugerem.', 1, N'')
      ) v (CHAVE, VALOR, TIPO, DESCRICAO, NIVEL, OPCOES);
 
 INSERT INTO SIS.Parametro (CHAVE, VALOR, VALOR_PADRAO, TIPO, DESCRICAO, ID_MODULO, EDITAVEL_ADMIN, NIVEL_MINIMO, OPCOES)

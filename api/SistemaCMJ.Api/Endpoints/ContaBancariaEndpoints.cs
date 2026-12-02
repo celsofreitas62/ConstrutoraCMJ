@@ -31,7 +31,8 @@ public sealed record ContaBancariaPedido(
     bool Concilia,
     bool MostraSaldo,
     string? ContaContabilRef,
-    short? Ordem);
+    short? Ordem,
+    int? IdPessoaPadrao = null);
 
 public sealed record BancoPedido(int? IdBanco, string? Codigo, string? Ispb, string? Nome, bool Ativo = true);
 
@@ -101,7 +102,8 @@ public static class ContaBancariaEndpoints
                 ["Concilia"] = p.Concilia,
                 ["MostraSaldo"] = p.MostraSaldo,
                 ["ContaContabilRef"] = Banco.Cortar(p.ContaContabilRef?.Trim(), 30),
-                ["Ordem"] = p.Ordem ?? (short)0
+                ["Ordem"] = p.Ordem ?? (short)0,
+                ["IdPessoaPadrao"] = p.IdPessoaPadrao is > 0 ? p.IdPessoaPadrao : null
             }, usuario, http.RequestAborted);
             return Resposta.DeGravacao(resultado);
         });

@@ -12,6 +12,7 @@
   <script src="/js/historico.js" defer></script>
   <script src="/js/anexos.js" defer></script>
   <script src="/js/cad/rotulos.js" defer></script>
+  <script src="/js/seletor.js" defer></script>
   <script src="/js/banco/conta.js" defer></script>
 </head>
 <body data-tela="banco/conta.html" data-menu="banco/contas.html" data-ajuda="banco-conta" data-exige-tela>
@@ -93,6 +94,7 @@
               <label data-dica="Posição da conta nas listas de escolha e no resumo de saldos (menor aparece primeiro)." class="campo">Ordem
                 <input id="ordem" type="number" min="0" max="999">
               </label>
+              <div class="campo s-2 so-banco" data-dica="Parceiro que já vem escolhido ao lançar uma linha do extrato que ainda não tem regra (Bancos › Conciliação), normalmente o próprio banco, para tarifas, IOF e juros. Opcional.">Parceiro padrão na conciliação<div id="seletor-pessoa-padrao"></div></div>
               <div class="campo s-4 marcacoes">
                 <label data-dica="Marque se esta conta vai ser conciliada com o extrato do banco (arquivo OFX)." class="marcacao so-banco"><input type="checkbox" id="concilia"> Concilia pelo extrato (OFX)</label>
                 <label data-dica="Desmarque para a conta não aparecer no resumo de saldos da tela inicial (ex.: contas encerradas ou de controle)." class="marcacao"><input type="checkbox" id="mostraSaldo" checked> Mostra o saldo no resumo</label>

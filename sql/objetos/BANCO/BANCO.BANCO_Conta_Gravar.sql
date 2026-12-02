@@ -16,6 +16,8 @@
                         empresa nem de tipo, e o saldo inicial (valor e data)
                         fica travado; saldo inicial também não muda quando a data
                         (atual ou nova) cai em mês fechado da empresa.
+    v1.3 (02/12/2026) - Etapa 04i4: @IdPessoaPadrao (parceiro padrão ao lançar
+                        uma linha do extrato; vazio = nenhum).
 
   Homologação (LOCAL):
     -- EXEC BANCO.BANCO_Conta_Gravar @IdUsuario = 2, @IdEmpresa = 1, @Descricao = N'Caixa Construtora', @Tipo = 'CAIXA';
@@ -41,7 +43,8 @@ CREATE OR ALTER PROCEDURE [BANCO].[BANCO_Conta_Gravar]
     @Concilia          BIT           = 0,
     @MostraSaldo       BIT           = 1,
     @ContaContabilRef  VARCHAR(30)   = NULL,
-    @Ordem             SMALLINT      = 0
+    @Ordem             SMALLINT      = 0,
+    @IdPessoaPadrao    INT           = NULL
 AS
 BEGIN
     SET NOCOUNT ON;
@@ -85,6 +88,9 @@ BEGIN
             SET @Recusa = N'Escolha o banco da conta.';
         IF @Recusa = N'' AND @Tipo NOT IN ('CAIXA', 'PERMUTA') AND (@Agencia = '' OR @Numero = '')
             SET @Recusa = N'Informe a agência e o número da conta.';
+        IF @Recusa = N'' AND @IdPessoaPadrao IS NOT NULL
+           AND NOT EXISTS (SELECT 1 FROM CAD.Pessoa p WHERE p.ID_PESSOA = @IdPessoaPadrao)
+            SET @Recusa = N'Parceiro padrão não encontrado.';
         IF @Recusa = N'' AND @SaldoInicial <> 0 AND @DtSaldoInicial IS NULL
             SET @Recusa = N'Informe a data do saldo inicial.';
         IF @Recusa = N'' AND EXISTS (SELECT 1 FROM BANCO.Conta c WHERE c.ID_EMPRESA = @IdEmpresa AND c.DESCRICAO = @Descricao AND c.ID_CONTA <> ISNULL(@IdConta, 0))
@@ -122,9 +128,9 @@ BEGIN
         IF @IdConta IS NULL
         BEGIN
             INSERT INTO BANCO.Conta (ID_EMPRESA, DESCRICAO, TIPO, ID_BANCO, AGENCIA, AGENCIA_DV, NUMERO, NUMERO_DV, LIMITE_CREDITO,
-                                     SALDO_INICIAL, DT_SALDO_INICIAL, CONCILIA, MOSTRA_SALDO, CONTA_CONTABIL_REF, ORDEM, USUARIO_CRIACAO)
+                                     SALDO_INICIAL, DT_SALDO_INICIAL, CONCILIA, MOSTRA_SALDO, CONTA_CONTABIL_REF, ORDEM, ID_PESSOA_PADRAO, USUARIO_CRIACAO)
             VALUES (@IdEmpresa, @Descricao, @Tipo, @IdBanco, @Agencia, @AgenciaDv, @Numero, @NumeroDv, @LimiteCredito,
-                    @SaldoInicial, @DtSaldoInicial, @Concilia, @MostraSaldo, @ContaContabilRef, @Ordem, @Usuario);
+                    @SaldoInicial, @DtSaldoInicial, @Concilia, @MostraSaldo, @ContaContabilRef, @Ordem, @IdPessoaPadrao, @Usuario);
             SET @IdConta = SCOPE_IDENTITY();
         END
         ELSE
@@ -133,7 +139,7 @@ BEGIN
                    c.AGENCIA = @Agencia, c.AGENCIA_DV = @AgenciaDv, c.NUMERO = @Numero, c.NUMERO_DV = @NumeroDv,
                    c.LIMITE_CREDITO = @LimiteCredito, c.SALDO_INICIAL = @SaldoInicial, c.DT_SALDO_INICIAL = @DtSaldoInicial,
                    c.CONCILIA = @Concilia, c.MOSTRA_SALDO = @MostraSaldo, c.CONTA_CONTABIL_REF = @ContaContabilRef, c.ORDEM = @Ordem,
-                   c.DT_ALTERACAO = SYSDATETIME(), c.USUARIO_ALTERACAO = @Usuario
+                   c.ID_PESSOA_PADRAO = @IdPessoaPadrao, c.DT_ALTERACAO = SYSDATETIME(), c.USUARIO_ALTERACAO = @Usuario
             FROM BANCO.Conta c
             WHERE c.ID_CONTA = @IdConta;
 
