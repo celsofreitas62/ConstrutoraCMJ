@@ -14,6 +14,11 @@
                um ou mais movimentos (sugestões ou escolher outros, soma na hora)
                e aceitar as de alta confiança. 04i3d2: desfazer (conciliada), ignorar
                (pendente; devolução em par ignora as duas) e voltar a pendente.
+               04i4 (02/12/2026): "Lançar" na linha pendente (ficha com parceiro,
+               centro, conta do plano, histórico, forma; preenchida pela regra
+               de classificação; aprende a regra), "Lançar pelas regras" (várias
+               linhas de uma vez, prévia antes) e o cartão "Regras de
+               classificação" (lista, nova, alterar, desativar, excluir).
                Endereço: ?conta=ID[&de=aaaa-mm-dd&ate=aaaa-mm-dd].
    ========================================================================== */
 'use strict';
@@ -29,6 +34,10 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   $('exportar').hidden = !acoes.has('EXPORTAR');
   const podeAlterar = acoes.has('ALTERAR');
+  $('lancar-regras').hidden = !podeAlterar;
+  $('nova-regra').hidden = !acoes.has('INCLUIR');
+  const FORMAS = [['', 'A sugerida pelo extrato'], ['PIX', 'PIX'], ['BOLETO', 'Boleto'], ['TED', 'TED'], ['DOC', 'DOC'], ['DEBITO', 'Débito em conta'],
+    ['DINHEIRO', 'Dinheiro'], ['CHEQUE', 'Cheque'], ['CARTAO', 'Cartão'], ['OUTRA', 'Outra']];
   $('link-extrato').hidden = !Layout.acoesDe('banco/extrato.html').has('VER');
 
   // ------------------------------------------------------------ datas e filtros
@@ -48,7 +57,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     } catch { /* sem armazenamento: só não lembra os filtros */ }
   };
 
-  const seletor = Seletor.criar($('seletor-conta'), { tipo: 'CONTA', rotulo: 'Conta a conciliar', aoMudar: () => carregar() });
+  const seletor = Seletor.criar($('seletor-conta'), { tipo: 'CONTA', rotulo: 'Conta a conciliar', aoMudar: () => { carregar(); if (!$('cartao-regras').hidden) carregarRegras(); } });
 
   // ------------------------------------------------------------ resumo
   const classeValor = (v) => 'contador-valor' + (Number(v) < 0 ? ' valor-negativo' : '');
@@ -118,7 +127,10 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
     if (l.SITUACAO === 'PENDENTE') {
       const ss = lista(l.SUGESTOES);
-      return ss.length ? descMov(ss[0]) : '';
+      if (ss.length) return descMov(ss[0]);
+      if (l.ID_REGRA) return 'Regra: ' + l.REGRA_RESUMO + (l.REGRA_AUTOMATICA ? ' (lança sozinha)' : '');
+      if (l.LIQUIDACAO) return 'Parece liquidação de cobrança: use "Procurar outros movimentos"';
+      return '';
     }
     return '';
   }
@@ -154,11 +166,19 @@ document.addEventListener('DOMContentLoaded', async () => {
         b1.addEventListener('click', (e) => { e.stopPropagation(); escolherMovimentos(l, itens.map(paraMovimento)); });
         barra.append(b1);
       }
-      const b2 = Util.el('button', 'botao botao-pequeno', 'Procurar outros movimentos');
+      const b2 = Util.el('button', 'botao botao-pequeno' + (l.LIQUIDACAO ? ' botao-principal' : ''), 'Procurar outros movimentos');
       b2.type = 'button';
       b2.dataset.dica = 'Lista os movimentos do sistema ainda sem conciliar perto desta data (30 dias antes e depois) para você marcar um ou mais. A soma tem que bater com o valor da linha.';
       b2.addEventListener('click', (e) => { e.stopPropagation(); procurarMovimentos(l); });
       barra.append(b2);
+      const b3 = Util.el('button', 'botao botao-pequeno' + (!itens.length && !l.LIQUIDACAO ? ' botao-principal' : ''), 'Lançar');
+      b3.type = 'button';
+      b3.dataset.dica = 'Para linha que não existe no sistema (tarifa, IOF, PIX avulso, rendimento): cria o lançamento já pago ou recebido nesta conta e data e concilia. '
+        + (l.ID_REGRA ? 'A ficha já vem preenchida pela regra de classificação.' : 'O sistema aprende a classificação para as próximas vezes.');
+      b3.addEventListener('click', (e) => { e.stopPropagation(); lancarLinha(l); });
+      barra.append(b3);
+      if (l.LIQUIDACAO) td.append(Util.el('p', 'aviso-faixa aviso-aviso', 'Esta linha parece liquidação de cobrança (o banco credita junto as parcelas recebidas no dia). O normal é "Procurar outros movimentos" e marcar as baixas das parcelas; lançar aqui pode duplicar a receita.'));
+      if (l.ID_REGRA && !itens.length) td.append(Util.el('p', 'texto-apagado', 'Regra de classificação: ' + l.REGRA_RESUMO + '.'));
       td.append(barra);
     }
     if (podeAlterar && !l.ANTES_SALDO_INICIAL) {
@@ -213,6 +233,12 @@ document.addEventListener('DOMContentLoaded', async () => {
     const sai = linhas.reduce((s, l) => s + Math.min(Number(l.VALOR), 0), 0);
     $('contagem').textContent = linhas.length ? linhas.length + (linhas.length === 1 ? ' linha' : ' linhas') + ' · entradas ' + Util.moeda(ent) + ' · saídas ' + Util.moeda(-sai) : '';
     for (const b of $('situacoes').querySelectorAll('button')) b.setAttribute('aria-pressed', b.dataset.situacao === situacao ? 'true' : 'false');
+    const comRegra = linhas.filter((l) => l.SITUACAO === 'PENDENTE' && l.ID_REGRA && !l.ANTES_SALDO_INICIAL).length;
+    $('lancar-regras').disabled = comRegra === 0;
+    $('lancar-regras').textContent = 'Lançar pelas regras (' + comRegra + ')';
+    $('lancar-regras').dataset.dica = comRegra
+      ? 'Lança de uma vez as ' + comRegra + ' linhas pendentes desta lista que têm regra de classificação: cria o lançamento já pago ou recebido e concilia. Mostra a lista para desmarcar e uma prévia antes de gravar.'
+      : 'Nenhuma linha pendente desta lista tem regra de classificação. As regras nascem quando você lança uma linha (botão "Lançar" no detalhe) ou pelo botão "Regras de classificação".';
   }
 
   // ------------------------------------------------------------ carregar
@@ -429,7 +455,8 @@ document.addEventListener('DOMContentLoaded', async () => {
       }
       const g = await Api.enviarArquivo('/api/banco/conciliacao/importar', formulario(arquivo, false, confirmados));
       if (!(await Mensagens.tratar(g))) return;
-      await Mensagens.concluido(g.mensagem || 'Extrato importado.');
+      const pelasRegras = g.dados && g.dados.qtdLancadasRegra ? ' ' + g.dados.qtdLancadasRegra + (g.dados.qtdLancadasRegra === 1 ? ' linha lançada' : ' linhas lançadas') + ' sozinha(s) pelas regras de classificação.' : '';
+      await Mensagens.concluido((g.mensagem || 'Extrato importado.') + pelasRegras);
       if (g.dados && g.dados.idConta && g.dados.idConta !== seletor.valor()) await seletor.definir(g.dados.idConta);
       await carregar();
     } finally {
@@ -454,6 +481,299 @@ document.addEventListener('DOMContentLoaded', async () => {
       $('automatica').disabled = false;
     }
   });
+
+  // ------------------------------------------------------------ lançar pela linha (04i4)
+  function campoJanela(rotulo, dica, elemento, classe) {
+    const lab = Util.el(elemento.tagName === 'DIV' ? 'div' : 'label', 'campo' + (classe ? ' ' + classe : ''), rotulo);
+    lab.dataset.dica = dica;
+    lab.append(elemento);
+    return lab;
+  }
+  function seletorJanela(tipo, rotulo, idEmpresa) {
+    const div = Util.el('div');
+    return { div, s: Seletor.criar(div, { tipo, rotulo, idEmpresa }) };
+  }
+  function caixaFormas(valor) {
+    const sel = document.createElement('select');
+    for (const [v, txt] of FORMAS) { const o = document.createElement('option'); o.value = v; o.textContent = txt; sel.append(o); }
+    sel.value = valor || '';
+    return sel;
+  }
+
+  async function lancarLinha(l) {
+    const r = await Api.get('/api/banco/conciliacao/lancar/' + l.ID_EXTRATO_LINHA);
+    if (!(await Mensagens.tratar(r))) return;
+    const f = r.dados;
+    const pagar = f.TIPO === 'P';
+    const janela = document.createElement('dialog');
+    janela.className = 'janela janela-baixa';
+    janela.setAttribute('aria-labelledby', 'janela-lancar-titulo');
+    const topo = Util.el('div', 'janela-topo');
+    const h2 = Util.el('h2', null, (pagar ? 'Lançar pagamento' : 'Lançar recebimento') + ' de ' + Util.moeda(f.VALOR_LANCAMENTO) + ' em ' + Util.data(f.DT_LANCAMENTO));
+    h2.id = 'janela-lancar-titulo';
+    topo.append(h2);
+    const explica = Util.el('p', 'janela-texto', 'Extrato: ' + f.HISTORICO + (f.DOCUMENTO ? ' · ' + f.DOCUMENTO : '') + ' · conta ' + f.CONTA_DESCRICAO
+      + '.\nO sistema cria o lançamento ' + (pagar ? 'a pagar' : 'a receber') + ' já ' + (pagar ? 'pago' : 'recebido') + ' nesta conta e data, e concilia com esta linha.');
+    const avisoLiq = Util.el('div', 'aviso-faixa aviso-aviso', 'Esta linha parece liquidação de cobrança (o banco credita junto as parcelas recebidas no dia). O normal é cancelar e usar "Procurar outros movimentos"; lançar aqui pode duplicar a receita.');
+    avisoLiq.hidden = !f.LIQUIDACAO;
+    const avisoRegra = Util.el('div', 'aviso-faixa', 'Preenchido pela regra de classificação (' + (f.REGRA_CONDICAO === 'CONTEM' ? 'histórico contém' : 'histórico igual a') + ' "' + f.REGRA_TEXTO + '"). Confira.');
+    avisoRegra.hidden = !f.ID_REGRA;
+
+    const grade = Util.el('div', 'grade');
+    const pes = seletorJanela('PESSOA', pagar ? 'Fornecedor' : 'Cliente');
+    const cen = seletorJanela('CENTRO', 'Centro de custo', () => f.ID_EMPRESA);
+    const pla = seletorJanela('PLANO', 'Conta do plano');
+    const hist = document.createElement('input'); hist.maxLength = 200; hist.value = f.HISTORICO_REGRA || f.HISTORICO || '';
+    const doc = document.createElement('input'); doc.maxLength = 40; doc.value = f.DOCUMENTO || '';
+    const forma = caixaFormas(f.FORMA);
+    forma.querySelector('option[value=""]').remove();
+    forma.value = f.FORMA || 'OUTRA';
+    const obs = document.createElement('input'); obs.maxLength = 400;
+    const lembrar = document.createElement('input'); lembrar.type = 'checkbox'; lembrar.checked = true;
+    const sozinha = document.createElement('input'); sozinha.type = 'checkbox'; sozinha.checked = !!f.REGRA_AUTOMATICA;
+    const labLembrar = Util.el('label', 'marcacao', ''); labLembrar.append(lembrar, ' Lembrar esta classificação para "' + (f.TEXTO_CHAVE || f.HISTORICO) + '"');
+    labLembrar.dataset.dica = 'Grava (ou corrige) a regra de classificação deste histórico nesta conta: nas próximas vezes a ficha já vem preenchida e a linha pode ir no "Lançar pelas regras".';
+    const labSozinha = Util.el('label', 'marcacao', ''); labSozinha.append(sozinha, ' Lançar sozinho nas próximas importações');
+    labSozinha.dataset.dica = 'Para o que se repete sempre igual (ex.: tarifa do pacote): na importação do extrato o sistema já lança e concilia, sem perguntar. Só vale com o parâmetro BANCO_REGRA_LANCAR_AUTOMATICO = S e quando não há aviso.';
+    lembrar.addEventListener('change', () => { sozinha.disabled = !lembrar.checked; });
+    const marcas = Util.el('div', 'campo s-4 marcacoes');
+    marcas.append(labLembrar, labSozinha);
+    grade.append(
+      campoJanela((pagar ? 'Fornecedor' : 'Cliente') + ' *', 'Quem recebeu (pagamento) ou quem pagou (recebimento). Obrigatório. Tarifas e IOF: normalmente o próprio banco (parceiro padrão da conta).', pes.div, 's-2'),
+      campoJanela('Centro de custo *', 'Obra, escritório ou imóvel. Obrigatório. Normalmente da mesma empresa da conta bancária.', cen.div, 's-2'),
+      campoJanela('Conta do plano *', 'Conta do plano de contas (ex.: tarifas bancárias). Obrigatória.', pla.div, 's-2'),
+      campoJanela('Forma *', 'Como o dinheiro saiu ou entrou. Já vem a sugerida pelo extrato.', forma),
+      campoJanela('Documento', 'Número do documento (opcional). Já vem o do extrato.', doc),
+      campoJanela('Histórico *', 'Texto do lançamento. Já vem o do extrato (ou o da regra). Obrigatório.', hist, 's-4'),
+      campoJanela('Observação', 'Anotação interna (opcional).', obs, 's-4'),
+      marcas);
+    const barra = Util.el('div', 'janela-botoes');
+    const cancelar = Util.el('button', 'botao', 'Cancelar'); cancelar.type = 'button'; cancelar.dataset.dica = 'Fecha sem lançar (Esc).';
+    const ok = Util.el('button', 'botao botao-principal', 'Lançar'); ok.type = 'button'; ok.dataset.dica = 'Confere, pede confirmação e grava o lançamento já baixado e conciliado.';
+    barra.append(cancelar, ok);
+    janela.append(topo, explica, avisoLiq, avisoRegra, grade, barra);
+    document.body.append(janela);
+    const fechar = () => { janela.close(); janela.remove(); };
+    cancelar.addEventListener('click', fechar);
+    janela.addEventListener('cancel', (e) => { e.preventDefault(); fechar(); });
+    await Promise.all([pes.s.definir(f.ID_PESSOA || null), cen.s.definir(f.ID_CENTRO_CUSTO || null), pla.s.definir(f.ID_PLANO_CONTA || null)]);
+    if (!f.PODE_LANCAR) {
+      ok.disabled = true;
+      ok.dataset.dica = 'Para lançar você precisa de permissão para incluir e baixar em ' + (pagar ? 'Contas a pagar' : 'Contas a receber') + '.';
+    }
+    janela.showModal();
+    (pes.s.valor() ? (cen.s.valor() ? (pla.s.valor() ? hist : pla.s.campo) : cen.s.campo) : pes.s.campo).focus();
+    // sem regra: conta do plano e centro pelo padrão do parceiro, como na ficha do lançamento
+    if (!f.ID_REGRA && f.ID_PESSOA && (!f.ID_CENTRO_CUSTO || !f.ID_PLANO_CONTA)) {
+      const pd = await Api.get('/api/fin/lancamentos/padroes', { idPessoa: f.ID_PESSOA, tipo: f.TIPO });
+      if (pd.sucesso && pd.dados) {
+        if (!pla.s.valor() && pd.dados.ID_PLANO_CONTA) await pla.s.definir(pd.dados.ID_PLANO_CONTA);
+        if (!cen.s.valor() && pd.dados.ID_CENTRO_CUSTO) await cen.s.definir(pd.dados.ID_CENTRO_CUSTO);
+      }
+    }
+
+    ok.addEventListener('click', async () => {
+      const falta = !pes.s.valor() ? ['Escolha o ' + (pagar ? 'fornecedor' : 'cliente') + '.', pes.s.campo]
+        : !cen.s.valor() ? ['Escolha o centro de custo.', cen.s.campo]
+        : !pla.s.valor() ? ['Escolha a conta do plano.', pla.s.campo]
+        : !hist.value.trim() ? ['Informe o histórico.', hist] : null;
+      if (falta) { await Mensagens.alerta(falta[0], 'ATENCAO', { foco: falta[1] }); return; }
+      const corpo = {
+        idExtratoLinha: f.ID_EXTRATO_LINHA, idPessoa: pes.s.valor(), idCentroCusto: cen.s.valor(), idPlanoConta: pla.s.valor(),
+        historico: hist.value.trim(), documento: doc.value.trim(), forma: forma.value, observacao: obs.value.trim(),
+        avisosConfirmados: [], motivo: null, marcarTipoParceiro: false, lembrarRegra: lembrar.checked, lancarAutomatico: lembrar.checked ? sozinha.checked : null
+      };
+      ok.disabled = true;
+      try {
+        let previa = true;
+        for (let volta = 0; volta < 4; volta++) {
+          const g = await Api.post('/api/banco/conciliacao/lancar' + (previa ? '/conferir' : ''), corpo);
+          const todos = g.dados && Array.isArray(g.dados.avisos) ? g.dados.avisos : [];
+          const novos = todos.filter((a) => a.nivel === 'BLOQUEIO' || (a.nivel === 'MOTIVO' && !corpo.motivo) || (a.nivel === 'AVISO' && !corpo.avisosConfirmados.includes(a.codigo)));
+          if (!g.sucesso && !novos.length) { await Mensagens.tratar(g); return; }
+          if (novos.length) {
+            const resposta = await Mensagens.avisos(todos, {
+              titulo: 'Confira antes de lançar',
+              extra: (a) => a.codigo === 'TIPO_PARCEIRO' ? 'Marcar também o parceiro como ' + (pagar ? 'fornecedor' : 'cliente') : null
+            });
+            if (!resposta) return;
+            corpo.avisosConfirmados = [...new Set([...corpo.avisosConfirmados, ...resposta.confirmados])];
+            if (resposta.motivo) corpo.motivo = resposta.motivo;
+            if (resposta.extras.includes('TIPO_PARCEIRO')) corpo.marcarTipoParceiro = true;
+            if (!previa) continue;
+          }
+          if (previa) {
+            const parceiro = (pes.s.item() && pes.s.item().DESCRICAO) || 'o parceiro escolhido';
+            if (!(await Mensagens.confirmar('Lançar?', (pagar ? 'Pagamento' : 'Recebimento') + ' de ' + Util.moeda(f.VALOR_LANCAMENTO) + ' em ' + Util.data(f.DT_LANCAMENTO)
+              + ' (' + parceiro + '), já baixado na conta ' + f.CONTA_DESCRICAO + ' e conciliado com a linha do extrato.', 'Lançar'))) return;
+            previa = false;
+            continue;
+          }
+          fechar();
+          await Mensagens.concluido(g.mensagem || 'Linha lançada e conciliada.');
+          await carregar();
+          if (!$('cartao-regras').hidden) await carregarRegras();
+          return;
+        }
+        await Mensagens.alerta('Os avisos mudaram durante a gravação. Confira os dados e lance de novo.', 'ATENCAO');
+      } finally {
+        ok.disabled = !f.PODE_LANCAR;
+      }
+    });
+  }
+
+  // ------------------------------------------------------------ lançar pelas regras (04i4)
+  $('lancar-regras').addEventListener('click', async () => {
+    const idConta = seletor.valor();
+    const candidatas = linhas.filter((l) => l.SITUACAO === 'PENDENTE' && l.ID_REGRA && !l.ANTES_SALDO_INICIAL);
+    if (!candidatas.length) { await Mensagens.alerta('Nenhuma linha pendente desta lista tem regra de classificação.', 'ATENCAO'); return; }
+    const itens = candidatas.map((l) => ({ id: l.ID_EXTRATO_LINHA, data: l.DT_LANCAMENTO, valor: Number(l.VALOR), marcado: true, texto: l.HISTORICO + ' → ' + l.REGRA_RESUMO }));
+    const marcados = await janelaEscolha({
+      titulo: 'Lançar pelas regras de classificação',
+      explicacao: 'Cada linha marcada vira um lançamento já pago ou recebido nesta conta e data, com a classificação da regra, e fica conciliada. Linha com aviso a confirmar fica de fora (lance pelo botão "Lançar" da linha).',
+      itens, textoBotao: 'Conferir'
+    });
+    if (!marcados || !marcados.length) return;
+    const p = await Api.post('/api/banco/conciliacao/regras/aplicar/conferir', { idConta, linhas: marcados });
+    if (!(await Mensagens.tratar(p))) return;
+    const d = p.dados || {};
+    const resultado = Array.isArray(d.linhas) ? d.linhas : [];
+    const prontas = resultado.filter((x) => x.resultado === 'OK').map((x) => x.idLinha);
+    const fora = resultado.filter((x) => x.resultado !== 'OK').map((x) => '• ' + Util.data(x.data) + ' ' + Util.moeda(x.valor) + ' ' + x.historico + ': ' + x.mensagem);
+    if (!prontas.length) { await Mensagens.alerta(p.mensagem + (fora.length ? '\n\n' + fora.slice(0, 10).join('\n') : ''), 'ATENCAO'); return; }
+    if (!(await Mensagens.confirmar('Lançar ' + prontas.length + (prontas.length === 1 ? ' linha?' : ' linhas?'),
+      p.mensagem + (fora.length ? '\n\nFicam de fora:\n' + fora.slice(0, 10).join('\n') : ''), 'Lançar'))) return;
+    const g = await Api.post('/api/banco/conciliacao/regras/aplicar', { idConta, linhas: prontas });
+    if (!(await Mensagens.tratar(g))) return;
+    await Mensagens.concluido(g.mensagem || 'Linhas lançadas.');
+    await carregar();
+  });
+
+  // ------------------------------------------------------------ regras de classificação (04i4)
+  let regras = [];
+  async function carregarRegras() {
+    $('contagem-regras').textContent = 'Buscando…';
+    const r = await Api.get('/api/banco/conciliacao/regras', { idConta: seletor.valor() || '', procurar: $('procurar-regra').value.trim(), soAtivas: $('so-ativas').checked });
+    regras = (await Mensagens.tratar(r)) ? (r.dados || []) : [];
+    const corpo = $('regras');
+    corpo.replaceChildren();
+    if (!regras.length) {
+      const tr = Util.el('tr');
+      const td = Util.el('td', 'vazio', 'Nenhuma regra ainda. Elas nascem quando você lança uma linha do extrato, ou pelo botão "Nova regra".');
+      td.colSpan = 9; tr.append(td); corpo.append(tr);
+    }
+    for (const g of regras) {
+      const tr = Util.el('tr', 'clicavel');
+      tr.tabIndex = 0;
+      const tdT = Util.el('td', null, (g.CONDICAO === 'CONTEM' ? 'contém: ' : '') + g.TEXTO);
+      tdT.dataset.dica = (g.ORIGEM === 'APRENDIDA' ? 'Aprendida ao lançar uma linha' : 'Criada ou alterada à mão') + (g.DT_ULTIMO_USO ? '; último uso em ' + Util.dataHora(g.DT_ULTIMO_USO) : '') + '.';
+      const tdA = Util.el('td');
+      tdA.append(Util.el('span', 'etiqueta ' + (g.ATIVO ? 'etiqueta-conciliado' : 'etiqueta-apaga'), g.ATIVO ? 'Ativa' : 'Desativada'));
+      tr.append(tdT, Util.el('td', null, g.SINAL === 'D' ? 'Saída' : 'Entrada'), Util.el('td', null, g.CONTA_DESCRICAO), Util.el('td', null, g.PESSOA || '(padrão da conta)'),
+        Util.el('td', null, g.PLANO), Util.el('td', null, g.CENTRO), Util.el('td', 'numero', String(g.QTD_USOS)), Util.el('td', null, g.LANCAR_AUTOMATICO ? 'Sim' : ''), tdA);
+      tr.addEventListener('click', () => editarRegra(g));
+      tr.addEventListener('keydown', (e) => { if (e.key === 'Enter') editarRegra(g); });
+      corpo.append(tr);
+    }
+    $('contagem-regras').textContent = regras.length ? regras.length + (regras.length === 1 ? ' regra' : ' regras') : '';
+  }
+
+  async function editarRegra(g) {
+    const nova = !g;
+    const podeGravar = nova ? acoes.has('INCLUIR') : acoes.has('ALTERAR');
+    const contaDaRegra = g ? g.ID_CONTA : seletor.valor();
+    const nomeConta = g && g.ID_CONTA ? g.CONTA_DESCRICAO : ((seletor.item() && seletor.item().DESCRICAO) || 'escolhida');
+    const janela = document.createElement('dialog');
+    janela.className = 'janela janela-baixa';
+    janela.setAttribute('aria-labelledby', 'janela-regra-titulo');
+    const topo = Util.el('div', 'janela-topo');
+    const h2 = Util.el('h2', null, nova ? 'Nova regra de classificação' : 'Regra de classificação');
+    h2.id = 'janela-regra-titulo';
+    topo.append(h2);
+    const explica = Util.el('p', 'janela-texto', 'Quando o histórico de uma linha do extrato bate com a regra, o "Lançar" já vem preenchido com esta classificação. Números (datas, CPF, cheque) não contam no texto.');
+    const grade = Util.el('div', 'grade');
+    const opcoes = (sel, lista, valor) => { for (const [v, txt] of lista) { const o = document.createElement('option'); o.value = v; o.textContent = txt; sel.append(o); } sel.value = valor; return sel; };
+    const sinal = opcoes(document.createElement('select'), [['D', 'Saída (débito)'], ['C', 'Entrada (crédito)']], g ? g.SINAL : 'D');
+    const cond = opcoes(document.createElement('select'), [['IGUAL', 'O histórico é igual a'], ['CONTEM', 'O histórico contém']], g ? g.CONDICAO : 'CONTEM');
+    const texto = document.createElement('input'); texto.maxLength = 200; texto.value = g ? g.TEXTO : '';
+    const soConta = document.createElement('input'); soConta.type = 'checkbox'; soConta.checked = !!contaDaRegra; soConta.disabled = !contaDaRegra;
+    const labConta = Util.el('label', 'marcacao', ''); labConta.append(soConta, ' Só na conta ' + nomeConta);
+    labConta.dataset.dica = 'Marcada: a regra vale só para esta conta bancária. Desmarcada: vale para todas as contas.';
+    const pes = seletorJanela('PESSOA', 'Parceiro');
+    const cen = seletorJanela('CENTRO', 'Centro de custo');
+    const pla = seletorJanela('PLANO', 'Conta do plano');
+    const hist = document.createElement('input'); hist.maxLength = 200; hist.value = g ? g.HISTORICO : '';
+    const forma = caixaFormas(g ? g.FORMA : '');
+    const sozinha = document.createElement('input'); sozinha.type = 'checkbox'; sozinha.checked = !!(g && g.LANCAR_AUTOMATICO);
+    const labSoz = Util.el('label', 'marcacao', ''); labSoz.append(sozinha, ' Lançar sozinho na importação');
+    labSoz.dataset.dica = 'Na importação do extrato, as linhas desta regra já são lançadas e conciliadas sem perguntar (só com o parâmetro BANCO_REGRA_LANCAR_AUTOMATICO = S e quando não há aviso).';
+    const ativa = document.createElement('input'); ativa.type = 'checkbox'; ativa.checked = !g || !!g.ATIVO;
+    const labAt = Util.el('label', 'marcacao', ''); labAt.append(ativa, ' Ativa');
+    labAt.dataset.dica = 'Desmarque para parar de usar a regra por um tempo, sem perder o que ela sabe.';
+    const marcas = Util.el('div', 'campo s-4 marcacoes'); marcas.append(labConta, labSoz, labAt);
+    grade.append(
+      campoJanela('Tipo *', 'Se a regra vale para saídas (débitos) ou entradas (créditos) do extrato. Obrigatório.', sinal),
+      campoJanela('Condição *', '"É igual a": o histórico inteiro, sem os números. "Contém": basta ter o trecho (ex.: IOF).', cond),
+      campoJanela('Texto do histórico *', 'Palavras do histórico do banco, sem números (ex.: TARIFA PACOTE). Obrigatório. Maiúsculas e acentos não importam.', texto, 's-2'),
+      campoJanela('Parceiro', 'Quem recebe ou paga. Vazio = o parceiro padrão da conta bancária.', pes.div, 's-2'),
+      campoJanela('Centro de custo *', 'Obra, escritório ou imóvel. Obrigatório.', cen.div, 's-2'),
+      campoJanela('Conta do plano *', 'Conta do plano de contas. Obrigatória.', pla.div, 's-2'),
+      campoJanela('Forma', 'Forma de pagamento. Vazio = a sugerida pelo extrato.', forma),
+      campoJanela('Histórico do lançamento', 'Texto que vai no lançamento. Vazio = o histórico do extrato.', hist, 's-3'),
+      marcas);
+    const barra = Util.el('div', 'janela-botoes');
+    const excluir = Util.el('button', 'botao botao-perigo', 'Excluir'); excluir.type = 'button';
+    excluir.dataset.dica = 'Apaga a regra: ela deixa de valer e some da lista (a auditoria guarda o que ela era).';
+    excluir.hidden = nova || !acoes.has('EXCLUIR');
+    const cancelar = Util.el('button', 'botao', 'Cancelar'); cancelar.type = 'button'; cancelar.dataset.dica = 'Fecha sem gravar (Esc).';
+    const ok = Util.el('button', 'botao botao-principal', 'Gravar'); ok.type = 'button'; ok.hidden = !podeGravar;
+    ok.dataset.dica = 'Grava a regra (pede confirmação antes).';
+    barra.append(excluir, cancelar, ok);
+    janela.append(topo, explica, grade, barra);
+    document.body.append(janela);
+    const fechar = () => { janela.close(); janela.remove(); };
+    cancelar.addEventListener('click', fechar);
+    janela.addEventListener('cancel', (e) => { e.preventDefault(); fechar(); });
+    if (g) await Promise.all([pes.s.definir(g.ID_PESSOA || null), cen.s.definir(g.ID_CENTRO_CUSTO), pla.s.definir(g.ID_PLANO_CONTA)]);
+    if (!podeGravar) { for (const el of grade.querySelectorAll('input, select')) el.disabled = true; [pes, cen, pla].forEach((x) => x.s.habilitar(false)); }
+    janela.showModal();
+    (podeGravar ? texto : cancelar).focus();
+
+    excluir.addEventListener('click', async () => {
+      if (!(await Mensagens.confirmar('Excluir a regra?', 'A regra "' + g.TEXTO + '" deixa de valer e some da lista. As linhas já lançadas não mudam.', 'Excluir'))) return;
+      const r = await Api.post('/api/banco/conciliacao/regras/' + g.ID_REGRA + '/excluir', {});
+      if (!(await Mensagens.tratar(r))) return;
+      fechar();
+      await Mensagens.concluido(r.mensagem || 'Regra excluída.');
+      await carregarRegras(); await carregarLinhas();
+    });
+    ok.addEventListener('click', async () => {
+      const falta = !texto.value.trim() ? ['Informe o texto do histórico.', texto] : !cen.s.valor() ? ['Escolha o centro de custo.', cen.s.campo]
+        : !pla.s.valor() ? ['Escolha a conta do plano.', pla.s.campo] : null;
+      if (falta) { await Mensagens.alerta(falta[0], 'ATENCAO', { foco: falta[1] }); return; }
+      if (!(await Mensagens.confirmar('Gravar?', 'Confirma a gravação da regra "' + texto.value.trim() + '"?', 'Gravar'))) return;
+      const r = await Api.post('/api/banco/conciliacao/regras', {
+        idRegra: g ? g.ID_REGRA : null, idConta: soConta.checked ? contaDaRegra : null, sinal: sinal.value, condicao: cond.value, texto: texto.value.trim(),
+        idPessoa: pes.s.valor(), idCentroCusto: cen.s.valor(), idPlanoConta: pla.s.valor(), historico: hist.value.trim(), forma: forma.value,
+        lancarAutomatico: sozinha.checked, ativo: ativa.checked
+      });
+      if (!(await Mensagens.tratar(r))) return;
+      fechar();
+      await Mensagens.concluido(r.mensagem || 'Regra gravada.');
+      await carregarRegras(); await carregarLinhas();
+    });
+  }
+
+  $('mostrar-regras').addEventListener('click', async () => {
+    const abrir = $('cartao-regras').hidden;
+    $('cartao-regras').hidden = !abrir;
+    $('mostrar-regras').setAttribute('aria-expanded', abrir ? 'true' : 'false');
+    if (abrir) { await carregarRegras(); $('cartao-regras').scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+  });
+  $('nova-regra').addEventListener('click', () => editarRegra(null));
+  $('procurar-regra').addEventListener('input', Util.atrasar(() => carregarRegras(), 400));
+  $('so-ativas').addEventListener('change', () => carregarRegras());
+  $('filtros-regras').addEventListener('submit', (e) => { e.preventDefault(); carregarRegras(); });
 
   // ------------------------------------------------------------ eventos
   for (const b of document.querySelectorAll('[data-periodo]')) {

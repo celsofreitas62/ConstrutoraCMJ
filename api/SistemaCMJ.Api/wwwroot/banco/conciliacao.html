@@ -25,6 +25,7 @@
         <button data-dica="Escolhe o arquivo OFX baixado do site do banco e importa as linhas do extrato. Mostra uma prévia antes de gravar." type="button" class="botao botao-principal" id="importar" hidden>Importar extrato (OFX)</button>
         <input type="file" id="arquivo" accept=".ofx,.OFX" hidden>
         <button data-dica="Liga sozinho as linhas pendentes que têm um único movimento igual no sistema (e o movimento só serve para aquela linha). Mostra quantas antes de gravar." type="button" class="botao" id="automatica" hidden>Conciliar automaticamente</button>
+        <button data-dica="Mostra ou esconde as regras de classificação: o que o sistema já sabe sobre cada histórico do banco (parceiro, conta do plano e centro de custo) para lançar as linhas sem par." type="button" class="botao" id="mostrar-regras" aria-expanded="false">Regras de classificação</button>
         <a data-dica="Abre o extrato da conta no mesmo período." class="botao" href="/banco/extrato.html" id="link-extrato" hidden>Extrato</a>
         <button type="button" class="botao botao-ajuda" id="botao-ajuda" aria-label="Ajuda desta tela">?</button>
       </div>
@@ -70,6 +71,7 @@
             <button type="button" class="botao botao-pequeno" data-situacao="TODAS" data-dica="Todas as linhas do período.">Todas</button>
           </div>
           <button data-dica="Mostra as linhas que têm um único movimento do sistema muito parecido (alta confiança) para você aceitar de uma vez, desmarcando as que não quiser." type="button" class="botao botao-principal" id="altas" hidden>Aceitar as de alta confiança</button>
+          <button data-dica="Lança de uma vez as linhas pendentes desta lista que têm regra de classificação (ex.: as tarifas do mês): cria o lançamento já pago ou recebido e concilia. Mostra a lista para desmarcar e uma prévia antes de gravar." type="button" class="botao" id="lancar-regras" hidden>Lançar pelas regras</button>
           <label data-dica="Procura no histórico ou no documento da linha do extrato, ou pelo valor (ex.: 150,00)." class="campo f-2">Procurar
             <input type="search" id="procurar" maxlength="100" placeholder="Ex.: tarifa ou 150,00" autocomplete="off">
           </label>
@@ -94,6 +96,38 @@
         <div class="rodape-lista">
           <span id="contagem" aria-live="polite"></span>
           <span>Clique na linha para ver as sugestões ou os movimentos ligados</span>
+        </div>
+      </section>
+      <section class="cartao" aria-labelledby="titulo-regras" id="cartao-regras" hidden>
+        <form class="filtros" id="filtros-regras" role="search">
+          <h2 class="secao-titulo" id="titulo-regras">Regras de classificação</h2>
+          <label data-dica="Procura no texto da regra, no parceiro, na conta do plano, no centro de custo ou no histórico." class="campo f-2">Procurar
+            <input type="search" id="procurar-regra" maxlength="100" placeholder="Ex.: tarifa" autocomplete="off">
+          </label>
+          <label data-dica="Marque para ver só as regras ativas." class="marcacao"><input type="checkbox" id="so-ativas"> Só ativas</label>
+          <button data-dica="Cria uma regra à mão (ex.: todo histórico que contém IOF vai para a conta de impostos). As regras também nascem sozinhas quando você lança uma linha." type="button" class="botao botao-principal" id="nova-regra" hidden>Nova regra</button>
+        </form>
+        <div class="rolagem">
+          <table class="tabela tabela-larga">
+            <thead>
+              <tr>
+                <th scope="col">Histórico do banco</th>
+                <th scope="col">Tipo</th>
+                <th scope="col">Conta bancária</th>
+                <th scope="col">Parceiro</th>
+                <th scope="col">Conta do plano</th>
+                <th scope="col">Centro de custo</th>
+                <th scope="col" class="numero">Usos</th>
+                <th scope="col">Lança sozinha</th>
+                <th scope="col">Situação</th>
+              </tr>
+            </thead>
+            <tbody id="regras"></tbody>
+          </table>
+        </div>
+        <div class="rodape-lista">
+          <span id="contagem-regras" aria-live="polite"></span>
+          <span>Mostra as regras da conta escolhida e as que valem para todas. Clique na regra para alterar.</span>
         </div>
       </section>
       <aside class="cartao ajuda" id="ajuda" hidden></aside>
