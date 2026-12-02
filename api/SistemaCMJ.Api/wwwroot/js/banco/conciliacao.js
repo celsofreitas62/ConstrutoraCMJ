@@ -9,7 +9,8 @@
                movimentos sem conciliar, aviso de conta que não concilia ou atrasada);
                linhas do extrato (GET /api/banco/conciliacao/linhas) por situação,
                procurar, detalhe com até 5 sugestões ou os movimentos ligados, exportar.
-               Importar OFX e automática: 04i3c. Ações nas linhas: 04i3d.
+               04i3c: importar o OFX (prévia, avisos, gravação) e a conciliação
+               automática (prévia e gravação). Ações nas linhas: 04i3d.
                Endereço: ?conta=ID[&de=aaaa-mm-dd&ate=aaaa-mm-dd].
    ========================================================================== */
 'use strict';
@@ -201,6 +202,68 @@ document.addEventListener('DOMContentLoaded', async () => {
     desenharResumo();
     await carregarLinhas();
   }
+
+  // ------------------------------------------------------------ importar (04i3c)
+  $('importar').hidden = !acoes.has('IMPORTAR');
+  $('automatica').hidden = !acoes.has('ALTERAR');
+  $('importar').addEventListener('click', () => { $('arquivo').value = ''; $('arquivo').click(); });
+
+  function formulario(arquivo, conferir, avisos) {
+    const f = new FormData();
+    f.append('arquivo', arquivo);
+    if (seletor.valor()) f.append('idConta', seletor.valor());
+    f.append('conferir', conferir ? '1' : '0');
+    if (avisos.length) f.append('avisosConfirmados', avisos.join(','));
+    return f;
+  }
+
+  $('arquivo').addEventListener('change', async () => {
+    const arquivo = $('arquivo').files[0];
+    if (!arquivo) return;
+    $('importar').disabled = true;
+    try {
+      const p = await Api.enviarArquivo('/api/banco/conciliacao/importar', formulario(arquivo, true, []));
+      const d = p.dados || {};
+      const lista = Array.isArray(d.avisos) ? d.avisos : [];
+      if (!p.sucesso && !lista.length) { await Mensagens.tratar(p); return; }
+      const titulo = 'Importar ' + d.qtdNovas + (d.qtdNovas === 1 ? ' linha nova' : ' linhas novas') + ' na conta ' + d.contaDescricao + '?';
+      let confirmados = [];
+      if (lista.length) {
+        const r = await Mensagens.avisos(lista, { titulo });
+        if (!r) return;
+        confirmados = r.confirmados;
+      } else {
+        const texto = 'Arquivo ' + arquivo.name + ': ' + d.qtdLinhas + ' linhas, ' + d.qtdRepetidas + ' já importadas antes.'
+          + (d.saldoBanco !== null && d.saldoBanco !== undefined ? ' Saldo do banco em ' + Util.data(d.dtSaldo) + ': ' + Util.moeda(d.saldoBanco) + '.' : '');
+        if (!(await Mensagens.confirmar(titulo, texto, 'Importar'))) return;
+      }
+      const g = await Api.enviarArquivo('/api/banco/conciliacao/importar', formulario(arquivo, false, confirmados));
+      if (!(await Mensagens.tratar(g))) return;
+      await Mensagens.concluido(g.mensagem || 'Extrato importado.');
+      if (g.dados && g.dados.idConta && g.dados.idConta !== seletor.valor()) await seletor.definir(g.dados.idConta);
+      await carregar();
+    } finally {
+      $('importar').disabled = false;
+    }
+  });
+
+  $('automatica').addEventListener('click', async () => {
+    const idConta = seletor.valor();
+    if (!idConta) { await Mensagens.alerta('Escolha a conta.', 'ATENCAO'); return; }
+    $('automatica').disabled = true;
+    try {
+      const p = await Api.post('/api/banco/conciliacao/automatica/conferir', { idConta });
+      if (!(await Mensagens.tratar(p))) return;
+      if (!p.dados || !p.dados.qtdConciliadas) { await Mensagens.alerta(p.mensagem || 'Nenhuma linha pode ser conciliada sozinha.', 'ATENCAO'); return; }
+      if (!(await Mensagens.confirmar('Conciliar automaticamente?', p.mensagem, 'Conciliar'))) return;
+      const g = await Api.post('/api/banco/conciliacao/automatica', { idConta });
+      if (!(await Mensagens.tratar(g))) return;
+      await Mensagens.concluido(g.mensagem || 'Conciliação feita.');
+      await carregar();
+    } finally {
+      $('automatica').disabled = false;
+    }
+  });
 
   // ------------------------------------------------------------ eventos
   for (const b of document.querySelectorAll('[data-periodo]')) {

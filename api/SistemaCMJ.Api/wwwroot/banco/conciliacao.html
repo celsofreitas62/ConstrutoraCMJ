@@ -22,6 +22,9 @@
           <div class="caminho">Bancos › Conciliação</div>
           <h1>Conciliação</h1>
         </div>
+        <button data-dica="Escolhe o arquivo OFX baixado do site do banco e importa as linhas do extrato. Mostra uma prévia antes de gravar." type="button" class="botao botao-principal" id="importar" hidden>Importar extrato (OFX)</button>
+        <input type="file" id="arquivo" accept=".ofx,.OFX" hidden>
+        <button data-dica="Liga sozinho as linhas pendentes que têm um único movimento igual no sistema (e o movimento só serve para aquela linha). Mostra quantas antes de gravar." type="button" class="botao" id="automatica" hidden>Conciliar automaticamente</button>
         <a data-dica="Abre o extrato da conta no mesmo período." class="botao" href="/banco/extrato.html" id="link-extrato" hidden>Extrato</a>
         <button type="button" class="botao botao-ajuda" id="botao-ajuda" aria-label="Ajuda desta tela">?</button>
       </div>
