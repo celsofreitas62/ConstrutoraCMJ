@@ -34,6 +34,8 @@
   v1.2 (02/12/2026) - Etapa 04i5: o servidor da CMJ tem o sqlcmd novo (go-sqlcmd 1.10, winget),
                       que recusa -f 65001 ('f': Unknown Option) e ja le UTF-8: o -f so vai
                       quando o sqlcmd aceita (achado na atualizacao 2.8 -> 2.9 na CMJ).
+  v1.3 (02/12/2026) - Etapa 04i5: o teste do -f roda com ErrorActionPreference Continue (no
+                      Windows PowerShell 5.1 o stderr do sqlcmd virava erro e parava a atualizacao).
 #>
 param(
     [string]$Endereco = '',
@@ -197,7 +199,11 @@ try {
     $SaidaMaster = Join-Path $PSScriptRoot ('master_' + $Marca + '.txt')
     $MexeuBanco = $true
     # v1.2: o sqlcmd novo da Microsoft (go-sqlcmd, instalado pelo winget) nao aceita -f e ja le UTF-8
-    $TesteF = (& $Sqlcmd -f 65001 -? 2>&1 | Out-String)
+    # v1.3: com ErrorActionPreference Stop, a recusa do sqlcmd (stderr) viraria erro e pararia tudo
+    $PrefAntes = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try { $TesteF = (& $Sqlcmd -f 65001 -? 2>&1 | ForEach-Object { "$_" }) -join "`n" } catch { $TesteF = $_.Exception.Message }
+    finally { $ErrorActionPreference = $PrefAntes }
     $ArgsCodigo = if ($TesteF -match 'Unknown Option|unknown shorthand flag|unknown flag') { @() } else { @('-f', '65001') }
     Write-Host ('sqlcmd ' + $(if ($ArgsCodigo.Count -gt 0) { 'classico (-f 65001)' } else { 'novo (go-sqlcmd, UTF-8 direto)' }))
     & $Sqlcmd -S $Cfg.Instancia -d $Cfg.Banco -E -C -b @ArgsCodigo -I -i $Master -o $SaidaMaster
