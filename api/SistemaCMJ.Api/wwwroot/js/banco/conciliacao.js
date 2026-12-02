@@ -81,7 +81,11 @@ document.addEventListener('DOMContentLoaded', async () => {
       ? 'Último extrato: ' + resumo.ULTIMO_ARQUIVO + ' (até ' + Util.data(resumo.ULTIMO_ARQUIVO_ATE) + '), importado em ' + Util.dataHora(resumo.DT_ULTIMA_IMPORTACAO) + ' por ' + resumo.USUARIO_ULTIMA_IMPORTACAO
       : '';
 
-    $('altas').hidden = !(podeAlterar && resumo.QTD_ALTAS > 0);
+    $('altas').hidden = !podeAlterar;
+    $('altas').disabled = !(resumo.QTD_ALTAS > 0);
+    $('altas').dataset.dica = resumo.QTD_ALTAS > 0
+      ? 'Mostra as ' + resumo.QTD_ALTAS + ' linhas que têm um único movimento do sistema muito parecido (alta confiança) para você aceitar de uma vez, desmarcando as que não quiser.'
+      : 'Nenhuma sugestão de alta confiança agora. Aparece quando uma linha pendente tem um único movimento muito parecido (mesmo valor, data perto) que só serve para ela.';
     $('altas').textContent = 'Aceitar as de alta confiança (' + resumo.QTD_ALTAS + ')';
     const qtd = { PENDENTE: resumo.QTD_PENDENTES, SUGESTAO: resumo.QTD_SUGESTAO, SEM_PAR: resumo.QTD_SEM_PAR, CONCILIADA: resumo.QTD_CONCILIADAS, IGNORADA: resumo.QTD_IGNORADAS };
     for (const b of $('situacoes').querySelectorAll('button')) {
