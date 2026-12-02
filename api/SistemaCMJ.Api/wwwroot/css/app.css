@@ -785,3 +785,7 @@ button.cal-quadro:hover, button.cal-quadro:focus-visible { border-color: var(--c
 .linha-detalhe td { background: var(--superficie-funda); padding: 8px 14px; }
 .linha-detalhe ul { margin: 6px 0; padding-left: 20px; }
 .linha-detalhe .texto-apagado { color: var(--texto-apagado); font-size: 12px; }
+.janela-escolha .lista-escolha { list-style: none; margin: 8px 0; padding: 0; max-height: 50vh; overflow: auto; border: 1px solid var(--borda, #ccc); border-radius: 4px; }
+.janela-escolha .lista-escolha li { padding: 4px 8px; border-bottom: 1px solid var(--superficie-funda); }
+.janela-escolha .soma-escolha { font-weight: 600; margin-top: 6px; }
+.janela-escolha .campo-largo { width: 100%; }

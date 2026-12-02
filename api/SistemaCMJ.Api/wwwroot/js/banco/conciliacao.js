@@ -10,7 +10,9 @@
                linhas do extrato (GET /api/banco/conciliacao/linhas) por situação,
                procurar, detalhe com até 5 sugestões ou os movimentos ligados, exportar.
                04i3c: importar o OFX (prévia, avisos, gravação) e a conciliação
-               automática (prévia e gravação). Ações nas linhas: 04i3d.
+               automática (prévia e gravação). 04i3d1: confirmar a linha com
+               um ou mais movimentos (sugestões ou escolher outros, soma na hora)
+               e aceitar as de alta confiança. 04i3d2: desfazer, ignorar, voltar.
                Endereço: ?conta=ID[&de=aaaa-mm-dd&ate=aaaa-mm-dd].
    ========================================================================== */
 'use strict';
@@ -25,6 +27,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   let aberta = null; // ID_EXTRATO_LINHA com o detalhe aberto
 
   $('exportar').hidden = !acoes.has('EXPORTAR');
+  const podeAlterar = acoes.has('ALTERAR');
   $('link-extrato').hidden = !Layout.acoesDe('banco/extrato.html').has('VER');
 
   // ------------------------------------------------------------ datas e filtros
@@ -55,7 +58,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   function desenharResumo() {
     const aviso = $('aviso-conta');
-    if (!resumo) { $('resumo').hidden = true; aviso.hidden = true; $('resumo-arquivo').textContent = ''; return; }
+    if (!resumo) { $('altas').hidden = true; $('resumo').hidden = true; aviso.hidden = true; $('resumo-arquivo').textContent = ''; return; }
     $('resumo').hidden = false;
     $('rotulo-banco').textContent = resumo.DT_SALDO_BANCO ? 'Saldo do banco em ' + Util.data(resumo.DT_SALDO_BANCO) : 'Saldo do banco';
     valor('valor-banco', resumo.SALDO_BANCO);
@@ -78,6 +81,8 @@ document.addEventListener('DOMContentLoaded', async () => {
       ? 'Último extrato: ' + resumo.ULTIMO_ARQUIVO + ' (até ' + Util.data(resumo.ULTIMO_ARQUIVO_ATE) + '), importado em ' + Util.dataHora(resumo.DT_ULTIMA_IMPORTACAO) + ' por ' + resumo.USUARIO_ULTIMA_IMPORTACAO
       : '';
 
+    $('altas').hidden = !(podeAlterar && resumo.QTD_ALTAS > 0);
+    $('altas').textContent = 'Aceitar as de alta confiança (' + resumo.QTD_ALTAS + ')';
     const qtd = { PENDENTE: resumo.QTD_PENDENTES, SUGESTAO: resumo.QTD_SUGESTAO, SEM_PAR: resumo.QTD_SEM_PAR, CONCILIADA: resumo.QTD_CONCILIADAS, IGNORADA: resumo.QTD_IGNORADAS };
     for (const b of $('situacoes').querySelectorAll('button')) {
       const s = b.querySelector('[data-qtd]');
@@ -135,6 +140,22 @@ document.addEventListener('DOMContentLoaded', async () => {
       ul.append(li);
     }
     td.append(ul);
+    if (l.SITUACAO === 'PENDENTE' && podeAlterar && !l.ANTES_SALDO_INICIAL) {
+      const barra = Util.el('div', 'grupo-botoes');
+      if (itens.length) {
+        const b1 = Util.el('button', 'botao botao-pequeno botao-principal', itens.length === 1 ? 'Confirmar esta sugestão' : 'Escolher entre as sugestões');
+        b1.type = 'button';
+        b1.dataset.dica = 'Liga esta linha do extrato ao movimento sugerido. Com várias sugestões, você marca quais.';
+        b1.addEventListener('click', (e) => { e.stopPropagation(); escolherMovimentos(l, itens.map(paraMovimento)); });
+        barra.append(b1);
+      }
+      const b2 = Util.el('button', 'botao botao-pequeno', 'Procurar outros movimentos');
+      b2.type = 'button';
+      b2.dataset.dica = 'Lista os movimentos do sistema ainda sem conciliar perto desta data (30 dias antes e depois) para você marcar um ou mais. A soma tem que bater com o valor da linha.';
+      b2.addEventListener('click', (e) => { e.stopPropagation(); procurarMovimentos(l); });
+      barra.append(b2);
+      td.append(barra);
+    }
     if (l.FITID) td.append(Util.el('div', 'texto-apagado', 'Arquivo: ' + l.ARQUIVO + ' · identificação no banco: ' + l.FITID));
     tr.append(td);
     return tr;
@@ -202,6 +223,139 @@ document.addEventListener('DOMContentLoaded', async () => {
     desenharResumo();
     await carregarLinhas();
   }
+
+  // ------------------------------------------------------------ confirmar (04i3d1)
+  const paraMovimento = (m) => ({ id: m.idMovimento, data: m.data, valor: Number(m.valor), texto: (m.pessoa || m.historico || '') + (m.documento ? ' · ' + m.documento : ''), confianca: m.confianca || '' });
+
+  /* Janela com lista de marcar. itens = [{id, data, valor, texto, confianca, marcado}];
+     alvo (opcional) = valor que a soma dos marcados tem que dar. Devolve os ids marcados ou null. */
+  function janelaEscolha({ titulo, explicacao, itens, alvo, textoBotao, procurar }) {
+    return new Promise((resolver) => {
+      const janela = document.createElement('dialog');
+      janela.className = 'janela janela-larga';
+      const topo = Util.el('div', 'janela-topo');
+      topo.append(Util.el('h2', null, titulo));
+      const corpo = Util.el('div', 'janela-escolha');
+      if (explicacao) corpo.append(Util.el('p', null, explicacao));
+      let filtro = null;
+      if (procurar) {
+        filtro = document.createElement('input');
+        filtro.type = 'search'; filtro.placeholder = 'Procurar no histórico, parceiro, documento ou valor'; filtro.className = 'campo-largo';
+        corpo.append(filtro);
+      }
+      const ul = Util.el('ul', 'lista-escolha');
+      const soma = Util.el('div', 'soma-escolha');
+      const marcados = new Set(itens.filter((i) => i.marcado).map((i) => i.id));
+      const atualizarSoma = () => {
+        if (alvo === undefined) { soma.textContent = marcados.size + (marcados.size === 1 ? ' marcado' : ' marcados'); ok.disabled = marcados.size === 0; return; }
+        const t = itens.filter((i) => marcados.has(i.id)).reduce((a, i) => a + i.valor, 0);
+        const bate = Math.abs(t - alvo) < 0.005;
+        soma.textContent = 'Soma dos marcados: ' + Util.moeda(t) + ' · valor da linha: ' + Util.moeda(alvo) + (bate ? ' · confere' : ' · falta ' + Util.moeda(alvo - t));
+        soma.classList.toggle('valor-negativo', !bate);
+        ok.disabled = !bate;
+      };
+      const desenhar = () => {
+        ul.replaceChildren();
+        const t = filtro ? filtro.value.trim().toLowerCase() : '';
+        const visiveis = itens.filter((i) => !t || (i.texto + ' ' + Util.moeda(i.valor) + ' ' + Util.data(i.data)).toLowerCase().includes(t));
+        if (!visiveis.length) ul.append(Util.el('li', 'vazio', 'Nenhum movimento para mostrar.'));
+        for (const i of visiveis.slice(0, 200)) {
+          const li = Util.el('li');
+          const rot = Util.el('label', 'marcacao');
+          const cx = document.createElement('input');
+          cx.type = 'checkbox'; cx.checked = marcados.has(i.id);
+          cx.addEventListener('change', () => { if (cx.checked) marcados.add(i.id); else marcados.delete(i.id); atualizarSoma(); });
+          rot.append(cx, ' ');
+          if (i.confianca) rot.append(Util.el('span', 'etiqueta ' + (i.confianca === 'ALTA' ? 'etiqueta-conciliado' : 'etiqueta-pendencia'), i.confianca === 'ALTA' ? 'Alta' : 'Média'), ' ');
+          rot.append(Util.data(i.data) + ' · ', Util.el('span', i.valor < 0 ? 'valor-negativo' : null, Util.moeda(i.valor)), ' · ' + i.texto);
+          li.append(rot);
+          ul.append(li);
+        }
+      };
+      corpo.append(ul, soma);
+      const barra = Util.el('div', 'janela-botoes');
+      const cancelar = Util.el('button', 'botao', 'Cancelar'); cancelar.type = 'button';
+      const ok = Util.el('button', 'botao botao-principal', textoBotao); ok.type = 'button';
+      barra.append(cancelar, ok);
+      const fechar = (v) => { janela.close(); janela.remove(); resolver(v); };
+      cancelar.addEventListener('click', () => fechar(null));
+      ok.addEventListener('click', () => fechar([...marcados]));
+      janela.addEventListener('cancel', (e) => { e.preventDefault(); fechar(null); });
+      if (filtro) filtro.addEventListener('input', Util.atrasar(desenhar, 200));
+      janela.append(topo, corpo, barra);
+      document.body.append(janela);
+      desenhar(); atualizarSoma();
+      janela.showModal();
+      if (filtro) filtro.focus();
+    });
+  }
+
+  async function confirmarLinha(l, movimentos) {
+    const pedido = { idExtratoLinha: l.ID_EXTRATO_LINHA, movimentos, avisosConfirmados: [] };
+    const p = await Api.post('/api/banco/conciliacao/confirmar/conferir', pedido);
+    const avisos = p.dados && Array.isArray(p.dados.avisos) ? p.dados.avisos : [];
+    if (!p.sucesso && !avisos.length) { await Mensagens.tratar(p); return; }
+    if (avisos.length) {
+      const r = await Mensagens.avisos(avisos, { titulo: 'Confira antes de conciliar' });
+      if (!r) return;
+      pedido.avisosConfirmados = r.confirmados;
+    }
+    const g = await Api.post('/api/banco/conciliacao/confirmar', pedido);
+    if (!(await Mensagens.tratar(g))) return;
+    await Mensagens.concluido(g.mensagem || 'Linha conciliada.');
+    await carregar();
+  }
+
+  async function escolherMovimentos(l, itens) {
+    if (itens.length === 1) itens[0].marcado = true;
+    const ids = await janelaEscolha({
+      titulo: 'Conciliar a linha de ' + Util.data(l.DT_LANCAMENTO) + ' · ' + Util.moeda(l.VALOR),
+      explicacao: l.HISTORICO + (l.DOCUMENTO ? ' · ' + l.DOCUMENTO : ''),
+      itens, alvo: Number(l.VALOR), textoBotao: 'Conciliar'
+    });
+    if (ids && ids.length) await confirmarLinha(l, ids);
+  }
+
+  async function procurarMovimentos(l) {
+    const d = new Date(l.DT_LANCAMENTO + 'T12:00:00');
+    const de = new Date(d); de.setDate(de.getDate() - 30);
+    const ate = new Date(d); ate.setDate(ate.getDate() + 30);
+    const r = await Api.get('/api/banco/conciliacao/movimentos', { idConta: seletor.valor(), de: iso(de), ate: iso(ate) });
+    if (!(await Mensagens.tratar(r))) return;
+    const itens = (r.dados || []).map((m) => ({
+      id: m.ID_MOVIMENTO, data: m.DT_MOVIMENTO, valor: Number(m.VALOR),
+      texto: (m.PESSOA || m.HISTORICO || '') + (m.DOCUMENTO ? ' · ' + m.DOCUMENTO : '') + (m.PESSOA && m.HISTORICO ? ' · ' + m.HISTORICO : '')
+    }));
+    const ids = await janelaEscolha({
+      titulo: 'Conciliar a linha de ' + Util.data(l.DT_LANCAMENTO) + ' · ' + Util.moeda(l.VALOR),
+      explicacao: l.HISTORICO + (l.DOCUMENTO ? ' · ' + l.DOCUMENTO : '') + '. Movimentos sem conciliar de ' + Util.data(iso(de)) + ' a ' + Util.data(iso(ate)) + '.',
+      itens, alvo: Number(l.VALOR), textoBotao: 'Conciliar', procurar: true
+    });
+    if (ids && ids.length) await confirmarLinha(l, ids);
+  }
+
+  // ------------------------------------------------------------ aceitar as de alta confiança (04i3d1)
+  $('altas').addEventListener('click', async () => {
+    const idConta = seletor.valor();
+    const p = await Api.post('/api/banco/conciliacao/altas/conferir', { idConta });
+    if (!(await Mensagens.tratar(p))) return;
+    const pares = (p.dados && p.dados.pares) || [];
+    if (!pares.length) { await Mensagens.alerta(p.mensagem || 'Nenhuma sugestão de alta confiança para aceitar.', 'ATENCAO'); return; }
+    const itens = pares.map((x) => ({
+      id: x.idExtratoLinha + ':' + x.idMovimento, data: String(x.data).substring(0, 10), valor: Number(x.valor), marcado: true,
+      texto: x.historico + ' ⇄ ' + Util.data(String(x.dtMovimento).substring(0, 10)) + ' ' + x.historicoMovimento + (x.dias ? ' (' + x.dias + ' d)' : '') + (x.docIgual ? ' · documento igual' : '')
+    }));
+    const marcados = await janelaEscolha({
+      titulo: 'Aceitar as sugestões de alta confiança',
+      explicacao: 'Cada linha do extrato tem um único movimento do sistema com mesmo valor, data perto e (quando há) o mesmo documento. Desmarque as que não quer aceitar.',
+      itens, textoBotao: 'Aceitar marcadas'
+    });
+    if (!marcados || !marcados.length) return;
+    const g = await Api.post('/api/banco/conciliacao/altas', { idConta, pares: marcados });
+    if (!(await Mensagens.tratar(g))) return;
+    await Mensagens.concluido(g.mensagem || 'Sugestões aceitas.');
+    await carregar();
+  });
 
   // ------------------------------------------------------------ importar (04i3c)
   $('importar').hidden = !acoes.has('IMPORTAR');
