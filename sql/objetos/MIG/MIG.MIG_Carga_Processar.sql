@@ -14,13 +14,17 @@
 
   Changelog:
     v1.0 (17/11/2026) - Criação (etapa 03c, ensaio da migração).
+    v1.1 (05/12/2026) - P02c: ocorrências mensais (Access_Ocorrencias e
+                        Access_Ocorrencias_AnoMes) e @Somente (só as tabelas
+                        da lista, separadas por vírgula; vazio = todas).
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
 GO
 
 CREATE OR ALTER PROCEDURE [MIG].[MIG_Carga_Processar]
-    @Pasta  NVARCHAR(260) = N'C:\SistemaCMJ\legado\dados_brutos'
+    @Pasta    NVARCHAR(260) = N'C:\SistemaCMJ\legado\dados_brutos',
+    @Somente  NVARCHAR(400) = NULL
 AS
 BEGIN
     SET NOCOUNT ON;
@@ -48,7 +52,13 @@ BEGIN
         (N'Access_Plano2', N'Plano2.csv'),
         (N'Access_Plano3', N'Plano3.csv'),
         (N'Access_Historico', N'Historico.csv'),
-        (N'Access_Imoveis', N'Imoveis.csv');
+        (N'Access_Imoveis', N'Imoveis.csv'),
+        (N'Access_Ocorrencias', N'Ocorrencias Mensais.csv'),
+        (N'Access_Ocorrencias_AnoMes', N'AnoMes Ocorrencias Mensais.csv');
+
+    IF NULLIF(LTRIM(RTRIM(ISNULL(@Somente, N''))), N'') IS NOT NULL
+        DELETE l FROM @Lista l
+        WHERE l.TABELA NOT IN (SELECT LTRIM(RTRIM(s.value)) FROM STRING_SPLIT(@Somente, N',') s);
 
     DECLARE @Ordem INT = 0;
     WHILE 1 = 1

@@ -19,15 +19,18 @@
 #                     (MIG.fn_MIG_Endereco_Separar, MIG_Cadastros_Processar v1.2).
 # v1.5 (28/11/2026) - P28c: referencia da venda do Access em FIN.Lancamento_Venda_Access
 #                     (MIG_Movimento_Transformar v1.7; a tabela vem do MASTER 2.8).
+# v1.6 (05/12/2026) - P02c: ocorrencias mensais do Access (MIG.Tabelas_Access v1.1,
+#                     MIG_Carga_Processar v1.1 com @Somente, MIG_Ocorrencias_Processar;
+#                     a FIN.Ocorrencia vem do MASTER 3.1).
 # Uso: python3 sql/ferramentas/montar_migracao.py   (SISTEMACMJ_SQL = pasta sql)
 import os, datetime
 BASE = os.environ.get('SISTEMACMJ_SQL', os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
-VERSAO = '1.5'
+VERSAO = '1.6'
 src = open(os.path.join(BASE, 'ferramentas', 'montar_pacote.py'), encoding='utf-8').read()
 ns = {}
 exec(src.split('PARTE = sys.argv')[0], ns)
 ordem = []
-for k in ['ORDEM_03C_MIG', 'ORDEM_03C2', 'ORDEM_03C2B', 'ORDEM_04D2']:
+for k in ['ORDEM_03C_MIG', 'ORDEM_03C2', 'ORDEM_03C2B', 'ORDEM_04D2', 'ORDEM_P02C']:
     for f in ns[k]:
         if '/MIG/' in f and f not in ordem:
             ordem.append(f)

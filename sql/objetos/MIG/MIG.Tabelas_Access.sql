@@ -13,6 +13,8 @@
 
   Changelog:
     v1.0 (17/11/2026) - Criação (etapa 03c, ensaio da migração).
+    v1.1 (05/12/2026) - P02c: Access_Ocorrencias (tabela "Ocorrencias Mensais")
+                        e Access_Ocorrencias_AnoMes (último ano/mês gerado).
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -266,5 +268,56 @@ IF OBJECT_ID(N'[MIG].[Carga_Log]', N'U') IS NULL
         RESULTADO     VARCHAR(10)    NOT NULL,
         MENSAGEM      NVARCHAR(2000) NOT NULL CONSTRAINT DF_Carga_Log_MENSAGEM DEFAULT (N''),
         DT_CARGA      DATETIME2(0)   NOT NULL CONSTRAINT DF_Carga_Log_DT DEFAULT (SYSDATETIME())
+    );
+GO
+
+IF OBJECT_ID(N'[MIG].[Access_Ocorrencias]', N'U') IS NULL
+    CREATE TABLE [MIG].[Access_Ocorrencias]
+    (
+        [NumMovimento] NVARCHAR(1000) NULL,
+        [EmpVinculada] NVARCHAR(1000) NULL,
+        [CodigoParceiro] NVARCHAR(1000) NULL,
+        [CodHistorico] NVARCHAR(1000) NULL,
+        [DataMovto] NVARCHAR(1000) NULL,
+        [ValorDebito] NVARCHAR(1000) NULL,
+        [ValorCredito] NVARCHAR(1000) NULL,
+        [Complemento] NVARCHAR(1000) NULL,
+        [Plano3] NVARCHAR(1000) NULL,
+        [ContaFinanceira] NVARCHAR(1000) NULL,
+        [Confirmado] NVARCHAR(1000) NULL,
+        [Integracao] NVARCHAR(1000) NULL,
+        [DataPagto] NVARCHAR(1000) NULL,
+        [DataVencto] NVARCHAR(1000) NULL,
+        [MovPagtoLote] NVARCHAR(1000) NULL,
+        [SelPagtoLote] NVARCHAR(1000) NULL,
+        [Observacao] NVARCHAR(1000) NULL,
+        [NumDoc] NVARCHAR(1000) NULL,
+        [CodImovel] NVARCHAR(1000) NULL,
+        [AgrupadorVenda] NVARCHAR(1000) NULL,
+        [ClassificacaoVenda] NVARCHAR(1000) NULL,
+        [SofreReajuste] NVARCHAR(1000) NULL,
+        [IndiceReajuste] NVARCHAR(1000) NULL,
+        [CodAtribuiParceiro] NVARCHAR(1000) NULL,
+        [CodAtribuiEmpresa] NVARCHAR(1000) NULL,
+        [CodAnteriorParceiro] NVARCHAR(1000) NULL,
+        [CodAnteriorEmpresa] NVARCHAR(1000) NULL,
+        [Efetuado] NVARCHAR(1000) NULL,
+        [LinkVenda] NVARCHAR(1000) NULL,
+        [PagoAntecipado] NVARCHAR(1000) NULL,
+        [ValorReajustado] NVARCHAR(1000) NULL,
+        [ReferenteNotaFiscal] NVARCHAR(1000) NULL,
+        [PagamentoLote] NVARCHAR(1000) NULL,
+        [PadraoRelatorio] NVARCHAR(1000) NULL,
+        [SomenteIntegracao] NVARCHAR(1000) NULL,
+        [DiaVencimento] NVARCHAR(1000) NULL,
+        [EmitirCheque] NVARCHAR(1000) NULL
+    );
+GO
+
+IF OBJECT_ID(N'[MIG].[Access_Ocorrencias_AnoMes]', N'U') IS NULL
+    CREATE TABLE [MIG].[Access_Ocorrencias_AnoMes]
+    (
+        [UltimoAnoGerado] NVARCHAR(1000) NULL,
+        [UltimoMesGerado] NVARCHAR(1000) NULL
     );
 GO
