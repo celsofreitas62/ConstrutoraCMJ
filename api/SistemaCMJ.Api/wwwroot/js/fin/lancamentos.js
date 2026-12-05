@@ -22,11 +22,22 @@
                em aberto (caixa na 1ª coluna; marca a página no cabeçalho) e
                clica em "Baixar marcadas" (janela js/fin/baixa.js). As marcas
                valem entre as páginas e são limpas ao mudar o filtro.
+   P02d (05/12/2026): ?lote=N filtra pelo lote (lotes do mês das ocorrências).
    ========================================================================== */
 'use strict';
 
 document.addEventListener('DOMContentLoaded', async () => {
   const tipo = (Util.parametro('tipo') || 'P').toUpperCase() === 'R' ? 'R' : 'P';
+  // P02d (05/12/2026): ?lote=N mostra só os lançamentos de um lote (ex.: lote do mês das ocorrências mensais)
+  const loteUrl = (Util.parametro('lote') || '').replace(/\D/g, '');
+  if (loteUrl) {
+    const faixa = Util.el('div', 'aviso-faixa', 'Mostrando só os lançamentos do lote ' + loteUrl + '. ');
+    faixa.setAttribute('role', 'note');
+    const limpar = Util.el('a', null, 'Ver todos');
+    limpar.href = location.pathname + '?tipo=' + tipo;
+    faixa.append(limpar);
+    document.getElementById('filtros').before(faixa);
+  }
   const item = tipo === 'P' ? 'FIN_PAGAR' : 'FIN_RECEBER';
   const pagar = tipo === 'P';
   document.body.dataset.menu = 'fin/lancamentos.html?tipo=' + tipo;
@@ -121,7 +132,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       tipo, visao: f.visao, situacao: f.situacao, campoData: f.campoData, vencDe: f.de, vencAte: f.ate,
       idEmpresa: f.idEmpresa, idPessoa: f.idPessoa, idCentroCusto: f.idCentroCusto, idPlanoConta: f.idPlanoConta,
       documento: f.documento, texto: f.texto, ordem: f.ordem, pagina: paginaPedida, porPagina,
-      pendencia: f.pendencia, pendenciaCodigo: f.pendenciaCodigo
+      pendencia: f.pendencia, pendenciaCodigo: f.pendenciaCodigo, idLote: loteUrl || undefined
     };
   }
 
@@ -476,7 +487,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     try { inicial = { ...inicial, ...JSON.parse(padrao.FILTRO) }; } catch { /* filtro estragado: usa o inicial */ }
     $('filtro-salvo').value = String(padrao.ID_FILTRO_SALVO);
     $('botao-apagar-filtro').hidden = false;
-  } else {
+  } else if (!loteUrl) {
     const ultimo = lerUltimo();
     if (ultimo) inicial = { ...inicial, ...ultimo };
   }

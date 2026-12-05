@@ -808,3 +808,9 @@ button.cal-quadro:hover, button.cal-quadro:focus-visible { border-color: var(--c
 /* P01b: Cadastros › Feriados (ano com setas; só disposição, sem cor) */
 .linha-ano { display: flex; align-items: center; gap: 6px; }
 .campo-ano { width: 6em; }
+
+/* P02d: Ocorrências mensais (só disposição, sem cor) */
+.resumo-ocorrencias { padding: 10px 14px; display: flex; flex-wrap: wrap; gap: 6px 24px; }
+.linha-meses { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; margin-bottom: 12px; }
+.janela-ocorrencias { width: min(1100px, calc(100vw - 32px)); }
+.janela-ocorrencias .rolagem { max-height: calc(60vh / var(--zoom, 1)); }

@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SistemaCMJ – Ocorrências mensais</title>
+  <link rel="stylesheet" href="/css/app.css">
+  <script src="/js/api.js" defer></script>
+  <script src="/js/mensagens.js" defer></script>
+  <script src="/js/dicas.js" defer></script>
+  <script src="/js/layout.js" defer></script>
+  <script src="/js/fin/ocorrencias.js" defer></script>
+</head>
+<body data-tela="fin/ocorrencias.html" data-ajuda="fin-ocorrencias" data-exige-tela>
+  <header class="topo" id="topo"></header>
+  <div class="corpo">
+    <nav class="menu" id="menu"></nav>
+    <main class="conteudo">
+      <div class="cabecalho">
+        <div class="cabecalho-titulo">
+          <div class="caminho" id="caminho">Financeiro › Ocorrências mensais</div>
+          <h1>Ocorrências mensais</h1>
+        </div>
+        <button data-dica="Mostra os lotes do mês já gerados (um por mês), com os totais, e permite desfazer um lote." type="button" class="botao" id="botao-lotes">Lotes do mês</button>
+        <button data-dica="Baixa a lista que está na tela num arquivo que o Excel abre." type="button" class="botao" id="botao-exportar" hidden>Exportar Excel</button>
+        <button data-dica="Gera os lançamentos das ocorrências para os meses escolhidos. Mostra a prévia antes e só grava depois de confirmar." type="button" class="botao" id="botao-gerar" hidden>Gerar lançamentos</button>
+        <a data-dica="Abre a ficha em branco para cadastrar uma ocorrência (ex.: energia, internet, aluguel)." class="botao botao-principal" href="/fin/ocorrencia.html" id="botao-incluir" hidden>+ Incluir</a>
+        <button type="button" class="botao botao-ajuda" id="botao-ajuda" aria-label="Ajuda desta tela">?</button>
+      </div>
+
+      <form class="cartao filtros" id="filtros" role="search">
+        <label data-dica="Digite parte da descrição, do parceiro ou do histórico. A lista atualiza sozinha." class="campo f-3">Descrição ou parceiro
+          <input type="search" id="busca" maxlength="60" placeholder="Ex.: energia" autocomplete="off">
+        </label>
+        <label data-dica="A pagar, a receber ou as duas." class="campo f-1">Tipo
+          <select id="tipo">
+            <option value="">Todos</option>
+            <option value="P">A pagar</option>
+            <option value="R">A receber</option>
+          </select>
+        </label>
+        <label data-dica="Mostra só as ocorrências de uma empresa." class="campo f-1">Empresa
+          <select id="empresa"><option value="">Todas</option></select>
+        </label>
+        <label data-dica="Em uso: ativas e pausadas. Encerradas não geram mais." class="campo f-1">Situação
+          <select id="situacao">
+            <option value="EM_USO">Em uso</option>
+            <option value="ATIVA">Ativas</option>
+            <option value="PAUSADA">Pausadas</option>
+            <option value="ENCERRADA">Encerradas</option>
+            <option value="TODAS">Todas</option>
+          </select>
+        </label>
+      </form>
+
+      <div class="cartao resumo-ocorrencias" id="resumo" aria-live="polite"></div>
+
+      <div class="area-lista">
+        <div class="cartao">
+          <div class="rolagem">
+            <table class="tabela tabela-larga tabela-lancamentos">
+              <thead>
+                <tr>
+                  <th scope="col">Tipo</th>
+                  <th scope="col">Descrição</th>
+                  <th scope="col">Parceiro</th>
+                  <th scope="col">Centro de custo</th>
+                  <th scope="col" class="numero">Valor</th>
+                  <th scope="col">Repete</th>
+                  <th scope="col">Dia</th>
+                  <th scope="col">Próximo vencimento</th>
+                  <th scope="col">Situação</th>
+                </tr>
+              </thead>
+              <tbody id="linhas"></tbody>
+            </table>
+          </div>
+          <div class="rodape-lista">
+            <span id="contagem" aria-live="polite"></span>
+            <span>Clique na linha para abrir a ficha</span>
+          </div>
+        </div>
+        <aside class="cartao ajuda" id="ajuda" hidden></aside>
+      </div>
+    </main>
+  </div>
+</body>
+</html>

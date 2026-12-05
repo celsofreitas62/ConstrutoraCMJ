@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SistemaCMJ – Ocorrência mensal</title>
+  <link rel="stylesheet" href="/css/app.css">
+  <script src="/js/api.js" defer></script>
+  <script src="/js/mensagens.js" defer></script>
+  <script src="/js/dicas.js" defer></script>
+  <script src="/js/layout.js" defer></script>
+  <script src="/js/historico.js" defer></script>
+  <script src="/js/seletor.js" defer></script>
+  <script src="/js/fin/ocorrencia.js" defer></script>
+</head>
+<body data-tela="fin/ocorrencia.html" data-menu="fin/ocorrencias.html" data-ajuda="fin-ocorrencia" data-exige-tela>
+  <header class="topo" id="topo"></header>
+  <div class="corpo">
+    <nav class="menu" id="menu"></nav>
+    <main class="conteudo">
+      <div class="cabecalho">
+        <div class="cabecalho-titulo">
+          <a href="/fin/ocorrencias.html" id="link-voltar">‹ Voltar para a lista de Ocorrências mensais</a>
+          <h1 id="titulo">Nova ocorrência</h1>
+          <div class="subtitulo" id="subtitulo"></div>
+        </div>
+        <button data-dica="Para de gerar por um tempo (ex.: imóvel desocupado). Pede o motivo e até quando." type="button" class="botao" id="botao-pausar" hidden>Pausar</button>
+        <button data-dica="Não gera mais (ex.: contrato terminou). Os lançamentos já gerados continuam. Pede o motivo." type="button" class="botao" id="botao-encerrar" hidden>Encerrar</button>
+        <button data-dica="Volta a gerar normalmente." type="button" class="botao" id="botao-reativar" hidden>Reativar</button>
+        <button data-dica="Volta para a lista sem gravar (avisa se houver alteração)." type="button" class="botao" id="botao-cancelar">Cancelar</button>
+        <button data-dica="Grava a ficha. Pede confirmação antes. Atalho: Ctrl+S." type="submit" form="ficha" class="botao botao-principal" id="botao-gravar" hidden>Gravar</button>
+        <button type="button" class="botao botao-ajuda" id="botao-ajuda" aria-label="Ajuda desta tela">?</button>
+      </div>
+
+      <div class="aviso-faixa" id="aviso-situacao" role="note" hidden></div>
+      <div class="aviso-faixa" id="aviso-gerada" role="note" hidden></div>
+
+      <div class="abas" role="tablist" aria-label="Partes da ficha">
+        <button type="button" class="aba" role="tab" id="aba-dados" aria-controls="painel-dados" aria-selected="true">Dados da ocorrência</button>
+        <button type="button" class="aba" role="tab" id="aba-historico" aria-controls="painel-historico" aria-selected="false" hidden>Histórico</button>
+      </div>
+
+      <div class="area-lista">
+        <form class="cartao" id="ficha" novalidate>
+          <section class="painel-aba" role="tabpanel" id="painel-dados" aria-labelledby="aba-dados">
+            <h2 class="secao-titulo">O lançamento</h2>
+            <div class="grade">
+              <label data-dica="A pagar (despesa) ou a receber (receita). Obrigatório. Depois que a ocorrência gerou lançamentos, não muda mais." data-obrigatorio class="campo">Tipo *
+                <select id="tipo"><option value="P">A pagar</option><option value="R">A receber</option></select>
+              </label>
+              <label data-dica="Nome da ocorrência nas listas (ex.: Energia do escritório, Aluguel sala 3). Obrigatória." data-obrigatorio class="campo s-3">Descrição *
+                <input id="descricao" maxlength="80" autocomplete="off">
+              </label>
+              <div class="campo s-2" data-obrigatorio>Parceiro *<div id="seletor-pessoa"></div></div>
+              <div class="campo s-2" data-obrigatorio>Centro de custo *<div id="seletor-centro"></div></div>
+              <div class="campo s-2" data-obrigatorio>Conta do plano *<div id="seletor-plano"></div></div>
+              <div class="campo s-2">Conta bancária prevista<div id="seletor-conta"></div></div>
+              <div class="campo s-2">Histórico padrão<div id="seletor-historico"></div></div>
+              <label data-dica="Texto que vai no histórico de cada lançamento, com o mês no fim (ex.: Energia escritório 01/2027). Vazio = a descrição." class="campo s-2">Histórico
+                <input id="historico" maxlength="200" autocomplete="off">
+              </label>
+              <label data-dica="Número do documento (ex.: contrato, instalação). Opcional. Cada lançamento leva o mês no fim para não repetir." class="campo">Documento
+                <input id="documento" maxlength="40" autocomplete="off">
+              </label>
+              <label data-dica="Integração com a contabilidade, como no lançamento: completa, só contábil ou nenhuma." class="campo">Integração
+                <select id="integracao"><option value="COMPLETA">Completa</option><option value="SO_CONTABIL">Só contábil</option><option value="NENHUMA">Nenhuma</option></select>
+              </label>
+              <label data-dica="Valor de cada lançamento, maior que zero. Obrigatório. Com vírgula nos centavos (ex.: 1.250,00)." data-obrigatorio class="campo">Valor *
+                <input id="valor" inputmode="decimal" placeholder="0,00" autocomplete="off">
+              </label>
+              <label data-dica="Marque quando o valor muda todo mês (ex.: energia, água): o valor acima é uma estimativa." class="marcacao">
+                <input type="checkbox" id="valorEstimado"> Valor estimado
+              </label>
+              <label data-dica="Observação que vai em cada lançamento gerado. Opcional." class="campo s-4">Observação
+                <textarea id="observacao" maxlength="2000" rows="2"></textarea>
+              </label>
+            </div>
+
+            <h2 class="secao-titulo">Quando se repete</h2>
+            <div class="grade">
+              <label data-dica="De quanto em quanto tempo o lançamento se repete. Depois de gerar, não muda mais (encerre e crie outra)." class="campo">Repete *
+                <select id="frequencia">
+                  <option value="MENSAL">Todo mês</option><option value="BIMESTRAL">A cada 2 meses</option><option value="TRIMESTRAL">A cada 3 meses</option>
+                  <option value="SEMESTRAL">A cada 6 meses</option><option value="ANUAL">Todo ano</option>
+                </select>
+              </label>
+              <label data-dica="Dia do mês do vencimento (1 a 31). Em mês mais curto vale o último dia (ex.: 31 em fevereiro = 28)." data-obrigatorio class="campo">Dia do vencimento *
+                <input id="diaVencimento" type="number" min="1" max="31" step="1">
+              </label>
+              <label data-dica="Em que mês vence, em relação ao mês da despesa (competência). Ex.: energia de novembro vence em dezembro = 1 mês depois." class="campo">Vence
+                <select id="mesesVencimento">
+                  <option value="0">No mesmo mês</option><option value="1">1 mês depois</option><option value="2">2 meses depois</option><option value="3">3 meses depois</option>
+                  <option value="6">6 meses depois</option><option value="12">12 meses depois</option>
+                </select>
+              </label>
+              <label data-dica="Se o vencimento cair em sábado, domingo ou feriado bancário. Regra do sistema = parâmetro FIN_VENC_NAO_UTIL_* (hoje: próximo dia útil)." class="campo">Dia não útil
+                <select id="ajusteDiaUtil">
+                  <option value="PARAMETRO">Regra do sistema</option><option value="PROXIMO">Próximo dia útil</option>
+                  <option value="ANTERIOR">Dia útil anterior</option><option value="MANTER">Fica na data</option>
+                </select>
+              </label>
+              <label data-dica="Primeiro mês (competência) da série. Obrigatório. Depois de gerar, não muda mais." data-obrigatorio class="campo">Primeiro mês *
+                <input id="competenciaInicio" type="month">
+              </label>
+              <label data-dica="Último mês. Opcional: vazio = sem fim (até encerrar)." class="campo">Último mês
+                <input id="competenciaFim" type="month">
+              </label>
+              <label data-dica="Quantas vezes no total. Opcional: vazio = sem limite (ex.: 12 parcelas de um contrato)." class="campo">Quantas vezes
+                <input id="qtdVezes" type="number" min="1" max="1200" step="1">
+              </label>
+              <div class="campo">
+                <label class="marcacao" data-dica="Quando o lançamento mais recente for pago ou recebido, o valor dele (sem juros e multa) passa a valer aqui e nos meses seguintes já gerados em aberto que ninguém alterou à mão."><input type="checkbox" id="atualizaValor" checked> Atualiza o valor na baixa</label>
+                <label class="marcacao" data-dica="Entra na geração automática do mês (quando ela estiver ligada). Desmarcada, só gera pelo botão Gerar."><input type="checkbox" id="geracaoAutomatica" checked> Geração automática</label>
+              </div>
+            </div>
+
+            <h2 class="secao-titulo">Próximos vencimentos</h2>
+            <p class="subtitulo" id="previa-texto">Preencha o tipo, o dia do vencimento e o primeiro mês para ver as datas.</p>
+            <div class="rolagem">
+              <table class="tabela tabela-lancamentos">
+                <thead><tr><th scope="col">Mês</th><th scope="col">Vez</th><th scope="col">Vencimento</th><th scope="col" class="numero">Valor</th><th scope="col">Situação</th></tr></thead>
+                <tbody id="previa"></tbody>
+              </table>
+            </div>
+          </section>
+          <section class="painel-aba" role="tabpanel" id="painel-historico" aria-labelledby="aba-historico" hidden>
+            <div id="historico-aba"></div>
+          </section>
+        </form>
+        <aside class="cartao ajuda" id="ajuda" hidden></aside>
+      </div>
+    </main>
+  </div>
+</body>
+</html>
