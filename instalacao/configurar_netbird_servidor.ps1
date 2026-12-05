@@ -1,6 +1,9 @@
 <#
   SisCMJ - libera o acesso de fora pelo NetBird no servidor (rodar COMO ADMINISTRADOR)
   Autor: Celso de Freitas / Refatorado: Claude
+  v1.1 (05/12/2026) - Antes de refazer o certificado, confere que o pacote desta pasta e da
+                      mesma versao do programa instalado (o instalador copia o programa do
+                      pacote: na pasta da 2.8 ele voltaria o programa com o banco na 2.9).
   v1.0 (02/12/2026) - Criacao (acesso externo pelo NetBird, modulo 1). Roda pelo
                       configurar_netbird_servidor.cmd, depois do NetBird instalado e o servidor
                       registrado com a chave de instalacao (setup key) da conta da CMJ.
@@ -116,6 +119,15 @@ try {
     else {
         $Instalador = Join-Path $PSScriptRoot 'instalar_servico.ps1'
         if (-not (Test-Path -LiteralPath $Instalador)) { throw ('Para refazer o certificado, este script precisa estar na pasta instalacao do pacote instalado (falta ' + $Instalador + ').') }
+        # O instalador copia o programa DESTE pacote: so pode ser o pacote da versao instalada
+        $Pacote = Split-Path $PSScriptRoot -Parent
+        $ArqVersao = Join-Path $Pacote 'versao.txt'
+        $PkgProg = ''
+        if (Test-Path -LiteralPath $ArqVersao) { foreach ($L in (Get-Content -LiteralPath $ArqVersao)) { if ($L -match '^PROGRAMA=(.+)$') { $PkgProg = $Matches[1].Trim() } } }
+        $ExeInst = Join-Path $Cfg.PastaPrograma 'SistemaCMJ.Api.exe'
+        $ProgInst = if (Test-Path -LiteralPath $ExeInst) { ([string](Get-Item -LiteralPath $ExeInst).VersionInfo.ProductVersion).Split('+')[0] } else { '' }
+        if (-not $PkgProg -or $PkgProg -ne $ProgInst) { throw ('Este pacote e da versao ' + $(if ($PkgProg) { $PkgProg } else { '?' }) + ' e o programa instalado e ' + $ProgInst + '. Copie este script para a pasta instalacao do pacote da versao instalada (ex.: C:\SisCMJ_Instalacao\SisCMJ_' + $ProgInst + '_...\instalacao) e rode de la.') }
+        Ok ('Pacote da mesma versao do programa instalado (' + $ProgInst + ').')
         Write-Host ('  O certificado precisa do nome ' + $Fqdn + '. Vou rodar o instalador com os parametros desta instalacao:') -ForegroundColor Yellow
         Write-Host '  o SisCMJ fica FORA DO AR de 1 a 2 minutos e o certificado muda (atalhos ja feitos: rodar de novo o preparar_computador_usuario.cmd).' -ForegroundColor Yellow
         if (-not $Sim) { $R = Read-Host '  Continuar agora? (S/N)'; if ($R -notmatch '^[sS]') { throw 'Parado a pedido. Rode de novo quando ninguem estiver usando o sistema.' } }

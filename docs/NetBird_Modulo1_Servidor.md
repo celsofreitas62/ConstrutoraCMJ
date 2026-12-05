@@ -47,7 +47,7 @@ Dados do servidor: Windows **SERVIDOR**, IP **192.168.1.50**, rede Pública (ins
 
 ## 4. Script no servidor (o Claude preparou)
 
-Scripts novos: `instalacao\configurar_netbird_servidor.cmd` e `.ps1`. Eles entram no próximo pacote do `publicar.cmd`. Por enquanto, copie os dois para `C:\SisCMJ_Instalacao\SisCMJ_2.8.0_20261128_1756\instalacao\` no servidor, **junto do `instalar_servico.ps1`**.
+Scripts novos: `instalacao\configurar_netbird_servidor.cmd` e `.ps1`. Eles entram no próximo pacote do `publicar.cmd`. Por enquanto, copie os dois para `C:\SisCMJ_Instalacao\SisCMJ_2.9.0_20261202_1353\instalacao\` no servidor, **junto do `instalar_servico.ps1`**.
 
 - [ ] Escolher um horário em que **ninguém esteja usando o sistema**: na primeira vez, o sistema fica fora do ar de 1 a 2 minutos.
 - [ ] Botão direito em `configurar_netbird_servidor.cmd` → **Executar como administrador**.
