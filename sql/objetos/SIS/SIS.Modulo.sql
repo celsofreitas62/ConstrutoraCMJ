@@ -14,6 +14,10 @@
   Changelog:
     v1.0 (15/11/2026) - Criação (etapa 02a).
     v1.1 (16/11/2026) - HABILITADO (pedido 5 do Celso, etapa 02c).
+    v1.2 (05/12/2026) - P30 (tela Módulos e telas): MOTIVO_HABILITACAO,
+                        DT_HABILITACAO e USUARIO_HABILITACAO (última decisão de
+                        ligar ou desligar, com o motivo; o histórico completo
+                        fica na auditoria).
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -48,4 +52,17 @@ BEGIN
     ALTER TABLE [SIS].[Modulo] ADD HABILITADO BIT NOT NULL CONSTRAINT DF_Modulo_HABILITADO DEFAULT (0);
     EXEC (N'UPDATE m SET m.HABILITADO = 1 FROM SIS.Modulo m WHERE m.CODIGO = ''SIS'';');
 END;
+GO
+
+-- P30 (v1.2): última decisão de ligar/desligar (o histórico fica na auditoria)
+IF COL_LENGTH(N'SIS.Modulo', N'MOTIVO_HABILITACAO') IS NULL
+    ALTER TABLE [SIS].[Modulo] ADD MOTIVO_HABILITACAO NVARCHAR(400) NOT NULL CONSTRAINT DF_Modulo_MOTIVO_HABILITACAO DEFAULT (N'');
+GO
+
+IF COL_LENGTH(N'SIS.Modulo', N'DT_HABILITACAO') IS NULL
+    ALTER TABLE [SIS].[Modulo] ADD DT_HABILITACAO DATETIME2(0) NULL;
+GO
+
+IF COL_LENGTH(N'SIS.Modulo', N'USUARIO_HABILITACAO') IS NULL
+    ALTER TABLE [SIS].[Modulo] ADD USUARIO_HABILITACAO NVARCHAR(100) NULL;
 GO

@@ -20,6 +20,9 @@
                         de execução) e comandos. Filas e logs não são
                         auditados (têm histórico próprio).
     v1.2 (22/11/2026) - Etapa 04b (P20): SIS.Lixeira e SIS.Tabela_Config.
+    v1.3 (05/12/2026) - P30: SIS.Modulo_Dependencia; SIS.Modulo, SIS.Item e
+                        SIS.Usuario regeradas com as colunas novas
+                        (habilitação, só teste, usuário de teste).
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -47,4 +50,6 @@ EXEC SIS.SIS_Auditoria_Trigger_Gerar @Tabela = N'SIS.Comando',           @Criar 
 GO
 EXEC SIS.SIS_Auditoria_Trigger_Gerar @Tabela = N'SIS.Lixeira',           @Criar = 1;
 EXEC SIS.SIS_Auditoria_Trigger_Gerar @Tabela = N'SIS.Tabela_Config',     @Criar = 1;
+GO
+EXEC SIS.SIS_Auditoria_Trigger_Gerar @Tabela = N'SIS.Modulo_Dependencia', @Criar = 1;
 GO

@@ -21,6 +21,15 @@
                                    habilitado + tela habilitada)
                   PROTEGIDO      : não pode ser desligado (módulo SIS e a
                                    própria tela "Módulos e telas")
+                  SO_TESTE       : tela ligada só para os usuários de teste
+                  MOTIVO_HABILITACAO, DT_HABILITACAO, USUARIO_HABILITACAO:
+                                   última decisão (vazio = nunca revisada)
+                  PENDENTE       : tela nova esperando liberação (desligada,
+                                   nunca revisada, módulo na licença)
+                  QTD_USUARIOS   : usuários que veem hoje (tela: com VER nela;
+                                   módulo: com VER em alguma tela dele)
+                  PRECISA_DE, USADO_POR: módulos de que este precisa e que
+                                   precisam dele (SIS.Modulo_Dependencia)
                 Permissão: SIS_MODULO / VER.
                 Padrão "Listar": THROW 50001 com mensagem amigável.
 
@@ -29,6 +38,8 @@
     v1.1 (16/11/2026) - Mesma estrutura do menu (pedido do Celso): agrupadores
                         (MENU) também aparecem; CHAVE, CHAVE_PAI, NIVEL e
                         PODE_HABILITAR; NOME só do nó e CAMINHO com o caminho.
+    v1.2 (05/12/2026) - P30: SO_TESTE, última decisão com motivo, PENDENTE,
+                        QTD_USUARIOS, PRECISA_DE e USADO_POR.
 
   Homologação (LOCAL):
     -- EXEC SIS.SIS_Modulo_Listar @IdUsuario = 2;
@@ -69,7 +80,32 @@ BEGIN
             WHERE c.ATIVO = 1
         )
         SELECT x.TIPO, x.CHAVE, x.CHAVE_PAI, x.NIVEL, x.CODIGO, x.NOME, x.CAMINHO, x.MODULO_CODIGO,
-               x.EXCLUSIVO_GERAL, x.PODE_HABILITAR, x.NA_LICENCA, x.HABILITADO, x.EM_USO, x.PROTEGIDO
+               x.EXCLUSIVO_GERAL, x.PODE_HABILITAR, x.NA_LICENCA, x.HABILITADO, x.EM_USO, x.PROTEGIDO,
+               x.SO_TESTE,
+               CAST(ISNULL(x.MOTIVO_HABILITACAO, N'') AS NVARCHAR(400)) AS MOTIVO_HABILITACAO,
+               x.DT_HABILITACAO,
+               CAST(ISNULL(x.USUARIO_HABILITACAO, N'') AS NVARCHAR(100)) AS USUARIO_HABILITACAO,
+               CAST(CASE WHEN x.TIPO = 'TELA' AND x.HABILITADO = 0 AND x.DT_HABILITACAO IS NULL AND x.NA_LICENCA = 1 THEN 1 ELSE 0 END AS BIT) AS PENDENTE,
+               CAST(ISNULL(CASE WHEN x.TIPO = 'TELA'
+                                THEN (SELECT COUNT(DISTINCT v.ID_USUARIO) FROM SIS.vw_SIS_Permissao_Efetiva v
+                                      WHERE v.ITEM_CODIGO = x.CODIGO AND v.ACAO_CODIGO = 'VER')
+                                WHEN x.TIPO = 'MODULO'
+                                THEN (SELECT COUNT(DISTINCT v.ID_USUARIO) FROM SIS.vw_SIS_Permissao_Efetiva v
+                                      WHERE v.MODULO_CODIGO = x.CODIGO AND v.ACAO_CODIGO = 'VER') END, 0) AS INT) AS QTD_USUARIOS,
+               CAST(CASE WHEN x.TIPO = 'MODULO'
+                         THEN ISNULL(STUFF((SELECT N', ' + r.NOME FROM SIS.Modulo_Dependencia d WITH (NOLOCK)
+                                            INNER JOIN SIS.Modulo mm WITH (NOLOCK) ON mm.ID_MODULO = d.ID_MODULO
+                                            INNER JOIN SIS.Modulo r  WITH (NOLOCK) ON r.ID_MODULO = d.ID_MODULO_REQUERIDO
+                                            WHERE mm.CODIGO = x.CODIGO AND d.ATIVO = 1 ORDER BY r.ORDEM_MENU
+                                            FOR XML PATH(''), TYPE).value('.', 'NVARCHAR(400)'), 1, 2, N''), N'')
+                         ELSE N'' END AS NVARCHAR(400)) AS PRECISA_DE,
+               CAST(CASE WHEN x.TIPO = 'MODULO'
+                         THEN ISNULL(STUFF((SELECT N', ' + mm.NOME FROM SIS.Modulo_Dependencia d WITH (NOLOCK)
+                                            INNER JOIN SIS.Modulo mm WITH (NOLOCK) ON mm.ID_MODULO = d.ID_MODULO
+                                            INNER JOIN SIS.Modulo r  WITH (NOLOCK) ON r.ID_MODULO = d.ID_MODULO_REQUERIDO
+                                            WHERE r.CODIGO = x.CODIGO AND d.ATIVO = 1 ORDER BY mm.ORDEM_MENU
+                                            FOR XML PATH(''), TYPE).value('.', 'NVARCHAR(400)'), 1, 2, N''), N'')
+                         ELSE N'' END AS NVARCHAR(400)) AS USADO_POR
         FROM (
                 SELECT CAST('MODULO' AS VARCHAR(10))                                   AS TIPO,
                        CAST('M' + CONVERT(VARCHAR(10), m.ID_MODULO) AS VARCHAR(12))    AS CHAVE,
@@ -85,6 +121,10 @@ BEGIN
                        m.HABILITADO,
                        CAST(CASE WHEN m.LIBERADO_LICENCA = 1 AND m.HABILITADO = 1 THEN 1 ELSE 0 END AS BIT) AS EM_USO,
                        CAST(CASE WHEN m.CODIGO = 'SIS' THEN 1 ELSE 0 END AS BIT)       AS PROTEGIDO,
+                       CAST(0 AS BIT)                                                  AS SO_TESTE,
+                       m.MOTIVO_HABILITACAO,
+                       m.DT_HABILITACAO,
+                       m.USUARIO_HABILITACAO,
                        CAST(RIGHT('00000' + CONVERT(VARCHAR(5), m.ORDEM_MENU), 5) + '.' + RIGHT('0000000000' + CONVERT(VARCHAR(10), m.ID_MODULO), 10) AS VARCHAR(500)) AS ORDEM_GERAL
                 FROM SIS.Modulo m WITH (NOLOCK)
                 WHERE m.ATIVO = 1
@@ -107,6 +147,10 @@ BEGIN
                                  ELSE CASE WHEN m.LIBERADO_LICENCA = 1 AND m.HABILITADO = 1 THEN 1 ELSE 0 END
                             END AS BIT),
                        CAST(CASE WHEN i.CODIGO = 'SIS_MODULO' THEN 1 ELSE 0 END AS BIT),
+                       CAST(CASE WHEN i.TIPO = 'TELA' THEN i.SO_TESTE ELSE 0 END AS BIT),
+                       CAST(CASE WHEN i.TIPO = 'TELA' THEN i.MOTIVO_HABILITACAO ELSE N'' END AS NVARCHAR(400)),
+                       CASE WHEN i.TIPO = 'TELA' THEN i.DT_HABILITACAO END,
+                       CAST(CASE WHEN i.TIPO = 'TELA' THEN i.USUARIO_HABILITACAO ELSE N'' END AS NVARCHAR(100)),
                        CAST(RIGHT('00000' + CONVERT(VARCHAR(5), m.ORDEM_MENU), 5) + '.' + RIGHT('0000000000' + CONVERT(VARCHAR(10), m.ID_MODULO), 10)
                             + '|' + ar.ORDEM_CAMINHO AS VARCHAR(500))
                 FROM Arvore ar

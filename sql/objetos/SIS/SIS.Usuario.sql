@@ -20,6 +20,9 @@
     v1.0 (15/11/2026) - Criação (etapa 02b).
     v1.1 (15/11/2026) - Correção do CK_Usuario_LOGIN: login com "_" era
                         recusado; ajuste recria a restrição em banco já criado.
+    v1.2 (05/12/2026) - P30: TESTADOR (usuário de teste: vê também as telas
+                        ligadas "só para teste"; marcado na tela Sistema ›
+                        Módulos e telas).
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -68,6 +71,11 @@ BEGIN
     ALTER TABLE [SIS].[Usuario] ADD CONSTRAINT CK_Usuario_LOGIN
         CHECK (LEN(LOGIN) >= 3 AND REPLACE(REPLACE(REPLACE(LOGIN, '.', ''), '_', ''), '-', '') NOT LIKE '%[^a-z0-9]%' COLLATE Latin1_General_BIN2);
 END;
+GO
+
+-- P30 (v1.2): usuário de teste
+IF COL_LENGTH(N'SIS.Usuario', N'TESTADOR') IS NULL
+    ALTER TABLE [SIS].[Usuario] ADD TESTADOR BIT NOT NULL CONSTRAINT DF_Usuario_TESTADOR DEFAULT (0);
 GO
 
 IF NOT EXISTS (SELECT 1 FROM sys.indexes i WHERE i.object_id = OBJECT_ID(N'[SIS].[Usuario]') AND i.name = N'IX_Usuario_ID_PERFIL')

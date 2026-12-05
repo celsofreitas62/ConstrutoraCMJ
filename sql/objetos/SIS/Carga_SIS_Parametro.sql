@@ -55,6 +55,8 @@
                         AMBIENTE_TESTE_EMAILS (para onde vão todos os e-mails
                         no ambiente de teste) e AMBIENTE_TESTE_DICAS (dicas de
                         configuração nos e-mails do teste).
+    v2.6 (05/12/2026) - P30 (Sistema › Módulos e telas): MODULOS_MOTIVO_OBRIGATORIO
+                        e MODULOS_AVISO_TELAS_NOVAS.
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -200,7 +202,11 @@ FROM (VALUES
         ('AMBIENTE_TESTE_EMAILS', N'', 'TEXTO',
          N'Só no AMBIENTE = TESTE: endereços que recebem TODOS os e-mails do sistema, no lugar dos destinatários reais (separados por ponto e vírgula). Vazio = vale o EMAIL_TESTE. Só o instalador muda, por script.', 'SIS', 0),
         ('AMBIENTE_TESTE_DICAS', N'S', 'SN',
-         N'Só no AMBIENTE = TESTE: S = cada e-mail traz no topo para quem iria em produção e as dicas do que pode ser configurado nele. N = só o aviso de teste.', 'SIS', 1)
+         N'Só no AMBIENTE = TESTE: S = cada e-mail traz no topo para quem iria em produção e as dicas do que pode ser configurado nele. N = só o aviso de teste.', 'SIS', 1),
+        ('MODULOS_MOTIVO_OBRIGATORIO', N'S', 'SN',
+         N'Tela Sistema › Módulos e telas: S = ligar, desligar ou deixar só para teste exige o motivo (fica no histórico). N = motivo opcional.', 'SIS', 0),
+        ('MODULOS_AVISO_TELAS_NOVAS', N'S', 'SN',
+         N'S = o administrador geral vê o aviso "telas novas esperando liberação" (telas que chegaram desligadas numa versão nova). N = sem aviso.', 'SIS', 0)
      ) v (CHAVE, VALOR, TIPO, DESCRICAO, MODULO, EDITAVEL_ADMIN)
 INNER JOIN SIS.Modulo m ON m.CODIGO = v.MODULO
 WHERE NOT EXISTS (SELECT 1 FROM SIS.Parametro p WHERE p.CHAVE = v.CHAVE);

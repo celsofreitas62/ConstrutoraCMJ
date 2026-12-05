@@ -22,6 +22,10 @@
                         (etapa 03c).
     v1.3 (22/11/2026) - Etapa 04b: triggers da SIS.Lixeira e SIS.Tabela_Config (19);
                         rodapé com o nome do sistema do parâmetro SISTEMA_NOME.
+    v1.4 (05/12/2026) - P30: o módulo Compras confere só ordem e habilitado (a
+                        licença de desenvolvimento libera todos os módulos;
+                        era a falha 36 antiga); triggers de auditoria 20
+                        (SIS.Modulo_Dependencia).
 
   Como rodar: SSMS > Arquivo > Abrir > este arquivo > F5.
   Copiar para o Claude: a grade "RESUMO" e, se houver falha, a grade "TESTES".
@@ -134,14 +138,14 @@ FROM (VALUES
 
 INSERT INTO #Teste (TESTE, ESPERADO, OBTIDO) VALUES
  (N'Schema COMP criado', N'1', CASE WHEN SCHEMA_ID(N'COMP') IS NULL THEN N'0' ELSE N'1' END),
- (N'Módulo Compras: ordem/licença/habilitado', N'45/0/0',
-  ISNULL((SELECT CONVERT(NVARCHAR(5), m.ORDEM_MENU) + N'/' + CONVERT(NVARCHAR(1), m.LIBERADO_LICENCA) + N'/' + CONVERT(NVARCHAR(1), m.HABILITADO) FROM SIS.Modulo m WHERE m.CODIGO = 'COMP'), N'(não existe)')),
+ (N'Módulo Compras: ordem/habilitado', N'45/0',
+  ISNULL((SELECT CONVERT(NVARCHAR(5), m.ORDEM_MENU) + N'/' + CONVERT(NVARCHAR(1), m.HABILITADO) FROM SIS.Modulo m WHERE m.CODIGO = 'COMP'), N'(não existe)')),
  (N'Ação EXECUTAR cadastrada', N'1', CONVERT(NVARCHAR(5), (SELECT COUNT(*) FROM SIS.Acao a WHERE a.CODIGO = 'EXECUTAR'))),
  (N'Itens novos da 02d', N'5', CONVERT(NVARCHAR(5), (SELECT COUNT(*) FROM SIS.Item i WHERE i.CODIGO IN ('SIS_ROTINA','SIS_INSTALACAO','SIS_EMAILS','SIS_GRUPO_EMAIL','SIS_EMAIL_FILA')))),
  (N'Parâmetros novos da 02d', N'5', CONVERT(NVARCHAR(5), (SELECT COUNT(*) FROM SIS.Parametro p WHERE p.CHAVE IN ('EMAIL_DOMINIO_INTERNO','EMAIL_MINUTOS_PRESO','BACKUP_PASTA','BACKUP_PASTA_EXTERNA','ATUALIZACAO_PASTA')))),
  (N'Rotinas da carga (com próxima execução)', N'2', CONVERT(NVARCHAR(5), (SELECT COUNT(*) FROM #ProxRotina p WHERE p.CODIGO IN ('LOG_LIMPEZA','EMAIL_PRESOS') AND p.PROXIMA IS NOT NULL))),
  (N'Comandos da carga', N'14', CONVERT(NVARCHAR(5), (SELECT COUNT(*) FROM SIS.Comando c WHERE c.ATIVO = 1))),
- (N'Triggers de auditoria (13 + 4 + 2 da 04b)', N'19', CONVERT(NVARCHAR(5), (SELECT COUNT(*) FROM sys.triggers t WHERE t.name LIKE N'tg[_]SIS[_]%[_]Auditoria' AND t.name <> N'tg_SIS_Auditoria_Protecao'
+ (N'Triggers de auditoria (13 + 4 + 2 da 04b + 1 da P30)', N'20', CONVERT(NVARCHAR(5), (SELECT COUNT(*) FROM sys.triggers t WHERE t.name LIKE N'tg[_]SIS[_]%[_]Auditoria' AND t.name <> N'tg_SIS_Auditoria_Protecao'
                                                                            AND t.name NOT LIKE N'tg[_]SIS[_]Comunicado%'))),
  (N'Fila de e-mail não é auditada', N'0', CONVERT(NVARCHAR(5), (SELECT COUNT(*) FROM sys.triggers t WHERE t.parent_id = OBJECT_ID(N'SIS.Email_Fila')))),
  (N'celso: Rotinas/EXECUTAR e Instalação/EXECUTAR', N'1/1',

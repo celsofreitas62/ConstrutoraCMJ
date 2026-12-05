@@ -26,6 +26,12 @@
     v1.0 (15/11/2026) - Criação (etapa 02b).
     v1.1 (15/11/2026) - EXCLUSIVO_GERAL (dois níveis de administrador).
     v1.2 (16/11/2026) - HABILITADO (pedido 5) e TABELAS_DA_TELA (etapa 02c).
+    v1.3 (05/12/2026) - P30 (tela Módulos e telas): SO_TESTE (tela ligada só
+                        para os usuários de teste, SIS.Usuario.TESTADOR, e para
+                        o administrador geral), MOTIVO_HABILITACAO,
+                        DT_HABILITACAO e USUARIO_HABILITACAO (última decisão;
+                        DT_HABILITACAO vazia = tela nova que ninguém revisou
+                        ainda: entra no aviso "telas novas esperando liberação").
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -77,6 +83,28 @@ GO
 
 IF COL_LENGTH(N'SIS.Item', N'TABELAS_DA_TELA') IS NULL
     ALTER TABLE [SIS].[Item] ADD TABELAS_DA_TELA VARCHAR(500) NOT NULL CONSTRAINT DF_Item_TABELAS_DA_TELA DEFAULT ('');
+GO
+
+-- P30 (v1.3): só para usuários de teste e última decisão de ligar/desligar.
+-- Telas que já existiam e estão ligadas contam como revisadas (não entram no aviso).
+IF COL_LENGTH(N'SIS.Item', N'SO_TESTE') IS NULL
+    ALTER TABLE [SIS].[Item] ADD SO_TESTE BIT NOT NULL CONSTRAINT DF_Item_SO_TESTE DEFAULT (0);
+GO
+
+IF COL_LENGTH(N'SIS.Item', N'MOTIVO_HABILITACAO') IS NULL
+    ALTER TABLE [SIS].[Item] ADD MOTIVO_HABILITACAO NVARCHAR(400) NOT NULL CONSTRAINT DF_Item_MOTIVO_HABILITACAO DEFAULT (N'');
+GO
+
+IF COL_LENGTH(N'SIS.Item', N'USUARIO_HABILITACAO') IS NULL
+    ALTER TABLE [SIS].[Item] ADD USUARIO_HABILITACAO NVARCHAR(100) NULL;
+GO
+
+IF COL_LENGTH(N'SIS.Item', N'DT_HABILITACAO') IS NULL
+BEGIN
+    ALTER TABLE [SIS].[Item] ADD DT_HABILITACAO DATETIME2(0) NULL;
+    EXEC (N'UPDATE i SET i.DT_HABILITACAO = ISNULL(i.DT_ALTERACAO, i.DT_CRIACAO), i.USUARIO_HABILITACAO = N''instalacao''
+            FROM SIS.Item i WHERE i.TIPO = ''TELA'' AND i.HABILITADO = 1;');
+END;
 GO
 
 IF NOT EXISTS (SELECT 1 FROM sys.indexes i WHERE i.object_id = OBJECT_ID(N'[SIS].[Item]') AND i.name = N'IX_Item_ID_MODULO')

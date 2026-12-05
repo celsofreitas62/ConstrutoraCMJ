@@ -12,7 +12,8 @@
                     retiradas 'R', nunca em tela EXCLUSIVO_GERAL.
                 Só entram: usuário ativo, não bloqueado e não interno; perfil
                 ativo; tela, ação e módulo ativos; módulo liberado na licença;
-                módulo e tela HABILITADOS pelo administrador geral.
+                módulo e tela HABILITADOS pelo administrador geral; tela
+                "só para teste" só para usuário de teste e nível 2.
                 Fonte única de permissão: fn_SIS_Tem_Permissao e
                 SIS_Menu_Listar leem daqui.
 
@@ -20,6 +21,9 @@
     v1.0 (15/11/2026) - Criação (etapa 02b).
     v1.1 (15/11/2026) - Dois níveis de administrador (NIVEL_ADMIN, EXCLUSIVO_GERAL).
     v1.2 (16/11/2026) - Módulo e tela precisam estar HABILITADOS (pedido 5).
+    v1.3 (05/12/2026) - P30: tela ligada "só para teste" (SIS.Item.SO_TESTE)
+                        entra só para o usuário de teste (SIS.Usuario.TESTADOR)
+                        e para o administrador geral (nível 2).
 
   Homologação:
     -- SELECT * FROM SIS.vw_SIS_Permissao_Efetiva WHERE ID_USUARIO = 2;
@@ -55,6 +59,7 @@ WHERE u.ATIVO = 1
   AND m.LIBERADO_LICENCA = 1
   AND m.HABILITADO = 1
   AND i.HABILITADO = 1
+  AND (i.SO_TESTE = 0 OR u.TESTADOR = 1 OR p.NIVEL_ADMIN = 2)
   AND (i.EXCLUSIVO_GERAL = 0 OR p.NIVEL_ADMIN = 2)
   AND (    p.NIVEL_ADMIN >= 1
        OR (    (   EXISTS (SELECT 1 FROM SIS.Perfil_Permissao pp

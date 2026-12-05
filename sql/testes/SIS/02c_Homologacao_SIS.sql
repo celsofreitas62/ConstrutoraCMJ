@@ -23,6 +23,9 @@
                         de SIS_Auditoria_Listar/_Registro_Listar (04b2) e
                         SIS_Anexo_Listar (04d); 10 tipos de anexo (04e) e
                         Auditoria no menu do admin (04b2).
+    v1.5 (05/12/2026) - P30: colunas novas do SIS_Modulo_Listar (v1.2) e do
+                        SIS_Habilitacao_Gravar (v1.1, com motivo); o histórico
+                        de habilitação do teste é apagado no fim.
 
   Como rodar: SSMS > Arquivo > Abrir > este arquivo > F5.
   Copiar para o Claude: a grade "RESUMO" e, se houver falha, a grade "TESTES".
@@ -48,6 +51,7 @@ DELETE FROM SIS.Anexo_Tipo WHERE CODIGO LIKE 'HML[_]%';
 
 DROP TABLE IF EXISTS #Teste;
 DROP TABLE IF EXISTS #Ret;
+DROP TABLE IF EXISTS #RetH;
 DROP TABLE IF EXISTS #Ret64;
 DROP TABLE IF EXISTS #Menu;
 DROP TABLE IF EXISTS #Mod;
@@ -63,7 +67,10 @@ CREATE TABLE #Ret    (SUCESSO BIT, MENSAGEM NVARCHAR(400), ID INT);
 CREATE TABLE #Ret64  (SUCESSO BIT, MENSAGEM NVARCHAR(400), ID BIGINT);
 CREATE TABLE #Menu   (TIPO VARCHAR(10), CHAVE VARCHAR(12), CHAVE_PAI VARCHAR(12), CODIGO VARCHAR(40), NOME NVARCHAR(80), CAMINHO VARCHAR(200), ICONE VARCHAR(40), NIVEL INT, ACOES VARCHAR(400));
 CREATE TABLE #Mod    (TIPO VARCHAR(10), CHAVE VARCHAR(12), CHAVE_PAI VARCHAR(12), NIVEL INT, CODIGO VARCHAR(40), NOME NVARCHAR(80), CAMINHO NVARCHAR(400), MODULO_CODIGO VARCHAR(10),
-                      EXCLUSIVO_GERAL BIT, PODE_HABILITAR BIT, NA_LICENCA BIT, HABILITADO BIT, EM_USO BIT, PROTEGIDO BIT);
+                      EXCLUSIVO_GERAL BIT, PODE_HABILITAR BIT, NA_LICENCA BIT, HABILITADO BIT, EM_USO BIT, PROTEGIDO BIT,
+                      SO_TESTE BIT, MOTIVO_HABILITACAO NVARCHAR(400), DT_HABILITACAO DATETIME2(0), USUARIO_HABILITACAO NVARCHAR(100), PENDENTE BIT,
+                      QTD_USUARIOS INT, PRECISA_DE NVARCHAR(400), USADO_POR NVARCHAR(400));  -- P30: colunas da v1.2 do SIS_Modulo_Listar
+CREATE TABLE #RetH   (SUCESSO BIT, MENSAGEM NVARCHAR(400), PRECISA_CONFIRMAR BIT, QTD_USUARIOS INT, AFETADOS NVARCHAR(MAX));  -- P30: SIS_Habilitacao_Gravar v1.1
 CREATE TABLE #Aud    (ID_AUDITORIA BIGINT, DT_OPERACAO DATETIME2(0), TABELA NVARCHAR(256), ID_REGISTRO BIGINT, OPERACAO CHAR(1), OPERACAO_NOME NVARCHAR(20), CAMPO NVARCHAR(128),
                       VALOR_ANTES NVARCHAR(4000), VALOR_DEPOIS NVARCHAR(4000), USUARIO NVARCHAR(100), ESTACAO NVARCHAR(128), ORIGEM NVARCHAR(256), ID_LOTE BIGINT,
                       TRANSACAO BIGINT, TELA_NOME NVARCHAR(200));  -- 04f2d: colunas da v1.1 do SIS_Auditoria_Listar (04b2)
@@ -138,21 +145,21 @@ INSERT INTO #Teste (TESTE, ESPERADO, OBTIDO) SELECT N'Pai da tela Licença é o 
 INSERT INTO #Teste (TESTE, ESPERADO, OBTIDO) SELECT N'Protegidos: módulo SIS e tela Módulos', N'SIS,SIS_MODULO',
        ISNULL(STRING_AGG(CAST(m.CODIGO AS NVARCHAR(MAX)), N',') WITHIN GROUP (ORDER BY m.CODIGO), N'') FROM #Mod m WHERE m.PROTEGIDO = 1;
 
-INSERT INTO #Ret (SUCESSO, MENSAGEM) EXEC SIS.SIS_Habilitacao_Gravar @IdUsuario = @IdAdmin, @Tipo = 'TELA', @Codigo = 'SIS_LOG_ERRO', @Habilitado = 0;
-INSERT INTO #Teste (TESTE, ESPERADO, OBTIDO) SELECT N'admin (CMJ) habilita/desabilita (sem permissão)', N'0', CONVERT(NVARCHAR(5), SUCESSO) FROM #Ret; DELETE FROM #Ret;
+INSERT INTO #RetH EXEC SIS.SIS_Habilitacao_Gravar @IdUsuario = @IdAdmin, @Tipo = 'TELA', @Codigo = 'SIS_LOG_ERRO', @Habilitado = 0, @Motivo = N'Homologação 02c';
+INSERT INTO #Teste (TESTE, ESPERADO, OBTIDO) SELECT N'admin (CMJ) habilita/desabilita (sem permissão)', N'0', CONVERT(NVARCHAR(5), SUCESSO) FROM #RetH; DELETE FROM #RetH;
 
-INSERT INTO #Ret (SUCESSO, MENSAGEM) EXEC SIS.SIS_Habilitacao_Gravar @IdUsuario = @IdCelso, @Tipo = 'TELA', @Codigo = 'SIS_LOG_ERRO', @Habilitado = 0;
-INSERT INTO #Teste (TESTE, ESPERADO, OBTIDO) SELECT N'celso desabilita a tela Log de erros', N'1', CONVERT(NVARCHAR(5), SUCESSO) FROM #Ret; DELETE FROM #Ret;
+INSERT INTO #RetH EXEC SIS.SIS_Habilitacao_Gravar @IdUsuario = @IdCelso, @Tipo = 'TELA', @Codigo = 'SIS_LOG_ERRO', @Habilitado = 0, @Motivo = N'Homologação 02c';
+INSERT INTO #Teste (TESTE, ESPERADO, OBTIDO) SELECT N'celso desabilita a tela Log de erros', N'1', CONVERT(NVARCHAR(5), SUCESSO) FROM #RetH; DELETE FROM #RetH;
 INSERT INTO #Teste (TESTE, ESPERADO, OBTIDO) VALUES (N'admin perde Log de erros/VER', N'0', CONVERT(NVARCHAR(5), SIS.fn_SIS_Tem_Permissao(@IdAdmin, 'SIS_LOG_ERRO', 'VER')));
 
-INSERT INTO #Ret (SUCESSO, MENSAGEM) EXEC SIS.SIS_Habilitacao_Gravar @IdUsuario = @IdCelso, @Tipo = 'TELA', @Codigo = 'SIS_LOG_ERRO', @Habilitado = 1;
-INSERT INTO #Teste (TESTE, ESPERADO, OBTIDO) SELECT N'celso habilita de novo', N'1', CONVERT(NVARCHAR(5), SUCESSO) FROM #Ret; DELETE FROM #Ret;
+INSERT INTO #RetH EXEC SIS.SIS_Habilitacao_Gravar @IdUsuario = @IdCelso, @Tipo = 'TELA', @Codigo = 'SIS_LOG_ERRO', @Habilitado = 1, @Motivo = N'Homologação 02c';
+INSERT INTO #Teste (TESTE, ESPERADO, OBTIDO) SELECT N'celso habilita de novo', N'1', CONVERT(NVARCHAR(5), SUCESSO) FROM #RetH; DELETE FROM #RetH;
 INSERT INTO #Teste (TESTE, ESPERADO, OBTIDO) VALUES (N'admin volta a ter Log de erros/VER', N'1', CONVERT(NVARCHAR(5), SIS.fn_SIS_Tem_Permissao(@IdAdmin, 'SIS_LOG_ERRO', 'VER')));
 
-INSERT INTO #Ret (SUCESSO, MENSAGEM) EXEC SIS.SIS_Habilitacao_Gravar @IdUsuario = @IdCelso, @Tipo = 'MODULO', @Codigo = 'SIS', @Habilitado = 0;
-INSERT INTO #Teste (TESTE, ESPERADO, OBTIDO) SELECT N'Desligar o módulo SIS (recusa)', N'0', CONVERT(NVARCHAR(5), SUCESSO) FROM #Ret; DELETE FROM #Ret;
-INSERT INTO #Ret (SUCESSO, MENSAGEM) EXEC SIS.SIS_Habilitacao_Gravar @IdUsuario = @IdCelso, @Tipo = 'TELA', @Codigo = 'SIS_MODULO', @Habilitado = 0;
-INSERT INTO #Teste (TESTE, ESPERADO, OBTIDO) SELECT N'Desligar a tela Módulos (recusa)', N'0', CONVERT(NVARCHAR(5), SUCESSO) FROM #Ret; DELETE FROM #Ret;
+INSERT INTO #RetH EXEC SIS.SIS_Habilitacao_Gravar @IdUsuario = @IdCelso, @Tipo = 'MODULO', @Codigo = 'SIS', @Habilitado = 0, @Motivo = N'Homologação 02c';
+INSERT INTO #Teste (TESTE, ESPERADO, OBTIDO) SELECT N'Desligar o módulo SIS (recusa)', N'0', CONVERT(NVARCHAR(5), SUCESSO) FROM #RetH; DELETE FROM #RetH;
+INSERT INTO #RetH EXEC SIS.SIS_Habilitacao_Gravar @IdUsuario = @IdCelso, @Tipo = 'TELA', @Codigo = 'SIS_MODULO', @Habilitado = 0, @Motivo = N'Homologação 02c';
+INSERT INTO #Teste (TESTE, ESPERADO, OBTIDO) SELECT N'Desligar a tela Módulos (recusa)', N'0', CONVERT(NVARCHAR(5), SUCESSO) FROM #RetH; DELETE FROM #RetH;
 
 -- 3) Contexto e auditoria
 EXEC SIS.SIS_Contexto_Gravar @IdUsuario = @IdCelso, @Estacao = N'HOMOLOGACAO-02C', @Origem = N'teste-02c';
@@ -343,9 +350,12 @@ DELETE ll FROM SIS.Login_Log ll WHERE ll.LOGIN_INFORMADO LIKE N'hml.c02%';
 DELETE s FROM SIS.Sessao s INNER JOIN SIS.Usuario u ON u.ID_USUARIO = s.ID_USUARIO WHERE u.LOGIN = 'hml.c02';
 DELETE FROM SIS.Usuario WHERE LOGIN = 'hml.c02';
 DELETE FROM SIS.Anexo_Tipo WHERE CODIGO LIKE 'HML[_]%';
+IF OBJECT_ID(N'SIS.Habilitacao_Historico', N'U') IS NOT NULL
+    DELETE FROM SIS.Habilitacao_Historico WHERE MOTIVO = N'Homologação 02c';
 
 DROP TABLE IF EXISTS #Teste;
 DROP TABLE IF EXISTS #Ret;
+DROP TABLE IF EXISTS #RetH;
 DROP TABLE IF EXISTS #Ret64;
 DROP TABLE IF EXISTS #Menu;
 DROP TABLE IF EXISTS #Mod;
