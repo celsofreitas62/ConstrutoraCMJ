@@ -30,6 +30,10 @@
 
   Changelog:
     v1.0 (05/12/2026) - Criação (P02a).
+    v1.1 (05/12/2026) - P02b: COMPETENCIA_ACCESS_ATE (último mês que o Access
+                        já gerou, gravado pela migração P02c: até ele nada é
+                        gerado de novo). O que foi gerado pelo sistema fica em
+                        FIN.Ocorrencia_Geracao (fonte de "já gerada").
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -103,4 +107,9 @@ IF NOT EXISTS (SELECT 1 FROM sys.indexes i WHERE i.object_id = OBJECT_ID(N'[FIN]
 GO
 IF NOT EXISTS (SELECT 1 FROM sys.indexes i WHERE i.object_id = OBJECT_ID(N'[FIN].[Ocorrencia]') AND i.name = N'UQ_Ocorrencia_CODIGO_ACCESS')
     CREATE UNIQUE NONCLUSTERED INDEX UQ_Ocorrencia_CODIGO_ACCESS ON [FIN].[Ocorrencia] (CODIGO_ACCESS) WHERE CODIGO_ACCESS IS NOT NULL;
+GO
+
+IF COL_LENGTH(N'FIN.Ocorrencia', N'COMPETENCIA_ACCESS_ATE') IS NULL
+    ALTER TABLE [FIN].[Ocorrencia] ADD COMPETENCIA_ACCESS_ATE DATE NULL
+        CONSTRAINT CK_Ocorrencia_ACCESS_ATE CHECK (COMPETENCIA_ACCESS_ATE IS NULL OR DAY(COMPETENCIA_ACCESS_ATE) = 1);
 GO

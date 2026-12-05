@@ -51,7 +51,7 @@
     v1.7 (02/12/2026) - Etapa 04i4b: BANCO.Regra_Classificacao entra nas
                         tabelas da tela BANCO_CONCILIACAO (histórico).
     v1.8 (05/12/2026) - P02a: tela FIN_OCORRENCIA (Ocorrências mensais, tabela
-                        FIN.Ocorrencia; nasce desligada).
+                        FIN.Ocorrencia; nasce desligada). P02b: ação GERAR.
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -331,7 +331,7 @@ WHERE m.CODIGO = 'FIN'
 
 INSERT INTO SIS.Item_Acao (ID_ITEM, ID_ACAO)
 SELECT i.ID_ITEM, a.ID_ACAO
-FROM (VALUES (CAST('VER' AS VARCHAR(20))), ('INCLUIR'), ('ALTERAR'), ('DESATIVAR'), ('EXPORTAR'), ('DESFAZER')) v (ACAO)
+FROM (VALUES (CAST('VER' AS VARCHAR(20))), ('INCLUIR'), ('ALTERAR'), ('DESATIVAR'), ('EXPORTAR'), ('DESFAZER'), ('GERAR')) v (ACAO)
 INNER JOIN SIS.Item i ON i.CODIGO = 'FIN_OCORRENCIA'
 INNER JOIN SIS.Acao a ON a.CODIGO = v.ACAO
 WHERE NOT EXISTS (SELECT 1 FROM SIS.Item_Acao ia WHERE ia.ID_ITEM = i.ID_ITEM AND ia.ID_ACAO = a.ID_ACAO);

@@ -16,6 +16,10 @@
 
     v1.1 (27/11/2026) - Etapa 04g4: só a baixa viva (não estornada) impede o
                         cancelamento (fn_FIN_Parcela_Baixa_Viva).
+    v1.2 (05/12/2026) - P02b: lançamento gerado pelas ocorrências mensais
+                        (ORIGEM = RECORRENTE) também pode ser cancelado (o mês
+                        continua contado como gerado; desfazer o lote usa esta
+                        procedure).
   Homologação (LOCAL):
     -- EXEC FIN.FIN_Lancamento_Cancelar @IdUsuario = 2, @IdLancamento = 1, @Motivo = N'Lançado em dobro';
 *******************************************************************************/
@@ -55,7 +59,7 @@ BEGIN
             SET @Recusa = N'O lançamento está na lixeira.';
         IF @Recusa = N'' AND @Situacao = 'CANCELADO'
             SET @Recusa = N'O lançamento já está cancelado.';
-        IF @Recusa = N'' AND @Origem NOT IN ('MANUAL', 'MIGRACAO')
+        IF @Recusa = N'' AND @Origem NOT IN ('MANUAL', 'MIGRACAO', 'RECORRENTE')
             SET @Recusa = N'Este lançamento foi gerado por outra rotina (' + CONVERT(NVARCHAR(15), @Origem) + N'): cancele pela tela de origem.';
         IF @Recusa = N'' AND EXISTS (SELECT 1 FROM FIN.Parcela p WHERE p.ID_LANCAMENTO = @IdLancamento AND EXISTS (SELECT 1 FROM FIN.fn_FIN_Parcela_Baixa_Viva(p.ID_PARCELA)))
             SET @Recusa = N'O lançamento tem pagamento ou recebimento: estorne as baixas antes de cancelar.';

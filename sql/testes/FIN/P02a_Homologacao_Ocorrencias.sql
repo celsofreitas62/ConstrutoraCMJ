@@ -1,8 +1,8 @@
-﻿/*******************************************************************************
+/*******************************************************************************
   Teste       : P02a - ocorrências mensais: modelo (FIN.Ocorrencia), regra de repetição
                 (fn_FIN_Ocorrencia_Serie / _Datas), gravar, listar, obter e prévia
   Autor       : Celso de Freitas / Refatorado: Claude
-  Criação     : 05/12/2026 (v1.0). Roda no SISTEMACMJ_LOCAL e no banco do MASTER
+  Criação     : 05/12/2026 (v1.0; v1.1 P02b: 7 ações, com GERAR). Roda no SISTEMACMJ_LOCAL e no banco do MASTER
                 (precisa de um centro de custo, um parceiro e uma conta do plano ativos).
   Observação  : não muda nada (tudo desfeito com ROLLBACK).
 *******************************************************************************/
@@ -23,7 +23,7 @@ INSERT @r SELECT N'tabela, 2 funções, 4 procedures', N'1|2|4',
      + CAST((SELECT COUNT(*) FROM sys.objects WHERE object_id IN (OBJECT_ID(N'FIN.fn_FIN_Ocorrencia_Serie'), OBJECT_ID(N'FIN.fn_FIN_Ocorrencia_Datas'))) AS NVARCHAR(5)) + N'|'
      + CAST((SELECT COUNT(*) FROM sys.procedures WHERE object_id IN (OBJECT_ID(N'FIN.FIN_Ocorrencia_Listar'), OBJECT_ID(N'FIN.FIN_Ocorrencia_Obter'),
                                                                      OBJECT_ID(N'FIN.FIN_Ocorrencia_Previa_Listar'), OBJECT_ID(N'FIN.FIN_Ocorrencia_Gravar'))) AS NVARCHAR(5));
-INSERT @r SELECT N'tela FIN_OCORRENCIA (6 ações), auditoria e histórico', N'6|1|1',
+INSERT @r SELECT N'tela FIN_OCORRENCIA (7 ações com GERAR), auditoria e histórico', N'7|1|1',
        CAST((SELECT COUNT(*) FROM SIS.Item_Acao ia JOIN SIS.Item i ON i.ID_ITEM = ia.ID_ITEM WHERE i.CODIGO = 'FIN_OCORRENCIA' AND ia.ATIVO = 1) AS NVARCHAR(5)) + N'|'
      + CAST((SELECT COUNT(*) FROM sys.triggers WHERE parent_id = OBJECT_ID(N'FIN.Ocorrencia')) AS NVARCHAR(5)) + N'|'
      + CAST((SELECT COUNT(*) FROM SIS.Tabela_Config WHERE TABELA = N'FIN.Ocorrencia') AS NVARCHAR(5));
