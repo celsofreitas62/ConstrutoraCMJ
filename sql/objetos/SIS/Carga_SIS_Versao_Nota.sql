@@ -9,7 +9,7 @@
                 Sincroniza a tabela com o .md (as notas são do sistema, não da
                 CMJ): inclui o que falta, acerta o texto do que mudou e tira o
                 item que saiu do .md. Idempotente.
-                Versões no arquivo: 2.9, 2.8, 2.7, 2.6, 2.5, 2.4, 2.3, 2.2, 2.1, 2.0, 1.9, 1.8.
+                Versões no arquivo: 3.0, 2.9, 2.8, 2.7, 2.6, 2.5, 2.4, 2.3, 2.2, 2.1, 2.0, 1.9, 1.8.
   Changelog:
     v1.0 (23/11/2026) - Criação (etapa 04c, P22).
 *******************************************************************************/
@@ -21,8 +21,23 @@ DROP TABLE IF EXISTS #CargaNota;
 SELECT v.VERSAO, SIS.fn_SIS_Versao_Numero(v.VERSAO) AS VERSAO_NUMERO, v.DT_VERSAO, v.ORDEM, v.TIPO, v.PUBLICO, v.TEXTO, v.TEXTO_HTML
 INTO #CargaNota
 FROM (VALUES
-       (CAST('2.9' AS VARCHAR(20)), CAST('2026-12-02' AS DATE), CAST(1 AS SMALLINT), CAST('NOVO' AS VARCHAR(10)), CAST('TODOS' AS VARCHAR(10)),
-         CAST(N'tela Bancos › Conciliação: importe o extrato do banco em arquivo OFX (um ou vários de uma vez, ou lendo a pasta da empresa). O sistema reconhece a conta pelo próprio arquivo, recusa arquivo e linha já importados e mostra lado a lado o saldo do banco e o do sistema.' AS NVARCHAR(2000)), CAST(N'tela <b>Bancos › Conciliação</b>: importe o extrato do banco em arquivo <b>OFX</b> (um ou vários de uma vez, ou lendo a pasta da empresa). O sistema reconhece a conta pelo próprio arquivo, recusa arquivo e linha já importados e mostra lado a lado o saldo do banco e o do sistema.' AS NVARCHAR(4000)))
+       (CAST('3.0' AS VARCHAR(20)), CAST('2026-12-05' AS DATE), CAST(1 AS SMALLINT), CAST('NOVO' AS VARCHAR(10)), CAST('TODOS' AS VARCHAR(10)),
+         CAST(N'tela Sistema › Módulos e telas (só o administrador geral): liga e desliga cada módulo e cada tela do menu, sem comando nenhum. Desligar só esconde: nenhum dado é apagado, e ao ligar de novo tudo volta como estava.' AS NVARCHAR(2000)), CAST(N'tela <b>Sistema › Módulos e telas</b> (só o administrador geral): liga e desliga cada módulo e cada tela do menu, sem comando nenhum. Desligar só esconde: nenhum dado é apagado, e ao ligar de novo tudo volta como estava.' AS NVARCHAR(4000)))
+      ,('3.0', '2026-12-05', 2, 'NOVO', 'TODOS',
+         N'tela só para teste: uma tela nova pode ficar visível só para os usuários de teste (marcados na própria tela) e para o administrador geral, antes de ser liberada para todos.',
+         N'tela <b>só para teste</b>: uma tela nova pode ficar visível só para os <b>usuários de teste</b> (marcados na própria tela) e para o administrador geral, antes de ser liberada para todos.')
+      ,('3.0', '2026-12-05', 3, 'NOVO', 'TODOS',
+         N'antes de gravar, a tela mostra o que muda junto (módulos que dependem uns dos outros, como Bancos e Financeiro) e quantos usuários perdem o acesso; o motivo de cada decisão fica no histórico da tela.',
+         N'antes de gravar, a tela mostra <b>o que muda junto</b> (módulos que dependem uns dos outros, como Bancos e Financeiro) e <b>quantos usuários perdem o acesso</b>; o <b>motivo</b> de cada decisão fica no histórico da tela.')
+      ,('3.0', '2026-12-05', 4, 'NOVO', 'TODOS',
+         N'telas novas esperando liberação: as telas que chegam numa versão nova vêm desligadas; o administrador geral recebe o aviso depois de entrar (junto do "O que há de novo") e decide ligar, deixar só para teste ou manter desligada.',
+         N'<b>telas novas esperando liberação</b>: as telas que chegam numa versão nova vêm desligadas; o administrador geral recebe o aviso depois de entrar (junto do "O que há de novo") e decide ligar, deixar só para teste ou manter desligada.')
+      ,('3.0', '2026-12-05', 5, 'MELHORIA', 'TODOS',
+         N'módulo fora da licença aparece com cadeado e não pode ser ligado; tela ainda em construção não pode ser ligada.',
+         N'módulo fora da licença aparece com cadeado e não pode ser ligado; tela ainda em construção não pode ser ligada.')
+      ,('2.9', '2026-12-02', 1, 'NOVO', 'TODOS',
+         N'tela Bancos › Conciliação: importe o extrato do banco em arquivo OFX (um ou vários de uma vez, ou lendo a pasta da empresa). O sistema reconhece a conta pelo próprio arquivo, recusa arquivo e linha já importados e mostra lado a lado o saldo do banco e o do sistema.',
+         N'tela <b>Bancos › Conciliação</b>: importe o extrato do banco em arquivo <b>OFX</b> (um ou vários de uma vez, ou lendo a pasta da empresa). O sistema reconhece a conta pelo próprio arquivo, recusa arquivo e linha já importados e mostra lado a lado o saldo do banco e o do sistema.')
       ,('2.9', '2026-12-02', 2, 'NOVO', 'TODOS',
          N'conciliação automática: cada linha do extrato é comparada com os pagamentos, recebimentos e transferências do sistema (mesmo valor, data próxima e número do documento ou do cheque). Quando só existe um par possível, ela concilia sozinha; quando há mais de um, mostra as sugestões com a confiança (alta ou média).',
          N'<b>conciliação automática</b>: cada linha do extrato é comparada com os pagamentos, recebimentos e transferências do sistema (mesmo valor, data próxima e número do documento ou do cheque). Quando só existe um par possível, ela concilia sozinha; quando há mais de um, mostra as sugestões com a confiança (alta ou média).')

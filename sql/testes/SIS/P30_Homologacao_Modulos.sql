@@ -2,10 +2,12 @@
   Teste       : P30 - Sistema > Módulos e telas (habilitação com motivo, dependências,
                 licença, só para teste, usuários de teste, telas novas, histórico)
   Autor       : Celso de Freitas / Refatorado: Claude
-  Criação     : 05/12/2026 (v1.0). Roda no SISTEMACMJ_LOCAL e no banco do MASTER.
+  Criação     : 05/12/2026 (v1.0; v1.1 cria, dentro da transação, um usuário
+                comum de teste com o perfil Financeiro quando o banco não tem
+                nenhum, como no ensaio do MASTER). Roda no SISTEMACMJ_LOCAL e no
+                banco do MASTER.
   Observação  : não muda nada (tudo desfeito com ROLLBACK). Precisa de um
-                administrador geral (nível 2) e de um usuário comum (nível 0)
-                ativos que vejam alguma tela de Bancos.
+                administrador geral (nível 2) ativo.
 *******************************************************************************/
 SET NOCOUNT ON;
 DECLARE @r TABLE (CASO NVARCHAR(90), ESPERADO NVARCHAR(200), OBTIDO NVARCHAR(200));
@@ -21,13 +23,7 @@ DECLARE @t TABLE (ID_USUARIO INT, LOGIN VARCHAR(40), NOME NVARCHAR(100), PERFIL 
 
 DECLARE @Geral INT = (SELECT TOP 1 u.ID_USUARIO FROM SIS.Usuario u JOIN SIS.Perfil p ON p.ID_PERFIL = u.ID_PERFIL
                       WHERE p.NIVEL_ADMIN = 2 AND u.ATIVO = 1 AND u.INTERNO = 0 AND u.BLOQUEADO = 0 ORDER BY u.ID_USUARIO);
-DECLARE @Comum INT, @Tela VARCHAR(40);
-SELECT TOP 1 @Comum = v.ID_USUARIO, @Tela = v.ITEM_CODIGO
-FROM SIS.vw_SIS_Permissao_Efetiva v
-JOIN SIS.Usuario u ON u.ID_USUARIO = v.ID_USUARIO
-JOIN SIS.Perfil p ON p.ID_PERFIL = u.ID_PERFIL
-WHERE p.NIVEL_ADMIN = 0 AND v.ACAO_CODIGO = 'VER' AND v.MODULO_CODIGO = 'BANCO'
-ORDER BY v.ID_USUARIO, v.ITEM_CODIGO;
+DECLARE @Comum INT, @Tela VARCHAR(40), @QtdPermissoes INT;
 
 -- 0) Estrutura
 INSERT @r SELECT N'colunas novas (Modulo 3, Item 4, Usuario 1)', N'8',
@@ -43,12 +39,36 @@ INSERT @r SELECT N'parâmetros MODULOS_* (só o nível 2 muda)', N'2|0',
 INSERT @r SELECT N'dependências carregadas', N'10', CAST((SELECT COUNT(*) FROM SIS.Modulo_Dependencia WHERE ATIVO = 1) AS NVARCHAR(5));
 INSERT @r SELECT N'auditoria na Modulo_Dependencia', N'1', CAST((SELECT COUNT(*) FROM sys.triggers t WHERE t.parent_id = OBJECT_ID(N'SIS.Modulo_Dependencia')) AS NVARCHAR(5));
 INSERT @r SELECT N'telas ligadas sem decisão registrada', N'0', CAST((SELECT COUNT(*) FROM SIS.Item WHERE TIPO = 'TELA' AND HABILITADO = 1 AND DT_HABILITACAO IS NULL) AS NVARCHAR(5));
-INSERT @r SELECT N'achou administrador geral e usuário comum com tela de Bancos', N'S', CASE WHEN @Geral IS NOT NULL AND @Comum IS NOT NULL THEN N'S' ELSE N'N' END;
-
 BEGIN TRAN;
 UPDATE SIS.Parametro SET VALOR = N'S' WHERE CHAVE IN ('MODULOS_MOTIVO_OBRIGATORIO', 'MODULOS_AVISO_TELAS_NOVAS');
 UPDATE SIS.Modulo SET HABILITADO = 1, LIBERADO_LICENCA = 1 WHERE CODIGO IN ('CAD', 'FIN', 'BANCO');
 UPDATE SIS.Modulo SET HABILITADO = 0 WHERE CODIGO = 'COBR';
+-- Usuário comum (nível 0) que vê uma tela de Bancos; sem nenhum, cria um (perfil de fábrica Financeiro) com
+-- a concessão individual de VER numa tela ligada de Bancos (tudo desfeito no ROLLBACK).
+IF NOT EXISTS (SELECT 1 FROM SIS.vw_SIS_Permissao_Efetiva v JOIN SIS.Usuario u ON u.ID_USUARIO = v.ID_USUARIO JOIN SIS.Perfil p ON p.ID_PERFIL = u.ID_PERFIL
+               WHERE p.NIVEL_ADMIN = 0 AND v.ACAO_CODIGO = 'VER' AND v.MODULO_CODIGO = 'BANCO')
+BEGIN
+    INSERT INTO SIS.Usuario (LOGIN, NOME, ID_PERFIL)
+    SELECT 'hml.p30', N'Homologação P30', p.ID_PERFIL FROM SIS.Perfil p WHERE p.NOME = N'Financeiro' AND p.NIVEL_ADMIN = 0;
+    INSERT INTO SIS.Usuario_Permissao (ID_USUARIO, ID_ITEM_ACAO, TIPO)
+    SELECT TOP 1 u.ID_USUARIO, ia.ID_ITEM_ACAO, 'C'
+    FROM SIS.Usuario u
+    CROSS JOIN SIS.Item_Acao ia
+    JOIN SIS.Item i ON i.ID_ITEM = ia.ID_ITEM
+    JOIN SIS.Acao a ON a.ID_ACAO = ia.ID_ACAO
+    JOIN SIS.Modulo m ON m.ID_MODULO = i.ID_MODULO
+    WHERE u.LOGIN = 'hml.p30' AND a.CODIGO = 'VER' AND m.CODIGO = 'BANCO' AND i.TIPO = 'TELA' AND i.HABILITADO = 1 AND i.ATIVO = 1 AND ia.ATIVO = 1
+      AND i.EXCLUSIVO_GERAL = 0
+    ORDER BY i.CODIGO;
+END;
+SELECT TOP 1 @Comum = v.ID_USUARIO, @Tela = v.ITEM_CODIGO
+FROM SIS.vw_SIS_Permissao_Efetiva v
+JOIN SIS.Usuario u ON u.ID_USUARIO = v.ID_USUARIO
+JOIN SIS.Perfil p ON p.ID_PERFIL = u.ID_PERFIL
+WHERE p.NIVEL_ADMIN = 0 AND v.ACAO_CODIGO = 'VER' AND v.MODULO_CODIGO = 'BANCO'
+ORDER BY v.ID_USUARIO, v.ITEM_CODIGO;
+SET @QtdPermissoes = (SELECT COUNT(*) FROM SIS.Perfil_Permissao);
+INSERT @r SELECT N'achou administrador geral e usuário comum com tela de Bancos', N'S', CASE WHEN @Geral IS NOT NULL AND @Comum IS NOT NULL THEN N'S' ELSE N'N' END;
 
 -- 1) Permissão, protegidos e motivo
 INSERT @g EXEC SIS.SIS_Habilitacao_Gravar @IdUsuario = @Comum, @Tipo = 'MODULO', @Codigo = 'FIN', @Habilitado = 0, @Motivo = N'x';
@@ -75,7 +95,7 @@ INSERT @r SELECT N'com cascata: FIN e BANCO desligados', N'1|0|0', (SELECT CAST(
 INSERT @r SELECT N'motivo gravado (e "Junto com" no outro)', N'teste P30|Junto com Financeiro: teste P30',
        (SELECT MOTIVO_HABILITACAO FROM SIS.Modulo WHERE CODIGO = 'FIN') + N'|' + (SELECT MOTIVO_HABILITACAO FROM SIS.Modulo WHERE CODIGO = 'BANCO');
 INSERT @r SELECT N'usuário comum perde a tela de Bancos (cascata)', N'0', CAST(SIS.fn_SIS_Tem_Permissao(@Comum, @Tela, 'VER') AS NVARCHAR(1));
-INSERT @r SELECT N'nenhum dado apagado (lançamentos continuam)', N'S', CASE WHEN OBJECT_ID(N'FIN.Lancamento') IS NULL OR EXISTS (SELECT 1 FROM FIN.Lancamento) OR NOT EXISTS (SELECT 1 FROM SIS.Modulo WHERE CODIGO = 'FIN') THEN N'S' ELSE N'N' END;
+INSERT @r SELECT N'desligar não apaga nada (permissões dos perfis continuam)', N'S', CASE WHEN (SELECT COUNT(*) FROM SIS.Perfil_Permissao) = @QtdPermissoes THEN N'S' ELSE N'N' END;
 
 -- 3) Ligar exige os módulos necessários
 INSERT @g EXEC SIS.SIS_Habilitacao_Gravar @IdUsuario = @Geral, @Tipo = 'MODULO', @Codigo = 'BANCO', @Habilitado = 1, @Motivo = N'teste P30';

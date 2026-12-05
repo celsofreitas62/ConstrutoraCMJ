@@ -4,6 +4,13 @@ Fonte única das notas de cada versão (o que foi corrigido e o que é novo), em
 O `api\publicar.cmd` copia a seção da versão do pacote para `NOTAS_DA_VERSAO.txt`; o `atualizar.cmd` mostra e grava no banco (`SIS.Atualizacao`), base da futura tela **Sistema › Versões** (pedido P22).
 **Regra**: toda versão nova ganha a sua seção aqui **antes** de publicar (o publicar recusa pacote sem nota). Título da seção = versão do banco (`## 1.8 (22/11/2026)`). Itens começam por **Novo:**, **Melhoria:** ou **Correção:**.
 
+## 3.0 (05/12/2026)
+- Novo: tela **Sistema › Módulos e telas** (só o administrador geral): liga e desliga cada módulo e cada tela do menu, sem comando nenhum. Desligar só esconde: nenhum dado é apagado, e ao ligar de novo tudo volta como estava.
+- Novo: tela **só para teste**: uma tela nova pode ficar visível só para os **usuários de teste** (marcados na própria tela) e para o administrador geral, antes de ser liberada para todos.
+- Novo: antes de gravar, a tela mostra **o que muda junto** (módulos que dependem uns dos outros, como Bancos e Financeiro) e **quantos usuários perdem o acesso**; o **motivo** de cada decisão fica no histórico da tela.
+- Novo: **telas novas esperando liberação**: as telas que chegam numa versão nova vêm desligadas; o administrador geral recebe o aviso depois de entrar (junto do "O que há de novo") e decide ligar, deixar só para teste ou manter desligada.
+- Melhoria: módulo fora da licença aparece com cadeado e não pode ser ligado; tela ainda em construção não pode ser ligada.
+
 ## 2.9 (02/12/2026)
 - Novo: tela **Bancos › Conciliação**: importe o extrato do banco em arquivo **OFX** (um ou vários de uma vez, ou lendo a pasta da empresa). O sistema reconhece a conta pelo próprio arquivo, recusa arquivo e linha já importados e mostra lado a lado o saldo do banco e o do sistema.
 - Novo: **conciliação automática**: cada linha do extrato é comparada com os pagamentos, recebimentos e transferências do sistema (mesmo valor, data próxima e número do documento ou do cheque). Quando só existe um par possível, ela concilia sozinha; quando há mais de um, mostra as sugestões com a confiança (alta ou média).

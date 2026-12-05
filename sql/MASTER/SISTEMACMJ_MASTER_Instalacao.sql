@@ -1,9 +1,9 @@
 ﻿/*******************************************************************************
-  Arquivo     : SISTEMACMJ_MASTER_Instalacao.sql   (MASTER v2.9)
+  Arquivo     : SISTEMACMJ_MASTER_Instalacao.sql   (MASTER v3.0)
   Autor       : Celso de Freitas
   Refatorado  : Claude
-  Gerado em   : 02/12/2026 por sql/ferramentas/montar_master.py, juntando os
-                arquivos de sql/objetos aprovados (pacotes 02a a 04i5), sem o schema
+  Gerado em   : 05/12/2026 por sql/ferramentas/montar_master.py, juntando os
+                arquivos de sql/objetos aprovados (pacotes 02a a p30d), sem o schema
                 MIG (regra 60). NAO EDITAR ESTE ARQUIVO: corrigir o arquivo do
                 objeto e gerar o MASTER de novo.
   Descricao   : Instala (ou atualiza) TODO o banco do SisCMJ no servidor do
@@ -18,7 +18,7 @@
                 rl_sistemacmj_api (roteiro de instalacao; a senha nao fica em
                 arquivo).
   Como rodar  : SSMS > Arquivo > Abrir > este arquivo > conferir o banco > F5.
-  Objetos     : 344 arquivos.
+  Objetos     : 351 arquivos.
 *******************************************************************************/
 -- =============================================================================
 -- 1. CONFERENCIA DO BANCO
@@ -29,7 +29,7 @@ BEGIN
     SET NOEXEC ON;
 END;
 GO
-PRINT N'MASTER v2.9: inicio da instalacao em ' + DB_NAME() + N' (' + CONVERT(NVARCHAR(30), SYSDATETIME(), 120) + N').';
+PRINT N'MASTER v3.0: inicio da instalacao em ' + DB_NAME() + N' (' + CONVERT(NVARCHAR(30), SYSDATETIME(), 120) + N').';
 GO
 
 -- =============================================================================
@@ -96,6 +96,10 @@ GO
   Changelog:
     v1.0 (15/11/2026) - Criação (etapa 02a).
     v1.1 (16/11/2026) - HABILITADO (pedido 5 do Celso, etapa 02c).
+    v1.2 (05/12/2026) - P30 (tela Módulos e telas): MOTIVO_HABILITACAO,
+                        DT_HABILITACAO e USUARIO_HABILITACAO (última decisão de
+                        ligar ou desligar, com o motivo; o histórico completo
+                        fica na auditoria).
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -130,6 +134,19 @@ BEGIN
     ALTER TABLE [SIS].[Modulo] ADD HABILITADO BIT NOT NULL CONSTRAINT DF_Modulo_HABILITADO DEFAULT (0);
     EXEC (N'UPDATE m SET m.HABILITADO = 1 FROM SIS.Modulo m WHERE m.CODIGO = ''SIS'';');
 END;
+GO
+
+-- P30 (v1.2): última decisão de ligar/desligar (o histórico fica na auditoria)
+IF COL_LENGTH(N'SIS.Modulo', N'MOTIVO_HABILITACAO') IS NULL
+    ALTER TABLE [SIS].[Modulo] ADD MOTIVO_HABILITACAO NVARCHAR(400) NOT NULL CONSTRAINT DF_Modulo_MOTIVO_HABILITACAO DEFAULT (N'');
+GO
+
+IF COL_LENGTH(N'SIS.Modulo', N'DT_HABILITACAO') IS NULL
+    ALTER TABLE [SIS].[Modulo] ADD DT_HABILITACAO DATETIME2(0) NULL;
+GO
+
+IF COL_LENGTH(N'SIS.Modulo', N'USUARIO_HABILITACAO') IS NULL
+    ALTER TABLE [SIS].[Modulo] ADD USUARIO_HABILITACAO NVARCHAR(100) NULL;
 GO
 GO
 
@@ -449,6 +466,12 @@ GO
     v1.0 (15/11/2026) - Criação (etapa 02b).
     v1.1 (15/11/2026) - EXCLUSIVO_GERAL (dois níveis de administrador).
     v1.2 (16/11/2026) - HABILITADO (pedido 5) e TABELAS_DA_TELA (etapa 02c).
+    v1.3 (05/12/2026) - P30 (tela Módulos e telas): SO_TESTE (tela ligada só
+                        para os usuários de teste, SIS.Usuario.TESTADOR, e para
+                        o administrador geral), MOTIVO_HABILITACAO,
+                        DT_HABILITACAO e USUARIO_HABILITACAO (última decisão;
+                        DT_HABILITACAO vazia = tela nova que ninguém revisou
+                        ainda: entra no aviso "telas novas esperando liberação").
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -500,6 +523,28 @@ GO
 
 IF COL_LENGTH(N'SIS.Item', N'TABELAS_DA_TELA') IS NULL
     ALTER TABLE [SIS].[Item] ADD TABELAS_DA_TELA VARCHAR(500) NOT NULL CONSTRAINT DF_Item_TABELAS_DA_TELA DEFAULT ('');
+GO
+
+-- P30 (v1.3): só para usuários de teste e última decisão de ligar/desligar.
+-- Telas que já existiam e estão ligadas contam como revisadas (não entram no aviso).
+IF COL_LENGTH(N'SIS.Item', N'SO_TESTE') IS NULL
+    ALTER TABLE [SIS].[Item] ADD SO_TESTE BIT NOT NULL CONSTRAINT DF_Item_SO_TESTE DEFAULT (0);
+GO
+
+IF COL_LENGTH(N'SIS.Item', N'MOTIVO_HABILITACAO') IS NULL
+    ALTER TABLE [SIS].[Item] ADD MOTIVO_HABILITACAO NVARCHAR(400) NOT NULL CONSTRAINT DF_Item_MOTIVO_HABILITACAO DEFAULT (N'');
+GO
+
+IF COL_LENGTH(N'SIS.Item', N'USUARIO_HABILITACAO') IS NULL
+    ALTER TABLE [SIS].[Item] ADD USUARIO_HABILITACAO NVARCHAR(100) NULL;
+GO
+
+IF COL_LENGTH(N'SIS.Item', N'DT_HABILITACAO') IS NULL
+BEGIN
+    ALTER TABLE [SIS].[Item] ADD DT_HABILITACAO DATETIME2(0) NULL;
+    EXEC (N'UPDATE i SET i.DT_HABILITACAO = ISNULL(i.DT_ALTERACAO, i.DT_CRIACAO), i.USUARIO_HABILITACAO = N''instalacao''
+            FROM SIS.Item i WHERE i.TIPO = ''TELA'' AND i.HABILITADO = 1;');
+END;
 GO
 
 IF NOT EXISTS (SELECT 1 FROM sys.indexes i WHERE i.object_id = OBJECT_ID(N'[SIS].[Item]') AND i.name = N'IX_Item_ID_MODULO')
@@ -724,6 +769,9 @@ GO
     v1.0 (15/11/2026) - Criação (etapa 02b).
     v1.1 (15/11/2026) - Correção do CK_Usuario_LOGIN: login com "_" era
                         recusado; ajuste recria a restrição em banco já criado.
+    v1.2 (05/12/2026) - P30: TESTADOR (usuário de teste: vê também as telas
+                        ligadas "só para teste"; marcado na tela Sistema ›
+                        Módulos e telas).
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -772,6 +820,11 @@ BEGIN
     ALTER TABLE [SIS].[Usuario] ADD CONSTRAINT CK_Usuario_LOGIN
         CHECK (LEN(LOGIN) >= 3 AND REPLACE(REPLACE(REPLACE(LOGIN, '.', ''), '_', ''), '-', '') NOT LIKE '%[^a-z0-9]%' COLLATE Latin1_General_BIN2);
 END;
+GO
+
+-- P30 (v1.2): usuário de teste
+IF COL_LENGTH(N'SIS.Usuario', N'TESTADOR') IS NULL
+    ALTER TABLE [SIS].[Usuario] ADD TESTADOR BIT NOT NULL CONSTRAINT DF_Usuario_TESTADOR DEFAULT (0);
 GO
 
 IF NOT EXISTS (SELECT 1 FROM sys.indexes i WHERE i.object_id = OBJECT_ID(N'[SIS].[Usuario]') AND i.name = N'IX_Usuario_ID_PERFIL')
@@ -4393,6 +4446,106 @@ END;
 GO
 GO
 
+-- -----------------------------------------------------------------------------
+-- Arquivo: sql/objetos/SIS/SIS.Modulo_Dependencia.sql
+-- -----------------------------------------------------------------------------
+/*******************************************************************************
+  Objeto      : [SIS].[Modulo_Dependencia]
+  Autor       : Celso de Freitas
+  Refatorado  : Claude
+  Criação     : 05/12/2026
+  Descrição   : De quais módulos cada módulo precisa para funcionar (P30, tela
+                Sistema › Módulos e telas). Ex.: Bancos precisa do Financeiro,
+                que precisa dos Cadastros.
+                Regras (SIS.SIS_Habilitacao_Gravar):
+                  - ligar um módulo exige os módulos de que ele precisa ligados
+                    (ou liga junto, com confirmação);
+                  - desligar um módulo de que outro ligado precisa é recusado
+                    (ou desliga em cascata, com confirmação).
+                Só carga (script Carga_SIS_Habilitacao.sql), nunca por tela.
+
+  Changelog:
+    v1.0 (05/12/2026) - Criação (P30).
+*******************************************************************************/
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
+IF OBJECT_ID(N'[SIS].[Modulo_Dependencia]', N'U') IS NULL
+BEGIN
+    CREATE TABLE [SIS].[Modulo_Dependencia]
+    (
+        ID_MODULO_DEPENDENCIA INT            IDENTITY(1,1) NOT NULL,
+        ID_MODULO             INT            NOT NULL,
+        ID_MODULO_REQUERIDO   INT            NOT NULL,
+        ATIVO                 BIT            NOT NULL CONSTRAINT DF_Modulo_Dependencia_ATIVO           DEFAULT (1),
+        DT_CRIACAO            DATETIME2(0)   NOT NULL CONSTRAINT DF_Modulo_Dependencia_DT_CRIACAO      DEFAULT (SYSDATETIME()),
+        USUARIO_CRIACAO       NVARCHAR(100)  NOT NULL CONSTRAINT DF_Modulo_Dependencia_USUARIO_CRIACAO DEFAULT (ISNULL(CONVERT(NVARCHAR(100), SESSION_CONTEXT(N'USUARIO')), SUSER_SNAME())),
+        DT_ALTERACAO          DATETIME2(0)   NULL,
+        USUARIO_ALTERACAO     NVARCHAR(100)  NULL,
+        CONSTRAINT PK_Modulo_Dependencia PRIMARY KEY CLUSTERED (ID_MODULO_DEPENDENCIA),
+        CONSTRAINT FK_Modulo_Dependencia_Modulo    FOREIGN KEY (ID_MODULO)           REFERENCES [SIS].[Modulo] (ID_MODULO),
+        CONSTRAINT FK_Modulo_Dependencia_Requerido FOREIGN KEY (ID_MODULO_REQUERIDO) REFERENCES [SIS].[Modulo] (ID_MODULO),
+        CONSTRAINT UQ_Modulo_Dependencia_Par       UNIQUE (ID_MODULO, ID_MODULO_REQUERIDO),
+        CONSTRAINT CK_Modulo_Dependencia_Diferente CHECK (ID_MODULO <> ID_MODULO_REQUERIDO)
+    );
+END;
+GO
+GO
+
+-- -----------------------------------------------------------------------------
+-- Arquivo: sql/objetos/SIS/SIS.Habilitacao_Historico.sql
+-- -----------------------------------------------------------------------------
+/*******************************************************************************
+  Objeto      : [SIS].[Habilitacao_Historico]
+  Autor       : Celso de Freitas
+  Refatorado  : Claude
+  Criação     : 05/12/2026
+  Descrição   : Histórico das decisões da tela Sistema › Módulos e telas
+                (P30): uma linha por módulo, tela ou usuário de teste que
+                mudou (ou foi revisado), com o motivo. Gravado pelas próprias
+                procedures (SIS_Habilitacao_Gravar e SIS_Testador_Gravar) na
+                mesma transação; a auditoria campo a campo continua nas
+                tabelas SIS.Modulo, SIS.Item e SIS.Usuario.
+                TIPO : MODULO / TELA / TESTADOR
+                ACAO : LIGOU, LIGOU_TESTE, DESLIGOU, SO_TESTE, LIBEROU_TODOS,
+                       REVISOU (tela nova mantida desligada), MARCOU, DESMARCOU
+                JUNTO_COM: nome do item principal quando a mudança veio em
+                cascata (dependência entre módulos).
+                É registro (log), não cadastro: sem auditoria.
+
+  Changelog:
+    v1.0 (05/12/2026) - Criação (P30).
+*******************************************************************************/
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
+IF OBJECT_ID(N'[SIS].[Habilitacao_Historico]', N'U') IS NULL
+BEGIN
+    CREATE TABLE [SIS].[Habilitacao_Historico]
+    (
+        ID_HABILITACAO_HISTORICO BIGINT         IDENTITY(1,1) NOT NULL,
+        DT_OPERACAO              DATETIME2(0)   NOT NULL CONSTRAINT DF_Habilitacao_Historico_DT_OPERACAO DEFAULT (SYSDATETIME()),
+        USUARIO                  NVARCHAR(100)  NOT NULL,
+        TIPO                     VARCHAR(10)    NOT NULL,
+        CODIGO                   VARCHAR(40)    NOT NULL,
+        NOME                     NVARCHAR(100)  NOT NULL,
+        ACAO                     VARCHAR(20)    NOT NULL,
+        MOTIVO                   NVARCHAR(400)  NOT NULL CONSTRAINT DF_Habilitacao_Historico_MOTIVO    DEFAULT (N''),
+        JUNTO_COM                NVARCHAR(80)   NOT NULL CONSTRAINT DF_Habilitacao_Historico_JUNTO_COM DEFAULT (N''),
+        CONSTRAINT PK_Habilitacao_Historico PRIMARY KEY CLUSTERED (ID_HABILITACAO_HISTORICO),
+        CONSTRAINT CK_Habilitacao_Historico_TIPO CHECK (TIPO IN ('MODULO', 'TELA', 'TESTADOR')),
+        CONSTRAINT CK_Habilitacao_Historico_ACAO CHECK (ACAO IN ('LIGOU', 'LIGOU_TESTE', 'DESLIGOU', 'SO_TESTE', 'LIBEROU_TODOS', 'REVISOU', 'MARCOU', 'DESMARCOU'))
+    );
+END;
+GO
+
+IF NOT EXISTS (SELECT 1 FROM sys.indexes i WHERE i.object_id = OBJECT_ID(N'[SIS].[Habilitacao_Historico]') AND i.name = N'IX_Habilitacao_Historico_DT_OPERACAO')
+    CREATE NONCLUSTERED INDEX IX_Habilitacao_Historico_DT_OPERACAO ON [SIS].[Habilitacao_Historico] (DT_OPERACAO);
+GO
+GO
+
 -- =============================================================================
 -- 5. FUNCTIONS
 -- =============================================================================
@@ -7234,7 +7387,8 @@ GO
                     retiradas 'R', nunca em tela EXCLUSIVO_GERAL.
                 Só entram: usuário ativo, não bloqueado e não interno; perfil
                 ativo; tela, ação e módulo ativos; módulo liberado na licença;
-                módulo e tela HABILITADOS pelo administrador geral.
+                módulo e tela HABILITADOS pelo administrador geral; tela
+                "só para teste" só para usuário de teste e nível 2.
                 Fonte única de permissão: fn_SIS_Tem_Permissao e
                 SIS_Menu_Listar leem daqui.
 
@@ -7242,6 +7396,9 @@ GO
     v1.0 (15/11/2026) - Criação (etapa 02b).
     v1.1 (15/11/2026) - Dois níveis de administrador (NIVEL_ADMIN, EXCLUSIVO_GERAL).
     v1.2 (16/11/2026) - Módulo e tela precisam estar HABILITADOS (pedido 5).
+    v1.3 (05/12/2026) - P30: tela ligada "só para teste" (SIS.Item.SO_TESTE)
+                        entra só para o usuário de teste (SIS.Usuario.TESTADOR)
+                        e para o administrador geral (nível 2).
 
   Homologação:
     -- SELECT * FROM SIS.vw_SIS_Permissao_Efetiva WHERE ID_USUARIO = 2;
@@ -7277,6 +7434,7 @@ WHERE u.ATIVO = 1
   AND m.LIBERADO_LICENCA = 1
   AND m.HABILITADO = 1
   AND i.HABILITADO = 1
+  AND (i.SO_TESTE = 0 OR u.TESTADOR = 1 OR p.NIVEL_ADMIN = 2)
   AND (i.EXCLUSIVO_GERAL = 0 OR p.NIVEL_ADMIN = 2)
   AND (    p.NIVEL_ADMIN >= 1
        OR (    (   EXISTS (SELECT 1 FROM SIS.Perfil_Permissao pp
@@ -11141,6 +11299,16 @@ GO
                                    habilitado + tela habilitada)
                   PROTEGIDO      : não pode ser desligado (módulo SIS e a
                                    própria tela "Módulos e telas")
+                  SO_TESTE       : tela ligada só para os usuários de teste
+                  MOTIVO_HABILITACAO, DT_HABILITACAO, USUARIO_HABILITACAO:
+                                   última decisão (vazio = nunca revisada)
+                  PENDENTE       : tela nova esperando liberação (desligada,
+                                   nunca revisada, módulo na licença)
+                  QTD_USUARIOS   : usuários que veem hoje (tela: com VER nela;
+                                   módulo: com VER em alguma tela dele)
+                  PRECISA_DE, USADO_POR: módulos de que este precisa e que
+                                   precisam dele (SIS.Modulo_Dependencia)
+                  ARQUIVO        : página da tela (a API confere se existe)
                 Permissão: SIS_MODULO / VER.
                 Padrão "Listar": THROW 50001 com mensagem amigável.
 
@@ -11149,6 +11317,8 @@ GO
     v1.1 (16/11/2026) - Mesma estrutura do menu (pedido do Celso): agrupadores
                         (MENU) também aparecem; CHAVE, CHAVE_PAI, NIVEL e
                         PODE_HABILITAR; NOME só do nó e CAMINHO com o caminho.
+    v1.2 (05/12/2026) - P30: SO_TESTE, última decisão com motivo, PENDENTE,
+                        QTD_USUARIOS, PRECISA_DE, USADO_POR e ARQUIVO.
 
   Homologação (LOCAL):
     -- EXEC SIS.SIS_Modulo_Listar @IdUsuario = 2;
@@ -11189,7 +11359,33 @@ BEGIN
             WHERE c.ATIVO = 1
         )
         SELECT x.TIPO, x.CHAVE, x.CHAVE_PAI, x.NIVEL, x.CODIGO, x.NOME, x.CAMINHO, x.MODULO_CODIGO,
-               x.EXCLUSIVO_GERAL, x.PODE_HABILITAR, x.NA_LICENCA, x.HABILITADO, x.EM_USO, x.PROTEGIDO
+               x.EXCLUSIVO_GERAL, x.PODE_HABILITAR, x.NA_LICENCA, x.HABILITADO, x.EM_USO, x.PROTEGIDO,
+               x.SO_TESTE,
+               CAST(ISNULL(x.MOTIVO_HABILITACAO, N'') AS NVARCHAR(400)) AS MOTIVO_HABILITACAO,
+               x.DT_HABILITACAO,
+               CAST(ISNULL(x.USUARIO_HABILITACAO, N'') AS NVARCHAR(100)) AS USUARIO_HABILITACAO,
+               CAST(CASE WHEN x.TIPO = 'TELA' AND x.HABILITADO = 0 AND x.DT_HABILITACAO IS NULL AND x.NA_LICENCA = 1 THEN 1 ELSE 0 END AS BIT) AS PENDENTE,
+               CAST(ISNULL(CASE WHEN x.TIPO = 'TELA'
+                                THEN (SELECT COUNT(DISTINCT v.ID_USUARIO) FROM SIS.vw_SIS_Permissao_Efetiva v
+                                      WHERE v.ITEM_CODIGO = x.CODIGO AND v.ACAO_CODIGO = 'VER')
+                                WHEN x.TIPO = 'MODULO'
+                                THEN (SELECT COUNT(DISTINCT v.ID_USUARIO) FROM SIS.vw_SIS_Permissao_Efetiva v
+                                      WHERE v.MODULO_CODIGO = x.CODIGO AND v.ACAO_CODIGO = 'VER') END, 0) AS INT) AS QTD_USUARIOS,
+               CAST(CASE WHEN x.TIPO = 'MODULO'
+                         THEN ISNULL(STUFF((SELECT N', ' + r.NOME FROM SIS.Modulo_Dependencia d WITH (NOLOCK)
+                                            INNER JOIN SIS.Modulo mm WITH (NOLOCK) ON mm.ID_MODULO = d.ID_MODULO
+                                            INNER JOIN SIS.Modulo r  WITH (NOLOCK) ON r.ID_MODULO = d.ID_MODULO_REQUERIDO
+                                            WHERE mm.CODIGO = x.CODIGO AND d.ATIVO = 1 ORDER BY r.ORDEM_MENU
+                                            FOR XML PATH(''), TYPE).value('.', 'NVARCHAR(400)'), 1, 2, N''), N'')
+                         ELSE N'' END AS NVARCHAR(400)) AS PRECISA_DE,
+               CAST(CASE WHEN x.TIPO = 'MODULO'
+                         THEN ISNULL(STUFF((SELECT N', ' + mm.NOME FROM SIS.Modulo_Dependencia d WITH (NOLOCK)
+                                            INNER JOIN SIS.Modulo mm WITH (NOLOCK) ON mm.ID_MODULO = d.ID_MODULO
+                                            INNER JOIN SIS.Modulo r  WITH (NOLOCK) ON r.ID_MODULO = d.ID_MODULO_REQUERIDO
+                                            WHERE r.CODIGO = x.CODIGO AND d.ATIVO = 1 ORDER BY mm.ORDEM_MENU
+                                            FOR XML PATH(''), TYPE).value('.', 'NVARCHAR(400)'), 1, 2, N''), N'')
+                         ELSE N'' END AS NVARCHAR(400)) AS USADO_POR,
+               x.ARQUIVO
         FROM (
                 SELECT CAST('MODULO' AS VARCHAR(10))                                   AS TIPO,
                        CAST('M' + CONVERT(VARCHAR(10), m.ID_MODULO) AS VARCHAR(12))    AS CHAVE,
@@ -11205,6 +11401,11 @@ BEGIN
                        m.HABILITADO,
                        CAST(CASE WHEN m.LIBERADO_LICENCA = 1 AND m.HABILITADO = 1 THEN 1 ELSE 0 END AS BIT) AS EM_USO,
                        CAST(CASE WHEN m.CODIGO = 'SIS' THEN 1 ELSE 0 END AS BIT)       AS PROTEGIDO,
+                       CAST(0 AS BIT)                                                  AS SO_TESTE,
+                       m.MOTIVO_HABILITACAO,
+                       m.DT_HABILITACAO,
+                       m.USUARIO_HABILITACAO,
+                       CAST('' AS VARCHAR(200))                                        AS ARQUIVO,
                        CAST(RIGHT('00000' + CONVERT(VARCHAR(5), m.ORDEM_MENU), 5) + '.' + RIGHT('0000000000' + CONVERT(VARCHAR(10), m.ID_MODULO), 10) AS VARCHAR(500)) AS ORDEM_GERAL
                 FROM SIS.Modulo m WITH (NOLOCK)
                 WHERE m.ATIVO = 1
@@ -11227,6 +11428,11 @@ BEGIN
                                  ELSE CASE WHEN m.LIBERADO_LICENCA = 1 AND m.HABILITADO = 1 THEN 1 ELSE 0 END
                             END AS BIT),
                        CAST(CASE WHEN i.CODIGO = 'SIS_MODULO' THEN 1 ELSE 0 END AS BIT),
+                       CAST(CASE WHEN i.TIPO = 'TELA' THEN i.SO_TESTE ELSE 0 END AS BIT),
+                       CAST(CASE WHEN i.TIPO = 'TELA' THEN i.MOTIVO_HABILITACAO ELSE N'' END AS NVARCHAR(400)),
+                       CASE WHEN i.TIPO = 'TELA' THEN i.DT_HABILITACAO END,
+                       CAST(CASE WHEN i.TIPO = 'TELA' THEN i.USUARIO_HABILITACAO ELSE N'' END AS NVARCHAR(100)),
+                       CAST(i.CAMINHO AS VARCHAR(200)),
                        CAST(RIGHT('00000' + CONVERT(VARCHAR(5), m.ORDEM_MENU), 5) + '.' + RIGHT('0000000000' + CONVERT(VARCHAR(10), m.ID_MODULO), 10)
                             + '|' + ar.ORDEM_CAMINHO AS VARCHAR(500))
                 FROM Arvore ar
@@ -11259,19 +11465,45 @@ GO
   Refatorado  : Claude
   Criação     : 16/11/2026
   Descrição   : Liga ou desliga um módulo ou uma tela para uso (pedido 5 do
-                Celso): @Tipo 'MODULO' (código do módulo, ex.: FIN) ou 'TELA'
-                (código do item, ex.: FIN_CONCILIACAO).
-                Não desliga o que é protegido (módulo SIS e a tela "Módulos e
-                telas"), para o administrador geral nunca se trancar fora.
-                Habilitar não libera o que a licença não libera: o uso exige
-                os dois.
+                Celso; tela Sistema › Módulos e telas, P30): @Tipo 'MODULO'
+                (código do módulo, ex.: FIN) ou 'TELA' (código do item, ex.:
+                BANCO_CONCILIACAO).
+                Regras:
+                  - não desliga o que é protegido (módulo SIS e a tela
+                    "Módulos e telas"), para o administrador geral nunca se
+                    trancar fora;
+                  - a licença manda: não liga módulo nem tela de módulo fora
+                    da licença;
+                  - dependências (SIS.Modulo_Dependencia): ligar um módulo
+                    exige os módulos de que ele precisa; desligar um módulo de
+                    que outro ligado precisa é recusado. Com @Cascata = 1 liga
+                    (ou desliga) os outros junto;
+                  - @SoTeste = 1 (só tela ligada): aparece só para os usuários
+                    de teste (SIS.Usuario.TESTADOR) e para o nível 2;
+                  - motivo obrigatório (parâmetro MODULOS_MOTIVO_OBRIGATORIO);
+                    fica na linha (MOTIVO_HABILITACAO) e na auditoria;
+                  - desligar só esconde: nenhum dado é apagado;
+                  - cada mudança vai para SIS.Habilitacao_Historico (aba
+                    Histórico), além da auditoria;
+                  - tela nova ainda não revisada (DT_HABILITACAO vazia) pode
+                    ser "mantida desligada": grava o motivo e sai do aviso de
+                    telas novas.
+                @Conferir = 1: não grava; devolve o que vai acontecer
+                (AFETADOS em JSON, QTD_USUARIOS que perdem acesso) para a tela
+                pedir a confirmação.
                 Permissão: SIS_MODULO / ALTERAR (só o administrador geral).
-                Devolve 1 linha: SUCESSO, MENSAGEM.
+                Devolve 1 linha: SUCESSO, MENSAGEM, PRECISA_CONFIRMAR,
+                QTD_USUARIOS, AFETADOS (JSON: TIPO, CODIGO, NOME, EFEITO).
 
   Changelog:
     v1.0 (16/11/2026) - Criação (etapa 02c).
+    v1.1 (05/12/2026) - P30: licença conferida ao ligar, dependências entre
+                        módulos (com cascata), só para teste, motivo
+                        obrigatório, prévia (@Conferir), revisão de tela nova
+                        ("manter desligada") e usuários afetados.
 
-  Homologação (LOCAL): ver sql/testes/SIS/02c_Homologacao_SIS.sql.
+  Homologação (LOCAL): ver sql/testes/SIS/P30_Homologacao_Modulos.sql.
+    -- EXEC SIS.SIS_Habilitacao_Gravar @IdUsuario = 2, @Tipo = 'MODULO', @Codigo = 'BANCO', @Habilitado = 0, @Conferir = 1;
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -11281,73 +11513,265 @@ CREATE OR ALTER PROCEDURE [SIS].[SIS_Habilitacao_Gravar]
     @IdUsuario   INT,
     @Tipo        VARCHAR(10),
     @Codigo      VARCHAR(40),
-    @Habilitado  BIT
+    @Habilitado  BIT,
+    @SoTeste     BIT           = 0,
+    @Motivo      NVARCHAR(400) = N'',
+    @Cascata     BIT           = 0,
+    @Conferir    BIT           = 0
 AS
 BEGIN
     SET NOCOUNT ON;
     SET XACT_ABORT ON;
 
-    DECLARE @NomeProc   NVARCHAR(128) = N'[SIS].[SIS_Habilitacao_Gravar]';
-    DECLARE @EtapaAtual VARCHAR(100)  = 'Validação';
-    DECLARE @Recusa     NVARCHAR(400) = N'';
-    DECLARE @Usuario    NVARCHAR(100);
-    DECLARE @Linhas     INT           = 0;
+    DECLARE @NomeProc     NVARCHAR(128) = N'[SIS].[SIS_Habilitacao_Gravar]';
+    DECLARE @EtapaAtual   VARCHAR(100)  = 'Validação';
+    DECLARE @Recusa       NVARCHAR(400) = N'';
+    DECLARE @Usuario      NVARCHAR(100);
+    DECLARE @Agora        DATETIME2(0)  = SYSDATETIME();
+    DECLARE @IdModulo     INT;
+    DECLARE @IdItem       INT;
+    DECLARE @NomeAlvo     NVARCHAR(80)  = N'';
+    DECLARE @ModuloLic    BIT           = 0;
+    DECLARE @ModuloHab    BIT           = 0;
+    DECLARE @ModuloNome   NVARCHAR(60)  = N'';
+    DECLARE @HabAtual     BIT           = 0;
+    DECLARE @SoTesteAtual BIT           = 0;
+    DECLARE @Revisado     BIT           = 1;
+    DECLARE @QtdCascata   INT           = 0;
+    DECLARE @ListaCascata NVARCHAR(400) = N'';
+    DECLARE @QtdUsuarios  INT           = 0;
+    DECLARE @Afetados     NVARCHAR(MAX) = N'[]';
+    DECLARE @Mensagem     NVARCHAR(400) = N'';
+    DECLARE @Linhas       INT           = 0;
+    DECLARE @MotivoJunto  NVARCHAR(400);
+    DECLARE @Saida TABLE (TIPO VARCHAR(10), CODIGO VARCHAR(40), NOME NVARCHAR(100), HAB_ANTES BIT, HAB_DEPOIS BIT,
+                          TESTE_ANTES BIT, TESTE_DEPOIS BIT, MOTIVO NVARCHAR(400));
 
     BEGIN TRY
+        DROP TABLE IF EXISTS #Mudanca;
+        CREATE TABLE #Mudanca
+        (
+            TIPO       VARCHAR(10)   NOT NULL,
+            ID         INT           NOT NULL,
+            CODIGO     VARCHAR(40)   NOT NULL,
+            NOME       NVARCHAR(80)  NOT NULL,
+            HABILITADO BIT           NOT NULL,
+            SO_TESTE   BIT           NOT NULL,
+            PRINCIPAL  BIT           NOT NULL,
+            EFEITO     NVARCHAR(200) NOT NULL
+        );
+
         IF SIS.fn_SIS_Tem_Permissao(@IdUsuario, 'SIS_MODULO', 'ALTERAR') = 0
-        BEGIN
-            SELECT CAST(0 AS BIT) AS SUCESSO, CAST(N'Você não tem permissão para habilitar módulos e telas.' AS NVARCHAR(400)) AS MENSAGEM;
-            RETURN;
-        END;
+            SET @Recusa = N'Você não tem permissão para ligar ou desligar módulos e telas.';
 
         SET @Usuario    = SIS.fn_SIS_Usuario_Login(@IdUsuario);
         SET @Tipo       = UPPER(LTRIM(RTRIM(ISNULL(@Tipo, ''))));
         SET @Codigo     = UPPER(LTRIM(RTRIM(ISNULL(@Codigo, ''))));
         SET @Habilitado = ISNULL(@Habilitado, 0);
+        SET @SoTeste    = CASE WHEN @Tipo = 'TELA' AND @Habilitado = 1 THEN ISNULL(@SoTeste, 0) ELSE 0 END;
+        SET @Motivo     = LTRIM(RTRIM(ISNULL(@Motivo, N'')));
+        SET @Cascata    = ISNULL(@Cascata, 0);
+        SET @Conferir   = ISNULL(@Conferir, 0);
 
-        IF @Tipo NOT IN ('MODULO', 'TELA')
+        IF @Recusa = N'' AND @Tipo NOT IN ('MODULO', 'TELA')
             SET @Recusa = N'Informe se é módulo ou tela.';
-        IF @Recusa = N'' AND @Tipo = 'MODULO' AND NOT EXISTS (SELECT 1 FROM SIS.Modulo m WHERE m.CODIGO = @Codigo)
-            SET @Recusa = N'Módulo não encontrado.';
-        IF @Recusa = N'' AND @Tipo = 'TELA' AND NOT EXISTS (SELECT 1 FROM SIS.Item i WHERE i.CODIGO = @Codigo AND i.TIPO = 'TELA')
-            SET @Recusa = N'Tela não encontrada.';
-        IF @Recusa = N'' AND @Habilitado = 0 AND ((@Tipo = 'MODULO' AND @Codigo = 'SIS') OR (@Tipo = 'TELA' AND @Codigo = 'SIS_MODULO'))
-            SET @Recusa = N'Este item é protegido e não pode ser desligado.';
+
+        IF @Recusa = N'' AND @Tipo = 'MODULO'
+            SELECT @IdModulo = m.ID_MODULO, @NomeAlvo = m.NOME, @ModuloLic = m.LIBERADO_LICENCA, @ModuloHab = m.HABILITADO,
+                   @ModuloNome = m.NOME, @HabAtual = m.HABILITADO, @Revisado = CASE WHEN m.DT_HABILITACAO IS NULL THEN 0 ELSE 1 END
+            FROM SIS.Modulo m
+            WHERE m.CODIGO = @Codigo AND m.ATIVO = 1;
+
+        IF @Recusa = N'' AND @Tipo = 'TELA'
+            SELECT @IdItem = i.ID_ITEM, @IdModulo = m.ID_MODULO, @NomeAlvo = i.NOME, @ModuloLic = m.LIBERADO_LICENCA,
+                   @ModuloHab = m.HABILITADO, @ModuloNome = m.NOME, @HabAtual = i.HABILITADO, @SoTesteAtual = i.SO_TESTE,
+                   @Revisado = CASE WHEN i.DT_HABILITACAO IS NULL THEN 0 ELSE 1 END
+            FROM SIS.Item i
+            INNER JOIN SIS.Modulo m ON m.ID_MODULO = i.ID_MODULO
+            WHERE i.CODIGO = @Codigo AND i.TIPO = 'TELA' AND i.ATIVO = 1;
+
+        IF @Recusa = N'' AND @IdModulo IS NULL
+            SET @Recusa = CASE WHEN @Tipo = 'MODULO' THEN N'Módulo não encontrado.' ELSE N'Tela não encontrada.' END;
+
+        IF @Recusa = N'' AND ((@Tipo = 'MODULO' AND @Codigo = 'SIS') OR (@Tipo = 'TELA' AND @Codigo = 'SIS_MODULO'))
+           AND (@Habilitado = 0 OR @SoTeste = 1)
+            SET @Recusa = N'Este item é protegido: não pode ser desligado nem ficar só para teste.';
+
+        IF @Recusa = N'' AND @Habilitado = 1 AND @ModuloLic = 0
+            SET @Recusa = N'O módulo ' + @ModuloNome + N' não está na licença: não pode ser ligado.';
+
+        IF @Recusa = N'' AND @Conferir = 0 AND @Motivo = N'' AND SIS.fn_SIS_Parametro_SN('MODULOS_MOTIVO_OBRIGATORIO') = 1
+            SET @Recusa = N'Informe o motivo (fica no histórico).';
 
         IF @Recusa <> N''
         BEGIN
-            SELECT CAST(0 AS BIT) AS SUCESSO, CAST(@Recusa AS NVARCHAR(400)) AS MENSAGEM;
+            SELECT CAST(0 AS BIT) AS SUCESSO, CAST(@Recusa AS NVARCHAR(400)) AS MENSAGEM, CAST(0 AS BIT) AS PRECISA_CONFIRMAR,
+                   CAST(0 AS INT) AS QTD_USUARIOS, CAST(N'[]' AS NVARCHAR(MAX)) AS AFETADOS;
+            DROP TABLE IF EXISTS #Mudanca;
+            RETURN;
+        END;
+
+        SET @EtapaAtual = 'Montagem das mudanças';
+        INSERT INTO #Mudanca (TIPO, ID, CODIGO, NOME, HABILITADO, SO_TESTE, PRINCIPAL, EFEITO)
+        VALUES (@Tipo, ISNULL(@IdItem, @IdModulo), @Codigo, @NomeAlvo, @Habilitado, @SoTeste, 1,
+                CASE WHEN @Habilitado = @HabAtual AND @SoTeste = @SoTesteAtual THEN N'Continua como está'
+                     WHEN @Habilitado = 0 THEN N'Desligado'
+                     WHEN @SoTeste = 1 THEN N'Ligado só para teste'
+                     ELSE N'Ligado para todos' END);
+
+        -- Ligar módulo: módulos de que ele precisa (em cadeia) e que estão desligados
+        IF @Tipo = 'MODULO' AND @Habilitado = 1
+        BEGIN
+            WITH Req AS
+            (
+                SELECT d.ID_MODULO_REQUERIDO AS ID_MODULO, 1 AS NIVEL
+                FROM SIS.Modulo_Dependencia d WHERE d.ID_MODULO = @IdModulo AND d.ATIVO = 1
+                UNION ALL
+                SELECT d.ID_MODULO_REQUERIDO, r.NIVEL + 1
+                FROM Req r INNER JOIN SIS.Modulo_Dependencia d ON d.ID_MODULO = r.ID_MODULO AND d.ATIVO = 1
+                WHERE r.NIVEL < 10
+            )
+            INSERT INTO #Mudanca (TIPO, ID, CODIGO, NOME, HABILITADO, SO_TESTE, PRINCIPAL, EFEITO)
+            SELECT DISTINCT 'MODULO', m.ID_MODULO, m.CODIGO, m.NOME, CAST(1 AS BIT), CAST(0 AS BIT), CAST(0 AS BIT),
+                   CASE WHEN m.LIBERADO_LICENCA = 0 THEN N'Fora da licença' ELSE N'Ligado junto (é necessário)' END
+            FROM Req r
+            INNER JOIN SIS.Modulo m ON m.ID_MODULO = r.ID_MODULO
+            WHERE m.HABILITADO = 0 AND m.ATIVO = 1;
+
+            IF EXISTS (SELECT 1 FROM #Mudanca x WHERE x.EFEITO = N'Fora da licença')
+            BEGIN
+                SELECT CAST(0 AS BIT) AS SUCESSO,
+                       CAST(N'Não dá para ligar: precisa de módulo fora da licença (' +
+                            ISNULL(STUFF((SELECT N', ' + x.NOME FROM #Mudanca x WHERE x.EFEITO = N'Fora da licença' FOR XML PATH(''), TYPE).value('.', 'NVARCHAR(400)'), 1, 2, N''), N'') + N').' AS NVARCHAR(400)) AS MENSAGEM,
+                       CAST(0 AS BIT) AS PRECISA_CONFIRMAR, CAST(0 AS INT) AS QTD_USUARIOS, CAST(N'[]' AS NVARCHAR(MAX)) AS AFETADOS;
+                DROP TABLE IF EXISTS #Mudanca;
+                RETURN;
+            END;
+        END;
+
+        -- Desligar módulo: módulos ligados que precisam dele (em cadeia)
+        IF @Tipo = 'MODULO' AND @Habilitado = 0
+        BEGIN
+            WITH Dep AS
+            (
+                SELECT d.ID_MODULO, 1 AS NIVEL
+                FROM SIS.Modulo_Dependencia d WHERE d.ID_MODULO_REQUERIDO = @IdModulo AND d.ATIVO = 1
+                UNION ALL
+                SELECT d.ID_MODULO, r.NIVEL + 1
+                FROM Dep r INNER JOIN SIS.Modulo_Dependencia d ON d.ID_MODULO_REQUERIDO = r.ID_MODULO AND d.ATIVO = 1
+                WHERE r.NIVEL < 10
+            )
+            INSERT INTO #Mudanca (TIPO, ID, CODIGO, NOME, HABILITADO, SO_TESTE, PRINCIPAL, EFEITO)
+            SELECT DISTINCT 'MODULO', m.ID_MODULO, m.CODIGO, m.NOME, CAST(0 AS BIT), CAST(0 AS BIT), CAST(0 AS BIT), N'Desligado junto (precisa deste)'
+            FROM Dep r
+            INNER JOIN SIS.Modulo m ON m.ID_MODULO = r.ID_MODULO
+            WHERE m.HABILITADO = 1 AND m.ATIVO = 1 AND m.CODIGO <> 'SIS';
+        END;
+
+        SELECT @QtdCascata = COUNT(*) FROM #Mudanca x WHERE x.PRINCIPAL = 0;
+        SET @ListaCascata = ISNULL(STUFF((SELECT N', ' + x.NOME FROM #Mudanca x WHERE x.PRINCIPAL = 0 ORDER BY x.NOME
+                                          FOR XML PATH(''), TYPE).value('.', 'NVARCHAR(400)'), 1, 2, N''), N'');
+
+        -- Usuários que perdem o acesso (hoje veem alguma tela que vai sumir para eles)
+        SET @EtapaAtual = 'Usuários afetados';
+        SELECT @QtdUsuarios = COUNT(DISTINCT v.ID_USUARIO)
+        FROM SIS.vw_SIS_Permissao_Efetiva v
+        INNER JOIN SIS.Usuario u ON u.ID_USUARIO = v.ID_USUARIO
+        INNER JOIN SIS.Perfil  p ON p.ID_PERFIL  = u.ID_PERFIL
+        WHERE v.ACAO_CODIGO = 'VER'
+          AND (   v.ID_MODULO IN (SELECT x.ID FROM #Mudanca x WHERE x.TIPO = 'MODULO' AND x.HABILITADO = 0)
+               OR (@Tipo = 'TELA' AND v.ID_ITEM = @IdItem AND (@Habilitado = 0 OR (@SoTeste = 1 AND u.TESTADOR = 0 AND p.NIVEL_ADMIN < 2))));
+
+        SET @Afetados = ISNULL((SELECT x.TIPO, x.CODIGO, x.NOME, x.EFEITO, x.PRINCIPAL
+                                FROM #Mudanca x ORDER BY x.PRINCIPAL DESC, x.NOME
+                                FOR JSON PATH), N'[]');
+
+        SET @Mensagem =
+            CASE WHEN @Habilitado = @HabAtual AND @SoTeste = @SoTesteAtual AND @QtdCascata = 0
+                 THEN CASE WHEN @Revisado = 0 THEN N'Fica como está; a tela sai do aviso de telas novas.' ELSE N'Nenhuma alteração.' END
+                 WHEN @Habilitado = 1 AND @QtdCascata > 0 THEN N'Para ligar ' + @NomeAlvo + N' é preciso ligar junto: ' + @ListaCascata + N'.'
+                 WHEN @Habilitado = 0 AND @QtdCascata > 0 THEN N'Desligar ' + @NomeAlvo + N' desliga junto: ' + @ListaCascata + N'.'
+                 WHEN @Habilitado = 0 THEN @NomeAlvo + N' deixa de aparecer no menu. Nenhum dado é apagado.'
+                 WHEN @SoTeste = 1 THEN @NomeAlvo + N' aparece só para os usuários de teste e o administrador geral.'
+                 ELSE @NomeAlvo + N' aparece para quem tem permissão no perfil.' END
+            + CASE WHEN @Habilitado = 1 AND @Tipo = 'TELA' AND @ModuloHab = 0
+                   THEN N' Atenção: o módulo ' + @ModuloNome + N' está desligado; a tela só aparece quando ele for ligado.' ELSE N'' END
+            + CASE WHEN @QtdUsuarios > 0 THEN N' ' + CONVERT(NVARCHAR(10), @QtdUsuarios) + N' usuário(s) perdem o acesso.' ELSE N'' END;
+
+        -- Prévia, ou cascata sem a confirmação
+        IF @Conferir = 1 OR (@QtdCascata > 0 AND @Cascata = 0)
+        BEGIN
+            SELECT CAST(CASE WHEN @Conferir = 1 THEN 1 ELSE 0 END AS BIT) AS SUCESSO,
+                   CAST(LEFT(@Mensagem, 400) AS NVARCHAR(400)) AS MENSAGEM,
+                   CAST(CASE WHEN @QtdCascata > 0 OR @QtdUsuarios > 0 THEN 1 ELSE 0 END AS BIT) AS PRECISA_CONFIRMAR,
+                   CAST(@QtdUsuarios AS INT) AS QTD_USUARIOS,
+                   CAST(@Afetados AS NVARCHAR(MAX)) AS AFETADOS;
+            DROP TABLE IF EXISTS #Mudanca;
             RETURN;
         END;
 
         SET @EtapaAtual = 'Gravação';
-        IF @Tipo = 'MODULO'
-        BEGIN
-            UPDATE m SET m.HABILITADO = @Habilitado, m.DT_ALTERACAO = SYSDATETIME(), m.USUARIO_ALTERACAO = @Usuario
-            FROM SIS.Modulo m
-            WHERE m.CODIGO = @Codigo AND m.HABILITADO <> @Habilitado;
-            SET @Linhas = @@ROWCOUNT;
-        END;
+        SET @MotivoJunto = LEFT(N'Junto com ' + @NomeAlvo + N': ' + @Motivo, 400);
 
-        IF @Tipo = 'TELA'
-        BEGIN
-            UPDATE i SET i.HABILITADO = @Habilitado, i.DT_ALTERACAO = SYSDATETIME(), i.USUARIO_ALTERACAO = @Usuario
-            FROM SIS.Item i
-            WHERE i.CODIGO = @Codigo AND i.HABILITADO <> @Habilitado;
+        BEGIN TRANSACTION;
+
+            UPDATE m
+               SET m.HABILITADO = x.HABILITADO,
+                   m.MOTIVO_HABILITACAO = CASE WHEN x.PRINCIPAL = 1 THEN @Motivo ELSE @MotivoJunto END,
+                   m.DT_HABILITACAO = @Agora, m.USUARIO_HABILITACAO = @Usuario,
+                   m.DT_ALTERACAO = @Agora, m.USUARIO_ALTERACAO = @Usuario
+            OUTPUT 'MODULO', inserted.CODIGO, inserted.NOME, deleted.HABILITADO, inserted.HABILITADO, CAST(0 AS BIT), CAST(0 AS BIT), inserted.MOTIVO_HABILITACAO
+              INTO @Saida (TIPO, CODIGO, NOME, HAB_ANTES, HAB_DEPOIS, TESTE_ANTES, TESTE_DEPOIS, MOTIVO)
+            FROM SIS.Modulo m
+            INNER JOIN #Mudanca x ON x.TIPO = 'MODULO' AND x.ID = m.ID_MODULO
+            WHERE m.HABILITADO <> x.HABILITADO OR m.DT_HABILITACAO IS NULL;
             SET @Linhas = @@ROWCOUNT;
-        END;
+
+            UPDATE i
+               SET i.HABILITADO = x.HABILITADO, i.SO_TESTE = x.SO_TESTE,
+                   i.MOTIVO_HABILITACAO = @Motivo,
+                   i.DT_HABILITACAO = @Agora, i.USUARIO_HABILITACAO = @Usuario,
+                   i.DT_ALTERACAO = @Agora, i.USUARIO_ALTERACAO = @Usuario
+            OUTPUT 'TELA', inserted.CODIGO, inserted.NOME, deleted.HABILITADO, inserted.HABILITADO, deleted.SO_TESTE, inserted.SO_TESTE, inserted.MOTIVO_HABILITACAO
+              INTO @Saida (TIPO, CODIGO, NOME, HAB_ANTES, HAB_DEPOIS, TESTE_ANTES, TESTE_DEPOIS, MOTIVO)
+            FROM SIS.Item i
+            INNER JOIN #Mudanca x ON x.TIPO = 'TELA' AND x.ID = i.ID_ITEM
+            WHERE i.HABILITADO <> x.HABILITADO OR i.SO_TESTE <> x.SO_TESTE OR i.DT_HABILITACAO IS NULL;
+            SET @Linhas = @Linhas + @@ROWCOUNT;
+
+            INSERT INTO SIS.Habilitacao_Historico (DT_OPERACAO, USUARIO, TIPO, CODIGO, NOME, ACAO, MOTIVO, JUNTO_COM)
+            SELECT @Agora, ISNULL(@Usuario, N''), s.TIPO, s.CODIGO, s.NOME,
+                   CASE WHEN s.HAB_ANTES = 1 AND s.HAB_DEPOIS = 0 THEN 'DESLIGOU'
+                        WHEN s.HAB_ANTES = 0 AND s.HAB_DEPOIS = 1 THEN CASE WHEN s.TESTE_DEPOIS = 1 THEN 'LIGOU_TESTE' ELSE 'LIGOU' END
+                        WHEN s.TESTE_ANTES = 0 AND s.TESTE_DEPOIS = 1 THEN 'SO_TESTE'
+                        WHEN s.TESTE_ANTES = 1 AND s.TESTE_DEPOIS = 0 THEN 'LIBEROU_TODOS'
+                        ELSE 'REVISOU' END,
+                   @Motivo,
+                   CASE WHEN s.CODIGO = @Codigo AND s.TIPO = @Tipo THEN N'' ELSE LEFT(@NomeAlvo, 80) END
+            FROM @Saida s;
+
+        COMMIT TRANSACTION;
 
         SELECT CAST(1 AS BIT) AS SUCESSO,
                CAST(CASE WHEN @Linhas = 0 THEN N'Nenhuma alteração.'
-                         WHEN @Habilitado = 1 THEN N'Habilitado para uso.'
-                         ELSE N'Desabilitado: não aparece mais para os usuários.' END AS NVARCHAR(400)) AS MENSAGEM;
+                         ELSE LEFT(N'Gravado. ' + @Mensagem, 400) END AS NVARCHAR(400)) AS MENSAGEM,
+               CAST(0 AS BIT) AS PRECISA_CONFIRMAR,
+               CAST(@QtdUsuarios AS INT) AS QTD_USUARIOS,
+               CAST(@Afetados AS NVARCHAR(MAX)) AS AFETADOS;
+
+        DROP TABLE IF EXISTS #Mudanca;
     END TRY
     BEGIN CATCH
+        IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;
+
         IF XACT_STATE() <> -1
             INSERT INTO SIS.Log_Erro (ROTINA, ETAPA, NUMERO_ERRO, MENSAGEM, LINHA, DT_ERRO)
             VALUES (@NomeProc, @EtapaAtual, ERROR_NUMBER(), ERROR_MESSAGE(), ERROR_LINE(), SYSDATETIME());
 
-        SELECT CAST(0 AS BIT) AS SUCESSO, CAST(N'Não foi possível gravar a habilitação. O erro foi registrado para análise.' AS NVARCHAR(400)) AS MENSAGEM;
+        DROP TABLE IF EXISTS #Mudanca;
+
+        SELECT CAST(0 AS BIT) AS SUCESSO, CAST(N'Não foi possível gravar a habilitação. O erro foi registrado para análise.' AS NVARCHAR(400)) AS MENSAGEM,
+               CAST(0 AS BIT) AS PRECISA_CONFIRMAR, CAST(0 AS INT) AS QTD_USUARIOS, CAST(N'[]' AS NVARCHAR(MAX)) AS AFETADOS;
     END CATCH;
 END;
 GO
@@ -29210,6 +29634,335 @@ END;
 GO
 GO
 
+-- -----------------------------------------------------------------------------
+-- Arquivo: sql/objetos/SIS/SIS.SIS_Habilitacao_Historico_Listar.sql
+-- -----------------------------------------------------------------------------
+/*******************************************************************************
+  Objeto      : [SIS].[SIS_Habilitacao_Historico_Listar]
+  Autor       : Celso de Freitas
+  Refatorado  : Claude
+  Criação     : 05/12/2026
+  Descrição   : Aba Histórico da tela Sistema › Módulos e telas (P30): quem
+                ligou, desligou, deixou "só para teste" ou revisou cada módulo
+                e tela, e quem marcou ou desmarcou usuário de teste, com o
+                motivo (SIS.Habilitacao_Historico), mais nova primeiro.
+                @Dias: só os últimos N dias (0 = tudo); @Busca: no nome,
+                código, usuário ou motivo. No máximo 1000 linhas.
+                Permissão: SIS_MODULO / VER.
+                Padrão "Listar": THROW 50001 com mensagem amigável.
+
+  Changelog:
+    v1.0 (05/12/2026) - Criação (P30).
+
+  Homologação (LOCAL):
+    -- EXEC SIS.SIS_Habilitacao_Historico_Listar @IdUsuario = 2, @Dias = 30;
+*******************************************************************************/
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
+CREATE OR ALTER PROCEDURE [SIS].[SIS_Habilitacao_Historico_Listar]
+    @IdUsuario INT,
+    @Dias      INT           = 0,
+    @Busca     NVARCHAR(100) = N''
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET XACT_ABORT ON;
+
+    DECLARE @NomeProc   NVARCHAR(128) = N'[SIS].[SIS_Habilitacao_Historico_Listar]';
+    DECLARE @EtapaAtual VARCHAR(100)  = 'Permissão';
+    DECLARE @Desde      DATETIME2(0);
+
+    BEGIN TRY
+        IF SIS.fn_SIS_Tem_Permissao(@IdUsuario, 'SIS_MODULO', 'VER') = 0
+            THROW 50001, N'Você não tem permissão para ver o histórico dos módulos.', 1;
+
+        SET @Dias  = ISNULL(@Dias, 0);
+        SET @Busca = LTRIM(RTRIM(ISNULL(@Busca, N'')));
+        SET @Desde = CASE WHEN @Dias > 0 THEN DATEADD(DAY, -@Dias, CAST(CAST(SYSDATETIME() AS DATE) AS DATETIME2(0))) ELSE CAST('19000101' AS DATETIME2(0)) END;
+
+        SET @EtapaAtual = 'Consulta';
+        SELECT TOP (1000)
+               h.DT_OPERACAO,
+               h.USUARIO,
+               CAST(CASE h.TIPO WHEN 'MODULO' THEN N'Módulo' WHEN 'TELA' THEN N'Tela' ELSE N'Usuário de teste' END AS NVARCHAR(30)) AS TIPO,
+               h.CODIGO,
+               h.NOME,
+               CAST(CASE h.ACAO WHEN 'LIGOU'         THEN N'Ligou'
+                                WHEN 'LIGOU_TESTE'   THEN N'Ligou só para teste'
+                                WHEN 'DESLIGOU'      THEN N'Desligou'
+                                WHEN 'SO_TESTE'      THEN N'Passou a ser só para teste'
+                                WHEN 'LIBEROU_TODOS' THEN N'Liberou para todos'
+                                WHEN 'REVISOU'       THEN N'Revisou (manteve como estava)'
+                                WHEN 'MARCOU'        THEN N'Marcado como usuário de teste'
+                                ELSE N'Deixou de ser usuário de teste' END AS NVARCHAR(60)) AS ACAO,
+               h.ACAO AS ACAO_CODIGO,
+               h.MOTIVO,
+               h.JUNTO_COM
+        FROM SIS.Habilitacao_Historico h WITH (NOLOCK)
+        WHERE h.DT_OPERACAO >= @Desde
+          AND (   @Busca = N''
+               OR h.NOME    LIKE N'%' + @Busca + N'%'
+               OR h.CODIGO  LIKE N'%' + @Busca + N'%'
+               OR h.USUARIO LIKE N'%' + @Busca + N'%'
+               OR h.MOTIVO  LIKE N'%' + @Busca + N'%')
+        ORDER BY h.ID_HABILITACAO_HISTORICO DESC;
+    END TRY
+    BEGIN CATCH
+        IF ERROR_NUMBER() = 50001 THROW;
+
+        IF XACT_STATE() <> -1
+            INSERT INTO SIS.Log_Erro (ROTINA, ETAPA, NUMERO_ERRO, MENSAGEM, LINHA, DT_ERRO)
+            VALUES (@NomeProc, @EtapaAtual, ERROR_NUMBER(), ERROR_MESSAGE(), ERROR_LINE(), SYSDATETIME());
+
+        THROW 50001, N'Não foi possível carregar o histórico dos módulos. O erro foi registrado para análise.', 1;
+    END CATCH;
+END;
+GO
+GO
+
+-- -----------------------------------------------------------------------------
+-- Arquivo: sql/objetos/SIS/SIS.SIS_Testador_Listar.sql
+-- -----------------------------------------------------------------------------
+/*******************************************************************************
+  Objeto      : [SIS].[SIS_Testador_Listar]
+  Autor       : Celso de Freitas
+  Refatorado  : Claude
+  Criação     : 05/12/2026
+  Descrição   : Cartão "Usuários de teste" da tela Sistema › Módulos e telas
+                (P30): usuários ativos (não internos) com a marca TESTADOR.
+                Usuário de teste vê também as telas ligadas "só para teste".
+                O administrador geral (nível 2) vê sempre e não precisa ser
+                marcado (PODE_MARCAR = 0).
+                Permissão: SIS_MODULO / VER.
+                Padrão "Listar": THROW 50001 com mensagem amigável.
+
+  Changelog:
+    v1.0 (05/12/2026) - Criação (P30).
+
+  Homologação (LOCAL):
+    -- EXEC SIS.SIS_Testador_Listar @IdUsuario = 2;
+*******************************************************************************/
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
+CREATE OR ALTER PROCEDURE [SIS].[SIS_Testador_Listar]
+    @IdUsuario INT
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET XACT_ABORT ON;
+
+    DECLARE @NomeProc   NVARCHAR(128) = N'[SIS].[SIS_Testador_Listar]';
+    DECLARE @EtapaAtual VARCHAR(100)  = 'Permissão';
+
+    BEGIN TRY
+        IF SIS.fn_SIS_Tem_Permissao(@IdUsuario, 'SIS_MODULO', 'VER') = 0
+            THROW 50001, N'Você não tem permissão para ver os usuários de teste.', 1;
+
+        SET @EtapaAtual = 'Consulta';
+        SELECT u.ID_USUARIO,
+               CAST(u.LOGIN AS VARCHAR(40))   AS LOGIN,
+               CAST(u.NOME AS NVARCHAR(100))  AS NOME,
+               CAST(p.NOME AS NVARCHAR(60))   AS PERFIL,
+               p.NIVEL_ADMIN,
+               u.TESTADOR,
+               CAST(CASE WHEN p.NIVEL_ADMIN = 2 THEN 0 ELSE 1 END AS BIT) AS PODE_MARCAR,
+               u.BLOQUEADO
+        FROM SIS.Usuario u WITH (NOLOCK)
+        INNER JOIN SIS.Perfil p WITH (NOLOCK) ON p.ID_PERFIL = u.ID_PERFIL
+        WHERE u.ATIVO = 1
+          AND u.INTERNO = 0
+        ORDER BY u.TESTADOR DESC, u.NOME;
+    END TRY
+    BEGIN CATCH
+        IF ERROR_NUMBER() = 50001 THROW;
+
+        IF XACT_STATE() <> -1
+            INSERT INTO SIS.Log_Erro (ROTINA, ETAPA, NUMERO_ERRO, MENSAGEM, LINHA, DT_ERRO)
+            VALUES (@NomeProc, @EtapaAtual, ERROR_NUMBER(), ERROR_MESSAGE(), ERROR_LINE(), SYSDATETIME());
+
+        THROW 50001, N'Não foi possível carregar os usuários de teste. O erro foi registrado para análise.', 1;
+    END CATCH;
+END;
+GO
+GO
+
+-- -----------------------------------------------------------------------------
+-- Arquivo: sql/objetos/SIS/SIS.SIS_Testador_Gravar.sql
+-- -----------------------------------------------------------------------------
+/*******************************************************************************
+  Objeto      : [SIS].[SIS_Testador_Gravar]
+  Autor       : Celso de Freitas
+  Refatorado  : Claude
+  Criação     : 05/12/2026
+  Descrição   : Marca ou desmarca um usuário de teste (SIS.Usuario.TESTADOR,
+                P30): ele passa a ver as telas ligadas "só para teste". A
+                mudança fica na auditoria (aba Histórico da tela Sistema ›
+                Módulos e telas) e em SIS.Habilitacao_Historico. Recusa
+                usuário inativo, interno ou nível 2
+                (este já vê tudo).
+                Permissão: SIS_MODULO / ALTERAR.
+                Devolve 1 linha: SUCESSO, MENSAGEM.
+
+  Changelog:
+    v1.0 (05/12/2026) - Criação (P30).
+
+  Homologação (LOCAL): ver sql/testes/SIS/P30_Homologacao_Modulos.sql.
+*******************************************************************************/
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
+CREATE OR ALTER PROCEDURE [SIS].[SIS_Testador_Gravar]
+    @IdUsuario     INT,
+    @IdUsuarioAlvo INT,
+    @Testador      BIT
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET XACT_ABORT ON;
+
+    DECLARE @NomeProc   NVARCHAR(128) = N'[SIS].[SIS_Testador_Gravar]';
+    DECLARE @EtapaAtual VARCHAR(100)  = 'Validação';
+    DECLARE @Recusa     NVARCHAR(400) = N'';
+    DECLARE @Usuario    NVARCHAR(100);
+    DECLARE @Nome       NVARCHAR(100) = N'';
+    DECLARE @Nivel      TINYINT;
+    DECLARE @Linhas     INT           = 0;
+    DECLARE @Login      VARCHAR(40)   = '';
+
+    BEGIN TRY
+        SET @Testador = ISNULL(@Testador, 0);
+
+        IF SIS.fn_SIS_Tem_Permissao(@IdUsuario, 'SIS_MODULO', 'ALTERAR') = 0
+            SET @Recusa = N'Você não tem permissão para marcar usuários de teste.';
+
+        IF @Recusa = N''
+            SELECT @Nome = u.NOME, @Nivel = p.NIVEL_ADMIN, @Login = u.LOGIN
+            FROM SIS.Usuario u
+            INNER JOIN SIS.Perfil p ON p.ID_PERFIL = u.ID_PERFIL
+            WHERE u.ID_USUARIO = @IdUsuarioAlvo AND u.ATIVO = 1 AND u.INTERNO = 0;
+
+        IF @Recusa = N'' AND @Nivel IS NULL
+            SET @Recusa = N'Usuário não encontrado ou desativado.';
+
+        IF @Recusa = N'' AND @Nivel = 2
+            SET @Recusa = N'O administrador geral já vê todas as telas; não precisa ser usuário de teste.';
+
+        IF @Recusa <> N''
+        BEGIN
+            SELECT CAST(0 AS BIT) AS SUCESSO, CAST(@Recusa AS NVARCHAR(400)) AS MENSAGEM;
+            RETURN;
+        END;
+
+        SET @EtapaAtual = 'Gravação';
+        SET @Usuario = SIS.fn_SIS_Usuario_Login(@IdUsuario);
+
+        BEGIN TRANSACTION;
+            UPDATE u SET u.TESTADOR = @Testador, u.DT_ALTERACAO = SYSDATETIME(), u.USUARIO_ALTERACAO = @Usuario
+            FROM SIS.Usuario u
+            WHERE u.ID_USUARIO = @IdUsuarioAlvo AND u.TESTADOR <> @Testador;
+            SET @Linhas = @@ROWCOUNT;
+
+            IF @Linhas > 0
+                INSERT INTO SIS.Habilitacao_Historico (USUARIO, TIPO, CODIGO, NOME, ACAO)
+                VALUES (ISNULL(@Usuario, N''), 'TESTADOR', ISNULL(@Login, ''), ISNULL(@Nome, N''), CASE WHEN @Testador = 1 THEN 'MARCOU' ELSE 'DESMARCOU' END);
+        COMMIT TRANSACTION;
+
+        SELECT CAST(1 AS BIT) AS SUCESSO,
+               CAST(CASE WHEN @Linhas = 0 THEN N'Nenhuma alteração.'
+                         WHEN @Testador = 1 THEN @Nome + N' agora vê também as telas ligadas só para teste.'
+                         ELSE @Nome + N' deixou de ver as telas ligadas só para teste.' END AS NVARCHAR(400)) AS MENSAGEM;
+    END TRY
+    BEGIN CATCH
+        IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;
+
+        IF XACT_STATE() <> -1
+            INSERT INTO SIS.Log_Erro (ROTINA, ETAPA, NUMERO_ERRO, MENSAGEM, LINHA, DT_ERRO)
+            VALUES (@NomeProc, @EtapaAtual, ERROR_NUMBER(), ERROR_MESSAGE(), ERROR_LINE(), SYSDATETIME());
+
+        SELECT CAST(0 AS BIT) AS SUCESSO, CAST(N'Não foi possível gravar o usuário de teste. O erro foi registrado para análise.' AS NVARCHAR(400)) AS MENSAGEM;
+    END CATCH;
+END;
+GO
+GO
+
+-- -----------------------------------------------------------------------------
+-- Arquivo: sql/objetos/SIS/SIS.SIS_Habilitacao_Pendentes_Listar.sql
+-- -----------------------------------------------------------------------------
+/*******************************************************************************
+  Objeto      : [SIS].[SIS_Habilitacao_Pendentes_Listar]
+  Autor       : Celso de Freitas
+  Refatorado  : Claude
+  Criação     : 05/12/2026
+  Descrição   : Aviso "telas novas esperando liberação" (P30): telas que
+                chegaram numa versão nova, nascem desligadas e ninguém
+                revisou ainda (DT_HABILITACAO vazia), de módulo na licença.
+                Só para o administrador geral (nível 2) e só com o parâmetro
+                MODULOS_AVISO_TELAS_NOVAS = S; para os demais devolve a lista
+                vazia (sem erro). A API ainda tira as telas que não existem no
+                programa (em construção).
+                A tela sai do aviso ao ser ligada ou "mantida desligada" na
+                tela Sistema › Módulos e telas.
+                Padrão "Listar": THROW 50001 com mensagem amigável.
+
+  Changelog:
+    v1.0 (05/12/2026) - Criação (P30).
+
+  Homologação (LOCAL):
+    -- EXEC SIS.SIS_Habilitacao_Pendentes_Listar @IdUsuario = 2;
+*******************************************************************************/
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
+CREATE OR ALTER PROCEDURE [SIS].[SIS_Habilitacao_Pendentes_Listar]
+    @IdUsuario INT
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET XACT_ABORT ON;
+
+    DECLARE @NomeProc   NVARCHAR(128) = N'[SIS].[SIS_Habilitacao_Pendentes_Listar]';
+    DECLARE @EtapaAtual VARCHAR(100)  = 'Consulta';
+    DECLARE @Mostrar    BIT           = 0;
+
+    BEGIN TRY
+        IF SIS.fn_SIS_Usuario_Nivel_Admin(@IdUsuario) = 2 AND SIS.fn_SIS_Parametro_SN('MODULOS_AVISO_TELAS_NOVAS') = 1
+            SET @Mostrar = 1;
+
+        SELECT CAST(i.CODIGO AS VARCHAR(40))   AS CODIGO,
+               CAST(i.NOME AS NVARCHAR(80))    AS NOME,
+               CAST(m.NOME AS NVARCHAR(60))    AS MODULO_NOME,
+               CAST(i.CAMINHO AS VARCHAR(200)) AS CAMINHO,
+               i.DT_CRIACAO
+        FROM SIS.Item i WITH (NOLOCK)
+        INNER JOIN SIS.Modulo m WITH (NOLOCK) ON m.ID_MODULO = i.ID_MODULO
+        WHERE @Mostrar = 1
+          AND i.TIPO = 'TELA'
+          AND i.ATIVO = 1
+          AND i.HABILITADO = 0
+          AND i.DT_HABILITACAO IS NULL
+          AND m.ATIVO = 1
+          AND m.LIBERADO_LICENCA = 1
+        ORDER BY m.ORDEM_MENU, i.NOME;
+    END TRY
+    BEGIN CATCH
+        IF ERROR_NUMBER() = 50001 THROW;
+
+        IF XACT_STATE() <> -1
+            INSERT INTO SIS.Log_Erro (ROTINA, ETAPA, NUMERO_ERRO, MENSAGEM, LINHA, DT_ERRO)
+            VALUES (@NomeProc, @EtapaAtual, ERROR_NUMBER(), ERROR_MESSAGE(), ERROR_LINE(), SYSDATETIME());
+
+        THROW 50001, N'Não foi possível carregar as telas novas. O erro foi registrado para análise.', 1;
+    END CATCH;
+END;
+GO
+GO
+
 -- =============================================================================
 -- 8. TRIGGERS
 -- =============================================================================
@@ -29497,6 +30250,8 @@ GO
                         AMBIENTE_TESTE_EMAILS (para onde vão todos os e-mails
                         no ambiente de teste) e AMBIENTE_TESTE_DICAS (dicas de
                         configuração nos e-mails do teste).
+    v2.6 (05/12/2026) - P30 (Sistema › Módulos e telas): MODULOS_MOTIVO_OBRIGATORIO
+                        e MODULOS_AVISO_TELAS_NOVAS.
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -29642,7 +30397,11 @@ FROM (VALUES
         ('AMBIENTE_TESTE_EMAILS', N'', 'TEXTO',
          N'Só no AMBIENTE = TESTE: endereços que recebem TODOS os e-mails do sistema, no lugar dos destinatários reais (separados por ponto e vírgula). Vazio = vale o EMAIL_TESTE. Só o instalador muda, por script.', 'SIS', 0),
         ('AMBIENTE_TESTE_DICAS', N'S', 'SN',
-         N'Só no AMBIENTE = TESTE: S = cada e-mail traz no topo para quem iria em produção e as dicas do que pode ser configurado nele. N = só o aviso de teste.', 'SIS', 1)
+         N'Só no AMBIENTE = TESTE: S = cada e-mail traz no topo para quem iria em produção e as dicas do que pode ser configurado nele. N = só o aviso de teste.', 'SIS', 1),
+        ('MODULOS_MOTIVO_OBRIGATORIO', N'S', 'SN',
+         N'Tela Sistema › Módulos e telas: S = ligar, desligar ou deixar só para teste exige o motivo (fica no histórico). N = motivo opcional.', 'SIS', 0),
+        ('MODULOS_AVISO_TELAS_NOVAS', N'S', 'SN',
+         N'S = o administrador geral vê o aviso "telas novas esperando liberação" (telas que chegaram desligadas numa versão nova). N = sem aviso.', 'SIS', 0)
      ) v (CHAVE, VALOR, TIPO, DESCRICAO, MODULO, EDITAVEL_ADMIN)
 INNER JOIN SIS.Modulo m ON m.CODIGO = v.MODULO
 WHERE NOT EXISTS (SELECT 1 FROM SIS.Parametro p WHERE p.CHAVE = v.CHAVE);
@@ -30008,6 +30767,9 @@ GO
                         de execução) e comandos. Filas e logs não são
                         auditados (têm histórico próprio).
     v1.2 (22/11/2026) - Etapa 04b (P20): SIS.Lixeira e SIS.Tabela_Config.
+    v1.3 (05/12/2026) - P30: SIS.Modulo_Dependencia; SIS.Modulo, SIS.Item e
+                        SIS.Usuario regeradas com as colunas novas
+                        (habilitação, só teste, usuário de teste).
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -30035,6 +30797,8 @@ EXEC SIS.SIS_Auditoria_Trigger_Gerar @Tabela = N'SIS.Comando',           @Criar 
 GO
 EXEC SIS.SIS_Auditoria_Trigger_Gerar @Tabela = N'SIS.Lixeira',           @Criar = 1;
 EXEC SIS.SIS_Auditoria_Trigger_Gerar @Tabela = N'SIS.Tabela_Config',     @Criar = 1;
+GO
+EXEC SIS.SIS_Auditoria_Trigger_Gerar @Tabela = N'SIS.Modulo_Dependencia', @Criar = 1;
 GO
 GO
 
@@ -31127,7 +31891,7 @@ GO
                 Sincroniza a tabela com o .md (as notas são do sistema, não da
                 CMJ): inclui o que falta, acerta o texto do que mudou e tira o
                 item que saiu do .md. Idempotente.
-                Versões no arquivo: 2.9, 2.8, 2.7, 2.6, 2.5, 2.4, 2.3, 2.2, 2.1, 2.0, 1.9, 1.8.
+                Versões no arquivo: 3.0, 2.9, 2.8, 2.7, 2.6, 2.5, 2.4, 2.3, 2.2, 2.1, 2.0, 1.9, 1.8.
   Changelog:
     v1.0 (23/11/2026) - Criação (etapa 04c, P22).
 *******************************************************************************/
@@ -31139,8 +31903,23 @@ DROP TABLE IF EXISTS #CargaNota;
 SELECT v.VERSAO, SIS.fn_SIS_Versao_Numero(v.VERSAO) AS VERSAO_NUMERO, v.DT_VERSAO, v.ORDEM, v.TIPO, v.PUBLICO, v.TEXTO, v.TEXTO_HTML
 INTO #CargaNota
 FROM (VALUES
-       (CAST('2.9' AS VARCHAR(20)), CAST('2026-12-02' AS DATE), CAST(1 AS SMALLINT), CAST('NOVO' AS VARCHAR(10)), CAST('TODOS' AS VARCHAR(10)),
-         CAST(N'tela Bancos › Conciliação: importe o extrato do banco em arquivo OFX (um ou vários de uma vez, ou lendo a pasta da empresa). O sistema reconhece a conta pelo próprio arquivo, recusa arquivo e linha já importados e mostra lado a lado o saldo do banco e o do sistema.' AS NVARCHAR(2000)), CAST(N'tela <b>Bancos › Conciliação</b>: importe o extrato do banco em arquivo <b>OFX</b> (um ou vários de uma vez, ou lendo a pasta da empresa). O sistema reconhece a conta pelo próprio arquivo, recusa arquivo e linha já importados e mostra lado a lado o saldo do banco e o do sistema.' AS NVARCHAR(4000)))
+       (CAST('3.0' AS VARCHAR(20)), CAST('2026-12-05' AS DATE), CAST(1 AS SMALLINT), CAST('NOVO' AS VARCHAR(10)), CAST('TODOS' AS VARCHAR(10)),
+         CAST(N'tela Sistema › Módulos e telas (só o administrador geral): liga e desliga cada módulo e cada tela do menu, sem comando nenhum. Desligar só esconde: nenhum dado é apagado, e ao ligar de novo tudo volta como estava.' AS NVARCHAR(2000)), CAST(N'tela <b>Sistema › Módulos e telas</b> (só o administrador geral): liga e desliga cada módulo e cada tela do menu, sem comando nenhum. Desligar só esconde: nenhum dado é apagado, e ao ligar de novo tudo volta como estava.' AS NVARCHAR(4000)))
+      ,('3.0', '2026-12-05', 2, 'NOVO', 'TODOS',
+         N'tela só para teste: uma tela nova pode ficar visível só para os usuários de teste (marcados na própria tela) e para o administrador geral, antes de ser liberada para todos.',
+         N'tela <b>só para teste</b>: uma tela nova pode ficar visível só para os <b>usuários de teste</b> (marcados na própria tela) e para o administrador geral, antes de ser liberada para todos.')
+      ,('3.0', '2026-12-05', 3, 'NOVO', 'TODOS',
+         N'antes de gravar, a tela mostra o que muda junto (módulos que dependem uns dos outros, como Bancos e Financeiro) e quantos usuários perdem o acesso; o motivo de cada decisão fica no histórico da tela.',
+         N'antes de gravar, a tela mostra <b>o que muda junto</b> (módulos que dependem uns dos outros, como Bancos e Financeiro) e <b>quantos usuários perdem o acesso</b>; o <b>motivo</b> de cada decisão fica no histórico da tela.')
+      ,('3.0', '2026-12-05', 4, 'NOVO', 'TODOS',
+         N'telas novas esperando liberação: as telas que chegam numa versão nova vêm desligadas; o administrador geral recebe o aviso depois de entrar (junto do "O que há de novo") e decide ligar, deixar só para teste ou manter desligada.',
+         N'<b>telas novas esperando liberação</b>: as telas que chegam numa versão nova vêm desligadas; o administrador geral recebe o aviso depois de entrar (junto do "O que há de novo") e decide ligar, deixar só para teste ou manter desligada.')
+      ,('3.0', '2026-12-05', 5, 'MELHORIA', 'TODOS',
+         N'módulo fora da licença aparece com cadeado e não pode ser ligado; tela ainda em construção não pode ser ligada.',
+         N'módulo fora da licença aparece com cadeado e não pode ser ligado; tela ainda em construção não pode ser ligada.')
+      ,('2.9', '2026-12-02', 1, 'NOVO', 'TODOS',
+         N'tela Bancos › Conciliação: importe o extrato do banco em arquivo OFX (um ou vários de uma vez, ou lendo a pasta da empresa). O sistema reconhece a conta pelo próprio arquivo, recusa arquivo e linha já importados e mostra lado a lado o saldo do banco e o do sistema.',
+         N'tela <b>Bancos › Conciliação</b>: importe o extrato do banco em arquivo <b>OFX</b> (um ou vários de uma vez, ou lendo a pasta da empresa). O sistema reconhece a conta pelo próprio arquivo, recusa arquivo e linha já importados e mostra lado a lado o saldo do banco e o do sistema.')
       ,('2.9', '2026-12-02', 2, 'NOVO', 'TODOS',
          N'conciliação automática: cada linha do extrato é comparada com os pagamentos, recebimentos e transferências do sistema (mesmo valor, data próxima e número do documento ou do cheque). Quando só existe um par possível, ela concilia sozinha; quando há mais de um, mostra as sugestões com a confiança (alta ou média).',
          N'<b>conciliação automática</b>: cada linha do extrato é comparada com os pagamentos, recebimentos e transferências do sistema (mesmo valor, data próxima e número do documento ou do cheque). Quando só existe um par possível, ela concilia sozinha; quando há mais de um, mostra as sugestões com a confiança (alta ou média).')
@@ -31879,6 +32658,65 @@ WHERE NOT EXISTS (SELECT 1 FROM SIS.Email_Tipo_Dica d WHERE d.TIPO = v.TIPO);
 GO
 GO
 
+-- -----------------------------------------------------------------------------
+-- Arquivo: sql/objetos/SIS/Carga_SIS_Habilitacao.sql
+-- -----------------------------------------------------------------------------
+/*******************************************************************************
+  Objeto      : carga de dependências entre módulos e revisão das telas (P30)
+  Autor       : Celso de Freitas
+  Refatorado  : Claude
+  Criação     : 05/12/2026
+  Descrição   : (1) SIS.Modulo_Dependencia: de quais módulos cada módulo
+                precisa (só inclui o que falta; nunca apaga o que já existe).
+                (2) Telas e módulos que já estão ligados e nunca tiveram a
+                decisão registrada (DT_HABILITACAO vazia) contam como
+                revisados: não entram no aviso de telas novas. Roda depois de
+                todas as cargas de itens (fim do MASTER), então o que nasce
+                desligado numa versão nova continua no aviso.
+                Pode rodar de novo sem efeito.
+
+  Changelog:
+    v1.0 (05/12/2026) - Criação (P30).
+*******************************************************************************/
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
+INSERT INTO SIS.Modulo_Dependencia (ID_MODULO, ID_MODULO_REQUERIDO, USUARIO_CRIACAO)
+SELECT m.ID_MODULO, r.ID_MODULO, N'instalacao'
+FROM (VALUES
+        (CAST('IMOB' AS VARCHAR(10)), CAST('CAD' AS VARCHAR(10))),
+        ('FIN',   'CAD'),
+        ('VENDA', 'IMOB'),
+        ('VENDA', 'FIN'),
+        ('COMP',  'FIN'),
+        ('BANCO', 'FIN'),
+        ('COBR',  'FIN'),
+        ('COBR',  'BANCO'),
+        ('OBRA',  'FIN'),
+        ('GER',   'FIN')
+     ) v (MODULO, REQUERIDO)
+INNER JOIN SIS.Modulo m ON m.CODIGO = v.MODULO
+INNER JOIN SIS.Modulo r ON r.CODIGO = v.REQUERIDO
+WHERE NOT EXISTS (SELECT 1 FROM SIS.Modulo_Dependencia d WHERE d.ID_MODULO = m.ID_MODULO AND d.ID_MODULO_REQUERIDO = r.ID_MODULO);
+GO
+
+UPDATE m
+   SET m.DT_HABILITACAO = ISNULL(m.DT_ALTERACAO, m.DT_CRIACAO), m.USUARIO_HABILITACAO = N'instalacao'
+FROM SIS.Modulo m
+WHERE m.HABILITADO = 1
+  AND m.DT_HABILITACAO IS NULL;
+GO
+
+UPDATE i
+   SET i.DT_HABILITACAO = ISNULL(i.DT_ALTERACAO, i.DT_CRIACAO), i.USUARIO_HABILITACAO = N'instalacao'
+FROM SIS.Item i
+WHERE i.TIPO = 'TELA'
+  AND i.HABILITADO = 1
+  AND i.DT_HABILITACAO IS NULL;
+GO
+GO
+
 -- =============================================================================
 -- 9. (fim) FINALIZACAO DA INSTALACAO
 -- =============================================================================
@@ -31954,19 +32792,20 @@ GO
                       2.7 (27/11/2026) agenda financeira na tela inicial (lista e calendário), Minhas preferências, tamanho das letras e tema claro/escuro (P03, P04, P06; etapas 04h a 04h4).
                       2.8 (28/11/2026) instalação de teste na CMJ: ambiente de teste (faixa, e-mails desviados com dicas de configuração) e referência da venda do Access nos lançamentos migrados (P28; etapas P28b a P28d).
                       2.9 (02/12/2026) conciliação pelo OFX: importar o extrato, conciliação automática com sugestões, confirmar/desfazer/ignorar, lançar pela linha e regras de classificação aprendidas (etapas 04i a 04i5).
+                      3.0 (05/12/2026) tela Sistema › Módulos e telas: ligar e desligar com motivo e histórico, dependências entre módulos, tela só para usuários de teste e aviso de telas novas (P30).
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
 GO
 
-DECLARE @Versao VARCHAR(20) = '2.9';
+DECLARE @Versao VARCHAR(20) = '3.0';
 INSERT INTO SIS.Versao_Banco (VERSAO, ORIGEM)
 VALUES (@Versao, CASE WHEN DB_NAME() LIKE N'%[_]LOCAL' THEN 'PACOTE_LOCAL' ELSE 'MASTER' END);
 PRINT N'Versão do banco registrada: ' + @Versao;
 GO
 GO
 
-PRINT N'MASTER v2.9 concluido sem erro.';
+PRINT N'MASTER v3.0 concluido sem erro.';
 GO
 
 SET NOEXEC OFF;
