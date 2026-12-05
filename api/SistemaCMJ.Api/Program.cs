@@ -137,6 +137,7 @@ ContaBancariaEndpoints.Mapear(app);
 CentroCustoEndpoints.Mapear(app);
 PlanoContaEndpoints.Mapear(app);
 LancamentoEndpoints.Mapear(app);
+OcorrenciaEndpoints.Mapear(app);
 BaixaEndpoints.Mapear(app);
 CaixaEndpoints.Mapear(app);
 ConciliacaoEndpoints.Mapear(app);
