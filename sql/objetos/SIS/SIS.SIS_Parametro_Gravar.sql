@@ -37,6 +37,9 @@
                         na auditoria); obrigatório quando a troca afrouxa uma
                         proteção (SIS.fn_SIS_Parametro_Afrouxa: regra de
                         bloqueio que desce de nível, trava de datas desligada).
+    v1.6 (05/12/2026) - P01b: parâmetro CALENDARIO_* gravado refaz o calendário
+                        de dias úteis na hora (falha só registra no log: a
+                        rotina mensal refaz de novo).
 
   Homologação (LOCAL):
     -- EXEC SIS.SIS_Parametro_Gravar @IdUsuario = 2, @Chave = 'SENHA_TAMANHO_MINIMO', @Valor = N'10';
@@ -220,6 +223,19 @@ BEGIN
         IF @Linhas = 0
         BEGIN
             SELECT CAST(0 AS BIT) AS SUCESSO, CAST(N'O parâmetro foi alterado ou bloqueado por outra pessoa. Abra a tela de novo.' AS NVARCHAR(400)) AS MENSAGEM, @IdParametro AS ID_PARAMETRO;
+            RETURN;
+        END;
+
+        IF @Chave LIKE 'CALENDARIO[_]%'
+        BEGIN
+            BEGIN TRY
+                SET @EtapaAtual = 'Calendário';
+                EXEC SIS.SIS_Calendario_Gerar;
+            END TRY
+            BEGIN CATCH
+                IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;   -- a geração já registrou o erro; o parâmetro continua gravado
+            END CATCH;
+            SELECT CAST(1 AS BIT) AS SUCESSO, CAST(N'Parâmetro gravado. O calendário de dias úteis foi refeito.' AS NVARCHAR(400)) AS MENSAGEM, @IdParametro AS ID_PARAMETRO;
             RETURN;
         END;
 

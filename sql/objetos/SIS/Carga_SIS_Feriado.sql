@@ -22,6 +22,10 @@
 
   Changelog:
     v1.0 (05/12/2026) - Criação (P01a).
+    v1.1 (05/12/2026) - P01b: grupo de e-mail SISTEMA_AVISO (avisos de
+                        configuração do sistema; fábrica: administração da
+                        CMJ e o Celso, pedido do Celso em 05/12/2026; os
+                        próximos avisos usam o mesmo grupo).
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -55,4 +59,18 @@ WHERE NOT EXISTS (SELECT 1 FROM SIS.Feriado f WHERE f.CODIGO = v.CODIGO);
 GO
 
 EXEC SIS.SIS_Calendario_Gerar;
+GO
+
+INSERT INTO SIS.Grupo_Email (CODIGO, NOME, DESCRICAO, USUARIO_CRIACAO)
+SELECT 'SISTEMA_AVISO', N'Avisos do sistema',
+       N'Recebem os avisos de configuração e funcionamento do sistema (ex.: calendário de dias úteis curto ou rotina com falha): administradora do sistema e administrador geral.', N'instalacao'
+WHERE NOT EXISTS (SELECT 1 FROM SIS.Grupo_Email g WHERE g.CODIGO = 'SISTEMA_AVISO');
+
+INSERT INTO SIS.Grupo_Email_Destinatario (ID_GRUPO_EMAIL, EMAIL, NOME, USUARIO_CRIACAO)
+SELECT g.ID_GRUPO_EMAIL, v.EMAIL, v.NOME, N'instalacao'
+FROM SIS.Grupo_Email g
+CROSS JOIN (VALUES (CAST(N'construtora.m.judice@gmail.com' AS NVARCHAR(200)), CAST(N'Administração do sistema' AS NVARCHAR(100))),
+                   (N'celsofreitas62@gmail.com', N'Celso de Freitas (administrador geral)')) v (EMAIL, NOME)
+WHERE g.CODIGO = 'SISTEMA_AVISO'
+  AND NOT EXISTS (SELECT 1 FROM SIS.Grupo_Email_Destinatario d WHERE d.ID_GRUPO_EMAIL = g.ID_GRUPO_EMAIL);
 GO

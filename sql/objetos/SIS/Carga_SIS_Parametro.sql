@@ -58,7 +58,8 @@
     v2.6 (05/12/2026) - P30 (Sistema › Módulos e telas): MODULOS_MOTIVO_OBRIGATORIO
                         e MODULOS_AVISO_TELAS_NOVAS.
     v2.7 (05/12/2026) - P01 (feriados e dias úteis): CALENDARIO_ANO_INICIAL,
-                        CALENDARIO_ANOS_FRENTE e CALENDARIO_SABADO_EMPRESA.
+                        CALENDARIO_ANOS_FRENTE e CALENDARIO_SABADO_EMPRESA;
+                        P01b: CALENDARIO_AVISO_ANOS e CALENDARIO_AVISO_GRUPO.
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -214,7 +215,11 @@ FROM (VALUES
         ('CALENDARIO_ANOS_FRENTE', N'15', 'INTEIRO',
          N'Calendário de dias úteis: quantos anos depois do atual ficam guardados prontos (datas depois são calculadas na hora). Só o instalador muda, por script.', 'SIS', 0),
         ('CALENDARIO_SABADO_EMPRESA', N'N', 'SN',
-         N'S = a empresa tem expediente no sábado (calendário EMPRESA). N = sábado não é dia útil. O calendário BANCO nunca considera o sábado útil.', 'SIS', 1)
+         N'S = a empresa tem expediente no sábado (calendário EMPRESA). N = sábado não é dia útil. O calendário BANCO nunca considera o sábado útil.', 'SIS', 1),
+        ('CALENDARIO_AVISO_ANOS', N'5', 'INTEIRO',
+         N'Calendário de dias úteis: avisa por e-mail (rotina mensal) e na tela de Feriados quando o calendário pronto tiver menos que estes anos à frente. 0 = não avisa.', 'SIS', 1),
+        ('CALENDARIO_AVISO_GRUPO', N'SISTEMA_AVISO', 'TEXTO',
+         N'Grupo de e-mail que recebe o aviso do calendário de dias úteis (falha da rotina ou calendário curto).', 'SIS', 1)
      ) v (CHAVE, VALOR, TIPO, DESCRICAO, MODULO, EDITAVEL_ADMIN)
 INNER JOIN SIS.Modulo m ON m.CODIGO = v.MODULO
 WHERE NOT EXISTS (SELECT 1 FROM SIS.Parametro p WHERE p.CHAVE = v.CHAVE);
