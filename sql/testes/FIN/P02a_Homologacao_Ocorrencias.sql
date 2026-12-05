@@ -1,4 +1,4 @@
-/*******************************************************************************
+﻿/*******************************************************************************
   Teste       : P02a - ocorrências mensais: modelo (FIN.Ocorrencia), regra de repetição
                 (fn_FIN_Ocorrencia_Serie / _Datas), gravar, listar, obter e prévia
   Autor       : Celso de Freitas / Refatorado: Claude

@@ -39,6 +39,10 @@
     v1.2 (27/11/2026) - Etapa 04g4: só a baixa viva (não estornada) trava
                         parceiro, valor total e parcela (fn_FIN_Parcela_Baixa_Viva);
                         parcela só com baixa estornada muda, mas não sai.
+    v1.3 (05/12/2026) - P02b2: lançamento gerado pelas ocorrências mensais
+                        (ORIGEM = RECORRENTE) pode ser alterado na ficha; valor ou
+                        vencimento mudado à mão marca o mês (ALTERADO_MANUAL em
+                        FIN.Ocorrencia_Geracao) para o "Atualiza valor" não mexer.
   Homologação (LOCAL):
     -- EXEC FIN.FIN_Lancamento_Gravar @IdUsuario = 2, @Tipo = 'P', @IdCentroCusto = 1, @IdPessoa = 1, @IdPlanoConta = 1,
     --      @DtEmissao = '2026-11-25', @ValorTotal = 100, @Parcelas = N'[{"vencimento":"2026-12-10","valor":100}]', @SomenteConferir = 1;
@@ -151,7 +155,7 @@ BEGIN
             SET @Recusa = N'O lançamento está na lixeira: recupere-o antes de alterar (Sistema › Lixeira).';
         IF @Recusa = N'' AND @Novo = 0 AND @aSituacao = 'CANCELADO'
             SET @Recusa = N'O lançamento está cancelado e não pode ser alterado.';
-        IF @Recusa = N'' AND @Novo = 0 AND @aOrigem NOT IN ('MANUAL', 'MIGRACAO')
+        IF @Recusa = N'' AND @Novo = 0 AND @aOrigem NOT IN ('MANUAL', 'MIGRACAO', 'RECORRENTE')
             SET @Recusa = N'Este lançamento foi gerado por outra rotina (' + CONVERT(NVARCHAR(15), @aOrigem) + N'): altere pela tela de origem.';
 
         ---------------------------------------------------------------------
@@ -575,6 +579,20 @@ BEGIN
                CASE WHEN r.NIVEL = 'MOTIVO' THEN ISNULL(@MotivoRetroativo, N'') ELSE N'' END, r.ID_REFERENCIA, @IdUsuario, ISNULL(@Usuario, N'sistema')
         FROM #Regra r
         WHERE r.NIVEL IN ('AVISO', 'MOTIVO');
+
+        -- P02b2: mês gerado por ocorrência mensal com valor ou vencimento mudado à mão
+        -- deixa de ser atualizado pelo "Atualiza valor" (decisão do Celso, 05/12/2026)
+        IF @Novo = 0
+            UPDATE g
+               SET g.ALTERADO_MANUAL = 1, g.DT_ALTERACAO = SYSDATETIME(), g.USUARIO_ALTERACAO = ISNULL(@Usuario, N'sistema')
+            FROM FIN.Ocorrencia_Geracao g
+            WHERE g.ID_LANCAMENTO = @IdLancamento
+              AND g.SITUACAO = 'ATIVA'
+              AND g.ALTERADO_MANUAL = 0
+              AND (   (SELECT COUNT(*) FROM FIN.Parcela p WHERE p.ID_LANCAMENTO = g.ID_LANCAMENTO AND p.SITUACAO <> 'CANCELADA') <> 1
+                   OR EXISTS (SELECT 1 FROM FIN.Parcela p
+                              WHERE p.ID_LANCAMENTO = g.ID_LANCAMENTO AND p.SITUACAO <> 'CANCELADA'
+                                AND (p.VALOR <> g.VALOR_GERADO OR p.DT_VENCIMENTO <> g.DT_VENCIMENTO_GERADO)));
 
         COMMIT TRANSACTION;
 
