@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <title>Ajuda: Módulos e telas</title>
+</head>
+<body>
+  <p><strong>Para que serve:</strong> escolher o que aparece no menu do sistema, módulo por módulo e tela por tela, sem precisar de nenhum comando. Só o administrador geral abre esta tela.</p>
+  <h2>Aba Módulos e telas</h2>
+  <ul>
+    <li>A lista segue a mesma ordem do menu. Cada linha mostra a <strong>situação</strong>, quantos <strong>usuários</strong> veem hoje e a <strong>última decisão</strong> (quando, quem e o motivo).</li>
+    <li><strong>Ligar</strong> mostra o módulo ou a tela para quem tem permissão no perfil. <strong>Desligar</strong> tira do menu de todos. <strong>Desligar só esconde: nenhum dado é apagado</strong>; ao ligar de novo, tudo volta como estava.</li>
+    <li><strong>Só para teste</strong>: a tela fica visível só para os <strong>usuários de teste</strong> (aba ao lado) e para o administrador geral. Serve para alguém experimentar uma tela nova antes de liberar para todos. <strong>Liberar para todos</strong> desfaz isso.</li>
+    <li>Antes de gravar aparece o que vai acontecer: o que muda junto e quantos usuários perdem o acesso. Depois é pedido o <strong>motivo</strong>, que fica no histórico.</li>
+    <li><strong>Módulos que dependem de outros</strong>: por exemplo, Bancos precisa do Financeiro. Ligar Bancos liga o Financeiro junto; desligar o Financeiro desliga Bancos junto. A linha do módulo mostra de quem ele precisa e quem precisa dele.</li>
+    <li><strong>🔒 Fora da licença</strong>: o módulo não está liberado na licença do sistema e não pode ser ligado.</li>
+    <li><strong>Em construção</strong>: a tela já está cadastrada, mas ainda não existe nesta versão do programa; não pode ser ligada.</li>
+    <li><strong>Protegido</strong>: o módulo Sistema e esta própria tela nunca são desligados, para o administrador não ficar trancado fora.</li>
+  </ul>
+  <h2>Telas novas</h2>
+  <ul>
+    <li>Toda tela que chega numa versão nova vem <strong>desligada</strong> e com a etiqueta <strong>Nova</strong>. A faixa no alto da lista diz quantas estão esperando e o filtro <strong>Telas novas</strong> mostra só elas.</li>
+    <li>Depois de entrar no sistema, o administrador geral recebe o aviso das telas novas (junto do "O que há de novo", quando houver), com atalho para esta tela.</li>
+    <li>Para tirar uma tela do aviso: ligue (para todos ou só para teste) ou use <strong>Manter desligada</strong>.</li>
+  </ul>
+  <h2>Aba Usuários de teste</h2>
+  <ul>
+    <li>Marque quem pode ver as telas ligadas só para teste. A pessoa continua precisando da permissão da tela no perfil dela.</li>
+    <li>O administrador geral já vê tudo e não precisa ser marcado.</li>
+  </ul>
+  <h2>Aba Histórico</h2>
+  <ul>
+    <li>Toda decisão desta tela: quando, quem, o que mudou e o motivo. Mudanças feitas em cascata mostram "Junto com" o módulo que causou.</li>
+  </ul>
+  <h2>O que dá para ajustar</h2>
+  <ul>
+    <li>Motivo obrigatório ou não, e o aviso de telas novas ligado ou desligado: em Sistema › Parâmetros (só o administrador geral).</li>
+  </ul>
+</body>
+</html>

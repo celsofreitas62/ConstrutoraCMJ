@@ -1581,6 +1581,37 @@ foreach (var (rota, oque) in new[] { ("/api/cad/consulta/cep/37701000", "consult
     catch (Exception erro) { await Foto("falha_conciliacao_04i4"); Linha(false, "conciliacao: lancar e regras", erro.Message.Split('\n')[0]); }
 }
 
+// ---------------------------------------------------------------- 21) Módulos e telas só do nível 2 (P30, 05/12/2026)
+// O usuário dos testes é nível 1: a tela Sistema › Módulos e telas não está no menu dele, a API recusa a
+// lista, a gravação e o histórico, e o aviso de telas novas vem vazio. Não grava nada (a gravação é conferida
+// pelo teste SQL sql/testes/SIS/P30_Homologacao_Modulos.sql; a tela em si o Celso confere como nível 2).
+{
+    errosJs.Clear();
+    errosApi.Clear();
+    var motivo21 = "";
+    try
+    {
+        var menu21 = await Api("/api/menu");
+        foreach (var l in menu21.GetProperty("dados").EnumerateArray())
+            if (l.TryGetProperty("CAMINHO", out var c) && c.GetString() == "sis/modulos.html") motivo21 = "Modulos e telas aparece no menu do nivel 1";
+        var lista21 = await Api("/api/sis/modulos");
+        if (motivo21.Length == 0 && lista21.GetProperty("sucesso").GetBoolean()) motivo21 = "a lista de modulos respondeu para o nivel 1";
+        var hist21 = await Api("/api/sis/modulos/historico");
+        if (motivo21.Length == 0 && hist21.GetProperty("sucesso").GetBoolean()) motivo21 = "o historico respondeu para o nivel 1";
+        var pend21 = await Api("/api/sis/modulos/pendentes");
+        if (motivo21.Length == 0 && (!pend21.GetProperty("sucesso").GetBoolean() || pend21.GetProperty("dados").GetArrayLength() != 0))
+            motivo21 = "aviso de telas novas nao veio vazio para o nivel 1";
+        var grava21 = await pagina.EvaluateAsync<JsonElement>(@"async () => {
+            const r = await fetch('/api/sis/modulos/gravar/conferir', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CMJ': '1' },
+              body: JSON.stringify({ tipo: 'MODULO', codigo: 'FIN', habilitado: false, soTeste: false, motivo: 'teste', cascata: false }) });
+            return await r.json(); }");
+        if (motivo21.Length == 0 && grava21.GetProperty("sucesso").GetBoolean()) motivo21 = "a previa de desligar respondeu para o nivel 1";
+        if (motivo21.Length == 0 && errosApi.Count > 0) motivo21 = "API respondeu " + errosApi[0];
+        Linha(motivo21.Length == 0, "modulos e telas: so o nivel 2 (menu, lista, historico, previa e aviso de telas novas)", motivo21);
+    }
+    catch (Exception erro) { Linha(false, "modulos e telas: so o nivel 2", erro.Message.Split('\n')[0]); }
+}
+
 // ---------------------------------------------------------------- Fim
 try { await pagina.EvaluateAsync("() => fetch('/api/logout', { method: 'POST', headers: { 'X-CMJ': '1' } })"); } catch { }
 Console.WriteLine(new string('=', 70));

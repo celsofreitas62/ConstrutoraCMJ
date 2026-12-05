@@ -30,6 +30,10 @@
                e para o login abrir no tema de quem usou por último.
                Layout.acoesDe(caminho) = ações em OUTRA tela do menu (ex.: o
                atalho "Lixeira desta tela" só aparece para quem vê a Lixeira).
+               P30 (05/12/2026): aviso "telas novas esperando liberação" ao
+               administrador geral (quem pode ALTERAR em Módulos e telas), uma
+               vez por sessão do navegador: dentro do "O que há de novo" ou
+               numa janela própria, com atalho para a tela.
    ========================================================================== */
 'use strict';
 
@@ -172,6 +176,7 @@ const Layout = (() => {
       await Api.post('/api/logout');
       sessionStorage.removeItem(CHAVE_ABERTOS);
       sessionStorage.removeItem('cmj.novidades.conferidas');
+      sessionStorage.removeItem('cmj.telasnovas.conferidas');
       sessionStorage.removeItem(CHAVE_APARENCIA);
       location.href = '/login.html';
     });
@@ -346,14 +351,14 @@ const Layout = (() => {
 
   /** Aviso "O que há de novo" (04c2, P22): uma vez por usuário e versão, depois do login.
       Confere só uma vez por sessão do navegador; Entendi marca como visto no banco. */
-  async function verNovidades() {
+  async function verNovidades(telasNovas = []) {
     const CHAVE = 'cmj.novidades.conferidas';
-    if (sessionStorage.getItem(CHAVE)) return;
+    if (sessionStorage.getItem(CHAVE)) return false;
     const r = await Api.get('/api/sis/novidades');
-    if (!r.sucesso) return;           // aviso nunca atrapalha o uso da tela
+    if (!r.sucesso) return false;     // aviso nunca atrapalha o uso da tela
     sessionStorage.setItem(CHAVE, '1');
     const itens = r.dados || [];
-    if (!itens.length) return;
+    if (!itens.length) return false;
 
     const janela = document.createElement('dialog');
     janela.className = 'janela janela-novidades';
@@ -378,6 +383,7 @@ const Layout = (() => {
     }
     const omitidas = itens[0].VERSOES_OMITIDAS || 0;
     if (omitidas > 0) corpo.append(Util.el('p', 'suave', 'Mais ' + omitidas + (omitidas === 1 ? ' versão anterior' : ' versões anteriores') + ' em Sistema › Versões.'));
+    if (telasNovas.length) corpo.append(Util.el('p', 'aviso-faixa', textoTelasNovas(telasNovas)));
 
     const barra = Util.el('div', 'janela-botoes');
     const fechar = async (destino) => {
@@ -389,6 +395,12 @@ const Layout = (() => {
     const todas = Util.el('button', 'botao', 'Ver todas as versões');
     todas.type = 'button';
     todas.addEventListener('click', () => fechar('/sis/versoes.html'));
+    if (telasNovas.length) {
+      const liberar = Util.el('button', 'botao', 'Liberar telas novas');
+      liberar.type = 'button';
+      liberar.addEventListener('click', () => fechar('/sis/modulos.html?pendentes=1'));
+      barra.append(liberar);
+    }
     const entendi = Util.el('button', 'botao botao-principal', 'Entendi');
     entendi.type = 'button';
     entendi.addEventListener('click', () => fechar(null));
@@ -398,6 +410,32 @@ const Layout = (() => {
     document.body.append(janela);
     janela.showModal();
     entendi.focus();
+    return true;
+  }
+
+  function textoTelasNovas(telas) {
+    return (telas.length === 1 ? '1 tela nova esperando liberação' : telas.length + ' telas novas esperando liberação') + ' em Sistema › Módulos e telas:\n'
+      + telas.slice(0, 8).map((t) => '• ' + t.MODULO_NOME + ' › ' + t.NOME).join('\n')
+      + (telas.length > 8 ? '\n• e mais ' + (telas.length - 8) : '');
+  }
+
+  /** P30: telas novas esperando liberação (só para quem liga e desliga telas; uma vez por sessão). */
+  async function telasNovasPendentes() {
+    const CHAVE = 'cmj.telasnovas.conferidas';
+    if (sessionStorage.getItem(CHAVE) || !acoesDe('sis/modulos.html').has('ALTERAR')) return [];
+    const r = await Api.get('/api/sis/modulos/pendentes');
+    if (!r.sucesso) return [];
+    sessionStorage.setItem(CHAVE, '1');
+    return r.dados || [];
+  }
+
+  /** Avisos depois de abrir a tela: "O que há de novo" e, junto ou sozinho, as telas novas (P30). */
+  async function verAvisos() {
+    const telasNovas = await telasNovasPendentes();
+    const mostrou = await verNovidades(telasNovas);
+    if (mostrou || !telasNovas.length || location.pathname === '/sis/modulos.html') return;
+    if (await Mensagens.confirmar('Telas novas', textoTelasNovas(telasNovas), 'Abrir Módulos e telas'))
+      location.href = '/sis/modulos.html?pendentes=1';
   }
 
   /** Monta a moldura. Devolve { sessao, acoes } ou não volta (vai ao login). */
@@ -428,7 +466,7 @@ const Layout = (() => {
     }
 
     ligarAjuda();
-    verNovidades();
+    verAvisos();
 
     if (telaMenu && document.body.dataset.exigeTela !== undefined && !acoes.has('VER')) {
       await Mensagens.alerta('Você não tem acesso a esta tela ou ela não está liberada.');

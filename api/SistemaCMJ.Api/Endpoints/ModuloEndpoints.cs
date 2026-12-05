@@ -7,7 +7,8 @@
 //              geral). A API só repassa: permissão, licença, dependências,
 //              "só para teste", motivo e histórico estão nas procedures da P30a:
 //                lista            SIS_Modulo_Listar (+ PRONTA: a tela existe
-//                                 neste programa; as em construção não ligam)
+//                                 neste programa; as em construção não ligam;
+//                                 + motivoObrigatorio do parâmetro)
 //                ligar/desligar   SIS_Habilitacao_Gravar (/conferir = prévia)
 //                histórico        SIS_Habilitacao_Historico_Listar
 //                usuários de teste SIS_Testador_Listar / SIS_Testador_Gravar
@@ -45,7 +46,8 @@ public static class ModuloEndpoints
                 new Dictionary<string, object?> { ["IdUsuario"] = usuario.IdUsuario }, usuario, http.RequestAborted);
             foreach (var l in linhas)
                 l["PRONTA"] = l.Texto("TIPO") != "TELA" || SistemaEndpoints.TelaExiste(l.Texto("ARQUIVO"), ambiente);
-            return Resposta.Ok(linhas);
+            var motivo = (await banco.ParametroAsync("MODULOS_MOTIVO_OBRIGATORIO", http.RequestAborted)).Trim().ToUpperInvariant();
+            return Resposta.Ok(new { itens = linhas, motivoObrigatorio = motivo != "N" });
         });
 
     private static Task<IResult> Gravar(HabilitacaoPedido p, HttpContext http, Banco banco, ILogger<Program> logger, bool conferir) =>

@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SistemaCMJ – Módulos e telas</title>
+  <link rel="stylesheet" href="/css/app.css">
+  <script src="/js/api.js" defer></script>
+  <script src="/js/mensagens.js" defer></script>
+  <script src="/js/dicas.js" defer></script>
+  <script src="/js/layout.js" defer></script>
+  <script src="/js/sis/modulos.js" defer></script>
+</head>
+<!-- P30 (05/12/2026): tela só do administrador geral (SIS_MODULO, EXCLUSIVO_GERAL).
+     Regras (licença, dependências, só teste, motivo) nas procedures SIS_Habilitacao_* e SIS_Testador_*. -->
+<body data-tela="sis/modulos.html" data-ajuda="sis-modulos" data-exige-tela>
+  <header class="topo" id="topo"></header>
+  <div class="corpo">
+    <nav class="menu" id="menu"></nav>
+    <main class="conteudo">
+      <div class="cabecalho">
+        <div class="cabecalho-titulo">
+          <div class="caminho">Sistema › Configuração › Módulos e telas</div>
+          <h1>Módulos e telas</h1>
+          <div class="subtitulo" id="subtitulo">Liga e desliga o que aparece no menu. Desligar só esconde: nenhum dado é apagado.</div>
+        </div>
+        <button data-dica="Busca de novo a lista." type="button" class="botao" id="botao-atualizar">Atualizar</button>
+        <button type="button" class="botao botao-ajuda" id="botao-ajuda" aria-label="Ajuda desta tela">?</button>
+      </div>
+
+      <div class="abas" role="tablist" aria-label="Partes da tela">
+        <button type="button" class="aba" role="tab" id="aba-modulos" aria-controls="painel-modulos" aria-selected="true">Módulos e telas</button>
+        <button type="button" class="aba" role="tab" id="aba-testadores" aria-controls="painel-testadores" aria-selected="false">Usuários de teste</button>
+        <button type="button" class="aba" role="tab" id="aba-historico" aria-controls="painel-historico" aria-selected="false">Histórico</button>
+      </div>
+
+      <div class="area-lista">
+        <div class="cartao">
+          <section class="painel-aba" role="tabpanel" id="painel-modulos" aria-labelledby="aba-modulos">
+            <div class="aviso-faixa faixa-telas-novas" id="faixa-novas" hidden></div>
+            <form class="filtros" id="filtros" role="search">
+              <label data-dica="Mostra só uma parte da lista. Telas novas = chegaram desligadas numa versão nova e ainda não foram revisadas." class="campo f-1">Mostrar
+                <select id="mostrar">
+                  <option value="">Tudo</option>
+                  <option value="USO">Em uso</option>
+                  <option value="DESLIGADO">Desligados</option>
+                  <option value="TESTE">Só para teste</option>
+                  <option value="NOVAS">Telas novas</option>
+                  <option value="LICENCA">Fora da licença</option>
+                </select>
+              </label>
+              <label data-dica="Parte do nome ou do código do módulo ou da tela (ex.: conciliação). A lista atualiza sozinha." class="campo f-2">Buscar
+                <input type="search" id="busca" maxlength="60" autocomplete="off" placeholder="Ex.: conciliação">
+              </label>
+            </form>
+            <div class="rolagem">
+              <table class="tabela tabela-larga tabela-modulos">
+                <thead>
+                  <tr>
+                    <th scope="col">Módulo / tela</th>
+                    <th scope="col">Situação</th>
+                    <th scope="col" class="numero">Usuários</th>
+                    <th scope="col">Última decisão</th>
+                    <th scope="col">Ações</th>
+                  </tr>
+                </thead>
+                <tbody id="linhas"></tbody>
+              </table>
+            </div>
+            <div class="rodape-lista"><span id="contagem"></span></div>
+          </section>
+
+          <section class="painel-aba" role="tabpanel" id="painel-testadores" aria-labelledby="aba-testadores" hidden>
+            <p class="texto-painel">Usuário de teste vê também as telas ligadas <strong>só para teste</strong>. O administrador geral vê sempre e não precisa ser marcado.</p>
+            <div class="rolagem">
+              <table class="tabela">
+                <thead>
+                  <tr>
+                    <th scope="col">Usuário</th>
+                    <th scope="col">Login</th>
+                    <th scope="col">Perfil</th>
+                    <th scope="col">Usuário de teste</th>
+                  </tr>
+                </thead>
+                <tbody id="linhas-testadores"></tbody>
+              </table>
+            </div>
+          </section>
+
+          <section class="painel-aba" role="tabpanel" id="painel-historico" aria-labelledby="aba-historico" hidden>
+            <form class="filtros" id="filtros-historico" role="search">
+              <label data-dica="Mostra só as decisões deste período." class="campo f-1">Período
+                <select id="dias">
+                  <option value="30">Últimos 30 dias</option>
+                  <option value="90">Últimos 90 dias</option>
+                  <option value="365">Último ano</option>
+                  <option value="0">Tudo</option>
+                </select>
+              </label>
+              <label data-dica="Parte do nome, do código, do usuário ou do motivo. A lista atualiza sozinha." class="campo f-2">Buscar
+                <input type="search" id="busca-historico" maxlength="100" autocomplete="off" placeholder="Ex.: virada">
+              </label>
+            </form>
+            <div class="rolagem">
+              <table class="tabela tabela-larga">
+                <thead>
+                  <tr>
+                    <th scope="col">Quando</th>
+                    <th scope="col">Quem</th>
+                    <th scope="col">O quê</th>
+                    <th scope="col">O que fez</th>
+                    <th scope="col">Motivo</th>
+                  </tr>
+                </thead>
+                <tbody id="linhas-historico"></tbody>
+              </table>
+            </div>
+          </section>
+        </div>
+        <aside class="cartao ajuda" id="ajuda" hidden></aside>
+      </div>
+    </main>
+  </div>
+</body>
+</html>

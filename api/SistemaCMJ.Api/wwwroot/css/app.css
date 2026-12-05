@@ -789,3 +789,18 @@ button.cal-quadro:hover, button.cal-quadro:focus-visible { border-color: var(--c
 .janela-escolha .lista-escolha li { padding: 4px 8px; border-bottom: 1px solid var(--superficie-funda); }
 .janela-escolha .soma-escolha { font-weight: 600; margin-top: 6px; }
 .janela-escolha .campo-largo { width: 100%; }
+
+/* ---------- P30: Sistema › Módulos e telas ---------- */
+.tabela-modulos tr.linha-modulo-p30 td { background: var(--cor-principal-clara); }
+.tabela-modulos tr.linha-agrupador td { color: var(--texto-medio); font-weight: 600; font-size: 12px; }
+.tabela-modulos .codigo-tela, .tabela .codigo-tela { font-size: 11px; }
+.tabela-modulos .dependencias { font-size: 11px; font-weight: 400; margin-top: 2px; }
+.tabela-modulos .decisao { font-size: 12px; max-width: 320px; }
+.tabela-modulos .decisao-motivo { margin-top: 2px; }
+.grupo-acoes-linha { display: flex; flex-wrap: wrap; gap: 6px; }
+.etiqueta-teste { background: var(--amarelo-fundo); color: var(--amarelo-texto); font-weight: 600; }
+.etiqueta-desligado { background: var(--neutro-fundo); color: var(--texto-cinza); }
+.etiqueta-licenca { background: var(--vermelho-fundo); color: var(--vermelho-texto); }
+.faixa-telas-novas { margin: 14px 14px 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.texto-painel { margin: 0; padding: 14px; }
+.janela-novidades .aviso-faixa { white-space: pre-line; margin-top: 12px; }
