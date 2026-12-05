@@ -12,6 +12,9 @@
 
   Changelog:
     v1.0 (05/12/2026) - Criação (P02a).
+    v1.1 (05/12/2026) - P02d: próximo vencimento mais rápido (acha o mês sem
+                        ajustar dia útil e ajusta só ele; a lista levava ~10 s
+                        com as 135 ocorrências).
 
   Homologação:
     -- EXEC FIN.FIN_Ocorrencia_Listar @IdUsuario = 1;
@@ -74,11 +77,19 @@ BEGIN
         LEFT  JOIN CAD.Centro_Custo c WITH (NOLOCK) ON c.ID_CENTRO_CUSTO = o.ID_CENTRO_CUSTO
         LEFT  JOIN CAD.Pessoa p WITH (NOLOCK) ON p.ID_PESSOA = o.ID_PESSOA
         LEFT  JOIN CAD.vw_CAD_Plano_Conta v ON v.ID_PLANO_CONTA = o.ID_PLANO_CONTA
-        OUTER APPLY (SELECT TOP 1 d.COMPETENCIA, d.DT_VENCIMENTO
-                     FROM FIN.fn_FIN_Ocorrencia_Datas(CASE WHEN o.ULTIMA_COMPETENCIA >= @MesAtual THEN DATEADD(MONTH, 1, o.ULTIMA_COMPETENCIA) ELSE @MesAtual END,
-                                                      DATEADD(MONTH, 13, @MesAtual)) d
-                     WHERE d.ID_OCORRENCIA = o.ID_OCORRENCIA AND d.GERADA = 0 AND d.PAUSADA = 0
-                     ORDER BY d.COMPETENCIA) x
+        -- próximo mês ainda não gerado: primeiro acha o mês (sem ajustar dia útil), depois ajusta só ele
+        OUTER APPLY (SELECT TOP 1 s.COMPETENCIA
+                     FROM FIN.fn_FIN_Ocorrencia_Serie(o.TIPO, o.FREQUENCIA, o.DIA_VENCIMENTO, o.MESES_VENCIMENTO, 'MANTER',
+                                                      o.COMPETENCIA_INICIO, o.COMPETENCIA_FIM, o.QTD_VEZES, @MesAtual, DATEADD(MONTH, 13, @MesAtual)) s
+                     WHERE NOT (o.COMPETENCIA_ACCESS_ATE IS NOT NULL AND s.COMPETENCIA <= o.COMPETENCIA_ACCESS_ATE)
+                       AND NOT (o.SITUACAO = 'PAUSADA' AND (o.PAUSADA_ATE IS NULL OR s.COMPETENCIA < o.PAUSADA_ATE))
+                       AND NOT EXISTS (SELECT 1 FROM FIN.Ocorrencia_Geracao g WITH (NOLOCK)
+                                       WHERE g.ID_OCORRENCIA = o.ID_OCORRENCIA AND g.COMPETENCIA = s.COMPETENCIA AND g.SITUACAO = 'ATIVA')
+                     ORDER BY s.COMPETENCIA) xc
+        OUTER APPLY (SELECT TOP 1 xc.COMPETENCIA, s.DT_VENCIMENTO
+                     FROM FIN.fn_FIN_Ocorrencia_Serie(o.TIPO, o.FREQUENCIA, o.DIA_VENCIMENTO, o.MESES_VENCIMENTO, o.AJUSTE_DIA_UTIL,
+                                                      o.COMPETENCIA_INICIO, o.COMPETENCIA_FIM, o.QTD_VEZES, xc.COMPETENCIA, xc.COMPETENCIA) s
+                     WHERE xc.COMPETENCIA IS NOT NULL) x
         WHERE ((o.TIPO = 'P' AND @VeP = 1) OR (o.TIPO = 'R' AND @VeR = 1))
           AND (@Tipo IS NULL OR o.TIPO = @Tipo)
           AND (   (@Situacao = '' AND o.SITUACAO IN ('ATIVA', 'PAUSADA'))

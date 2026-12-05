@@ -1,4 +1,4 @@
-/*******************************************************************************
+﻿/*******************************************************************************
   Teste       : P02c - migração das ocorrências mensais do Access (conferência da carga
                 e de rodar de novo sem duplicar)
   Autor       : Celso de Freitas / Refatorado: Claude

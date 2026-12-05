@@ -17,6 +17,9 @@
 
   Changelog:
     v1.0 (05/12/2026) - Criação (P02a).
+    v1.1 (05/12/2026) - P02d: grade de meses do tamanho exato (TOP); antes gerava
+                        10.000 números para cada ocorrência (lista de 135
+                        levava ~9 s).
 
   Homologação:
     -- SELECT * FROM FIN.fn_FIN_Ocorrencia_Serie('P', 'MENSAL', 31, 0, 'PARAMETRO', '2026-01-01', NULL, 12, '2026-01-01', '2026-12-01');
@@ -42,9 +45,7 @@ RETURNS TABLE
 AS
 RETURN
 (
-    WITH Digito AS (SELECT n FROM (VALUES (0), (1), (2), (3), (4), (5), (6), (7), (8), (9)) v (n)),
-    Num AS (SELECT a.n * 1000 + b.n * 100 + c.n * 10 + d.n AS n FROM Digito a CROSS JOIN Digito b CROSS JOIN Digito c CROSS JOIN Digito d),
-    Regra AS (
+    WITH Regra AS (
         SELECT CASE @Frequencia WHEN 'BIMESTRAL' THEN 2 WHEN 'TRIMESTRAL' THEN 3 WHEN 'SEMESTRAL' THEN 6 WHEN 'ANUAL' THEN 12 ELSE 1 END AS PASSO,
                DATEADD(DAY, 1 - DAY(@CompetenciaInicio), @CompetenciaInicio)                                              AS INICIO,
                DATEADD(DAY, 1 - DAY(ISNULL(@De, @CompetenciaInicio)), ISNULL(@De, @CompetenciaInicio))                   AS DE,
@@ -60,10 +61,18 @@ RETURN
         FROM Regra r
         WHERE r.INICIO IS NOT NULL
     ),
+    -- grade do tamanho exato (só os meses da faixa pedida; até 9.999)
+    Digito AS (SELECT n FROM (VALUES (0), (1), (2), (3), (4), (5), (6), (7), (8), (9)) v (n)),
+    Num AS (
+        SELECT TOP (CASE WHEN (SELECT f.K_FIM - f.K_INI + 1 FROM Faixa f) BETWEEN 1 AND 10000
+                         THEN (SELECT f.K_FIM - f.K_INI + 1 FROM Faixa f) ELSE 0 END)
+               CAST(ROW_NUMBER() OVER (ORDER BY (SELECT NULL)) - 1 AS INT) AS n
+        FROM Digito a CROSS JOIN Digito b CROSS JOIN Digito c CROSS JOIN Digito d
+    ),
     Serie AS (
         SELECT f.*, DATEADD(MONTH, f.K_INI + Num.n, f.INICIO) AS COMPETENCIA, CAST((f.K_INI + Num.n) / f.PASSO + 1 AS INT) AS NUMERO
         FROM Faixa f
-        INNER JOIN Num ON Num.n <= f.K_FIM - f.K_INI
+        CROSS JOIN Num
         WHERE (f.K_INI + Num.n) % f.PASSO = 0
     )
     SELECT s.COMPETENCIA,
