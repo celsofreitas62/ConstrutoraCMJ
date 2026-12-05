@@ -40,6 +40,10 @@
                         de liquidação de cobrança ao lançar pela linha) e
                         BANCO_REGRA_LANCAR_AUTOMATICO (regras marcadas lançam
                         sozinhas; nasce N).
+    v1.8 (05/12/2026) - P01 (feriados e dias úteis, aprovado pelo Celso em
+                        05/12/2026): FIN_VENC_NAO_UTIL_PAGAR e
+                        FIN_VENC_NAO_UTIL_RECEBER (vencimento em dia sem
+                        expediente bancário vai para o próximo dia útil).
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -142,7 +146,11 @@ FROM (VALUES
         ('BANCO_LIQUIDACAO_TEXTOS', N'LIQ.COBRANCA,RECEB. COB', 'TEXTO',
          N'Conciliação: trechos do histórico do extrato (separados por vírgula) que indicam liquidação de cobrança (crédito agrupado das parcelas). Ao lançar uma linha assim, o sistema avisa para usar "Procurar outros movimentos" e não duplicar a receita.', 1, N''),
         ('BANCO_REGRA_LANCAR_AUTOMATICO', N'N', 'SN',
-         N'Conciliação: S = as regras de classificação marcadas "lançar sozinho" criam o lançamento já baixado e conciliado na importação (só quando não há aviso). N = as regras só sugerem.', 1, N'')
+         N'Conciliação: S = as regras de classificação marcadas "lançar sozinho" criam o lançamento já baixado e conciliado na importação (só quando não há aviso). N = as regras só sugerem.', 1, N''),
+        ('FIN_VENC_NAO_UTIL_PAGAR', N'PROXIMO', 'TEXTO',
+         N'Contas a pagar: vencimento que cai em sábado, domingo ou feriado bancário. PROXIMO = próximo dia útil; ANTERIOR = dia útil anterior; MANTER = fica na data.', 1, N'PROXIMO;ANTERIOR;MANTER'),
+        ('FIN_VENC_NAO_UTIL_RECEBER', N'PROXIMO', 'TEXTO',
+         N'Contas a receber: vencimento que cai em sábado, domingo ou feriado bancário. PROXIMO = próximo dia útil; ANTERIOR = dia útil anterior; MANTER = fica na data.', 1, N'PROXIMO;ANTERIOR;MANTER')
      ) v (CHAVE, VALOR, TIPO, DESCRICAO, NIVEL, OPCOES);
 
 INSERT INTO SIS.Parametro (CHAVE, VALOR, VALOR_PADRAO, TIPO, DESCRICAO, ID_MODULO, EDITAVEL_ADMIN, NIVEL_MINIMO, OPCOES)

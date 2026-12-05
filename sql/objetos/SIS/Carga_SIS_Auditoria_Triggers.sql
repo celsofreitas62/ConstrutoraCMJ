@@ -23,6 +23,8 @@
     v1.3 (05/12/2026) - P30: SIS.Modulo_Dependencia; SIS.Modulo, SIS.Item e
                         SIS.Usuario regeradas com as colunas novas
                         (habilitação, só teste, usuário de teste).
+    v1.4 (05/12/2026) - P01: SIS.Feriado (o SIS.Calendario não é auditado:
+                        é refeito a partir dos feriados).
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -52,4 +54,6 @@ EXEC SIS.SIS_Auditoria_Trigger_Gerar @Tabela = N'SIS.Lixeira',           @Criar 
 EXEC SIS.SIS_Auditoria_Trigger_Gerar @Tabela = N'SIS.Tabela_Config',     @Criar = 1;
 GO
 EXEC SIS.SIS_Auditoria_Trigger_Gerar @Tabela = N'SIS.Modulo_Dependencia', @Criar = 1;
+GO
+EXEC SIS.SIS_Auditoria_Trigger_Gerar @Tabela = N'SIS.Feriado',          @Criar = 1;
 GO

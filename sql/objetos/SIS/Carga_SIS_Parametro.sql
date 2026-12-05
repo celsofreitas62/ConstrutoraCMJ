@@ -57,6 +57,8 @@
                         configuração nos e-mails do teste).
     v2.6 (05/12/2026) - P30 (Sistema › Módulos e telas): MODULOS_MOTIVO_OBRIGATORIO
                         e MODULOS_AVISO_TELAS_NOVAS.
+    v2.7 (05/12/2026) - P01 (feriados e dias úteis): CALENDARIO_ANO_INICIAL,
+                        CALENDARIO_ANOS_FRENTE e CALENDARIO_SABADO_EMPRESA.
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -206,7 +208,13 @@ FROM (VALUES
         ('MODULOS_MOTIVO_OBRIGATORIO', N'S', 'SN',
          N'Tela Sistema › Módulos e telas: S = ligar, desligar ou deixar só para teste exige o motivo (fica no histórico). N = motivo opcional.', 'SIS', 0),
         ('MODULOS_AVISO_TELAS_NOVAS', N'S', 'SN',
-         N'S = o administrador geral vê o aviso "telas novas esperando liberação" (telas que chegaram desligadas numa versão nova). N = sem aviso.', 'SIS', 0)
+         N'S = o administrador geral vê o aviso "telas novas esperando liberação" (telas que chegaram desligadas numa versão nova). N = sem aviso.', 'SIS', 0),
+        ('CALENDARIO_ANO_INICIAL', N'2000', 'INTEIRO',
+         N'Calendário de dias úteis: primeiro ano guardado pronto (datas antes dele são calculadas na hora). Só o instalador muda, por script.', 'SIS', 0),
+        ('CALENDARIO_ANOS_FRENTE', N'15', 'INTEIRO',
+         N'Calendário de dias úteis: quantos anos depois do atual ficam guardados prontos (datas depois são calculadas na hora). Só o instalador muda, por script.', 'SIS', 0),
+        ('CALENDARIO_SABADO_EMPRESA', N'N', 'SN',
+         N'S = a empresa tem expediente no sábado (calendário EMPRESA). N = sábado não é dia útil. O calendário BANCO nunca considera o sábado útil.', 'SIS', 1)
      ) v (CHAVE, VALOR, TIPO, DESCRICAO, MODULO, EDITAVEL_ADMIN)
 INNER JOIN SIS.Modulo m ON m.CODIGO = v.MODULO
 WHERE NOT EXISTS (SELECT 1 FROM SIS.Parametro p WHERE p.CHAVE = v.CHAVE);
