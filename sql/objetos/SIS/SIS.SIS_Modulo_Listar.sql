@@ -30,6 +30,7 @@
                                    módulo: com VER em alguma tela dele)
                   PRECISA_DE, USADO_POR: módulos de que este precisa e que
                                    precisam dele (SIS.Modulo_Dependencia)
+                  ARQUIVO        : página da tela (a API confere se existe)
                 Permissão: SIS_MODULO / VER.
                 Padrão "Listar": THROW 50001 com mensagem amigável.
 
@@ -39,7 +40,7 @@
                         (MENU) também aparecem; CHAVE, CHAVE_PAI, NIVEL e
                         PODE_HABILITAR; NOME só do nó e CAMINHO com o caminho.
     v1.2 (05/12/2026) - P30: SO_TESTE, última decisão com motivo, PENDENTE,
-                        QTD_USUARIOS, PRECISA_DE e USADO_POR.
+                        QTD_USUARIOS, PRECISA_DE, USADO_POR e ARQUIVO.
 
   Homologação (LOCAL):
     -- EXEC SIS.SIS_Modulo_Listar @IdUsuario = 2;
@@ -105,7 +106,8 @@ BEGIN
                                             INNER JOIN SIS.Modulo r  WITH (NOLOCK) ON r.ID_MODULO = d.ID_MODULO_REQUERIDO
                                             WHERE r.CODIGO = x.CODIGO AND d.ATIVO = 1 ORDER BY mm.ORDEM_MENU
                                             FOR XML PATH(''), TYPE).value('.', 'NVARCHAR(400)'), 1, 2, N''), N'')
-                         ELSE N'' END AS NVARCHAR(400)) AS USADO_POR
+                         ELSE N'' END AS NVARCHAR(400)) AS USADO_POR,
+               x.ARQUIVO
         FROM (
                 SELECT CAST('MODULO' AS VARCHAR(10))                                   AS TIPO,
                        CAST('M' + CONVERT(VARCHAR(10), m.ID_MODULO) AS VARCHAR(12))    AS CHAVE,
@@ -125,6 +127,7 @@ BEGIN
                        m.MOTIVO_HABILITACAO,
                        m.DT_HABILITACAO,
                        m.USUARIO_HABILITACAO,
+                       CAST('' AS VARCHAR(200))                                        AS ARQUIVO,
                        CAST(RIGHT('00000' + CONVERT(VARCHAR(5), m.ORDEM_MENU), 5) + '.' + RIGHT('0000000000' + CONVERT(VARCHAR(10), m.ID_MODULO), 10) AS VARCHAR(500)) AS ORDEM_GERAL
                 FROM SIS.Modulo m WITH (NOLOCK)
                 WHERE m.ATIVO = 1
@@ -151,6 +154,7 @@ BEGIN
                        CAST(CASE WHEN i.TIPO = 'TELA' THEN i.MOTIVO_HABILITACAO ELSE N'' END AS NVARCHAR(400)),
                        CASE WHEN i.TIPO = 'TELA' THEN i.DT_HABILITACAO END,
                        CAST(CASE WHEN i.TIPO = 'TELA' THEN i.USUARIO_HABILITACAO ELSE N'' END AS NVARCHAR(100)),
+                       CAST(i.CAMINHO AS VARCHAR(200)),
                        CAST(RIGHT('00000' + CONVERT(VARCHAR(5), m.ORDEM_MENU), 5) + '.' + RIGHT('0000000000' + CONVERT(VARCHAR(10), m.ID_MODULO), 10)
                             + '|' + ar.ORDEM_CAMINHO AS VARCHAR(500))
                 FROM Arvore ar

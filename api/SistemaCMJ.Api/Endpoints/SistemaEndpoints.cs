@@ -6,6 +6,7 @@
 //  Descrição : Menu do usuário, identidade visual (cores e logomarcas dos
 //              parâmetros) e listas de apoio usadas por várias telas.
 //              22/11/2026 (03g): o menu esconde as telas ainda não construídas.
+//              05/12/2026 (P30): TelaExiste compartilhada com a tela Módulos e telas.
 // =============================================================================
 using System.Text.RegularExpressions;
 using SistemaCMJ.Api.Infra;
@@ -116,8 +117,7 @@ public static partial class SistemaEndpoints
     /// </summary>
     private static List<Linha> SoTelasProntas(List<Linha> linhas, IWebHostEnvironment ambiente)
     {
-        var prontas = linhas.Where(l => l.Texto("TIPO") != "TELA"
-            || (l.Texto("CAMINHO").Length > 0 && ambiente.WebRootFileProvider.GetFileInfo(l.Texto("CAMINHO").Split('?')[0].TrimStart('/')).Exists)).ToList();
+        var prontas = linhas.Where(l => l.Texto("TIPO") != "TELA" || TelaExiste(l.Texto("CAMINHO"), ambiente)).ToList();
         while (true)
         {
             var pais = prontas.Select(l => l.Texto("CHAVE_PAI")).Where(c => c.Length > 0).ToHashSet();
@@ -126,6 +126,13 @@ public static partial class SistemaEndpoints
             prontas = prontas.Except(vazios).ToList();
         }
     }
+
+    /// <summary>
+    /// A página da tela existe neste programa? (o que vem depois de "?" não conta).
+    /// Usada pelo menu e pela tela Módulos e telas (P30: tela em construção não liga).
+    /// </summary>
+    internal static bool TelaExiste(string caminho, IWebHostEnvironment ambiente) =>
+        caminho.Length > 0 && ambiente.WebRootFileProvider.GetFileInfo(caminho.Split('?')[0].TrimStart('/')).Exists;
 
     private static Task<IResult> Bancos(HttpContext http, Banco banco, ILogger<Program> logger) =>
         Resposta.Rodar(http, banco, logger, async () =>
