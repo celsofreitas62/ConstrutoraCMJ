@@ -1,6 +1,9 @@
 <#
   SisCMJ - libera o acesso de fora pelo NetBird no servidor (rodar COMO ADMINISTRADOR)
   Autor: Celso de Freitas / Refatorado: Claude
+  v1.2 (05/12/2026) - Correcao: lista com um item so virava texto e gravava
+                      "LocalSubnet100.64.0.0/10" (o Firewall recusou); agora separa certo e
+                      conserta o instalacao.json gravado assim.
   v1.1 (05/12/2026) - Antes de refazer o certificado, confere que o pacote desta pasta e da
                       mesma versao do programa instalado (o instalador copia o programa do
                       pacote: na pasta da 2.8 ele voltaria o programa com o banco na 2.9).
@@ -41,7 +44,14 @@ $Avisos = New-Object System.Collections.Generic.List[string]
 function Passo([string]$Texto) { Write-Host ''; Write-Host ('=== ' + $Texto) -ForegroundColor Cyan }
 function Ok([string]$Texto) { Write-Host ('  [OK] ' + $Texto) -ForegroundColor Green }
 function Aviso([string]$Texto) { Write-Host ('  [ATENCAO] ' + $Texto) -ForegroundColor Yellow; $Avisos.Add($Texto) }
-function Lista([string]$Texto) { @(([string]$Texto) -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ }) }
+# Separa por virgula e conserta "LocalSubnet100.64.0.0/10" (gravado assim pela v1.1)
+function Lista([string]$Texto) {
+    $Itens = New-Object System.Collections.Generic.List[string]
+    foreach ($T in (([string]$Texto) -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ })) {
+        if ($T -match '^(LocalSubnet|Internet|Intranet|DNS|DHCP|WINS|DefaultGateway)(\d.+)$') { $Itens.Add($Matches[1]); $Itens.Add($Matches[2]) } else { $Itens.Add($T) }
+    }
+    $Itens.ToArray()
+}
 function Gravar-Cfg($Cfg) {
     Copy-Item -LiteralPath $ArqCfg -Destination ($ArqCfg + '.antes_netbird_' + $Marca) -ErrorAction SilentlyContinue
     [System.IO.File]::WriteAllText($ArqCfg, ($Cfg | ConvertTo-Json), (New-Object System.Text.UTF8Encoding($false)))
@@ -89,7 +99,8 @@ try {
     } else { Ok ('Rede ' + $Perfil.InterfaceAlias + ' = ' + $Perfil.NetworkCategory) }
 
     Passo '3/5 Firewall e instalacao.json'
-    $Redes = Lista $Cfg.RedesPermitidas; $Nomes = Lista $Cfg.NomesExtras
+    $Redes = @(Lista $Cfg.RedesPermitidas); $Nomes = @(Lista $Cfg.NomesExtras)
+    $Redes = @($Redes | Select-Object -Unique); $Nomes = @($Nomes | Select-Object -Unique)
     if ($Desfazer) {
         $RedesN = @($Redes | Where-Object { $_ -ne $RedeNetBird }); if (-not $RedesN) { $RedesN = @('LocalSubnet') }
         $NomesN = @($Nomes | Where-Object { $_ -ne $Fqdn })
@@ -97,7 +108,7 @@ try {
         $RedesN = @($Redes + $(if ($Redes -contains $RedeNetBird) { @() } else { @($RedeNetBird) }))
         $NomesN = @($Nomes + $(if ($Nomes -contains $Fqdn) { @() } else { @($Fqdn) }))
     }
-    $MudaJson = (($RedesN -join ',') -ne ($Redes -join ',')) -or (($NomesN -join ',') -ne ($Nomes -join ','))
+    $MudaJson = (($RedesN -join ',') -ne [string]$Cfg.RedesPermitidas) -or (($NomesN -join ',') -ne [string]$Cfg.NomesExtras)
     $NaRegra = @(($Regra | Get-NetFirewallAddressFilter).RemoteAddress)
     $RegraTem = @($NaRegra | Where-Object { $_ -like '100.64.0.0*' }).Count -gt 0
     if ($SoConferir) {
