@@ -807,4 +807,4 @@ button.cal-quadro:hover, button.cal-quadro:focus-visible { border-color: var(--c
 
 /* P01b: Cadastros › Feriados (ano com setas; só disposição, sem cor) */
 .linha-ano { display: flex; align-items: center; gap: 6px; }
-.quadro-calendario-texto { margin: 0 0 8px; }
+.campo-ano { width: 6em; }
