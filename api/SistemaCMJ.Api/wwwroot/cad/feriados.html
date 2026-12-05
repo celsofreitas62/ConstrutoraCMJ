@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SistemaCMJ – Feriados</title>
+  <link rel="stylesheet" href="/css/app.css">
+  <script src="/js/api.js" defer></script>
+  <script src="/js/mensagens.js" defer></script>
+  <script src="/js/dicas.js" defer></script>
+  <script src="/js/layout.js" defer></script>
+  <script src="/js/historico.js" defer></script>
+  <script src="/js/cad/feriados.js" defer></script>
+</head>
+<body data-tela="cad/feriados.html" data-ajuda="cad-feriados" data-exige-tela>
+  <header class="topo" id="topo"></header>
+  <div class="corpo">
+    <nav class="menu" id="menu"></nav>
+    <main class="conteudo">
+      <div class="cabecalho">
+        <div class="cabecalho-titulo">
+          <div class="caminho" id="caminho">Cadastros › Feriados</div>
+          <h1 id="titulo">Feriados</h1>
+        </div>
+        <button data-dica="Baixa a lista que está na tela num arquivo que o Excel abre." type="button" class="botao" id="botao-exportar" hidden>Exportar Excel</button>
+        <button data-dica="Cadastra um feriado novo (ex.: recesso da empresa, feriado de outra cidade, ponto facultativo)." type="button" class="botao botao-principal" id="botao-incluir" hidden>+ Incluir feriado</button>
+        <button type="button" class="botao botao-ajuda" id="botao-ajuda" aria-label="Ajuda desta tela">?</button>
+      </div>
+
+      <section class="cartao" id="quadro-calendario" aria-labelledby="quadro-calendario-titulo">
+        <div class="janela-topo">
+          <h2 id="quadro-calendario-titulo">Calendário de dias úteis</h2>
+          <button data-dica="Confere e refaz agora o calendário de dias úteis (só administradores). Normalmente não precisa: ele se refaz sozinho a cada feriado gravado e todo dia 1º do mês." type="button" class="botao" id="botao-refazer" hidden>Refazer calendário</button>
+        </div>
+        <p id="calendario-texto" class="subtitulo"></p>
+        <div id="calendario-aviso" class="aviso-faixa" role="alert" hidden></div>
+      </section>
+
+      <form class="cartao filtros" id="filtros" role="search">
+        <div class="campo" data-dica="Ano mostrado na lista: cada feriado aparece com a data em que cai nesse ano. Use as setas para ir ao ano anterior ou ao próximo.">Ano
+          <div class="linha-ano">
+            <button type="button" class="botao" id="ano-anterior" aria-label="Ano anterior">◀</button>
+            <input type="number" id="ano" min="1900" max="2200" step="1" style="width:6em" aria-label="Ano">
+            <button type="button" class="botao" id="ano-proximo" aria-label="Próximo ano">▶</button>
+          </div>
+        </div>
+        <label data-dica="Digite parte do nome do feriado ou do município. A lista atualiza sozinha." class="campo f-3">Feriado ou município
+          <input type="search" id="busca" maxlength="60" placeholder="Ex.: Natal" autocomplete="off">
+        </label>
+        <label data-dica="Mostra também os feriados desativados (para conferir ou reativar)." class="marcacao">
+          <input type="checkbox" id="inativos"> Mostrar inativos
+        </label>
+      </form>
+
+      <div class="area-lista">
+        <div class="cartao">
+          <div class="rolagem">
+            <table class="tabela">
+              <thead>
+                <tr>
+                  <th scope="col">Data no ano</th>
+                  <th scope="col">Dia da semana</th>
+                  <th scope="col">Feriado</th>
+                  <th scope="col">Regra</th>
+                  <th scope="col">Abrangência</th>
+                  <th scope="col">Banco fecha</th>
+                  <th scope="col">Empresa fecha</th>
+                  <th scope="col">Situação</th>
+                  <th scope="col"><span class="so-leitor">Ações</span></th>
+                </tr>
+              </thead>
+              <tbody id="linhas"></tbody>
+            </table>
+          </div>
+          <div class="rodape-lista">
+            <span id="contagem" aria-live="polite"></span>
+            <span>Os feriados do sistema (nacionais) não mudam de data: podem trocar a descrição, as marcas "banco fecha" e "empresa fecha", ou ser desativados</span>
+          </div>
+        </div>
+        <aside class="cartao ajuda" id="ajuda" hidden></aside>
+      </div>
+    </main>
+  </div>
+</body>
+</html>

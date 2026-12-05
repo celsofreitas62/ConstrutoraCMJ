@@ -131,6 +131,7 @@ AcessoEndpoints.Mapear(app);
 SistemaEndpoints.Mapear(app);
 PessoaEndpoints.Mapear(app);
 ParceiroTipoEndpoints.Mapear(app);
+FeriadoEndpoints.Mapear(app);
 EmpresaEndpoints.Mapear(app);
 ContaBancariaEndpoints.Mapear(app);
 CentroCustoEndpoints.Mapear(app);

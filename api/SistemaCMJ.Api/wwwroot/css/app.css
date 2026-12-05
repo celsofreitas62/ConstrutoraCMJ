@@ -804,3 +804,7 @@ button.cal-quadro:hover, button.cal-quadro:focus-visible { border-color: var(--c
 .faixa-telas-novas { margin: 14px 14px 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .texto-painel { margin: 0; padding: 14px; }
 .janela-novidades .aviso-faixa { white-space: pre-line; margin-top: 12px; }
+
+/* P01b: Cadastros › Feriados (ano com setas; só disposição, sem cor) */
+.linha-ano { display: flex; align-items: center; gap: 6px; }
+.quadro-calendario-texto { margin: 0 0 8px; }
