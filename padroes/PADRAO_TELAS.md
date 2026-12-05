@@ -15,6 +15,7 @@ Regras para toda tela do sistema. Criado em 16/11/2026 com os pedidos do Celso; 
 
 7. A tela esconde os botões das ações que o usuário não tem (lista `ACOES` de `SIS.SIS_Menu_Listar`). A procedure confere de novo no banco: esconder o botão não é a proteção, é só conforto.
 8. Telas e módulos não habilitados ou fora da licença não aparecem no menu.
+8a. **Liga/desliga pela tela Sistema › Módulos e telas** (P30, 05/12/2026; só o nível 2), nunca por SQL na CMJ: tela nova nasce desligada e entra no aviso de telas novas; pode ficar **só para teste** (usuários marcados como de teste e nível 2); módulo respeita as dependências (`SIS.Modulo_Dependencia`) e a licença; motivo no histórico. Os scripts `sql/local/*_Habilitar_*` são só do LOCAL.
 
 ## 3. Ajuda
 
