@@ -14,6 +14,9 @@
                         FIN.Lancamento_Pendencia.
     v1.2 (26/11/2026) - Etapa 04g: BANCO.Caixa_Fechamento.
     v1.3 (02/12/2026) - Etapa 04i4b: BANCO.Regra_Classificacao.
+    v1.4 (05/12/2026) - P02a: FIN.Ocorrencia (o controle da geração,
+                        ULTIMA_COMPETENCIA e QTD_GERADAS, fica no registro da
+                        própria geração).
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -31,4 +34,6 @@ EXEC SIS.SIS_Auditoria_Trigger_Gerar @Tabela = N'FIN.Pendencia_Tipo',   @Criar =
 EXEC SIS.SIS_Auditoria_Trigger_Gerar @Tabela = N'FIN.Lancamento_Pendencia', @Criar = 1;
 EXEC SIS.SIS_Auditoria_Trigger_Gerar @Tabela = N'BANCO.Caixa_Fechamento', @Criar = 1;
 EXEC SIS.SIS_Auditoria_Trigger_Gerar @Tabela = N'BANCO.Regra_Classificacao', @Criar = 1;
+GO
+EXEC SIS.SIS_Auditoria_Trigger_Gerar @Tabela = N'FIN.Ocorrencia', @Criar = 1, @CamposIgnorados = N'ULTIMA_COMPETENCIA,QTD_GERADAS';
 GO
