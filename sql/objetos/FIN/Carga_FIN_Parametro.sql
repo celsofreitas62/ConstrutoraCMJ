@@ -48,6 +48,11 @@
                         decisões do Celso de 06/12/2026):
                         FIN_OCORRENCIA_AUTO_ATIVA (nasce N), _DIAS_ANTES (5),
                         _MESES_FRENTE (1) e _GRUPO (SISTEMA_AVISO).
+    v2.0 (06/12/2026) - P33a2 (reajuste das parcelas de venda; padrões até a
+                        Renata responder o questionário P33a):
+                        FIN_REAJUSTE_MESES_APOS_INDICE (2),
+                        FIN_REAJUSTE_VENCIDAS (N), FIN_REAJUSTE_CASAS_FATOR (8)
+                        e FIN_REAJUSTE_TIPO_PARCELA (ACCESS).
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -162,7 +167,15 @@ FROM (VALUES
         ('FIN_OCORRENCIA_AUTO_MESES_FRENTE', N'1', 'INTEIRO',
          N'Ocorrências mensais: quantos meses à frente a geração automática lança (1 = só o mês seguinte; máximo 12). Os meses mais distantes aparecem na agenda como previsão.', 1, N''),
         ('FIN_OCORRENCIA_AUTO_GRUPO', N'SISTEMA_AVISO', 'TEXTO',
-         N'Ocorrências mensais: grupo de e-mail que recebe o resumo da geração automática e o alerta das ocorrências recusadas (Sistema › E-mails › Grupos de e-mail).', 1, N'')
+         N'Ocorrências mensais: grupo de e-mail que recebe o resumo da geração automática e o alerta das ocorrências recusadas (Sistema › E-mails › Grupos de e-mail).', 1, N''),
+        ('FIN_REAJUSTE_MESES_APOS_INDICE', N'2', 'INTEIRO',
+         N'Reajuste das parcelas de venda: o índice de um mês reajusta as parcelas que vencem a partir de quantos meses depois (2 = o INCC-M de novembro, aplicado em dezembro, vale para os vencimentos a partir de janeiro).', 1, N''),
+        ('FIN_REAJUSTE_VENCIDAS', N'N', 'SN',
+         N'Reajuste das parcelas de venda: S = reajusta também as parcelas vencidas e não pagas (como o Access fazia); N = vencida fica com o valor do mês do vencimento (contrato, cláusula 7ª).', 1, N''),
+        ('FIN_REAJUSTE_CASAS_FATOR', N'8', 'INTEIRO',
+         N'Reajuste das parcelas de venda: casas decimais do fator (número-índice do mês ÷ número-índice da data-base). O valor da parcela fica sempre com 2 casas.', 1, N''),
+        ('FIN_REAJUSTE_TIPO_PARCELA', N'ACCESS', 'TEXTO',
+         N'Planilha das parcelas: ACCESS = tipo de parcela como veio do Access; ARRUMADO = nome padrão (Mensal, Semestral, Anual, Chaves, Aporte, Entrada, Reserva) com o número.', 1, N'ACCESS;ARRUMADO')
      ) v (CHAVE, VALOR, TIPO, DESCRICAO, NIVEL, OPCOES);
 
 INSERT INTO SIS.Parametro (CHAVE, VALOR, VALOR_PADRAO, TIPO, DESCRICAO, ID_MODULO, EDITAVEL_ADMIN, NIVEL_MINIMO, OPCOES)

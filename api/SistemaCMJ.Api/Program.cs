@@ -138,6 +138,7 @@ CentroCustoEndpoints.Mapear(app);
 PlanoContaEndpoints.Mapear(app);
 LancamentoEndpoints.Mapear(app);
 OcorrenciaEndpoints.Mapear(app);
+ReajusteEndpoints.Mapear(app);
 BaixaEndpoints.Mapear(app);
 CaixaEndpoints.Mapear(app);
 ConciliacaoEndpoints.Mapear(app);
