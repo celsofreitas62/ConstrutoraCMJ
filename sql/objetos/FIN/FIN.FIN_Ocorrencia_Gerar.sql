@@ -43,6 +43,8 @@
                         e #Ocorrencia_Gerar_Resultado (geração automática);
                         o item recusado na gravação continua marcado na lista
                         depois do ROLLBACK (antes a marca se perdia).
+    v1.2 (06/12/2026) - DROP das #temp no CATCH só com XACT_STATE() <> -1 (regra
+                        19; a transação condenada não aceita escrita).
 
   Homologação (LOCAL):
     -- EXEC FIN.FIN_Ocorrencia_Gerar @IdUsuario = 1, @SomenteConferir = 1;
@@ -330,7 +332,10 @@ BEGIN
                    CAST(NULL AS INT) AS NUMERO, CAST(NULL AS DATE) AS DT_VENCIMENTO, CAST(NULL AS DECIMAL(18,2)) AS VALOR,
                    CAST('ERRO' AS VARCHAR(10)) AS SITUACAO, CAST(@Mensagem AS NVARCHAR(400)) AS MENSAGEM, CAST(NULL AS BIGINT) AS ID_LANCAMENTO,
                    CAST(NULL AS BIGINT) AS ID_LOTE, @Sucesso AS SUCESSO_GERAL, CAST(@Mensagem AS NVARCHAR(400)) AS MENSAGEM_GERAL;
-        DROP TABLE IF EXISTS #Item;
+        IF XACT_STATE() <> -1
+        BEGIN
+            DROP TABLE IF EXISTS #Item;
+        END;
     END CATCH;
 END;
 GO

@@ -34,6 +34,8 @@
                         colunas QTD_PENDENCIAS, PENDENCIAS (texto), PENDENCIA_
                         BLOQUEIA e PENDENCIA_ATRASADA, calculadas só para as
                         linhas da página (FIN.fn_FIN_Lancamento_Pendencias).
+    v1.3 (06/12/2026) - DROP das #temp no CATCH só com XACT_STATE() <> -1 (regra
+                        19; a transação condenada não aceita escrita).
 
   Homologação (LOCAL):
     -- EXEC FIN.FIN_Lancamento_Listar @IdUsuario = 2, @Tipo = 'R', @Situacao = 'EM_ABERTO';
@@ -281,11 +283,14 @@ BEGIN
         DROP TABLE IF EXISTS #PendL;
     END TRY
     BEGIN CATCH
-        DROP TABLE IF EXISTS #F;
-        DROP TABLE IF EXISTS #G;
-        DROP TABLE IF EXISTS #T;
-        DROP TABLE IF EXISTS #Pg;
-        DROP TABLE IF EXISTS #PendL;
+        IF XACT_STATE() <> -1
+        BEGIN
+            DROP TABLE IF EXISTS #F;
+            DROP TABLE IF EXISTS #G;
+            DROP TABLE IF EXISTS #T;
+            DROP TABLE IF EXISTS #Pg;
+            DROP TABLE IF EXISTS #PendL;
+        END;
         IF ERROR_NUMBER() = 50001 THROW;
 
         IF XACT_STATE() <> -1

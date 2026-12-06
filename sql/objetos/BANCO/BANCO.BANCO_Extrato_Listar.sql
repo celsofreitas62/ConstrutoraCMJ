@@ -23,6 +23,8 @@
                 Permissão: VER em BANCO_EXTRATO (recusa por THROW 50001).
   Changelog:
     v1.0 (27/11/2026) - Criação (etapa 04g2).
+    v1.1 (06/12/2026) - DROP das #temp no CATCH só com XACT_STATE() <> -1 (regra
+                        19; a transação condenada não aceita escrita).
 
   Homologação (LOCAL):
     -- EXEC BANCO.BANCO_Extrato_Listar @IdUsuario = 2, @IdConta = 1, @DtDe = '2026-11-01', @DtAte = '2026-11-30';
@@ -147,7 +149,10 @@ BEGIN
         DROP TABLE IF EXISTS #L;
     END TRY
     BEGIN CATCH
-        DROP TABLE IF EXISTS #L;
+        IF XACT_STATE() <> -1
+        BEGIN
+            DROP TABLE IF EXISTS #L;
+        END;
         IF ERROR_NUMBER() = 50001 THROW;
 
         IF XACT_STATE() <> -1

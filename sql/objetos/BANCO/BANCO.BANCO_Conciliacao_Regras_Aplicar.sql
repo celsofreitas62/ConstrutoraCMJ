@@ -30,6 +30,8 @@
                 idLancamento).
   Changelog:
     v1.0 (02/12/2026) - Criação (etapa 04i4b).
+    v1.1 (06/12/2026) - DROP das #temp no CATCH só com XACT_STATE() <> -1 (regra
+                        19; a transação condenada não aceita escrita).
   Homologação (LOCAL): ver sql/testes/BANCO/04i4_Homologacao_Lancar_Regras.sql.
 *******************************************************************************/
 SET ANSI_NULLS ON;
@@ -147,7 +149,10 @@ Fim:
             INSERT INTO SIS.Log_Erro (ROTINA, ETAPA, NUMERO_ERRO, MENSAGEM, LINHA, DT_ERRO)
             VALUES (@NomeProc, @EtapaAtual, ERROR_NUMBER(), ERROR_MESSAGE(), ERROR_LINE(), SYSDATETIME());
 
-        DROP TABLE IF EXISTS #RaLinha;
+        IF XACT_STATE() <> -1
+        BEGIN
+            DROP TABLE IF EXISTS #RaLinha;
+        END;
         SELECT @QtdSaida = @Qtd, @QtdOkSaida = @QtdOk;
         IF @SemResultado = 0
         SELECT CAST(0 AS BIT) AS SUCESSO, CAST(N'Não foi possível lançar pelas regras. O erro foi registrado para análise.' AS NVARCHAR(400)) AS MENSAGEM,

@@ -27,6 +27,8 @@
                 mensagem, idReferencia, campo).
   Changelog:
     v1.0 (30/11/2026) - Criação (etapa 04i2b).
+    v1.1 (06/12/2026) - DROP das #temp no CATCH só com XACT_STATE() <> -1 (regra
+                        19; a transação condenada não aceita escrita).
 
   Homologação (LOCAL): ver sql/testes/BANCO/04i2_Homologacao_Conciliacao.sql.
 *******************************************************************************/
@@ -217,7 +219,10 @@ Fim:
             INSERT INTO SIS.Log_Erro (ROTINA, ETAPA, NUMERO_ERRO, MENSAGEM, LINHA, DT_ERRO)
             VALUES (@NomeProc, @EtapaAtual, ERROR_NUMBER(), ERROR_MESSAGE(), ERROR_LINE(), SYSDATETIME());
 
-        DROP TABLE IF EXISTS #CM; DROP TABLE IF EXISTS #Regra;
+        IF XACT_STATE() <> -1
+        BEGIN
+            DROP TABLE IF EXISTS #CM; DROP TABLE IF EXISTS #Regra;
+        END;
 
         SELECT CAST(0 AS BIT) AS SUCESSO, CAST(N'Não foi possível conciliar. O erro foi registrado para análise.' AS NVARCHAR(400)) AS MENSAGEM,
                CAST(@IdExtratoLinha AS BIGINT) AS ID, CAST(0 AS INT) AS QTD_MOVIMENTOS, CAST(NULL AS DECIMAL(18,2)) AS SOMA,

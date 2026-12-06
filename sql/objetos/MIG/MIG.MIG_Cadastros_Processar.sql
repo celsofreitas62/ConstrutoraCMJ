@@ -37,6 +37,8 @@
                         (MIG.fn_MIG_Endereco_Separar, regra aprovada pelo
                         Celso); o não reconhecido fica inteiro no logradouro,
                         com o número vazio (pendência da Renata).
+    v1.3 (06/12/2026) - DROP das #temp no CATCH só com XACT_STATE() <> -1 (regra
+                        19; a transação condenada não aceita escrita).
 
   Homologação (LOCAL):
     -- EXEC MIG.MIG_Cadastros_Processar;
@@ -633,8 +635,11 @@ BEGIN
     END TRY
     BEGIN CATCH
         IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;
-        DROP TABLE IF EXISTS #UsoCentro, #UsoConta, #UsoPessoa, #UsoPlano, #UsoPlanoTotal, #Emp, #Cta, #Pes, #Ctt, #CC,
-                             #Hist, #P3, #Grupo, #SubNum, #SubDest, #ContaDest, #Mapa;
+        IF XACT_STATE() <> -1
+        BEGIN
+            DROP TABLE IF EXISTS #UsoCentro, #UsoConta, #UsoPessoa, #UsoPlano, #UsoPlanoTotal, #Emp, #Cta, #Pes, #Ctt, #CC,
+                                 #Hist, #P3, #Grupo, #SubNum, #SubDest, #ContaDest, #Mapa;
+        END;
         IF XACT_STATE() <> -1
             INSERT INTO SIS.Log_Erro (ROTINA, ETAPA, NUMERO_ERRO, MENSAGEM, LINHA, DT_ERRO)
             VALUES (@NomeProc, @EtapaAtual, ERROR_NUMBER(), ERROR_MESSAGE(), ERROR_LINE(), SYSDATETIME());

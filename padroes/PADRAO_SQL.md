@@ -37,7 +37,7 @@ Aplicar sempre, sem precisar repetir a cada pedido. Se um pedido conflitar com a
     - **Automação (job, fila, trigger de integridade)**: loga e `THROW;`.
     - **Trigger que só notifica** (enfileira e-mail): loga e **engole** o erro. Notificação nunca desfaz a gravação de negócio.
     - **Procedure chamada pela API/tela**: devolve **1 linha** com `SUCESSO` (BIT), `MENSAGEM` (VARCHAR, em português, amigável) e os dados extras (ex.: `ID_GERADO`), tanto para recusa de negócio quanto para erro técnico. A mensagem técnica real vai para `SIS.Log_Erro`. Todos os `SELECT` possíveis devolvem as mesmas colunas com os mesmos tipos (`CAST` explícito).
-19. **Tabelas temporárias**: `DROP TABLE IF EXISTS` no início, no fim do `TRY` e no `CATCH`. Nunca sair (nem por early return) sem limpar. Em trigger, preferir `SELECT ... INTO #Fonte` a CTE reaproveitada entre vários `UPDATE`s.
+19. **Tabelas temporárias**: `DROP TABLE IF EXISTS` no início, no fim do `TRY` e no `CATCH` (no `CATCH` sempre dentro de `IF XACT_STATE() <> -1 BEGIN ... END`: com a transação condenada o `DROP` também é escrita e dá erro; a `#temp` some sozinha no fim da procedure; revisado em todas as procedures em 06/12/2026, P33b3). Nunca sair (nem por early return) sem limpar. Em trigger, preferir `SELECT ... INTO #Fonte` a CTE reaproveitada entre vários `UPDATE`s.
 20. **Trigger sem recursão por `WHERE`**: cada `UPDATE` feito pela trigger filtra só as linhas que ainda não estão no estado desejado ("already correct"). Se outras triggers gravarem na mesma tabela, `IF TRIGGER_NESTLEVEL(@@PROCID) > 1 RETURN;` no início e sem `DROP` da `#temp` antes desse teste.
 
 ## 4. Leitura, concorrência e tipos

@@ -43,6 +43,8 @@
                         (ORIGEM = RECORRENTE) pode ser alterado na ficha; valor ou
                         vencimento mudado à mão marca o mês (ALTERADO_MANUAL em
                         FIN.Ocorrencia_Geracao) para o "Atualiza valor" não mexer.
+    v1.4 (06/12/2026) - DROP das #temp no CATCH só com XACT_STATE() <> -1 (regra
+                        19; a transação condenada não aceita escrita).
   Homologação (LOCAL):
     -- EXEC FIN.FIN_Lancamento_Gravar @IdUsuario = 2, @Tipo = 'P', @IdCentroCusto = 1, @IdPessoa = 1, @IdPlanoConta = 1,
     --      @DtEmissao = '2026-11-25', @ValorTotal = 100, @Parcelas = N'[{"vencimento":"2026-12-10","valor":100}]', @SomenteConferir = 1;
@@ -609,8 +611,11 @@ BEGIN
             INSERT INTO SIS.Log_Erro (ROTINA, ETAPA, NUMERO_ERRO, MENSAGEM, LINHA, DT_ERRO)
             VALUES (@NomeProc, @EtapaAtual, ERROR_NUMBER(), ERROR_MESSAGE(), ERROR_LINE(), SYSDATETIME());
 
-        DROP TABLE IF EXISTS #P;
-        DROP TABLE IF EXISTS #Regra;
+        IF XACT_STATE() <> -1
+        BEGIN
+            DROP TABLE IF EXISTS #P;
+            DROP TABLE IF EXISTS #Regra;
+        END;
 
         SELECT CAST(0 AS BIT) AS SUCESSO, CAST(N'Não foi possível gravar o lançamento. O erro foi registrado para análise.' AS NVARCHAR(400)) AS MENSAGEM,
                @IdLancamento AS ID, CAST(0 AS BIT) AS PENDENTE, CAST(N'[]' AS NVARCHAR(MAX)) AS AVISOS;

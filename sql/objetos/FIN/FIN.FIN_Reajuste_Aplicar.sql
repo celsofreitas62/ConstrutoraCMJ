@@ -32,6 +32,8 @@
                 @Sucesso, @Mensagem, @IdReajuste, @QtdReajustadas em OUTPUT.
   Changelog:
     v1.0 (06/12/2026) - Criação (P33a2).
+    v1.1 (06/12/2026) - DROP das #temp no CATCH só com XACT_STATE() <> -1 (regra
+                        19; a transação condenada não aceita escrita).
   Homologação (LOCAL):
     -- EXEC FIN.FIN_Reajuste_Aplicar @IdUsuario = 2, @MesIndice = '2026-11-01';
 *******************************************************************************/
@@ -224,7 +226,10 @@ BEGIN
         SELECT @Sucesso = 0, @Mensagem = N'Não foi possível reajustar as parcelas. O erro foi registrado para análise.', @IdReajuste = NULL, @QtdReajustadas = 0;
         IF ISNULL(@SemResultado, 0) = 0
             SELECT CAST(NULL AS BIGINT) AS ID_PARCELA, @Sucesso AS SUCESSO_GERAL, @Mensagem AS MENSAGEM_GERAL;
-        DROP TABLE IF EXISTS #P;
+        IF XACT_STATE() <> -1
+        BEGIN
+            DROP TABLE IF EXISTS #P;
+        END;
     END CATCH;
 END;
 GO

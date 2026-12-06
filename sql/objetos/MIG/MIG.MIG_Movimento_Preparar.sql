@@ -32,6 +32,8 @@
     v1.1 (17/11/2026) - Corte em parâmetro (@Corte, padrão 01/01/2022, decisão
                         do Celso) e contrato de venda inteiro no sistema novo.
     v1.2 (19/11/2026) - Índice por (ORIGEM, NUM), para a tela de casos.
+    v1.3 (06/12/2026) - DROP das #temp no CATCH só com XACT_STATE() <> -1 (regra
+                        19; a transação condenada não aceita escrita).
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -193,7 +195,10 @@ BEGIN
         ORDER BY m.DESTINO;
     END TRY
     BEGIN CATCH
-        DROP TABLE IF EXISTS #U;
+        IF XACT_STATE() <> -1
+        BEGIN
+            DROP TABLE IF EXISTS #U;
+        END;
         IF XACT_STATE() <> -1
             INSERT INTO SIS.Log_Erro (ROTINA, ETAPA, NUMERO_ERRO, MENSAGEM, LINHA, DT_ERRO)
             VALUES (@NomeProc, @EtapaAtual, ERROR_NUMBER(), ERROR_MESSAGE(), ERROR_LINE(), SYSDATETIME());
