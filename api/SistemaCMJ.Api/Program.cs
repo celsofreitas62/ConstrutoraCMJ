@@ -139,6 +139,7 @@ PlanoContaEndpoints.Mapear(app);
 LancamentoEndpoints.Mapear(app);
 OcorrenciaEndpoints.Mapear(app);
 ReajusteEndpoints.Mapear(app);
+LivroCaixaEndpoints.Mapear(app);
 BaixaEndpoints.Mapear(app);
 CaixaEndpoints.Mapear(app);
 ConciliacaoEndpoints.Mapear(app);

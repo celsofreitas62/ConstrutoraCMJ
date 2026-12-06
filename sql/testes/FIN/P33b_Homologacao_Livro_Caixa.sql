@@ -7,7 +7,7 @@
                 (gravar, recusas, assinatura, desatualizada, rotina de aviso,
                 cancelar))
   Autor       : Celso de Freitas / Refatorado: Claude
-  Criação     : 06/12/2026 (v1.0 P33b1; v1.1 P33b2). Roda no SISTEMACMJ_LOCAL com o movimento
+  Criação     : 06/12/2026 (v1.0 P33b1; v1.1 P33b2; v1.2 P33b3: 8 procedures e 5 ações). Roda no SISTEMACMJ_LOCAL com o movimento
                 migrado; usa a empresa com mais baixas integradas.
   Observação  : não muda nada (tudo desfeito com ROLLBACK).
 *******************************************************************************/
@@ -31,7 +31,7 @@ FROM FIN.Baixa b JOIN FIN.Parcela p ON p.ID_PARCELA = b.ID_PARCELA JOIN FIN.Lanc
 WHERE b.DT_PAGAMENTO BETWEEN @De AND @Ate AND l.INTEGRACAO = 'COMPLETA'
 GROUP BY l.ID_EMPRESA ORDER BY COUNT(*) DESC;
 
-INSERT @r SELECT N'estrutura: 2 tabelas, 4 funções, 6 procedures, tela FIN_LIVRO_CAIXA com 4 ações, 8 parâmetros, rotina, grupo CONTABILIDADE', N'2|4|6|4|8|1|1',
+INSERT @r SELECT N'estrutura: 2 tabelas, 4 funções, 8 procedures, tela FIN_LIVRO_CAIXA com 5 ações, 8 parâmetros, rotina, grupo CONTABILIDADE', N'2|4|8|5|8|1|1',
        CAST((SELECT COUNT(*) FROM sys.tables WHERE object_id IN (OBJECT_ID(N'FIN.Livro_Abertura'), OBJECT_ID(N'FIN.Livro_Entrega'))) AS NVARCHAR(5)) + N'|'
      + CAST((SELECT COUNT(*) FROM sys.objects WHERE object_id IN (OBJECT_ID(N'FIN.fn_FIN_Livro_Linhas'), OBJECT_ID(N'FIN.fn_FIN_Livro_Aberturas'),
                                                                  OBJECT_ID(N'FIN.fn_FIN_Livro_Regras'), OBJECT_ID(N'FIN.fn_FIN_Livro_Assinatura'))) AS NVARCHAR(5)) + N'|'

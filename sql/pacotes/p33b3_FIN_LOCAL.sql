@@ -1,5 +1,5 @@
 ﻿/*******************************************************************************
-  Pacote      : P33b3 - regra 19: DROP das #temp no CATCH so com XACT_STATE() <> -1 em 17 procedures (transacao condenada nao aceita escrita); banco continua 3.0
+  Pacote      : P33b3 - saldos de abertura do livro (listar, gravar; acao ALTERAR em FIN_LIVRO_CAIXA) e regra 19: DROP das #temp no CATCH so com XACT_STATE() <> -1 em 17 procedures (transacao condenada nao aceita escrita); banco continua 3.0
   Banco       : SISTEMACMJ_LOCAL (somente desenvolvimento)
   Gerado em   : 06/12/2026 pelo Claude, juntando os arquivos de sql/objetos/
                 na ordem da regra 59. NÃO EDITAR ESTE ARQUIVO: corrigir o
@@ -17,6 +17,602 @@ BEGIN
     RAISERROR(N'Banco errado: este pacote só roda no SISTEMACMJ_LOCAL. Nada foi executado.', 16, 1);
     SET NOEXEC ON;
 END;
+GO
+
+-- =============================================================================
+-- Arquivo: sql/objetos/FIN/FIN.FIN_Livro_Abertura_Listar.sql
+-- =============================================================================
+/*******************************************************************************
+  Objeto      : [FIN].[FIN_Livro_Abertura_Listar]
+  Autor       : Celso de Freitas
+  Refatorado  : Claude
+  Criação     : 06/12/2026
+  Descrição   : Saldos de abertura do livro caixa contábil (P33b3; aba Saldos
+                de abertura da tela FIN_LIVRO_CAIXA): um por empresa (conta
+                vazia) e/ou um por conta da empresa (FIN.Livro_Abertura).
+                Valem no modo INTEGRADOS; no modo REAL o livro usa o saldo
+                inicial das contas bancárias (MODO_ATUAL avisa a tela).
+                @IdEmpresa vazio = todas.
+                Permissão: VER em FIN_LIVRO_CAIXA. Padrão "Listar": THROW 50001.
+  Changelog:
+    v1.0 (06/12/2026) - Criação (P33b3).
+
+  Homologação (LOCAL):
+    -- EXEC FIN.FIN_Livro_Abertura_Listar @IdUsuario = 2;
+*******************************************************************************/
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
+CREATE OR ALTER PROCEDURE [FIN].[FIN_Livro_Abertura_Listar]
+    @IdUsuario  INT,
+    @IdEmpresa  INT = NULL
+AS
+BEGIN
+    SET NOCOUNT ON;
+    DECLARE @NomeProc NVARCHAR(128) = N'[FIN].[FIN_Livro_Abertura_Listar]';
+    DECLARE @Modo     VARCHAR(10);
+
+    BEGIN TRY
+        IF SIS.fn_SIS_Tem_Permissao(@IdUsuario, 'FIN_LIVRO_CAIXA', 'VER') = 0
+            THROW 50001, N'Você não tem permissão para ver os saldos de abertura do livro caixa.', 1;
+
+        SELECT @Modo = r.MODO FROM FIN.fn_FIN_Livro_Regras(NULL) r;
+
+        SELECT a.ID_LIVRO_ABERTURA, a.ID_EMPRESA,
+               CAST(ISNULL(NULLIF(em.NOME_FANTASIA, N''), em.RAZAO_SOCIAL) AS NVARCHAR(120)) AS EMPRESA,
+               ISNULL(a.ID_CONTA, 0) AS ID_CONTA,
+               CAST(ISNULL(k.DESCRICAO, N'(empresa toda)') AS NVARCHAR(60)) AS CONTA,
+               a.DT_ABERTURA, a.VALOR, a.ORIGEM, a.OBSERVACAO,
+               a.DT_CRIACAO, a.USUARIO_CRIACAO,
+               ISNULL(a.DT_ALTERACAO, a.DT_CRIACAO) AS DT_ULTIMA_ALTERACAO,
+               ISNULL(a.USUARIO_ALTERACAO, a.USUARIO_CRIACAO) AS USUARIO_ULTIMA_ALTERACAO,
+               CAST(ISNULL(@Modo, 'INTEGRADOS') AS VARCHAR(10)) AS MODO_ATUAL,
+               CAST(SIS.fn_SIS_Tem_Permissao(@IdUsuario, 'FIN_LIVRO_CAIXA', 'ALTERAR') AS BIT) AS PODE_ALTERAR
+        FROM FIN.Livro_Abertura a WITH (NOLOCK)
+        INNER JOIN CAD.Empresa em WITH (NOLOCK) ON em.ID_EMPRESA = a.ID_EMPRESA
+        LEFT JOIN BANCO.Conta k   WITH (NOLOCK) ON k.ID_CONTA = a.ID_CONTA
+        WHERE (@IdEmpresa IS NULL OR a.ID_EMPRESA = @IdEmpresa)
+        ORDER BY EMPRESA, CASE WHEN a.ID_CONTA IS NULL THEN 0 ELSE 1 END, CONTA;
+    END TRY
+    BEGIN CATCH
+        IF ERROR_NUMBER() = 50001 THROW;
+        IF XACT_STATE() <> -1
+            INSERT INTO SIS.Log_Erro (ROTINA, ETAPA, NUMERO_ERRO, MENSAGEM, LINHA, DT_ERRO)
+            VALUES (@NomeProc, 'Listar', ERROR_NUMBER(), ERROR_MESSAGE(), ERROR_LINE(), SYSDATETIME());
+        THROW 50001, N'Não foi possível carregar os saldos de abertura. O erro foi registrado para análise.', 1;
+    END CATCH;
+END;
+GO
+
+-- =============================================================================
+-- Arquivo: sql/objetos/FIN/FIN.FIN_Livro_Abertura_Gravar.sql
+-- =============================================================================
+/*******************************************************************************
+  Objeto      : [FIN].[FIN_Livro_Abertura_Gravar]
+  Autor       : Celso de Freitas
+  Refatorado  : Claude
+  Criação     : 06/12/2026
+  Descrição   : Inclui, altera ou exclui (@Excluir = 1) um saldo de abertura do
+                livro caixa contábil (P33b3): empresa, conta (vazia = a
+                empresa toda), data e valor (pode ser negativo) e observação.
+                Um por empresa e um por conta (índices únicos da tabela).
+                A conta tem de ser da empresa. A exclusão é física: o antes
+                fica na auditoria da tabela (aba Histórico, com desfazer),
+                porque é configuração do livro e não movimento.
+                Mudar um saldo de abertura deixa desatualizadas as entregas
+                que o usam: a rotina LIVRO_ENTREGA_CONFERIR avisa; a mensagem
+                diz quantas entregas ativas são afetadas.
+                Permissão: ALTERAR em FIN_LIVRO_CAIXA. Devolve 1 linha:
+                SUCESSO, MENSAGEM, ID.
+  Changelog:
+    v1.0 (06/12/2026) - Criação (P33b3).
+
+  Homologação (LOCAL):
+    -- EXEC FIN.FIN_Livro_Abertura_Gravar @IdUsuario = 2, @IdEmpresa = 29, @DtAbertura = '2021-12-31', @Valor = 1000;
+*******************************************************************************/
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
+CREATE OR ALTER PROCEDURE [FIN].[FIN_Livro_Abertura_Gravar]
+    @IdUsuario   INT,
+    @IdAbertura  INT            = NULL,
+    @IdEmpresa   INT            = NULL,
+    @IdConta     INT            = NULL,
+    @DtAbertura  DATE           = NULL,
+    @Valor       DECIMAL(18,2)  = NULL,
+    @Observacao  NVARCHAR(400)  = N'',
+    @Excluir     BIT            = 0
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET XACT_ABORT ON;
+
+    DECLARE @NomeProc   NVARCHAR(128) = N'[FIN].[FIN_Livro_Abertura_Gravar]';
+    DECLARE @EtapaAtual VARCHAR(100)  = 'Validação';
+    DECLARE @Usuario    NVARCHAR(100) = ISNULL(SIS.fn_SIS_Usuario_Login(@IdUsuario), N'sistema');
+    DECLARE @Recusa     NVARCHAR(400) = N'';
+    DECLARE @Id INT, @Linhas INT, @QtdEntregas INT, @Msg NVARCHAR(400), @Origem VARCHAR(10);
+    DECLARE @EmpresaAtual INT, @ContaAtual INT, @DataAtual DATE;
+
+    BEGIN TRY
+        SET @Observacao = LTRIM(RTRIM(ISNULL(@Observacao, N'')));
+        SET @Excluir    = ISNULL(@Excluir, 0);
+        IF @IdConta = 0 SET @IdConta = NULL;
+        IF @IdAbertura = 0 SET @IdAbertura = NULL;
+
+        IF @IdAbertura IS NOT NULL
+            SELECT @Id = a.ID_LIVRO_ABERTURA, @EmpresaAtual = a.ID_EMPRESA, @ContaAtual = a.ID_CONTA, @DataAtual = a.DT_ABERTURA, @Origem = a.ORIGEM
+            FROM FIN.Livro_Abertura a WHERE a.ID_LIVRO_ABERTURA = @IdAbertura;
+
+        IF SIS.fn_SIS_Tem_Permissao(@IdUsuario, 'FIN_LIVRO_CAIXA', 'ALTERAR') = 0
+            SET @Recusa = N'Você não tem permissão para alterar os saldos de abertura do livro caixa.';
+        ELSE IF @IdAbertura IS NOT NULL AND @Id IS NULL
+            SET @Recusa = N'Saldo de abertura não encontrado (pode ter sido excluído por outro usuário).';
+        ELSE IF @Excluir = 0 AND NOT EXISTS (SELECT 1 FROM CAD.Empresa e WHERE e.ID_EMPRESA = @IdEmpresa)
+            SET @Recusa = N'Escolha a empresa.';
+        ELSE IF @Excluir = 0 AND @IdConta IS NOT NULL AND NOT EXISTS (SELECT 1 FROM BANCO.Conta k WHERE k.ID_CONTA = @IdConta AND k.ID_EMPRESA = @IdEmpresa)
+            SET @Recusa = N'A conta escolhida não é desta empresa.';
+        ELSE IF @Excluir = 0 AND @DtAbertura IS NULL
+            SET @Recusa = N'Informe a data do saldo de abertura.';
+        ELSE IF @Excluir = 0 AND @DtAbertura > CAST(SYSDATETIME() AS DATE)
+            SET @Recusa = N'A data do saldo de abertura não pode ser no futuro.';
+        ELSE IF @Excluir = 0 AND @Valor IS NULL
+            SET @Recusa = N'Informe o valor do saldo de abertura (pode ser zero ou negativo).';
+        ELSE IF @Excluir = 0 AND EXISTS (SELECT 1 FROM FIN.Livro_Abertura a
+                                         WHERE a.ID_EMPRESA = @IdEmpresa
+                                           AND ((@IdConta IS NULL AND a.ID_CONTA IS NULL) OR a.ID_CONTA = @IdConta)
+                                           AND (@Id IS NULL OR a.ID_LIVRO_ABERTURA <> @Id))
+            SET @Recusa = CASE WHEN @IdConta IS NULL THEN N'Esta empresa já tem saldo de abertura: altere o que existe.'
+                               ELSE N'Esta conta já tem saldo de abertura: altere o que existe.' END;
+        ELSE IF @Excluir = 1 AND @Id IS NULL
+            SET @Recusa = N'Escolha o saldo de abertura a excluir.';
+
+        IF @Recusa <> N''
+        BEGIN
+            SELECT CAST(0 AS BIT) AS SUCESSO, CAST(@Recusa AS NVARCHAR(400)) AS MENSAGEM, CAST(NULL AS INT) AS ID;
+            RETURN;
+        END;
+
+        SET @EtapaAtual = 'Gravação';
+        EXEC SIS.SIS_Contexto_Gravar @IdUsuario = @IdUsuario;
+
+        IF @Excluir = 1
+        BEGIN
+            DELETE FROM FIN.Livro_Abertura WHERE ID_LIVRO_ABERTURA = @Id;
+            SET @Linhas = @@ROWCOUNT;
+        END
+        ELSE IF @Id IS NULL
+        BEGIN
+            INSERT INTO FIN.Livro_Abertura (ID_EMPRESA, ID_CONTA, DT_ABERTURA, VALOR, ORIGEM, OBSERVACAO, USUARIO_CRIACAO)
+            VALUES (@IdEmpresa, @IdConta, @DtAbertura, ISNULL(@Valor, 0), 'INFORMADO', ISNULL(@Observacao, N''), @Usuario);
+            SET @Linhas = @@ROWCOUNT;
+            SET @Id = CAST(SCOPE_IDENTITY() AS INT);
+        END
+        ELSE
+        BEGIN
+            UPDATE FIN.Livro_Abertura
+               SET ID_EMPRESA = @IdEmpresa, ID_CONTA = @IdConta, DT_ABERTURA = @DtAbertura, VALOR = ISNULL(@Valor, 0),
+                   OBSERVACAO = ISNULL(@Observacao, N''), DT_ALTERACAO = SYSDATETIME(), USUARIO_ALTERACAO = @Usuario
+            WHERE ID_LIVRO_ABERTURA = @Id;
+            SET @Linhas = @@ROWCOUNT;
+        END;
+
+        SET @EtapaAtual = 'Entregas afetadas';
+        SELECT @QtdEntregas = COUNT(*)
+        FROM FIN.Livro_Entrega e WITH (NOLOCK)
+        WHERE e.SITUACAO = 'ENTREGUE' AND e.MODO = 'INTEGRADOS'
+          AND (e.ID_EMPRESA IS NULL OR e.ID_EMPRESA IN (ISNULL(@IdEmpresa, @EmpresaAtual), @EmpresaAtual))
+          AND e.DT_ATE >= CASE WHEN @DataAtual IS NOT NULL AND (@DtAbertura IS NULL OR @DataAtual < @DtAbertura) THEN @DataAtual ELSE ISNULL(@DtAbertura, @DataAtual) END;
+
+        SET @Msg = CASE WHEN @Excluir = 1 THEN N'Saldo de abertura excluído.'
+                        WHEN @IdAbertura IS NULL THEN N'Saldo de abertura incluído.'
+                        ELSE N'Saldo de abertura alterado.' END
+                 + CASE WHEN ISNULL(@QtdEntregas, 0) > 0
+                        THEN N' Atenção: ' + CAST(@QtdEntregas AS NVARCHAR(10))
+                             + CASE WHEN @QtdEntregas = 1 THEN N' entrega já feita à contabilidade ficou desatualizada.'
+                                    ELSE N' entregas já feitas à contabilidade ficaram desatualizadas.' END
+                        ELSE N'' END;
+
+        SELECT CAST(CASE WHEN @Linhas = 1 THEN 1 ELSE 0 END AS BIT) AS SUCESSO,
+               CAST(CASE WHEN @Linhas = 1 THEN @Msg ELSE N'Nada foi gravado: o saldo de abertura mudou enquanto você editava.' END AS NVARCHAR(400)) AS MENSAGEM,
+               CAST(@Id AS INT) AS ID;
+    END TRY
+    BEGIN CATCH
+        IF XACT_STATE() <> -1
+            INSERT INTO SIS.Log_Erro (ROTINA, ETAPA, NUMERO_ERRO, MENSAGEM, LINHA, DT_ERRO)
+            VALUES (@NomeProc, @EtapaAtual, ERROR_NUMBER(), ERROR_MESSAGE(), ERROR_LINE(), SYSDATETIME());
+        SELECT CAST(0 AS BIT) AS SUCESSO, CAST(N'Não foi possível gravar o saldo de abertura. O erro foi registrado para análise.' AS NVARCHAR(400)) AS MENSAGEM, CAST(NULL AS INT) AS ID;
+    END CATCH;
+END;
+GO
+
+-- =============================================================================
+-- Arquivo: sql/objetos/FIN/Carga_FIN_Item.sql
+-- =============================================================================
+/*******************************************************************************
+  Objeto      : carga de [SIS].[Item] e [SIS].[Item_Acao] do módulo FIN
+  Autor       : Celso de Freitas
+  Refatorado  : Claude
+  Criação     : 17/11/2026
+  Descrição   : Tela "Arquivo morto" (só consulta: VER e EXPORTAR, sem incluir,
+                alterar ou excluir). Nasce DESABILITADA, como toda tela de módulo
+                novo. As telas de lançamento, baixa e conciliação entram na fase 4.
+
+  Changelog:
+    v1.0 (17/11/2026) - Criação (etapa 03c).
+    v1.1 (25/11/2026) - Etapa 04f: telas "Contas a pagar" (FIN_PAGAR) e
+                        "Contas a receber" (FIN_RECEBER), mesma tela com o tipo
+                        no endereço, permissões separadas; nascem desabilitadas.
+    v1.2 (26/11/2026) - Etapa 04f2c (P27): tela "Tipos de pendência"
+                        (FIN_PENDENCIA_TIPO, nasce desabilitada); ação PENDENCIA
+                        nas telas de pagar e receber, dada (só quando nasce) a
+                        quem já tinha ALTERAR; FIN.Lancamento_Pendencia nas
+                        tabelas das duas telas.
+    v1.3 (26/11/2026) - Etapa 04g: ações BAIXAR e ESTORNAR nas telas de
+                        pagar e receber, dadas (só quando nascem) a quem já
+                        tinha ALTERAR; LIBERAR_PENDENCIA e
+                        DESCONTO_LIMITE nascem sem ninguém (os
+                        administradores dão pela tela Perfis e permissões);
+                        FIN.Baixa nas tabelas das duas telas.
+    v1.4 (27/11/2026) - Etapa 04g2: telas do módulo Bancos "Transferências"
+                        (BANCO_TRANSFERENCIA), "Extrato e saldos"
+                        (BANCO_EXTRATO) e "Fechamento de caixa"
+                        (BANCO_CAIXA), nascem desabilitadas. Ações do dia a
+                        dia (ver, incluir, estornar, exportar, fechar o
+                        caixa) dadas, só quando nascem, a quem já tinha
+                        ALTERAR em Contas a pagar; LANCAR_RETROATIVO,
+                        REABRIR e AJUSTE_CAIXA nascem sem ninguém.
+    v1.5 (27/11/2026) - Etapa 04h1 (P03, P04): tela "Agenda financeira"
+                        (FIN_AGENDA = a tela inicial, index.html), nasce
+                        desabilitada, com VER, EXPORTAR e VER_TOTAIS. Só
+                        quando nascem: VER para quem já via Contas a pagar
+                        ou a receber e EXPORTAR para quem já exportava
+                        numa delas (perfil e permissão individual);
+                        VER_TOTAIS nasce sem ninguém (P04: dada pelos
+                        administradores).
+    v1.6 (30/11/2026) - Etapa 04i1: tela do módulo Bancos "Conciliação"
+                        (BANCO_CONCILIACAO, banco/conciliacao.html), nasce
+                        desabilitada, com VER, IMPORTAR (importar o OFX),
+                        ALTERAR (conciliar, desfazer, ignorar), INCLUIR
+                        (lançamento a partir da linha do extrato), EXCLUIR
+                        (desfazer a importação) e EXPORTAR. Só quando
+                        nascem: todas para quem já tinha ALTERAR em Contas
+                        a pagar (perfil e permissão individual), como as
+                        outras telas do Bancos.
+    v1.7 (02/12/2026) - Etapa 04i4b: BANCO.Regra_Classificacao entra nas
+                        tabelas da tela BANCO_CONCILIACAO (histórico).
+    v1.8 (05/12/2026) - P02a: tela FIN_OCORRENCIA (Ocorrências mensais, tabela
+                        FIN.Ocorrencia; nasce desligada). P02b: ação GERAR.
+    v1.9 (06/12/2026) - P33a2: tela FIN_REAJUSTE (Reajuste das parcelas de
+                        venda; nasce desligada): VER, GERAR (aplicar),
+                        DESFAZER e EXPORTAR (planilha do mês).
+    v2.0 (06/12/2026) - P33b1: tela FIN_LIVRO_CAIXA (Livro caixa contábil;
+                        nasce desligada): VER e EXPORTAR (planilha); a entrega
+                        à contabilidade entra no P33b2.
+    v2.1 (06/12/2026) - P33b2: ações ENVIAR (registrar/enviar a entrega) e
+                        CANCELAR (cancelar registro de entrega) em
+                        FIN_LIVRO_CAIXA; FIN.Livro_Entrega nas tabelas da tela.
+    v2.2 (06/12/2026) - P33b3: ação ALTERAR em FIN_LIVRO_CAIXA (saldos de
+                        abertura do livro).
+*******************************************************************************/
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
+INSERT INTO SIS.Item (ID_MODULO, ID_ITEM_PAI, CODIGO, NOME, TIPO, CAMINHO, ORDEM, EXCLUSIVO_GERAL, HABILITADO, TABELAS_DA_TELA)
+SELECT m.ID_MODULO, NULL, 'FIN_ARQUIVO_MORTO', N'Arquivo morto', 'TELA', 'fin/arquivo-morto.html', 90, 0, 0, 'FIN.Arquivo_Morto'
+FROM SIS.Modulo m
+WHERE m.CODIGO = 'FIN'
+  AND NOT EXISTS (SELECT 1 FROM SIS.Item i WHERE i.CODIGO = 'FIN_ARQUIVO_MORTO');
+GO
+
+INSERT INTO SIS.Item_Acao (ID_ITEM, ID_ACAO)
+SELECT i.ID_ITEM, a.ID_ACAO
+FROM (VALUES (CAST('FIN_ARQUIVO_MORTO' AS VARCHAR(40)), CAST('VER' AS VARCHAR(20))), ('FIN_ARQUIVO_MORTO', 'EXPORTAR')) v (ITEM, ACAO)
+INNER JOIN SIS.Item i ON i.CODIGO = v.ITEM
+INNER JOIN SIS.Acao a ON a.CODIGO = v.ACAO
+WHERE NOT EXISTS (SELECT 1 FROM SIS.Item_Acao ia WHERE ia.ID_ITEM = i.ID_ITEM AND ia.ID_ACAO = a.ID_ACAO);
+GO
+
+INSERT INTO SIS.Item (ID_MODULO, ID_ITEM_PAI, CODIGO, NOME, TIPO, CAMINHO, ORDEM, EXCLUSIVO_GERAL, HABILITADO, TABELAS_DA_TELA)
+SELECT m.ID_MODULO, NULL, v.CODIGO, v.NOME, 'TELA', v.CAMINHO, v.ORDEM, 0, 0, 'FIN.Lancamento,FIN.Parcela'
+FROM (VALUES (CAST('FIN_PAGAR' AS VARCHAR(40)), CAST(N'Contas a pagar' AS NVARCHAR(80)), CAST('fin/lancamentos.html?tipo=P' AS VARCHAR(200)), CAST(10 AS SMALLINT)),
+             ('FIN_RECEBER', N'Contas a receber', 'fin/lancamentos.html?tipo=R', 20)) v (CODIGO, NOME, CAMINHO, ORDEM)
+INNER JOIN SIS.Modulo m ON m.CODIGO = 'FIN'
+WHERE NOT EXISTS (SELECT 1 FROM SIS.Item i WHERE i.CODIGO = v.CODIGO);
+GO
+
+INSERT INTO SIS.Item_Acao (ID_ITEM, ID_ACAO)
+SELECT i.ID_ITEM, a.ID_ACAO
+FROM (VALUES (CAST('FIN_PAGAR' AS VARCHAR(40))), ('FIN_RECEBER')) t (ITEM)
+CROSS JOIN (VALUES (CAST('VER' AS VARCHAR(20))), ('INCLUIR'), ('ALTERAR'), ('CANCELAR'), ('EXCLUIR'), ('EXPORTAR'), ('DESFAZER'), ('LANCAR_RETROATIVO')) v (ACAO)
+INNER JOIN SIS.Item i ON i.CODIGO = t.ITEM
+INNER JOIN SIS.Acao a ON a.CODIGO = v.ACAO
+WHERE NOT EXISTS (SELECT 1 FROM SIS.Item_Acao ia WHERE ia.ID_ITEM = i.ID_ITEM AND ia.ID_ACAO = a.ID_ACAO);
+GO
+
+-- Etapa 04f2c (P27): tabelas das telas de pagar e receber
+UPDATE i
+   SET i.TABELAS_DA_TELA = 'FIN.Lancamento,FIN.Parcela,FIN.Lancamento_Pendencia', i.DT_ALTERACAO = SYSDATETIME(), i.USUARIO_ALTERACAO = N'instalacao'
+FROM SIS.Item i
+WHERE i.CODIGO IN ('FIN_PAGAR', 'FIN_RECEBER')
+  AND i.TABELAS_DA_TELA <> 'FIN.Lancamento,FIN.Parcela,FIN.Lancamento_Pendencia';
+GO
+
+-- Tela Financeiro › Tipos de pendência
+INSERT INTO SIS.Item (ID_MODULO, ID_ITEM_PAI, CODIGO, NOME, TIPO, CAMINHO, ORDEM, EXCLUSIVO_GERAL, HABILITADO, TABELAS_DA_TELA)
+SELECT m.ID_MODULO, NULL, 'FIN_PENDENCIA_TIPO', N'Tipos de pendência', 'TELA', 'fin/pendencia-tipos.html', 80, 0, 0, 'FIN.Pendencia_Tipo'
+FROM SIS.Modulo m
+WHERE m.CODIGO = 'FIN'
+  AND NOT EXISTS (SELECT 1 FROM SIS.Item i WHERE i.CODIGO = 'FIN_PENDENCIA_TIPO');
+GO
+
+INSERT INTO SIS.Item_Acao (ID_ITEM, ID_ACAO)
+SELECT i.ID_ITEM, a.ID_ACAO
+FROM (VALUES (CAST('VER' AS VARCHAR(20))), ('INCLUIR'), ('ALTERAR'), ('EXCLUIR'), ('DESATIVAR'), ('EXPORTAR'), ('DESFAZER')) v (ACAO)
+INNER JOIN SIS.Item i ON i.CODIGO = 'FIN_PENDENCIA_TIPO'
+INNER JOIN SIS.Acao a ON a.CODIGO = v.ACAO
+WHERE NOT EXISTS (SELECT 1 FROM SIS.Item_Acao ia WHERE ia.ID_ITEM = i.ID_ITEM AND ia.ID_ACAO = a.ID_ACAO);
+GO
+
+-- Ação PENDENCIA nas telas de pagar e receber: quem tinha ALTERAR recebe, só quando a ação nasce
+DECLARE @NovosPendencia TABLE (ID_ITEM_ACAO INT NOT NULL, ID_ITEM INT NOT NULL);
+DECLARE @IdAlterar INT = (SELECT a.ID_ACAO FROM SIS.Acao a WHERE a.CODIGO = 'ALTERAR');
+
+INSERT INTO SIS.Item_Acao (ID_ITEM, ID_ACAO)
+OUTPUT inserted.ID_ITEM_ACAO, inserted.ID_ITEM INTO @NovosPendencia (ID_ITEM_ACAO, ID_ITEM)
+SELECT i.ID_ITEM, a.ID_ACAO
+FROM (VALUES (CAST('FIN_PAGAR' AS VARCHAR(40))), ('FIN_RECEBER')) v (ITEM)
+INNER JOIN SIS.Item i ON i.CODIGO = v.ITEM
+INNER JOIN SIS.Acao a ON a.CODIGO = 'PENDENCIA'
+WHERE NOT EXISTS (SELECT 1 FROM SIS.Item_Acao ia WHERE ia.ID_ITEM = i.ID_ITEM AND ia.ID_ACAO = a.ID_ACAO);
+
+INSERT INTO SIS.Perfil_Permissao (ID_PERFIL, ID_ITEM_ACAO, USUARIO_CRIACAO)
+SELECT pp.ID_PERFIL, n.ID_ITEM_ACAO, N'instalacao'
+FROM @NovosPendencia n
+INNER JOIN SIS.Item_Acao ia ON ia.ID_ITEM = n.ID_ITEM AND ia.ID_ACAO = @IdAlterar
+INNER JOIN SIS.Perfil_Permissao pp ON pp.ID_ITEM_ACAO = ia.ID_ITEM_ACAO
+WHERE NOT EXISTS (SELECT 1 FROM SIS.Perfil_Permissao x WHERE x.ID_PERFIL = pp.ID_PERFIL AND x.ID_ITEM_ACAO = n.ID_ITEM_ACAO);
+
+INSERT INTO SIS.Usuario_Permissao (ID_USUARIO, ID_ITEM_ACAO, TIPO, USUARIO_CRIACAO)
+SELECT up.ID_USUARIO, n.ID_ITEM_ACAO, up.TIPO, N'instalacao'
+FROM @NovosPendencia n
+INNER JOIN SIS.Item_Acao ia ON ia.ID_ITEM = n.ID_ITEM AND ia.ID_ACAO = @IdAlterar
+INNER JOIN SIS.Usuario_Permissao up ON up.ID_ITEM_ACAO = ia.ID_ITEM_ACAO
+WHERE NOT EXISTS (SELECT 1 FROM SIS.Usuario_Permissao x WHERE x.ID_USUARIO = up.ID_USUARIO AND x.ID_ITEM_ACAO = n.ID_ITEM_ACAO);
+GO
+
+-- Etapa 04g: baixa e estorno nas telas de pagar e receber
+UPDATE i
+   SET i.TABELAS_DA_TELA = 'FIN.Lancamento,FIN.Parcela,FIN.Lancamento_Pendencia,FIN.Baixa', i.DT_ALTERACAO = SYSDATETIME(), i.USUARIO_ALTERACAO = N'instalacao'
+FROM SIS.Item i
+WHERE i.CODIGO IN ('FIN_PAGAR', 'FIN_RECEBER')
+  AND i.TABELAS_DA_TELA <> 'FIN.Lancamento,FIN.Parcela,FIN.Lancamento_Pendencia,FIN.Baixa';
+GO
+
+-- BAIXAR e ESTORNAR: quem tinha ALTERAR recebe, só quando a ação nasce na tela
+DECLARE @NovosBaixa TABLE (ID_ITEM_ACAO INT NOT NULL, ID_ITEM INT NOT NULL, ACAO VARCHAR(20) NOT NULL);
+DECLARE @IdAlterar INT = (SELECT a.ID_ACAO FROM SIS.Acao a WHERE a.CODIGO = 'ALTERAR');
+
+INSERT INTO SIS.Item_Acao (ID_ITEM, ID_ACAO)
+OUTPUT inserted.ID_ITEM_ACAO, inserted.ID_ITEM, '' INTO @NovosBaixa (ID_ITEM_ACAO, ID_ITEM, ACAO)
+SELECT i.ID_ITEM, a.ID_ACAO
+FROM (VALUES (CAST('FIN_PAGAR' AS VARCHAR(40))), ('FIN_RECEBER')) t (ITEM)
+CROSS JOIN (VALUES (CAST('BAIXAR' AS VARCHAR(20))), ('ESTORNAR')) v (ACAO)
+INNER JOIN SIS.Item i ON i.CODIGO = t.ITEM
+INNER JOIN SIS.Acao a ON a.CODIGO = v.ACAO
+WHERE NOT EXISTS (SELECT 1 FROM SIS.Item_Acao ia WHERE ia.ID_ITEM = i.ID_ITEM AND ia.ID_ACAO = a.ID_ACAO);
+
+INSERT INTO SIS.Perfil_Permissao (ID_PERFIL, ID_ITEM_ACAO, USUARIO_CRIACAO)
+SELECT DISTINCT pp.ID_PERFIL, n.ID_ITEM_ACAO, N'instalacao'
+FROM @NovosBaixa n
+INNER JOIN SIS.Item_Acao ia ON ia.ID_ITEM = n.ID_ITEM AND ia.ID_ACAO = @IdAlterar
+INNER JOIN SIS.Perfil_Permissao pp ON pp.ID_ITEM_ACAO = ia.ID_ITEM_ACAO
+WHERE NOT EXISTS (SELECT 1 FROM SIS.Perfil_Permissao x WHERE x.ID_PERFIL = pp.ID_PERFIL AND x.ID_ITEM_ACAO = n.ID_ITEM_ACAO);
+
+INSERT INTO SIS.Usuario_Permissao (ID_USUARIO, ID_ITEM_ACAO, TIPO, USUARIO_CRIACAO)
+SELECT DISTINCT up.ID_USUARIO, n.ID_ITEM_ACAO, up.TIPO, N'instalacao'
+FROM @NovosBaixa n
+INNER JOIN SIS.Item_Acao ia ON ia.ID_ITEM = n.ID_ITEM AND ia.ID_ACAO = @IdAlterar
+INNER JOIN SIS.Usuario_Permissao up ON up.ID_ITEM_ACAO = ia.ID_ITEM_ACAO
+WHERE NOT EXISTS (SELECT 1 FROM SIS.Usuario_Permissao x WHERE x.ID_USUARIO = up.ID_USUARIO AND x.ID_ITEM_ACAO = n.ID_ITEM_ACAO);
+GO
+
+-- LIBERAR_PENDENCIA e DESCONTO_LIMITE: nascem sem ninguém
+INSERT INTO SIS.Item_Acao (ID_ITEM, ID_ACAO)
+SELECT i.ID_ITEM, a.ID_ACAO
+FROM (VALUES (CAST('FIN_PAGAR' AS VARCHAR(40))), ('FIN_RECEBER')) t (ITEM)
+CROSS JOIN (VALUES (CAST('LIBERAR_PENDENCIA' AS VARCHAR(20))), ('DESCONTO_LIMITE')) v (ACAO)
+INNER JOIN SIS.Item i ON i.CODIGO = t.ITEM
+INNER JOIN SIS.Acao a ON a.CODIGO = v.ACAO
+WHERE NOT EXISTS (SELECT 1 FROM SIS.Item_Acao ia WHERE ia.ID_ITEM = i.ID_ITEM AND ia.ID_ACAO = a.ID_ACAO);
+GO
+
+-- 04g2: telas do módulo Bancos
+INSERT INTO SIS.Item (ID_MODULO, ID_ITEM_PAI, CODIGO, NOME, TIPO, CAMINHO, ORDEM, EXCLUSIVO_GERAL, HABILITADO, TABELAS_DA_TELA)
+SELECT m.ID_MODULO, NULL, v.CODIGO, v.NOME, 'TELA', v.CAMINHO, v.ORDEM, 0, 0, v.TABELAS
+FROM (VALUES (CAST('BANCO_TRANSFERENCIA' AS VARCHAR(40)), CAST(N'Transferências' AS NVARCHAR(80)), CAST('banco/transferencias.html' AS VARCHAR(200)), CAST(30 AS SMALLINT), CAST('FIN.Transferencia,BANCO.Movimento' AS VARCHAR(400))),
+             ('BANCO_EXTRATO', N'Extrato e saldos',    'banco/extrato.html', 40, 'BANCO.Movimento'),
+             ('BANCO_CAIXA',   N'Fechamento de caixa', 'banco/caixa.html',   50, 'BANCO.Caixa_Fechamento')) v (CODIGO, NOME, CAMINHO, ORDEM, TABELAS)
+INNER JOIN SIS.Modulo m ON m.CODIGO = 'BANCO'
+WHERE NOT EXISTS (SELECT 1 FROM SIS.Item i WHERE i.CODIGO = v.CODIGO);
+GO
+
+DECLARE @NovosBanco TABLE (ID_ITEM_ACAO INT NOT NULL, ITEM VARCHAR(40) NULL, ACAO VARCHAR(20) NULL);
+DECLARE @IdAlterarPagar INT = (SELECT ia.ID_ITEM_ACAO FROM SIS.Item_Acao ia
+                               INNER JOIN SIS.Item i ON i.ID_ITEM = ia.ID_ITEM AND i.CODIGO = 'FIN_PAGAR'
+                               INNER JOIN SIS.Acao a ON a.ID_ACAO = ia.ID_ACAO AND a.CODIGO = 'ALTERAR');
+
+INSERT INTO SIS.Item_Acao (ID_ITEM, ID_ACAO)
+OUTPUT inserted.ID_ITEM_ACAO, NULL, NULL INTO @NovosBanco (ID_ITEM_ACAO, ITEM, ACAO)
+SELECT i.ID_ITEM, a.ID_ACAO
+FROM (VALUES (CAST('BANCO_TRANSFERENCIA' AS VARCHAR(40)), CAST('VER' AS VARCHAR(20))), ('BANCO_TRANSFERENCIA', 'INCLUIR'),
+             ('BANCO_TRANSFERENCIA', 'ESTORNAR'), ('BANCO_TRANSFERENCIA', 'EXPORTAR'), ('BANCO_TRANSFERENCIA', 'LANCAR_RETROATIVO'),
+             ('BANCO_EXTRATO', 'VER'), ('BANCO_EXTRATO', 'EXPORTAR'),
+             ('BANCO_CAIXA', 'VER'), ('BANCO_CAIXA', 'INCLUIR'), ('BANCO_CAIXA', 'EXPORTAR'), ('BANCO_CAIXA', 'REABRIR'),
+             ('BANCO_CAIXA', 'AJUSTE_CAIXA')) v (ITEM, ACAO)
+INNER JOIN SIS.Item i ON i.CODIGO = v.ITEM
+INNER JOIN SIS.Acao a ON a.CODIGO = v.ACAO
+WHERE NOT EXISTS (SELECT 1 FROM SIS.Item_Acao ia WHERE ia.ID_ITEM = i.ID_ITEM AND ia.ID_ACAO = a.ID_ACAO);
+
+UPDATE n SET n.ITEM = i.CODIGO, n.ACAO = a.CODIGO
+FROM @NovosBanco n
+INNER JOIN SIS.Item_Acao ia ON ia.ID_ITEM_ACAO = n.ID_ITEM_ACAO
+INNER JOIN SIS.Item i ON i.ID_ITEM = ia.ID_ITEM
+INNER JOIN SIS.Acao a ON a.ID_ACAO = ia.ID_ACAO;
+
+DELETE FROM @NovosBanco WHERE ACAO IN ('LANCAR_RETROATIVO', 'REABRIR', 'AJUSTE_CAIXA');
+
+INSERT INTO SIS.Perfil_Permissao (ID_PERFIL, ID_ITEM_ACAO, USUARIO_CRIACAO)
+SELECT pp.ID_PERFIL, n.ID_ITEM_ACAO, N'instalacao'
+FROM @NovosBanco n
+INNER JOIN SIS.Perfil_Permissao pp ON pp.ID_ITEM_ACAO = @IdAlterarPagar
+WHERE NOT EXISTS (SELECT 1 FROM SIS.Perfil_Permissao x WHERE x.ID_PERFIL = pp.ID_PERFIL AND x.ID_ITEM_ACAO = n.ID_ITEM_ACAO);
+
+INSERT INTO SIS.Usuario_Permissao (ID_USUARIO, ID_ITEM_ACAO, TIPO, USUARIO_CRIACAO)
+SELECT up.ID_USUARIO, n.ID_ITEM_ACAO, up.TIPO, N'instalacao'
+FROM @NovosBanco n
+INNER JOIN SIS.Usuario_Permissao up ON up.ID_ITEM_ACAO = @IdAlterarPagar
+WHERE NOT EXISTS (SELECT 1 FROM SIS.Usuario_Permissao x WHERE x.ID_USUARIO = up.ID_USUARIO AND x.ID_ITEM_ACAO = n.ID_ITEM_ACAO);
+GO
+
+-- 04h1: tela inicial = Agenda financeira (P03, P04)
+INSERT INTO SIS.Item (ID_MODULO, ID_ITEM_PAI, CODIGO, NOME, TIPO, CAMINHO, ORDEM, EXCLUSIVO_GERAL, HABILITADO, TABELAS_DA_TELA)
+SELECT m.ID_MODULO, NULL, 'FIN_AGENDA', N'Agenda financeira', 'TELA', 'index.html', 5, 0, 0, ''
+FROM SIS.Modulo m
+WHERE m.CODIGO = 'FIN'
+  AND NOT EXISTS (SELECT 1 FROM SIS.Item i WHERE i.CODIGO = 'FIN_AGENDA');
+GO
+
+DECLARE @NovosAgenda TABLE (ID_ITEM_ACAO INT NOT NULL, ACAO VARCHAR(20) NULL);
+
+INSERT INTO SIS.Item_Acao (ID_ITEM, ID_ACAO)
+OUTPUT inserted.ID_ITEM_ACAO, NULL INTO @NovosAgenda (ID_ITEM_ACAO, ACAO)
+SELECT i.ID_ITEM, a.ID_ACAO
+FROM (VALUES (CAST('VER' AS VARCHAR(20))), ('EXPORTAR'), ('VER_TOTAIS')) v (ACAO)
+INNER JOIN SIS.Item i ON i.CODIGO = 'FIN_AGENDA'
+INNER JOIN SIS.Acao a ON a.CODIGO = v.ACAO
+WHERE NOT EXISTS (SELECT 1 FROM SIS.Item_Acao ia WHERE ia.ID_ITEM = i.ID_ITEM AND ia.ID_ACAO = a.ID_ACAO);
+
+UPDATE n SET n.ACAO = a.CODIGO
+FROM @NovosAgenda n
+INNER JOIN SIS.Item_Acao ia ON ia.ID_ITEM_ACAO = n.ID_ITEM_ACAO
+INNER JOIN SIS.Acao a ON a.ID_ACAO = ia.ID_ACAO;
+
+-- VER e EXPORTAR: para quem já tinha a mesma ação em Contas a pagar ou a receber (só quando nascem)
+INSERT INTO SIS.Perfil_Permissao (ID_PERFIL, ID_ITEM_ACAO, USUARIO_CRIACAO)
+SELECT DISTINCT pp.ID_PERFIL, n.ID_ITEM_ACAO, N'instalacao'
+FROM @NovosAgenda n
+INNER JOIN SIS.Acao a ON a.CODIGO = n.ACAO
+INNER JOIN SIS.Item_Acao iaf ON iaf.ID_ACAO = a.ID_ACAO
+INNER JOIN SIS.Item i ON i.ID_ITEM = iaf.ID_ITEM AND i.CODIGO IN ('FIN_PAGAR', 'FIN_RECEBER')
+INNER JOIN SIS.Perfil_Permissao pp ON pp.ID_ITEM_ACAO = iaf.ID_ITEM_ACAO
+WHERE n.ACAO IN ('VER', 'EXPORTAR')
+  AND NOT EXISTS (SELECT 1 FROM SIS.Perfil_Permissao x WHERE x.ID_PERFIL = pp.ID_PERFIL AND x.ID_ITEM_ACAO = n.ID_ITEM_ACAO);
+
+INSERT INTO SIS.Usuario_Permissao (ID_USUARIO, ID_ITEM_ACAO, TIPO, USUARIO_CRIACAO)
+SELECT up.ID_USUARIO, n.ID_ITEM_ACAO, 'C', N'instalacao'
+FROM @NovosAgenda n
+INNER JOIN SIS.Acao a ON a.CODIGO = n.ACAO
+INNER JOIN SIS.Item_Acao iaf ON iaf.ID_ACAO = a.ID_ACAO
+INNER JOIN SIS.Item i ON i.ID_ITEM = iaf.ID_ITEM AND i.CODIGO IN ('FIN_PAGAR', 'FIN_RECEBER')
+INNER JOIN SIS.Usuario_Permissao up ON up.ID_ITEM_ACAO = iaf.ID_ITEM_ACAO AND up.TIPO = 'C'
+WHERE n.ACAO IN ('VER', 'EXPORTAR')
+  AND NOT EXISTS (SELECT 1 FROM SIS.Usuario_Permissao x WHERE x.ID_USUARIO = up.ID_USUARIO AND x.ID_ITEM_ACAO = n.ID_ITEM_ACAO)
+GROUP BY up.ID_USUARIO, n.ID_ITEM_ACAO;
+GO
+
+-- 04i1: conciliação pelo OFX
+INSERT INTO SIS.Item (ID_MODULO, ID_ITEM_PAI, CODIGO, NOME, TIPO, CAMINHO, ORDEM, EXCLUSIVO_GERAL, HABILITADO, TABELAS_DA_TELA)
+SELECT m.ID_MODULO, NULL, 'BANCO_CONCILIACAO', N'Conciliação', 'TELA', 'banco/conciliacao.html', 60, 0, 0,
+       'BANCO.Extrato_Arquivo,BANCO.Extrato_Linha,BANCO.Movimento'
+FROM SIS.Modulo m
+WHERE m.CODIGO = 'BANCO'
+  AND NOT EXISTS (SELECT 1 FROM SIS.Item i WHERE i.CODIGO = 'BANCO_CONCILIACAO');
+GO
+
+DECLARE @NovosConc TABLE (ID_ITEM_ACAO INT NOT NULL);
+DECLARE @IdAlterarPagar INT = (SELECT ia.ID_ITEM_ACAO FROM SIS.Item_Acao ia
+                               INNER JOIN SIS.Item i ON i.ID_ITEM = ia.ID_ITEM AND i.CODIGO = 'FIN_PAGAR'
+                               INNER JOIN SIS.Acao a ON a.ID_ACAO = ia.ID_ACAO AND a.CODIGO = 'ALTERAR');
+
+INSERT INTO SIS.Item_Acao (ID_ITEM, ID_ACAO)
+OUTPUT inserted.ID_ITEM_ACAO INTO @NovosConc (ID_ITEM_ACAO)
+SELECT i.ID_ITEM, a.ID_ACAO
+FROM (VALUES (CAST('VER' AS VARCHAR(20))), ('IMPORTAR'), ('ALTERAR'), ('INCLUIR'), ('EXCLUIR'), ('EXPORTAR')) v (ACAO)
+INNER JOIN SIS.Item i ON i.CODIGO = 'BANCO_CONCILIACAO'
+INNER JOIN SIS.Acao a ON a.CODIGO = v.ACAO
+WHERE NOT EXISTS (SELECT 1 FROM SIS.Item_Acao ia WHERE ia.ID_ITEM = i.ID_ITEM AND ia.ID_ACAO = a.ID_ACAO);
+
+INSERT INTO SIS.Perfil_Permissao (ID_PERFIL, ID_ITEM_ACAO, USUARIO_CRIACAO)
+SELECT pp.ID_PERFIL, n.ID_ITEM_ACAO, N'instalacao'
+FROM @NovosConc n
+INNER JOIN SIS.Perfil_Permissao pp ON pp.ID_ITEM_ACAO = @IdAlterarPagar
+WHERE NOT EXISTS (SELECT 1 FROM SIS.Perfil_Permissao x WHERE x.ID_PERFIL = pp.ID_PERFIL AND x.ID_ITEM_ACAO = n.ID_ITEM_ACAO);
+
+INSERT INTO SIS.Usuario_Permissao (ID_USUARIO, ID_ITEM_ACAO, TIPO, USUARIO_CRIACAO)
+SELECT up.ID_USUARIO, n.ID_ITEM_ACAO, up.TIPO, N'instalacao'
+FROM @NovosConc n
+INNER JOIN SIS.Usuario_Permissao up ON up.ID_ITEM_ACAO = @IdAlterarPagar
+WHERE NOT EXISTS (SELECT 1 FROM SIS.Usuario_Permissao x WHERE x.ID_USUARIO = up.ID_USUARIO AND x.ID_ITEM_ACAO = n.ID_ITEM_ACAO);
+GO
+
+-- 04i4b: regras de classificação na tela da conciliação
+UPDATE SIS.Item
+   SET TABELAS_DA_TELA = 'BANCO.Extrato_Arquivo,BANCO.Extrato_Linha,BANCO.Movimento,BANCO.Regra_Classificacao'
+WHERE CODIGO = 'BANCO_CONCILIACAO'
+  AND TABELAS_DA_TELA <> 'BANCO.Extrato_Arquivo,BANCO.Extrato_Linha,BANCO.Movimento,BANCO.Regra_Classificacao';
+GO
+
+-- P02a: Ocorrências mensais
+INSERT INTO SIS.Item (ID_MODULO, ID_ITEM_PAI, CODIGO, NOME, TIPO, CAMINHO, ORDEM, EXCLUSIVO_GERAL, HABILITADO, TABELAS_DA_TELA)
+SELECT m.ID_MODULO, NULL, 'FIN_OCORRENCIA', N'Ocorrências mensais', 'TELA', 'fin/ocorrencias.html', 30, 0, 0, 'FIN.Ocorrencia'
+FROM SIS.Modulo m
+WHERE m.CODIGO = 'FIN'
+  AND NOT EXISTS (SELECT 1 FROM SIS.Item i WHERE i.CODIGO = 'FIN_OCORRENCIA');
+
+INSERT INTO SIS.Item_Acao (ID_ITEM, ID_ACAO)
+SELECT i.ID_ITEM, a.ID_ACAO
+FROM (VALUES (CAST('VER' AS VARCHAR(20))), ('INCLUIR'), ('ALTERAR'), ('DESATIVAR'), ('EXPORTAR'), ('DESFAZER'), ('GERAR')) v (ACAO)
+INNER JOIN SIS.Item i ON i.CODIGO = 'FIN_OCORRENCIA'
+INNER JOIN SIS.Acao a ON a.CODIGO = v.ACAO
+WHERE NOT EXISTS (SELECT 1 FROM SIS.Item_Acao ia WHERE ia.ID_ITEM = i.ID_ITEM AND ia.ID_ACAO = a.ID_ACAO);
+GO
+
+-- P33a2: Reajuste das parcelas de venda
+INSERT INTO SIS.Item (ID_MODULO, ID_ITEM_PAI, CODIGO, NOME, TIPO, CAMINHO, ORDEM, EXCLUSIVO_GERAL, HABILITADO, TABELAS_DA_TELA)
+SELECT m.ID_MODULO, NULL, 'FIN_REAJUSTE', N'Reajuste das parcelas de venda', 'TELA', 'fin/reajuste.html', 35, 0, 0, 'FIN.Reajuste,FIN.Parcela_Reajuste'
+FROM SIS.Modulo m
+WHERE m.CODIGO = 'FIN'
+  AND NOT EXISTS (SELECT 1 FROM SIS.Item i WHERE i.CODIGO = 'FIN_REAJUSTE');
+
+INSERT INTO SIS.Item_Acao (ID_ITEM, ID_ACAO)
+SELECT i.ID_ITEM, a.ID_ACAO
+FROM (VALUES (CAST('VER' AS VARCHAR(20))), ('GERAR'), ('DESFAZER'), ('EXPORTAR')) v (ACAO)
+INNER JOIN SIS.Item i ON i.CODIGO = 'FIN_REAJUSTE'
+INNER JOIN SIS.Acao a ON a.CODIGO = v.ACAO
+WHERE NOT EXISTS (SELECT 1 FROM SIS.Item_Acao ia WHERE ia.ID_ITEM = i.ID_ITEM AND ia.ID_ACAO = a.ID_ACAO);
+GO
+
+-- P33b1: Livro caixa contábil
+INSERT INTO SIS.Item (ID_MODULO, ID_ITEM_PAI, CODIGO, NOME, TIPO, CAMINHO, ORDEM, EXCLUSIVO_GERAL, HABILITADO, TABELAS_DA_TELA)
+SELECT m.ID_MODULO, NULL, 'FIN_LIVRO_CAIXA', N'Livro caixa contábil', 'TELA', 'fin/livro-caixa.html', 36, 0, 0, 'FIN.Livro_Abertura,FIN.Livro_Entrega'
+FROM SIS.Modulo m
+WHERE m.CODIGO = 'FIN'
+  AND NOT EXISTS (SELECT 1 FROM SIS.Item i WHERE i.CODIGO = 'FIN_LIVRO_CAIXA');
+
+INSERT INTO SIS.Item_Acao (ID_ITEM, ID_ACAO)
+SELECT i.ID_ITEM, a.ID_ACAO
+FROM (VALUES (CAST('VER' AS VARCHAR(20))), ('EXPORTAR'), ('ENVIAR'), ('CANCELAR'), ('ALTERAR')) v (ACAO)
+INNER JOIN SIS.Item i ON i.CODIGO = 'FIN_LIVRO_CAIXA'
+INNER JOIN SIS.Acao a ON a.CODIGO = v.ACAO
+WHERE NOT EXISTS (SELECT 1 FROM SIS.Item_Acao ia WHERE ia.ID_ITEM = i.ID_ITEM AND ia.ID_ACAO = a.ID_ACAO);
+GO
+
+UPDATE SIS.Item SET TABELAS_DA_TELA = 'FIN.Livro_Abertura,FIN.Livro_Entrega'
+WHERE CODIGO = 'FIN_LIVRO_CAIXA' AND TABELAS_DA_TELA = 'FIN.Livro_Abertura';
 GO
 
 -- =============================================================================

@@ -61,6 +61,8 @@
     v2.1 (06/12/2026) - P33b2: ações ENVIAR (registrar/enviar a entrega) e
                         CANCELAR (cancelar registro de entrega) em
                         FIN_LIVRO_CAIXA; FIN.Livro_Entrega nas tabelas da tela.
+    v2.2 (06/12/2026) - P33b3: ação ALTERAR em FIN_LIVRO_CAIXA (saldos de
+                        abertura do livro).
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -370,7 +372,7 @@ WHERE m.CODIGO = 'FIN'
 
 INSERT INTO SIS.Item_Acao (ID_ITEM, ID_ACAO)
 SELECT i.ID_ITEM, a.ID_ACAO
-FROM (VALUES (CAST('VER' AS VARCHAR(20))), ('EXPORTAR'), ('ENVIAR'), ('CANCELAR')) v (ACAO)
+FROM (VALUES (CAST('VER' AS VARCHAR(20))), ('EXPORTAR'), ('ENVIAR'), ('CANCELAR'), ('ALTERAR')) v (ACAO)
 INNER JOIN SIS.Item i ON i.CODIGO = 'FIN_LIVRO_CAIXA'
 INNER JOIN SIS.Acao a ON a.CODIGO = v.ACAO
 WHERE NOT EXISTS (SELECT 1 FROM SIS.Item_Acao ia WHERE ia.ID_ITEM = i.ID_ITEM AND ia.ID_ACAO = a.ID_ACAO);
