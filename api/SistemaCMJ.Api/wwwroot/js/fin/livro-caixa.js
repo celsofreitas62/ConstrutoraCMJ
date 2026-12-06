@@ -2,7 +2,7 @@
    SistemaCMJ - js/fin/livro-caixa.js
    Autor     : Celso de Freitas
    Refatorado: Claude
-   Criação   : 06/12/2026 (P33b4-1; P33b4-2: abas Resumo e Saldos de abertura)
+   Criação   : 06/12/2026 (P33b4-1; P33b4-2: abas Resumo e Saldos de abertura; P33b4-3: aba Entregas)
    Descrição : Financeiro › Livro caixa contábil (FIN_LIVRO_CAIXA), pedido da
                Renata (P33b). Aba Livro: empresa e período (padrão: mês
                anterior), linhas com o saldo da empresa (ou da conta, com uma
@@ -16,6 +16,10 @@
                conferência do saldo final com o do sistema e o do último OFX
                (diferença destacada). Aba Saldos de abertura: lista, incluir,
                alterar e excluir (ALTERAR), com o histórico da tabela.
+               Aba Entregas: lista (desatualizadas em destaque), registrar ou
+               enviar ao contador o livro mostrado (ENVIAR; EMAIL ou MANUAL),
+               entregar de novo, cancelar com motivo (CANCELAR) e baixar a
+               planilha entregue (anexos LIVRO_CAIXA da entrega).
    ========================================================================== */
 'use strict';
 
@@ -32,6 +36,8 @@ document.addEventListener('DOMContentLoaded', async () => {
   let resumo = [];
   let carregado = null; // filtros da última busca { idEmpresa, de, ate }
   let aberturas = null;  // carregadas ao abrir a aba
+  let entregas = null;   // carregadas ao abrir a aba
+  let entregasEmpresa = null;
   let modoAtual = '';
 
   // ------------------------------------------------------------- abas
@@ -48,10 +54,12 @@ document.addEventListener('DOMContentLoaded', async () => {
     $('filtros').hidden = deAbertura;
     $('aviso-modo').hidden = deAbertura || !$('aviso-modo').textContent;
     if (deAbertura && !aberturas) carregarAberturas();
+    if (aba.id === 'aba-entregas' && (!entregas || entregasEmpresa !== ($('empresa').value || ''))) carregarEntregas();
     history.replaceState(null, '', '#' + aba.id.substring(4));
   }
   abas.forEach((a) => a.addEventListener('click', () => abrirAba(a)));
   $('botao-abertura-incluir').hidden = !acoes.has('ALTERAR');
+  $('botao-entregar').hidden = !acoes.has('ENVIAR');
 
   $('botao-planilha').hidden = !acoes.has('EXPORTAR');
 
@@ -118,6 +126,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     $('legenda-modo').textContent = modo ? 'Modo ' + modo : '';
     desenhar();
     desenharResumo();
+    if (abaAtiva().id === 'aba-entregas') await carregarEntregas();
+    else if (entregas && entregasEmpresa !== (q.idEmpresa || '')) entregas = null;
   }
 
   // ------------------------------------------------------------- desenho
@@ -470,6 +480,254 @@ document.addEventListener('DOMContentLoaded', async () => {
     hist.carregar();
   }
 
+  // ------------------------------------------------------------- aba Entregas
+  const FORMA = { EMAIL: 'Enviada pelo sistema (e-mail)', MANUAL: 'Entregue por fora' };
+  const EMAIL_SIT = { PENDENTE: 'e-mail na fila', PROCESSANDO: 'e-mail sendo enviado', ENVIADO: 'e-mail enviado', ERRO: 'e-mail com erro', CANCELADO: 'e-mail cancelado' };
+  async function carregarEntregas() {
+    entregasEmpresa = $('empresa').value || '';
+    const r = await Api.get('/api/fin/livro-caixa/entregas', { idEmpresa: entregasEmpresa, meses: 24 });
+    if (!(await Mensagens.tratar(r))) return;
+    entregas = r.dados || [];
+    desenharEntregas();
+  }
+  function desenharEntregas() {
+    const corpo = $('entregas-linhas');
+    corpo.replaceChildren();
+    if (!entregas.length) {
+      const tr = Util.el('tr');
+      const td = celula('vazio', 'Nenhuma entrega do livro nos últimos 24 meses' + (entregasEmpresa ? ' para esta empresa.' : '.'));
+      td.colSpan = 8;
+      tr.append(td);
+      corpo.append(tr);
+    }
+    const desat = entregas.filter((e) => verdade(e.DESATUALIZADA));
+    $('aviso-desatualizadas').textContent = desat.length === 1
+      ? '1 entrega está desatualizada: o livro do período mudou depois de entregue. Confira e entregue de novo.'
+      : desat.length + ' entregas estão desatualizadas: o livro do período mudou depois de entregue. Confira e entregue de novo.';
+    $('aviso-desatualizadas').hidden = !desat.length;
+    for (const e of entregas) {
+      const cancelada = e.SITUACAO === 'CANCELADA';
+      const tr = Util.el('tr', cancelada ? 'linha-estornada' : null);
+      const per = Util.el('td');
+      per.append(Util.el('div', 'forte', Util.data(e.DT_DE) + ' a ' + Util.data(e.DT_ATE)), Util.el('span', 'sub', e.EMPRESA + ' · modo ' + e.MODO + ' · ' + (e.QTD_LINHAS ?? 0) + ' linhas'));
+      const como = Util.el('td');
+      como.append(Util.el('div', null, FORMA[e.FORMA] || e.FORMA));
+      const para = [e.DESTINATARIO, e.EMAIL_DESTINO].filter(Boolean).join(' · ');
+      if (para) como.append(Util.el('span', 'sub', para));
+      if (e.FORMA === 'EMAIL' && e.SITUACAO_EMAIL) como.append(Util.el('span', 'sub' + (e.SITUACAO_EMAIL === 'ERRO' ? ' valor-negativo' : ''), EMAIL_SIT[e.SITUACAO_EMAIL] || e.SITUACAO_EMAIL));
+      if (e.OBSERVACAO) como.append(Util.el('span', 'sub', e.OBSERVACAO));
+      const quando = celula(null, Util.dataHora(e.DT_HORA_ENTREGA));
+      quando.append(Util.el('span', 'sub', e.ENVIADO_POR || ''));
+      const sit = Util.el('td');
+      if (cancelada) {
+        sit.append(Util.el('span', 'situacao situacao-inativo', 'Cancelada'));
+        sit.append(Util.el('span', 'sub', (e.MOTIVO_CANCELAMENTO || '') + ' – ' + (e.USUARIO_CANCELAMENTO || '') + ', ' + Util.dataHora(e.DT_CANCELAMENTO)));
+      } else if (verdade(e.DESATUALIZADA)) {
+        sit.append(Util.el('span', 'situacao situacao-pendente', 'Desatualizada'));
+        sit.append(Util.el('span', 'sub', 'Hoje: ' + (e.QTD_LINHAS_ATUAL ?? 0) + ' linhas, saldo final ' + Util.moeda(e.SALDO_FINAL_ATUAL)));
+      } else {
+        sit.append(Util.el('span', 'situacao situacao-ativo', 'Entregue'));
+      }
+      const botoes = Util.el('td', 'nao-imprimir');
+      const grupo = Util.el('div', 'grupo-botoes');
+      if (e.ID_ANEXO) {
+        const b = Util.el('button', 'botao', 'Baixar');
+        b.type = 'button';
+        b.dataset.dica = 'Baixa a planilha exatamente como foi entregue (um arquivo por empresa, quando a entrega tiver mais de um).';
+        b.addEventListener('click', () => baixarEntregue(e, b));
+        grupo.append(b);
+      }
+      if (!cancelada && verdade(e.DESATUALIZADA) && acoes.has('ENVIAR')) {
+        const b = Util.el('button', 'botao', 'Entregar de novo');
+        b.type = 'button';
+        b.dataset.dica = 'Abre a entrega do mesmo período e empresa, com o livro como está hoje.';
+        b.addEventListener('click', async () => {
+          $('empresa').value = e.ID_EMPRESA ? String(e.ID_EMPRESA) : '';
+          $('de').value = Util.dataIso(e.DT_DE);
+          $('ate').value = Util.dataIso(e.DT_ATE);
+          acertarMes();
+          await carregar();
+          if (carregado) abrirEntrega(e);
+        });
+        grupo.append(b);
+      }
+      if (!cancelada && acoes.has('CANCELAR')) {
+        const b = Util.el('button', 'botao botao-perigo', 'Cancelar');
+        b.type = 'button';
+        b.dataset.dica = 'Cancela este registro de entrega (feito por engano). Pede o motivo. Nada é apagado; o e-mail já enviado não volta.';
+        b.addEventListener('click', () => cancelarEntrega(e));
+        grupo.append(b);
+      }
+      botoes.append(grupo);
+      tr.append(per, celula('numero', Util.moeda(e.ENTRADAS)), celula('numero', Util.moeda(e.SAIDAS)),
+        celula('numero forte' + (Number(e.SALDO_FINAL) < 0 ? ' valor-negativo' : ''), Util.moeda(e.SALDO_FINAL)), como, quando, sit, botoes);
+      corpo.append(tr);
+    }
+  }
+
+  async function baixarArquivo(idAnexo, nomePadrao) {
+    let resposta = null;
+    try {
+      resposta = await fetch('/api/sis/anexos/' + encodeURIComponent(idAnexo) + '/arquivo?item=FIN_LIVRO_CAIXA',
+        { credentials: 'same-origin', headers: { 'X-CMJ': '1', 'X-Tela': document.body.dataset.tela || '' } });
+    } catch { resposta = null; }
+    const tipo = resposta ? (resposta.headers.get('Content-Type') || '') : '';
+    if (!resposta || !resposta.ok || tipo.includes('application/json')) {
+      let json = null;
+      try { json = resposta ? await resposta.json() : null; } catch { /* sem JSON */ }
+      await Mensagens.tratar(json || { sucesso: false, tipo: 'ERRO', mensagem: 'Não foi possível baixar o arquivo.' });
+      return false;
+    }
+    const disp = resposta.headers.get('Content-Disposition') || '';
+    const m = /filename\*=UTF-8''([^;]+)/i.exec(disp) || /filename="?([^";]+)"?/i.exec(disp);
+    const url = URL.createObjectURL(await resposta.blob());
+    const link = Util.el('a');
+    link.href = url;
+    link.download = m ? decodeURIComponent(m[1]) : nomePadrao;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+    return true;
+  }
+  async function baixarEntregue(e, botao) {
+    botao.disabled = true;
+    const r = await Api.get('/api/sis/anexos', { item: 'FIN_LIVRO_CAIXA', tabela: 'FIN.Livro_Entrega', idRegistro: e.ID_LIVRO_ENTREGA });
+    let ids = [{ ID_ANEXO: e.ID_ANEXO, NOME_ORIGINAL: e.NOME_ARQUIVO }];
+    if (r.sucesso && (r.dados || []).length) ids = r.dados;
+    let ok = 0;
+    for (const a of ids) if (await baixarArquivo(a.ID_ANEXO, a.NOME_ORIGINAL || e.NOME_ARQUIVO || 'Livro_caixa.xlsx')) ok++;
+    botao.disabled = false;
+    if (ok) Mensagens.sucesso(ok === 1 ? 'Planilha entregue baixada.' : ok + ' planilhas entregues baixadas.');
+  }
+
+  async function cancelarEntrega(e) {
+    const motivo = await Mensagens.pedirTexto('Cancelar a entrega?', 'Cancela o registro da entrega do livro de ' + Util.data(e.DT_DE) + ' a ' + Util.data(e.DT_ATE)
+      + ' (' + e.EMPRESA + '). Nada é apagado e o e-mail já enviado não volta; a entrega fica na lista como cancelada.',
+      { rotulo: 'Motivo *', botao: 'Cancelar a entrega', obrigatorio: true, minimo: 5, tipo: 'textarea', dica: 'Por que está cancelando (pelo menos 5 letras). Fica no registro da entrega.' });
+    if (motivo === null) return;
+    const r = await Api.post('/api/fin/livro-caixa/entregas/' + encodeURIComponent(e.ID_LIVRO_ENTREGA) + '/cancelar', { motivo });
+    if (!(await Mensagens.tratar(r))) return;
+    await Mensagens.concluido(r.mensagem || 'Entrega cancelada.');
+    await carregarEntregas();
+  }
+
+  function agoraLocal() {
+    const d = new Date();
+    return iso(d) + 'T' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+  }
+  async function abrirEntrega(anterior) {
+    if (!carregado) { await Mensagens.alerta('Escolha a empresa e o período e clique em Mostrar antes de entregar.', 'ATENCAO', { foco: $('botao-mostrar') }); return; }
+    if ($('de').value !== carregado.de || $('ate').value !== carregado.ate || ($('empresa').value || '') !== (carregado.idEmpresa || '')) {
+      await Mensagens.alerta('Os filtros mudaram depois do último Mostrar. Clique em Mostrar para conferir o livro antes de entregar.', 'ATENCAO', { foco: $('botao-mostrar') });
+      return;
+    }
+    const nomeEmpresa = ($('empresa').selectedOptions[0] || {}).text || 'Todas';
+    const total = carregado.idEmpresa ? resumo.find((r) => r.NIVEL === 'EMPRESA' && String(r.ID_EMPRESA) === carregado.idEmpresa) : resumo.find((r) => r.NIVEL === 'GERAL') || resumo.find((r) => r.NIVEL === 'EMPRESA');
+    const janela = document.createElement('dialog');
+    janela.className = 'janela';
+    janela.setAttribute('aria-labelledby', 'janela-entrega-titulo');
+    const topo = Util.el('div', 'janela-topo');
+    const h2 = Util.el('h2', null, 'Entregar o livro caixa à contabilidade');
+    h2.id = 'janela-entrega-titulo';
+    topo.append(h2);
+    const sobre = Util.el('div', 'resumo-ocorrencias');
+    sobre.append(Util.el('strong', null, nomeEmpresa), Util.el('span', null, Util.data(carregado.de + 'T00:00:00') + ' a ' + Util.data(carregado.ate + 'T00:00:00')),
+      Util.el('span', null, 'Modo ' + (modoAtual || '–')));
+    if (total) sobre.append(Util.el('span', null, 'Entradas ' + Util.moeda(total.ENTRADAS)), Util.el('span', null, 'Saídas ' + Util.moeda(total.SAIDAS)),
+      Util.el('strong', null, 'Saldo final ' + Util.moeda(total.SALDO_FINAL)));
+    const grade = Util.el('div', 'grade');
+    const campo = (rotulo, el, classe, dica) => {
+      const lab = Util.el('label', 'campo' + (classe ? ' ' + classe : ''), rotulo);
+      lab.dataset.dica = dica;
+      lab.append(el);
+      grade.append(lab);
+      return lab;
+    };
+    const forma = document.createElement('select');
+    forma.append(new Option('Enviar por e-mail pelo sistema', 'EMAIL'), new Option('Registrar entrega feita por fora (pendrive, papel, e-mail próprio)', 'MANUAL'));
+    forma.value = anterior && anterior.FORMA ? anterior.FORMA : 'EMAIL';
+    campo('Como entregar *', forma, 's-4', 'Por e-mail: o sistema envia a planilha ao grupo da contabilidade mais os e-mails informados. Por fora: só registra que foi entregue (a planilha fica guardada na entrega).');
+    const dest = document.createElement('input');
+    dest.maxLength = 200;
+    dest.value = anterior ? anterior.DESTINATARIO || '' : '';
+    const lDest = campo('Destinatário', dest, 's-2', 'Nome de quem recebe (ex.: Escritório do contador). Por fora: informe o destinatário ou o e-mail.');
+    const emails = document.createElement('input');
+    emails.maxLength = 400;
+    emails.value = anterior ? anterior.EMAIL_DESTINO || '' : '';
+    const lEmails = campo('E-mails (além do grupo)', emails, 's-2', 'Opcional. Outros e-mails que recebem, separados por ";" (ex.: fulano@contador.com.br; ciclano@contador.com.br).');
+    const quando = document.createElement('input');
+    quando.type = 'datetime-local';
+    quando.value = agoraLocal();
+    quando.max = agoraLocal();
+    const lQuando = campo('Entregue em *', quando, 's-2', 'Dia e hora em que o livro foi entregue por fora. Não pode ser no futuro.');
+    const obs = document.createElement('input');
+    obs.maxLength = 400;
+    campo('Observação', obs, 's-4', 'Opcional. Ex.: entregue junto com os documentos de novembro.');
+    const nota = Util.el('p', 'subtitulo', '');
+    const aplicar = () => {
+      const manual = forma.value === 'MANUAL';
+      lQuando.hidden = !manual;
+      lEmails.firstChild.textContent = manual ? 'E-mail' : 'E-mails (além do grupo)';
+      nota.textContent = manual
+        ? 'A planilha do período é gerada agora e fica guardada na entrega, igual à que você entregou se o livro não tiver mudado.'
+        : 'A planilha do período é gerada agora, guardada na entrega e enviada em anexo ao grupo da contabilidade e aos e-mails informados.';
+    };
+    forma.addEventListener('change', aplicar);
+    aplicar();
+
+    const erro = Util.el('div', 'aviso-revisar');
+    erro.hidden = true;
+    const barra = Util.el('div', 'janela-botoes');
+    const cancelar = Util.el('button', 'botao', 'Cancelar');
+    cancelar.type = 'button';
+    cancelar.dataset.dica = 'Fecha sem entregar (Esc).';
+    const ok = Util.el('button', 'botao botao-principal', 'Gravar');
+    ok.type = 'button';
+    ok.dataset.dica = 'Registra a entrega (e envia o e-mail, se escolheu e-mail). Pede confirmação antes. Atalho: Ctrl+S.';
+    barra.append(cancelar, ok);
+    janela.append(topo, sobre, grade, nota, erro, barra);
+    document.body.append(janela);
+    janela.showModal();
+    forma.focus();
+    const fechar = () => { janela.close(); janela.remove(); };
+    cancelar.addEventListener('click', fechar);
+    janela.addEventListener('cancel', (ev) => { ev.preventDefault(); fechar(); });
+    const campos = [forma, dest, emails, quando, obs];
+    janela.addEventListener('keydown', (ev) => {
+      if (ev.ctrlKey && (ev.key === 's' || ev.key === 'S')) { ev.preventDefault(); ok.click(); return; }
+      if (ev.key === 'Enter' && campos.includes(ev.target)) {
+        ev.preventDefault();
+        const vis = campos.filter((c) => !c.closest('[hidden]'));
+        (vis[vis.indexOf(ev.target) + 1] || ok).focus();
+      }
+    });
+    ok.addEventListener('click', async () => {
+      erro.hidden = true;
+      const manual = forma.value === 'MANUAL';
+      const falta = manual && !dest.value.trim() && !emails.value.trim() ? ['Informe para quem entregou (destinatário ou e-mail).', dest]
+        : manual && !quando.value ? ['Informe quando o livro foi entregue.', quando]
+        : manual && quando.value > agoraLocal() ? ['A data e hora da entrega não pode ser no futuro.', quando] : null;
+      if (falta) { erro.textContent = falta[0]; erro.hidden = false; falta[1].focus(); return; }
+      const texto = (manual ? 'Confirma o registro da entrega do livro de ' : 'Confirma o envio por e-mail do livro de ') + nomeEmpresa + ', '
+        + Util.data(carregado.de + 'T00:00:00') + ' a ' + Util.data(carregado.ate + 'T00:00:00') + '?'
+        + (manual ? '' : ' A planilha vai para o grupo da contabilidade' + (emails.value.trim() ? ' e para ' + emails.value.trim() : '') + '.');
+      if (!(await Mensagens.confirmar(manual ? 'Gravar?' : 'Enviar?', texto, manual ? 'Gravar' : 'Enviar'))) return;
+      ok.disabled = true;
+      const r = await Api.post('/api/fin/livro-caixa/entregas', {
+        idEmpresa: carregado.idEmpresa ? Number(carregado.idEmpresa) : null, de: carregado.de, ate: carregado.ate, forma: forma.value,
+        destinatario: dest.value.trim(), emailDestino: emails.value.trim(), observacao: obs.value.trim(),
+        dtHoraEntrega: manual ? quando.value + ':00' : null
+      });
+      ok.disabled = false;
+      if (!(await Mensagens.tratar(r))) return;
+      fechar();
+      await Mensagens.concluido(r.mensagem || 'Entrega registrada.');
+      abrirAba($('aba-entregas'));
+      await carregarEntregas();
+    });
+  }
+
   // ------------------------------------------------------------- planilha
   $('botao-planilha').addEventListener('click', async () => {
     if (!carregado) { await carregar(); if (!carregado) return; }
@@ -529,6 +787,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   $('ocultar-estornados').addEventListener('change', desenhar);
   $('busca').addEventListener('input', Util.atrasar(desenhar));
   $('botao-abertura-incluir').addEventListener('click', () => abrirAbertura(null));
+  $('botao-entregar').addEventListener('click', () => abrirEntrega(null));
 
   const pelaHash = () => abas.find((a) => '#' + a.id.substring(4) === location.hash);
   window.addEventListener('hashchange', () => { const a = pelaHash(); if (a && a !== abaAtiva()) abrirAba(a); });

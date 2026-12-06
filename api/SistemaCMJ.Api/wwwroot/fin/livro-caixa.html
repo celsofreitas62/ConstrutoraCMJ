@@ -67,6 +67,7 @@
       <div class="abas nao-imprimir" role="tablist" aria-label="Partes do livro caixa">
         <button type="button" class="aba" role="tab" id="aba-livro" aria-controls="painel-livro" aria-selected="true">Livro</button>
         <button type="button" class="aba" role="tab" id="aba-resumo" aria-controls="painel-resumo" aria-selected="false" tabindex="-1">Resumo</button>
+        <button type="button" class="aba" role="tab" id="aba-entregas" aria-controls="painel-entregas" aria-selected="false" tabindex="-1">Entregas</button>
         <button type="button" class="aba" role="tab" id="aba-aberturas" aria-controls="painel-aberturas" aria-selected="false" tabindex="-1">Saldos de abertura</button>
       </div>
 
@@ -113,6 +114,30 @@
                 </tr>
               </thead>
               <tbody id="resumo-linhas"></tbody>
+            </table>
+          </div>
+        </div>
+        <div class="cartao" id="painel-entregas" role="tabpanel" aria-labelledby="aba-entregas" hidden>
+          <div class="barra-painel">
+            <p class="subtitulo">Entregas do livro à contabilidade (últimos 24 meses). Cada entrega guarda a planilha entregue; se algo mudar depois no período, ela fica <strong>desatualizada</strong> e o sistema avisa por e-mail.</p>
+            <button data-dica="Entrega o livro da empresa e do período escolhidos nos filtros: envia a planilha ao contador por e-mail pelo sistema, ou registra uma entrega feita por fora. Pede confirmação." type="button" class="botao botao-principal nao-imprimir" id="botao-entregar" hidden>Registrar / enviar ao contador</button>
+          </div>
+          <div class="aviso-faixa" id="aviso-desatualizadas" role="alert" hidden></div>
+          <div class="rolagem">
+            <table class="tabela tabela-larga tabela-lancamentos tabela-livro">
+              <thead>
+                <tr>
+                  <th scope="col">Período / empresa</th>
+                  <th scope="col" class="numero">Entradas</th>
+                  <th scope="col" class="numero">Saídas</th>
+                  <th scope="col" class="numero">Saldo final</th>
+                  <th scope="col">Como e para quem</th>
+                  <th scope="col">Quando / quem</th>
+                  <th scope="col">Situação</th>
+                  <th scope="col" class="nao-imprimir"><span class="so-leitor">Ações</span></th>
+                </tr>
+              </thead>
+              <tbody id="entregas-linhas"></tbody>
             </table>
           </div>
         </div>

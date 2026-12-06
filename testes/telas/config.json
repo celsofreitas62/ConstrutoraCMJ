@@ -3,7 +3,7 @@
   "endereco": "https://localhost:5443",
   "login": "claude.teste",
   "senha": "ZpQftKCU%MF1JSyyuktTcP",
-  "fichasSemMenu": [ "cad/pessoa.html", "sis/usuario.html", "sis/perfil.html", "cad/empresa.html", "cad/centro-custo.html", "banco/conta.html", "fin/lancamento.html?tipo=P", "fin/lancamento.html?tipo=R", "sis/preferencias.html", "fin/ocorrencia.html", "fin/livro-caixa.html#resumo", "fin/livro-caixa.html#aberturas" ],
+  "fichasSemMenu": [ "cad/pessoa.html", "sis/usuario.html", "sis/perfil.html", "cad/empresa.html", "cad/centro-custo.html", "banco/conta.html", "fin/lancamento.html?tipo=P", "fin/lancamento.html?tipo=R", "sis/preferencias.html", "fin/ocorrencia.html", "fin/livro-caixa.html#resumo", "fin/livro-caixa.html#entregas", "fin/livro-caixa.html#aberturas" ],
   "loginGravacao": "teste.automatico",
   "pastaSaida": "C:\\SistemaCMJ\\testes\\telas\\saida"
 }
