@@ -29,9 +29,20 @@
                 GERADO; sem nada na lista, uma linha de resumo (ID_OCORRENCIA
                 nulo, SITUACAO NADA ou RECUSADO) com a mensagem; e @Sucesso, @Mensagem, @QtdGerados em OUTPUT.
                 @SemResultado = 1: sem a lista (rotina automática).
+                @IgnorarRecusados = 1 (só a geração automática, decisão do
+                Celso de 06/12/2026, P02e): gera as que passaram e deixa de
+                fora as recusadas (a mensagem diz quantas). Quem chama pode
+                criar #Ocorrencia_Gerar_Excluir (ID_OCORRENCIA, COMPETENCIA,
+                MENSAGEM) para recusar itens de antemão e
+                #Ocorrencia_Gerar_Resultado (mesmas colunas da lista) para
+                receber a lista sem INSERT...EXEC.
 
   Changelog:
     v1.0 (05/12/2026) - Criação (P02b).
+    v1.1 (06/12/2026) - P02e1: @IgnorarRecusados, #Ocorrencia_Gerar_Excluir
+                        e #Ocorrencia_Gerar_Resultado (geração automática);
+                        o item recusado na gravação continua marcado na lista
+                        depois do ROLLBACK (antes a marca se perdia).
 
   Homologação (LOCAL):
     -- EXEC FIN.FIN_Ocorrencia_Gerar @IdUsuario = 1, @SomenteConferir = 1;
@@ -48,6 +59,7 @@ CREATE OR ALTER PROCEDURE [FIN].[FIN_Ocorrencia_Gerar]
     @SomenteConferir   BIT           = 1,
     @Automatica        BIT           = 0,
     @SemResultado      BIT           = 0,
+    @IgnorarRecusados  BIT           = 0,
     @Sucesso           BIT           = NULL OUTPUT,
     @Mensagem          NVARCHAR(400) = NULL OUTPUT,
     @QtdGerados        INT           = NULL OUTPUT
@@ -63,7 +75,7 @@ BEGIN
     DECLARE @i INT, @Total INT, @Trava INT, @IdLote BIGINT, @Comp DATE, @CompAnterior DATE, @IdLanc BIGINT, @QtdLote INT;
     DECLARE @pIdOc INT, @pTipo CHAR(1), @pCentro INT, @pPessoa INT, @pPlano INT, @pHist INT, @pDoc NVARCHAR(40), @pHistorico NVARCHAR(200),
             @pObs NVARCHAR(2000), @pValor DECIMAL(18,2), @pIntegracao VARCHAR(12), @pParcelas NVARCHAR(400), @pAvisos NVARCHAR(1000), @pVenc DATE;
-    DECLARE @DescLote NVARCHAR(400), @Nulo BIGINT;
+    DECLARE @DescLote NVARCHAR(400), @Nulo BIGINT, @MsgRecusa NVARCHAR(400);
     DECLARE @R TABLE (SUCESSO BIT, MENSAGEM NVARCHAR(400), ID BIGINT, PENDENTE BIT, AVISOS NVARCHAR(MAX));
 
     SET @Sucesso = 0; SET @Mensagem = N''; SET @QtdGerados = 0;
@@ -104,6 +116,13 @@ BEGIN
                SET SITUACAO = 'RECUSADO',
                    MENSAGEM = N'Sem permissão para incluir em Contas a ' + CASE TIPO WHEN 'P' THEN N'pagar' ELSE N'receber' END + N'.'
             WHERE SIS.fn_SIS_Tem_Permissao(@IdUsuario, CASE TIPO WHEN 'P' THEN 'FIN_PAGAR' ELSE 'FIN_RECEBER' END, 'INCLUIR') = 0;
+
+            -- Itens que quem chamou já sabe que serão recusados (geração automática, nova tentativa)
+            IF OBJECT_ID('tempdb..#Ocorrencia_Gerar_Excluir') IS NOT NULL
+                EXEC sys.sp_executesql N'UPDATE it SET SITUACAO = ''RECUSADO'', MENSAGEM = LEFT(ISNULL(e.MENSAGEM, N''Recusado.''), 400)
+                                         FROM #Item it INNER JOIN #Ocorrencia_Gerar_Excluir e
+                                           ON e.ID_OCORRENCIA = it.ID_OCORRENCIA AND e.COMPETENCIA = it.COMPETENCIA
+                                         WHERE it.SITUACAO = '''';';
 
             -- 1) Prévia de cada lançamento pelas regras da ficha
             SET @EtapaAtual = 'Prévia';
@@ -154,14 +173,18 @@ BEGIN
             IF @Total = 0
                 SELECT @Sucesso = 1, @Mensagem = N'Nada a gerar: todas as ocorrências do período já foram geradas (ou estão pausadas ou encerradas).';
             ELSE IF EXISTS (SELECT 1 FROM #Item WHERE SITUACAO = 'RECUSADO')
+                    AND (ISNULL(@IgnorarRecusados, 0) = 0 OR NOT EXISTS (SELECT 1 FROM #Item WHERE SITUACAO <> 'RECUSADO'))
                 SELECT @Sucesso = 0,
                        @Mensagem = CAST((SELECT COUNT(*) FROM #Item WHERE SITUACAO = 'RECUSADO') AS NVARCHAR(10))
                                  + N' lançamento(s) recusado(s): ' + CASE WHEN @SomenteConferir = 1 THEN N'corrija antes de gerar' ELSE N'nada foi gerado' END
-                                 + N' (a geração é tudo ou nada).';
+                                 + CASE WHEN ISNULL(@IgnorarRecusados, 0) = 1 THEN N'.' ELSE N' (a geração é tudo ou nada).' END;
             ELSE IF @SomenteConferir = 1
                 SELECT @Sucesso = 1,
-                       @Mensagem = CAST(@Total AS NVARCHAR(10)) + N' lançamento(s) prontos para gerar'
-                                 + CASE WHEN EXISTS (SELECT 1 FROM #Item WHERE SITUACAO = 'AVISO') THEN N' (alguns com aviso, que a geração confirma)' ELSE N'' END + N'.';
+                       @Mensagem = CAST((SELECT COUNT(*) FROM #Item WHERE SITUACAO <> 'RECUSADO') AS NVARCHAR(10)) + N' lançamento(s) prontos para gerar'
+                                 + CASE WHEN EXISTS (SELECT 1 FROM #Item WHERE SITUACAO = 'AVISO') THEN N' (alguns com aviso, que a geração confirma)' ELSE N'' END
+                                 + CASE WHEN EXISTS (SELECT 1 FROM #Item WHERE SITUACAO = 'RECUSADO')
+                                        THEN N'; ' + CAST((SELECT COUNT(*) FROM #Item WHERE SITUACAO = 'RECUSADO') AS NVARCHAR(10)) + N' recusado(s) ficam de fora'
+                                        ELSE N'' END + N'.';
         END;
 
         -- 2) Gravação (tudo-ou-nada)
@@ -188,6 +211,12 @@ BEGIN
             SET @i = 1; SET @CompAnterior = NULL; SET @QtdLote = 0;
             WHILE @Mensagem = N'' AND @i <= @Total
             BEGIN
+                IF EXISTS (SELECT 1 FROM #Item WHERE ORDEM = @i AND SITUACAO = 'RECUSADO')
+                BEGIN
+                    SET @i += 1;   -- só chega aqui com @IgnorarRecusados = 1
+                    CONTINUE;
+                END;
+
                 SELECT @Comp = COMPETENCIA FROM #Item WHERE ORDEM = @i;
                 IF @CompAnterior IS NULL OR @Comp <> @CompAnterior
                 BEGIN
@@ -219,8 +248,9 @@ BEGIN
                 SET @IdLanc = (SELECT TOP 1 r.ID FROM @R r WHERE r.SUCESSO = 1);
                 IF @@TRANCOUNT = 0 OR XACT_STATE() <> 1 OR @IdLanc IS NULL
                 BEGIN
-                    UPDATE #Item SET SITUACAO = 'RECUSADO', MENSAGEM = LEFT(ISNULL((SELECT TOP 1 r.MENSAGEM FROM @R r), N'O lançamento foi recusado.'), 400) WHERE ORDEM = @i;
+                    SET @MsgRecusa = LEFT(ISNULL((SELECT TOP 1 r.MENSAGEM FROM @R r), N'O lançamento foi recusado.'), 400);
                     IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;
+                    UPDATE #Item SET SITUACAO = 'RECUSADO', MENSAGEM = @MsgRecusa WHERE ORDEM = @i;   -- depois do ROLLBACK, senão a marca se perde
                     EXEC sys.sp_set_session_context @key = N'ID_LOTE', @value = @Nulo;
                     SELECT @Sucesso = 0, @Mensagem = N'Um lançamento foi recusado na gravação: nada foi gerado (a geração é tudo ou nada).';
                     BREAK;
@@ -256,11 +286,21 @@ BEGIN
                 COMMIT TRANSACTION;
                 SELECT @Sucesso = 1,
                        @Mensagem = CAST(@QtdGerados AS NVARCHAR(10)) + N' lançamento(s) gerado(s) em '
-                                 + CAST((SELECT COUNT(DISTINCT COMPETENCIA) FROM #Item) AS NVARCHAR(5)) + N' lote(s) do mês.';
+                                 + CAST((SELECT COUNT(DISTINCT COMPETENCIA) FROM #Item WHERE SITUACAO = 'GERADO') AS NVARCHAR(5)) + N' lote(s) do mês'
+                                 + CASE WHEN EXISTS (SELECT 1 FROM #Item WHERE SITUACAO = 'RECUSADO')
+                                        THEN N'; ' + CAST((SELECT COUNT(*) FROM #Item WHERE SITUACAO = 'RECUSADO') AS NVARCHAR(10)) + N' recusado(s) ficaram de fora'
+                                        ELSE N'' END + N'.';
             END
             ELSE
                 SET @QtdGerados = 0;
         END;
+
+        -- Lista para quem chamou (geração automática), sem INSERT...EXEC
+        IF OBJECT_ID('tempdb..#Ocorrencia_Gerar_Resultado') IS NOT NULL
+            EXEC sys.sp_executesql N'INSERT INTO #Ocorrencia_Gerar_Resultado (ID_OCORRENCIA, DESCRICAO, TIPO, COMPETENCIA, DT_VENCIMENTO, VALOR, SITUACAO, MENSAGEM, ID_LANCAMENTO, ID_LOTE)
+                                     SELECT it.ID_OCORRENCIA, it.DESCRICAO, it.TIPO, it.COMPETENCIA, it.DT_VENCIMENTO, it.VALOR,
+                                            CASE WHEN it.SITUACAO = '''' THEN ''OK'' ELSE it.SITUACAO END, it.MENSAGEM, it.ID_LANCAMENTO, it.ID_LOTE
+                                     FROM #Item it ORDER BY it.ORDEM;';
 
         IF ISNULL(@SemResultado, 0) = 0 AND NOT EXISTS (SELECT 1 FROM #Item)
             INSERT INTO #Item (ID_OCORRENCIA, DESCRICAO, SITUACAO, MENSAGEM)
