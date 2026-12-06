@@ -20,6 +20,9 @@
     v1.1 (27/11/2026) - AGENDA_ATUALIZAR_MIN (sugestão aprovada na 04h2).
     v1.2 (27/11/2026) - FONTE_TAMANHO e FONTE_TAMANHO_PADRAO (tamanho das letras
                         em todas as telas; pedido do Celso, 04h2e).
+    v1.3 (06/12/2026) - P02e2: INICIO_INCLUI_PROJECAO (mostrar na tela inicial
+                        os meses ainda não gerados das ocorrências mensais
+                        como projeção; padrão S, pedido P03 do Celso).
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -48,6 +51,8 @@ VALUES
      N'Tela inicial: além do que está em aberto, mostra também o que já foi pago ou recebido (pelo vencimento).', 'FIN', N''),
     ('INICIO_SALDO_ACUMULADO_PADRAO', N'S', 'SN',
      N'Tela inicial: mostra o saldo previsto acumulado (saldo de hoje nas contas mais o que vence até cada dia). Só para quem pode ver os totais.', 'FIN', N''),
+    ('INICIO_INCLUI_PROJECAO_PADRAO', N'S', 'SN',
+     N'Tela inicial: os meses das ocorrências mensais ainda não gerados entram como projeção (linha travada, cor própria) nos totais, no saldo previsto e na lista.', 'FIN', N''),
     ('AGENDA_PERIODO_MAX_DIAS', N'3700', 'INTEIRO',
      N'Tela inicial: período mais longo que a agenda aceita, em dias (3700 = cerca de 10 anos).', 'FIN', N''),
     ('AGENDA_ATUALIZAR_MIN', N'5', 'INTEIRO',
@@ -99,6 +104,8 @@ VALUES
      N'Tela inicial', 'SN', N'', NULL, NULL, 'INICIO_INCLUI_REALIZADO_PADRAO', 40),
     ('INICIO_SALDO_ACUMULADO', N'Mostrar o saldo previsto acumulado', N'Saldo de hoje nas contas mais o que vence até cada dia. Aparece só para quem pode ver os totais.',
      N'Tela inicial', 'SN', N'', NULL, NULL, 'INICIO_SALDO_ACUMULADO_PADRAO', 50),
+    ('INICIO_INCLUI_PROJECAO', N'Mostrar a projeção das ocorrências mensais', N'Os meses das contas que se repetem (energia, internet, aluguel...) ainda não lançados aparecem como previsão, travados e com cor própria, e entram nos totais.',
+     N'Tela inicial', 'SN', N'', NULL, NULL, 'INICIO_INCLUI_PROJECAO_PADRAO', 45),
     ('TEMA', N'Tema das telas', N'Seguir o Windows (claro ou escuro), sempre claro ou sempre escuro.',
      N'Aparência', 'TEXTO', N'SISTEMA;CLARO;ESCURO', NULL, NULL, 'TEMA_PADRAO', 10),
     ('FONTE_TAMANHO', N'Tamanho das letras', N'Aumenta ou diminui as letras (e o resto da tela junto) em todas as telas do sistema, só para você.',

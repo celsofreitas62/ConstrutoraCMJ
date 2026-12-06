@@ -24,6 +24,10 @@
     v1.0 (27/11/2026) - Criação (etapa 04h1).
     v1.1 (27/11/2026) - PERIODO_MAX_DIAS e ATUALIZAR_MINUTOS (parâmetro
                         AGENDA_ATUALIZAR_MIN), para a tela (etapa 04h2).
+    v1.2 (06/12/2026) - P02e2: meses não gerados das ocorrências mensais entram
+                        nos totais e no saldo previsto como projeção
+                        (@IncluiProjecao, NULL = preferência; colunas
+                        INCLUI_PROJECAO, QTD_PROJECAO, PROJECAO_D e PROJECAO_C).
 
   Homologação (LOCAL):
     -- EXEC FIN.FIN_Agenda_Resumo @IdUsuario = 2, @De = '2026-11-01', @Ate = '2026-11-30';
@@ -38,7 +42,8 @@ CREATE OR ALTER PROCEDURE [FIN].[FIN_Agenda_Resumo]
     @Ate              DATE,
     @IdEmpresa        INT = NULL,
     @IncluiRealizado  BIT = NULL,
-    @SaldoAcumulado   BIT = NULL
+    @SaldoAcumulado   BIT = NULL,
+    @IncluiProjecao   BIT = NULL
 AS
 BEGIN
     SET NOCOUNT ON;
@@ -81,6 +86,8 @@ BEGIN
         SET @VerTotais  = SIS.fn_SIS_Tem_Permissao(@IdUsuario, 'FIN_AGENDA', 'VER_TOTAIS');
         IF @IncluiRealizado IS NULL
             SET @IncluiRealizado = CASE WHEN SIS.fn_SIS_Preferencia_Valor(@IdUsuario, 'INICIO_INCLUI_REALIZADO') = N'S' THEN 1 ELSE 0 END;
+        IF @IncluiProjecao IS NULL
+            SET @IncluiProjecao = CASE WHEN SIS.fn_SIS_Preferencia_Valor(@IdUsuario, 'INICIO_INCLUI_PROJECAO') = N'S' THEN 1 ELSE 0 END;
         IF @SaldoAcumulado IS NULL
             SET @SaldoAcumulado = CASE WHEN SIS.fn_SIS_Preferencia_Valor(@IdUsuario, 'INICIO_SALDO_ACUMULADO') = N'S' THEN 1 ELSE 0 END;
         IF @VerTotais = 0 SET @SaldoAcumulado = 0;
@@ -91,7 +98,7 @@ BEGIN
                @AtrasoQtdR = ISNULL(SUM(CASE WHEN b.TIPO = 'R' THEN 1 ELSE 0 END), 0),
                @AtrasoD    = ISNULL(SUM(b.ABERTO_D), 0),
                @AtrasoC    = ISNULL(SUM(b.ABERTO_C), 0)
-        FROM FIN.fn_FIN_Agenda_Base('19000101', @Ontem, @VerPagar, @VerReceber, 0, @IdEmpresa) b
+        FROM FIN.fn_FIN_Agenda_Base('19000101', @Ontem, @VerPagar, @VerReceber, 0, @IdEmpresa, 0) b
         OPTION (RECOMPILE);
 
         IF @SaldoAcumulado = 1
@@ -109,7 +116,7 @@ BEGIN
             -- saldo previsto no fim do período: o que está em aberto de hoje até @Ate
             IF @Ate >= @Hoje
                 SELECT @AbertoFuturo = ISNULL(SUM(b.ABERTO_C - b.ABERTO_D), 0)
-                FROM FIN.fn_FIN_Agenda_Base(@Hoje, @Ate, @VerPagar, @VerReceber, 0, @IdEmpresa) b
+                FROM FIN.fn_FIN_Agenda_Base(@Hoje, @Ate, @VerPagar, @VerReceber, 0, @IdEmpresa, @IncluiProjecao) b
                 OPTION (RECOMPILE);
         END;
 
@@ -130,9 +137,13 @@ BEGIN
                SIS.fn_SIS_Tem_Permissao(@IdUsuario, 'BANCO_TRANSFERENCIA', 'INCLUIR')       AS PODE_TRANSFERIR,
                CAST(ISNULL(@IncluiRealizado, 0) AS BIT)                                     AS INCLUI_REALIZADO,
                CAST(ISNULL(@SaldoAcumulado, 0) AS BIT)                                      AS SALDO_ACUMULADO,
+               CAST(ISNULL(@IncluiProjecao, 0) AS BIT)                                      AS INCLUI_PROJECAO,
                CAST(ISNULL(SUM(CASE WHEN b.TIPO = 'P' THEN 1 ELSE 0 END), 0) AS INT)        AS QTD_PAGAR,
                CAST(ISNULL(SUM(CASE WHEN b.TIPO = 'R' THEN 1 ELSE 0 END), 0) AS INT)        AS QTD_RECEBER,
                CAST(ISNULL(SUM(CASE WHEN b.PREVISAO = 1 THEN 1 ELSE 0 END), 0) AS INT)      AS QTD_PREVISAO,
+               CAST(ISNULL(SUM(CASE WHEN b.PROJECAO = 1 THEN 1 ELSE 0 END), 0) AS INT)      AS QTD_PROJECAO,
+               CAST(CASE WHEN @VerTotais = 1 THEN ISNULL(SUM(CASE WHEN b.PROJECAO = 1 THEN b.VALOR_D ELSE 0 END), 0) END AS DECIMAL(18,2)) AS PROJECAO_D,
+               CAST(CASE WHEN @VerTotais = 1 THEN ISNULL(SUM(CASE WHEN b.PROJECAO = 1 THEN b.VALOR_C ELSE 0 END), 0) END AS DECIMAL(18,2)) AS PROJECAO_C,
                CAST(CASE WHEN @VerTotais = 1 THEN ISNULL(SUM(b.VALOR_D), 0) END AS DECIMAL(18,2))                 AS TOTAL_D,
                CAST(CASE WHEN @VerTotais = 1 THEN ISNULL(SUM(b.VALOR_C), 0) END AS DECIMAL(18,2))                 AS TOTAL_C,
                CAST(CASE WHEN @VerTotais = 1 THEN ISNULL(SUM(b.VALOR_C - b.VALOR_D), 0) END AS DECIMAL(18,2))     AS SALDO,
@@ -144,7 +155,7 @@ BEGIN
                CAST(CASE WHEN @VerTotais = 1 THEN ISNULL(@AtrasoC, 0) END AS DECIMAL(18,2)) AS ATRASO_C,
                CAST(CASE WHEN @SaldoAcumulado = 1 THEN ISNULL(@SaldoContas, 0) END AS DECIMAL(18,2))                       AS SALDO_CONTAS_HOJE,
                CAST(CASE WHEN @SaldoAcumulado = 1 AND @Ate >= @Hoje THEN ISNULL(@SaldoContas, 0) + ISNULL(@AbertoFuturo, 0) END AS DECIMAL(18,2)) AS SALDO_PREVISTO_FIM
-        FROM FIN.fn_FIN_Agenda_Base(@De, @Ate, @VerPagar, @VerReceber, @IncluiRealizado, @IdEmpresa) b
+        FROM FIN.fn_FIN_Agenda_Base(@De, @Ate, @VerPagar, @VerReceber, @IncluiRealizado, @IdEmpresa, @IncluiProjecao) b
         OPTION (RECOMPILE);
     END TRY
     BEGIN CATCH

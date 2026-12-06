@@ -27,6 +27,10 @@
                 THROW 50001.
   Changelog:
     v1.0 (27/11/2026) - Criação (etapa 04h1).
+    v1.1 (06/12/2026) - P02e2: meses não gerados das ocorrências mensais entram
+                        nos totais e no saldo previsto como projeção
+                        (@IncluiProjecao, NULL = preferência; coluna
+                        QTD_PROJECAO).
 
   Homologação (LOCAL):
     -- EXEC FIN.FIN_Agenda_Periodos @IdUsuario = 2, @De = '2026-11-01', @Ate = '2026-11-30', @Agrupamento = 'DIA';
@@ -44,7 +48,8 @@ CREATE OR ALTER PROCEDURE [FIN].[FIN_Agenda_Periodos]
     @MesesGrupo       INT  = NULL,
     @IdEmpresa        INT  = NULL,
     @IncluiRealizado  BIT  = NULL,
-    @SaldoAcumulado   BIT  = NULL
+    @SaldoAcumulado   BIT  = NULL,
+    @IncluiProjecao   BIT  = NULL
 AS
 BEGIN
     SET NOCOUNT ON;
@@ -93,6 +98,8 @@ BEGIN
         SET @VerTotais  = SIS.fn_SIS_Tem_Permissao(@IdUsuario, 'FIN_AGENDA', 'VER_TOTAIS');
         IF @IncluiRealizado IS NULL
             SET @IncluiRealizado = CASE WHEN SIS.fn_SIS_Preferencia_Valor(@IdUsuario, 'INICIO_INCLUI_REALIZADO') = N'S' THEN 1 ELSE 0 END;
+        IF @IncluiProjecao IS NULL
+            SET @IncluiProjecao = CASE WHEN SIS.fn_SIS_Preferencia_Valor(@IdUsuario, 'INICIO_INCLUI_PROJECAO') = N'S' THEN 1 ELSE 0 END;
         IF @SaldoAcumulado IS NULL
             SET @SaldoAcumulado = CASE WHEN SIS.fn_SIS_Preferencia_Valor(@IdUsuario, 'INICIO_SALDO_ACUMULADO') = N'S' THEN 1 ELSE 0 END;
         IF @VerTotais = 0 SET @SaldoAcumulado = 0;
@@ -137,7 +144,7 @@ BEGIN
             BEGIN
                 DECLARE @AteAntes DATE = DATEADD(DAY, -1, @De);
                 SELECT @SaldoContas = @SaldoContas + ISNULL(SUM(b.ABERTO_C - b.ABERTO_D), 0)
-                FROM FIN.fn_FIN_Agenda_Base(@Hoje, @AteAntes, @VerPagar, @VerReceber, 0, @IdEmpresa) b
+                FROM FIN.fn_FIN_Agenda_Base(@Hoje, @AteAntes, @VerPagar, @VerReceber, 0, @IdEmpresa, @IncluiProjecao) b
                 OPTION (RECOMPILE);
             END;
         END;
@@ -150,6 +157,7 @@ BEGIN
                    ISNULL(SUM(CASE WHEN b.TIPO = 'R' THEN 1 ELSE 0 END), 0)                                     AS QTD_RECEBER,
                    ISNULL(SUM(CASE WHEN b.ABERTO > 0 AND b.DT_VENCIMENTO < @Hoje THEN 1 ELSE 0 END), 0)         AS QTD_VENCIDAS,
                    ISNULL(SUM(CASE WHEN b.PREVISAO = 1 THEN 1 ELSE 0 END), 0)                                   AS QTD_PREVISAO,
+                   ISNULL(SUM(CASE WHEN b.PROJECAO = 1 THEN 1 ELSE 0 END), 0)                                   AS QTD_PROJECAO,
                    ISNULL(SUM(b.VALOR_D), 0)                                                    AS TOTAL_D,
                    ISNULL(SUM(b.VALOR_C), 0)                                                    AS TOTAL_C,
                    ISNULL(SUM(CASE WHEN b.DT_VENCIMENTO >= @Hoje THEN b.ABERTO_C - b.ABERTO_D ELSE 0 END), 0) AS LIQUIDO_FUTURO
@@ -158,7 +166,7 @@ BEGIN
                               CASE @Agrupamento WHEN 'DIA' THEN DATEDIFF(DAY, @De, x.DT_VENCIMENTO)
                                                 WHEN 'MES' THEN DATEDIFF(MONTH, @De, x.DT_VENCIMENTO)
                                                 ELSE DATEDIFF(MONTH, @De, x.DT_VENCIMENTO) / @MesesGrupo END + 1 AS ORDEM_QUADRO
-                       FROM FIN.fn_FIN_Agenda_Base(@De, @Ate, @VerPagar, @VerReceber, @IncluiRealizado, @IdEmpresa) x) b
+                       FROM FIN.fn_FIN_Agenda_Base(@De, @Ate, @VerPagar, @VerReceber, @IncluiRealizado, @IdEmpresa, @IncluiProjecao) x) b
                    ON b.ORDEM_QUADRO = q.ORDEM
             GROUP BY q.ORDEM
         )
@@ -170,6 +178,7 @@ BEGIN
                CAST(s.QTD_RECEBER AS INT)                                                 AS QTD_RECEBER,
                CAST(s.QTD_VENCIDAS AS INT)                                                AS QTD_VENCIDAS,
                CAST(s.QTD_PREVISAO AS INT)                                                AS QTD_PREVISAO,
+               CAST(s.QTD_PROJECAO AS INT)                                                AS QTD_PROJECAO,
                CAST(CASE WHEN @VerTotais = 1 THEN s.TOTAL_D END AS DECIMAL(18,2))                 AS TOTAL_D,
                CAST(CASE WHEN @VerTotais = 1 THEN s.TOTAL_C END AS DECIMAL(18,2))                 AS TOTAL_C,
                CAST(CASE WHEN @VerTotais = 1 THEN s.TOTAL_C - s.TOTAL_D END AS DECIMAL(18,2))     AS SALDO,
