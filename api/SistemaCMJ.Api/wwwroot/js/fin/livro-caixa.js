@@ -735,7 +735,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     botao.disabled = true;
     let resposta = null;
     try {
-      const q = new URLSearchParams({ idEmpresa: $('empresa').value || '', de: $('de').value, ate: $('ate').value });
+      const q = new URLSearchParams({ de: $('de').value, ate: $('ate').value });
+      if ($('empresa').value) q.set('idEmpresa', $('empresa').value); // vazio = todas (a API não aceita idEmpresa vazio)
       resposta = await fetch('/api/fin/livro-caixa/planilha?' + q.toString(), { credentials: 'same-origin', headers: { 'X-CMJ': '1', 'X-Tela': document.body.dataset.tela || '' } });
     } catch { resposta = null; }
     botao.disabled = false;

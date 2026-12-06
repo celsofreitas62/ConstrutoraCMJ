@@ -46,6 +46,9 @@
 //                22) índices e reajuste (P33a3): "Informar o mês" com "Ver o número" (nada
 //                   gravado), prévia do reajuste com a lista, e a planilha .xlsx baixada
 //                   (abas, cabeçalho, linhas) em pastaSaida (config.json) para conferência.
+//                23) livro caixa contábil (P33b4): livro, planilha (.xlsx ou .zip), saldo de
+//                   abertura de teste (incluir, alterar com Ctrl+S, excluir), entrega MANUAL
+//                   (baixar o arquivo entregue e cancelar); EMAIL só com livroTestarEmail.
 //              Resultado: uma linha por conferência, "RESULTADO: OK" ou
 //              "RESULTADO: FALHAS (n)" no fim; código de saída = falhas.
 //              Foto da tela em cada falha em %LOCALAPPDATA%\SistemaCMJ\testes_telas.
@@ -1676,6 +1679,216 @@ foreach (var (rota, oque) in new[] { ("/api/cad/consulta/cep/37701000", "consult
         Linha(motivo22.Length == 0, "indices e reajuste: informar o mes (previa), previa do reajuste e planilha .xlsx", motivo22);
     }
     catch (Exception erro) { await Foto("falha_reajuste_p33a3"); Linha(false, "indices e reajuste", erro.Message.Split('\n')[0]); }
+}
+
+// ---------------------------------------------------------------- 23) Livro caixa contábil (P33b4, 06/12/2026)
+// Pelo caminho do usuário, no mês anterior: o livro carrega; a planilha baixa e abre (aba Resumo, ou .zip com
+// um .xlsx por empresa); saldo de abertura de teste (empresa sem saldo, 31/12/2021): incluir, alterar e
+// excluir (sobra só a auditoria); entrega MANUAL de uma empresa com anexo: gravar, baixar o arquivo entregue
+// e cancelar com motivo (fica cancelada). Entrega por EMAIL só com "livroTestarEmail": true no config.json
+// (no LOCAL vai só para o EMAIL_TESTE; ligar só para uma conferência pontual).
+{
+    errosJs.Clear();
+    errosApi.Clear();
+    var motivo23 = "";
+    var passo23 = "abrir";
+    var pastaSaida23 = config.TryGetProperty("pastaSaida", out var ps23) ? ps23.GetString()! : pastaFotos;
+    Directory.CreateDirectory(pastaSaida23);
+    async Task<string> Ok23(string acao, string pergunta)
+    {
+        try { await pagina.WaitForFunctionAsync("(t) => { const d = [...document.querySelectorAll('dialog.janela')].pop(); const h = d && d.querySelector('h2'); return h && h.textContent === t; }", pergunta, new() { Timeout = 10000 }); }
+        catch (TimeoutException) { var j = await JanelaAberta(); return acao + ": esperava \"" + pergunta + "\", veio " + (j is null ? "nada" : j.Value.Titulo + ": " + j.Value.Texto); }
+        await pagina.Locator("dialog.janela").Last.Locator(".botao-principal").ClickAsync();
+        try { await pagina.WaitForFunctionAsync("() => { const d = [...document.querySelectorAll('dialog.janela')].pop(); const h = d && d.querySelector('h2'); return h && ['Concluído', 'Atenção', 'Erro'].includes(h.textContent); }", null, new() { Timeout = 30000 }); }
+        catch (TimeoutException) { return acao + ": nao chegou ao Concluido"; }
+        var fim = await JanelaAberta();
+        await pagina.Locator("dialog.janela").Last.Locator(".botao-principal").ClickAsync();
+        await pagina.WaitForLoadStateAsync(LoadState.NetworkIdle);
+        await pagina.WaitForTimeoutAsync(300);
+        return fim?.Titulo == "Concluído" ? "" : acao + ": " + fim?.Titulo + ": " + fim?.Texto;
+    }
+    // baixa pelo botão; se em vez do download abrir uma janela (recusa, erro), devolve o texto dela
+    async Task<(string Arquivo, string Motivo)> Baixar23(ILocator botao, string nome)
+    {
+        var espera = pagina.WaitForDownloadAsync(new() { Timeout = 90000 });
+        await botao.ClickAsync();
+        for (var i = 0; i < 180 && !espera.IsCompleted; i++)
+        {
+            var j = await JanelaAberta();
+            if (j is not null) return ("", nome + ": janela " + j.Value.Titulo + ": " + j.Value.Texto);
+            await Task.WhenAny(espera, Task.Delay(500));
+        }
+        if (!espera.IsCompleted) return ("", nome + ": o download nao veio em 90 s");
+        var d = await espera;
+        var arq = Path.Combine(pastaSaida23, nome + Path.GetExtension(d.SuggestedFilename));
+        await d.SaveAsAsync(arq);
+        Console.WriteLine("       " + nome + ": " + arq + " (" + new FileInfo(arq).Length + " bytes)");
+        return (arq, "");
+    }
+    string AbrirXlsx(string arquivo)
+    {
+        using var zip = System.IO.Compression.ZipFile.OpenRead(arquivo);
+        if (zip.Entries.Any(e => e.FullName.EndsWith(".xlsx")))   // .zip com um arquivo por empresa
+            return zip.Entries.All(e => e.FullName.EndsWith(".xlsx")) ? "" : "zip com arquivo que nao e .xlsx";
+        var wb = zip.GetEntry("xl/workbook.xml");
+        if (wb is null) return "arquivo nao e .xlsx";
+        using var s = new StreamReader(wb.Open());
+        return s.ReadToEnd().Contains("name=\"Resumo\"") ? "" : "planilha sem a aba Resumo";
+    }
+    try
+    {
+        await pagina.GotoAsync(endereco + "/fin/livro-caixa.html");
+        await pagina.WaitForLoadStateAsync(LoadState.NetworkIdle);
+        var j0 = await JanelaAberta();
+        if (j0 is not null) motivo23 = "janela ao abrir: " + j0.Value.Titulo + ": " + j0.Value.Texto;
+        else if (await pagina.Locator("#linhas tr").CountAsync() == 0) motivo23 = "livro sem linhas";
+
+        // planilha do livro
+        if (motivo23.Length == 0 && await pagina.Locator("#botao-planilha").IsVisibleAsync())
+        {
+            var (arq, m) = await Baixar23(pagina.Locator("#botao-planilha"), "Livro_caixa_teste");
+            motivo23 = m.Length > 0 ? m : AbrirXlsx(arq);
+            if (m.Length > 0)
+            {
+                if (await pagina.Locator("dialog.janela").CountAsync() > 0) await pagina.Locator("dialog.janela").Last.Locator(".botao-principal").ClickAsync();
+                var cru = await pagina.EvaluateAsync<string>("async () => { const q = new URLSearchParams({ de: document.querySelector('#de').value, ate: document.querySelector('#ate').value }); if (document.querySelector('#empresa').value) q.set('idEmpresa', document.querySelector('#empresa').value); const r = await fetch('/api/fin/livro-caixa/planilha?' + q, { headers: { 'X-CMJ': '1' }, credentials: 'same-origin' }); return r.status + ' ' + (r.headers.get('Content-Type') || '') + ' ' + (await r.text()).substring(0, 300); }");
+                Console.WriteLine("       resposta da planilha: " + cru);
+            }
+        }
+
+        passo23 = "abertura: incluir";
+        // saldo de abertura de teste: incluir, alterar, excluir
+        if (motivo23.Length == 0 && await pagina.Locator("#aba-aberturas").IsVisibleAsync())
+        {
+            await pagina.Locator("#aba-aberturas").ClickAsync();
+            await pagina.WaitForLoadStateAsync(LoadState.NetworkIdle);
+            if (await pagina.Locator("#botao-abertura-incluir").IsVisibleAsync())
+            {
+                var ab = await Api("/api/fin/livro-caixa/aberturas");
+                var comSaldo = ab.GetProperty("dados").EnumerateArray()
+                    .Where(x => !x.TryGetProperty("ID_CONTA", out var c) || c.ValueKind == JsonValueKind.Null || (c.ValueKind == JsonValueKind.Number && c.GetInt32() == 0))
+                    .Select(x => x.GetProperty("ID_EMPRESA").GetInt32().ToString()).ToHashSet();
+                await pagina.Locator("#botao-abertura-incluir").ClickAsync();
+                var jan = pagina.Locator("dialog.janela", new() { HasText = "Novo saldo de abertura" });
+                await jan.WaitForAsync(new() { Timeout = 15000 });
+                var selEmp = jan.Locator("label.campo", new() { HasTextRegex = new System.Text.RegularExpressions.Regex("^Empresa") }).Locator("select");
+                var opcoes = await selEmp.Locator("option").EvaluateAllAsync<string[]>("os => os.map(o => o.value)");
+                var livre = opcoes.FirstOrDefault(v => v.Length > 0 && !comSaldo.Contains(v));
+                if (livre is null) { motivo23 = "nenhuma empresa sem saldo de abertura para o teste"; await jan.Locator(".janela-botoes .botao", new() { HasText = "Cancelar" }).ClickAsync(); }
+                else
+                {
+                    await selEmp.SelectOptionAsync(livre);
+                    await jan.Locator("label.campo", new() { HasTextRegex = new System.Text.RegularExpressions.Regex("^Data do saldo") }).Locator("input").FillAsync("2021-12-31");
+                    await jan.Locator("label.campo", new() { HasTextRegex = new System.Text.RegularExpressions.Regex("^Valor") }).Locator("input").FillAsync("1,23");
+                    await jan.Locator("label.campo", new() { HasTextRegex = new System.Text.RegularExpressions.Regex("^Observação") }).Locator("input").FillAsync("Teste automatico das telas");
+                    await jan.Locator(".janela-botoes .botao-principal").ClickAsync();
+                    motivo23 = await Ok23("incluir saldo de abertura", "Gravar?");
+                    var linhaAb = pagina.Locator("#aberturas-linhas tr", new() { HasText = "Teste automatico das telas" });
+                    if (motivo23.Length == 0 && await linhaAb.CountAsync() != 1) motivo23 = "saldo de abertura incluido nao aparece na lista";
+                    if (motivo23.Length == 0)
+                    {
+                        passo23 = "abertura: alterar";
+                        await linhaAb.Locator(".botao", new() { HasText = "Alterar" }).ClickAsync();
+                        var jan2 = pagina.Locator("dialog.janela", new() { HasText = "Saldo de abertura:" });
+                        await jan2.WaitForAsync(new() { Timeout = 15000 });
+                        await jan2.Locator("label.campo", new() { HasTextRegex = new System.Text.RegularExpressions.Regex("^Valor") }).Locator("input").FillAsync("2,34");
+                        await pagina.Keyboard.PressAsync("Control+s");
+                        motivo23 = await Ok23("alterar saldo de abertura (Ctrl+S)", "Gravar?");
+                        if (motivo23.Length == 0 && !(await linhaAb.InnerTextAsync()).Contains("2,34")) motivo23 = "valor alterado nao aparece na lista";
+                    }
+                    if (await linhaAb.CountAsync() == 1)
+                    {
+                        passo23 = "abertura: excluir";
+                        await linhaAb.Locator(".botao", new() { HasText = "Excluir" }).ClickAsync();
+                        var m = await Ok23("excluir saldo de abertura", "Excluir o saldo de abertura?");
+                        if (motivo23.Length == 0) motivo23 = m;
+                        if (motivo23.Length == 0 && await linhaAb.CountAsync() != 0) motivo23 = "saldo de abertura excluido continua na lista";
+                    }
+                }
+            }
+        }
+
+        passo23 = "entrega manual";
+        // entrega MANUAL (uma empresa), baixar o arquivo entregue e cancelar
+        if (motivo23.Length == 0 && await pagina.Locator("#aba-entregas").IsVisibleAsync())
+        {
+            await pagina.Locator("#aba-livro").ClickAsync();
+            var empresas23 = await pagina.Locator("#empresa option").EvaluateAllAsync<string[]>("os => os.map(o => o.value).filter(v => v)");
+            if (empresas23.Length == 0) motivo23 = "nenhuma empresa no filtro do livro";
+            else
+            {
+                // espera o livro da empresa voltar (sem isso, "Registrar" vem antes do Mostrar e a tela recusa, com razão)
+                await pagina.RunAndWaitForResponseAsync(() => pagina.Locator("#empresa").SelectOptionAsync(empresas23[0]),
+                    r => r.Url.Contains("/api/fin/livro-caixa/resumo"), new() { Timeout = 30000 });
+                await pagina.WaitForTimeoutAsync(500);
+                await pagina.Locator("#aba-entregas").ClickAsync();
+                await pagina.WaitForLoadStateAsync(LoadState.NetworkIdle);
+                if (await pagina.Locator("#botao-entregar").IsVisibleAsync())
+                {
+                    await pagina.Locator("#botao-entregar").ClickAsync();
+                    var jan = pagina.Locator("dialog.janela", new() { HasText = "Entregar o livro caixa" });
+                    await jan.WaitForAsync(new() { Timeout = 15000 });
+                    await jan.Locator("label.campo", new() { HasTextRegex = new System.Text.RegularExpressions.Regex("^Como entregar") }).Locator("select").SelectOptionAsync("MANUAL");
+                    await jan.Locator("label.campo", new() { HasTextRegex = new System.Text.RegularExpressions.Regex("^Destinatário") }).Locator("input").FillAsync("Teste automatico das telas");
+                    await jan.Locator("label.campo", new() { HasTextRegex = new System.Text.RegularExpressions.Regex("^Observação") }).Locator("input").FillAsync("Teste automatico das telas");
+                    await jan.Locator(".janela-botoes .botao-principal").ClickAsync();
+                    motivo23 = await Ok23("entrega MANUAL", "Gravar?");
+                    var linhaEn = pagina.Locator("#entregas-linhas tr", new() { HasText = "Teste automatico das telas" }).Filter(new() { Has = pagina.Locator(".situacao-ativo, .situacao-pendente") });
+                    if (motivo23.Length == 0 && await linhaEn.CountAsync() < 1) motivo23 = "entrega gravada nao aparece como Entregue";
+                    if (motivo23.Length == 0)
+                    {
+                        var linha1 = linhaEn.First;
+                        var (arq, m) = await Baixar23(linha1.Locator(".botao", new() { HasText = "Baixar" }), "Livro_caixa_entregue_teste");
+                        motivo23 = m.Length > 0 ? m : AbrirXlsx(arq);
+                        await Foto("visual_livro_entregas");
+                        if (await linha1.Locator(".botao", new() { HasText = "Cancelar" }).CountAsync() > 0)
+                        {
+                            passo23 = "entrega: cancelar";
+                            await linha1.Locator(".botao", new() { HasText = "Cancelar" }).ClickAsync();
+                            var jm = pagina.Locator("dialog.janela", new() { HasText = "Cancelar a entrega?" });
+                            await jm.WaitForAsync(new() { Timeout = 10000 });
+                            await jm.Locator("textarea").FillAsync("Teste automatico das telas");
+                            await jm.Locator(".janela-botoes .botao-principal").ClickAsync();
+                            await pagina.WaitForFunctionAsync("() => { const d = [...document.querySelectorAll('dialog.janela')].pop(); const h = d && d.querySelector('h2'); return h && ['Concluído', 'Atenção', 'Erro'].includes(h.textContent); }", null, new() { Timeout = 15000 });
+                            var fim = await JanelaAberta();
+                            await pagina.Locator("dialog.janela").Last.Locator(".botao-principal").ClickAsync();
+                            await pagina.WaitForLoadStateAsync(LoadState.NetworkIdle);
+                            if (motivo23.Length == 0 && fim?.Titulo != "Concluído") motivo23 = "cancelar entrega: " + fim?.Titulo + ": " + fim?.Texto;
+                        }
+                    }
+                    passo23 = "entrega por e-mail";
+                    // entrega por EMAIL, só quando pedido no config.json
+                    if (motivo23.Length == 0 && config.TryGetProperty("livroTestarEmail", out var te) && te.ValueKind == JsonValueKind.True)
+                    {
+                        await pagina.Locator("#botao-entregar").ClickAsync();
+                        var jan3 = pagina.Locator("dialog.janela", new() { HasText = "Entregar o livro caixa" });
+                        await jan3.WaitForAsync(new() { Timeout = 15000 });
+                        await jan3.Locator("label.campo", new() { HasTextRegex = new System.Text.RegularExpressions.Regex("^E-mails") }).Locator("input").FillAsync("celsofreitas62@gmail.com");
+                        await jan3.Locator("label.campo", new() { HasTextRegex = new System.Text.RegularExpressions.Regex("^Observação") }).Locator("input").FillAsync("Teste automatico das telas (e-mail)");
+                        await jan3.Locator(".janela-botoes .botao-principal").ClickAsync();
+                        motivo23 = await Ok23("entrega por EMAIL", "Enviar?");
+                        Console.WriteLine("       entrega por e-mail: " + (motivo23.Length == 0 ? "gravada e na fila (LOCAL: vai so para o EMAIL_TESTE)" : motivo23));
+                    }
+                }
+            }
+        }
+        if (motivo23.Length == 0 && errosJs.Count > 0) motivo23 = "erro de JavaScript: " + errosJs[0];
+        if (motivo23.Length == 0 && errosApi.Count > 0) motivo23 = "API respondeu " + errosApi[0];
+        if (motivo23.Length > 0) await Foto("falha_livro_caixa_p33b4");
+        Linha(motivo23.Length == 0, "livro caixa: livro, planilha, saldo de abertura (incluir, alterar, excluir), entrega manual (baixar e cancelar)", motivo23);
+    }
+    catch (Exception erro)
+    {
+        await Foto("falha_livro_caixa_p33b4");
+        try { await pagina.ScreenshotAsync(new() { Path = Path.Combine(pastaSaida23, "falha_livro_caixa_p33b4.png"), FullPage = true }); } catch { }
+        try
+        {
+            var estado = await pagina.EvaluateAsync<string>("() => [...document.querySelectorAll('dialog')].map(d => (d.querySelector('h2') || {}).textContent + ' | ' + d.innerText.substring(0, 200).replace(/\\s+/g, ' ')).join(' || ') + ' ## aba=' + (document.querySelector('.aba[aria-selected=true]') || {}).id + ' entregar visivel=' + !(document.querySelector('#botao-entregar') || {}).hidden + ' empresa=' + document.querySelector('#empresa').value");
+            Console.WriteLine("       estado: " + estado);
+        }
+        catch { }
+        Linha(false, "livro caixa (passo: " + passo23 + ")", erro.Message.Split('\n')[0]);
+    }
 }
 
 // ---------------------------------------------------------------- Fim

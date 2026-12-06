@@ -27,7 +27,7 @@ Para: Renata (administradora do sistema). A "virada" é o dia em que a CMJ deixa
 
 ## Na primeira semana depois da virada
 
-- [Renata] Enviar um livro caixa de teste ao contador (Financeiro › Livro caixa contábil, aba Entregas, "Enviar por e-mail") e confirmar com ele que recebeu o e-mail e conseguiu abrir a planilha.
+- [Renata] Enviar um livro caixa de teste ao contador (Financeiro › Livro caixa contábil, aba Entregas, botão "Registrar / enviar ao contador" › "Enviar por e-mail pelo sistema") e confirmar com ele que recebeu o e-mail e conseguiu abrir a planilha.
 - [Renata] Conferir o primeiro e-mail da geração automática das ocorrências mensais (resumo do que foi lançado ou aviso das recusadas) e se as contas do mês apareceram em Contas a pagar.
 - [Renata] Trabalhar a lista "Pendências de cadastro" dos parceiros (Cadastros › Parceiros): endereços sem número, e-mail para boleto e outros dados que faltam.
 - [Renata] Conferir os lançamentos com a pendência "Veio da migração – conferir" (Contas a pagar / a receber, filtro Pendência).
