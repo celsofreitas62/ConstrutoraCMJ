@@ -17,9 +17,13 @@
                 o que não é integrado, só para conferência interna).
                 Contas aparecem quando têm linha ou abertura até @DtAte (no
                 modo REAL também as contas ativas da empresa).
-                Permissão: VER em FIN_LIVRO_CAIXA (recusa por THROW 50001).
+                Permissão: @Acao em FIN_LIVRO_CAIXA (VER na tela; EXPORTAR
+                na planilha; ENVIAR na entrega), recusa por THROW 50001.
   Changelog:
     v1.0 (06/12/2026) - Criação (P33b1); regras pela FIN.fn_FIN_Livro_Regras (P33b2).
+    v1.1 (06/12/2026) - P33b4: @Acao (VER, EXPORTAR ou ENVIAR) para a API
+                        conferir no banco a permissão da planilha e da entrega
+                        (antes a planilha saía só com VER).
 
   Homologação (LOCAL):
     -- EXEC FIN.FIN_Livro_Caixa_Resumo @IdUsuario = 2, @DtDe = '2026-10-01', @DtAte = '2026-10-31';
@@ -33,7 +37,8 @@ CREATE OR ALTER PROCEDURE [FIN].[FIN_Livro_Caixa_Resumo]
     @IdEmpresa  INT          = NULL,
     @DtDe       DATE         = NULL,
     @DtAte      DATE         = NULL,
-    @Modo       VARCHAR(10)  = NULL
+    @Modo       VARCHAR(10)  = NULL,
+    @Acao       VARCHAR(20)  = 'VER'
 AS
 BEGIN
     SET NOCOUNT ON;
@@ -51,8 +56,15 @@ BEGIN
     DROP TABLE IF EXISTS #C;
 
     BEGIN TRY
+        SET @Acao = ISNULL(NULLIF(LTRIM(RTRIM(@Acao)), ''), 'VER');
+        IF @Acao NOT IN ('VER', 'EXPORTAR', 'ENVIAR')
+            THROW 50001, N'Ação inválida para o livro caixa contábil.', 1;
         IF SIS.fn_SIS_Tem_Permissao(@IdUsuario, 'FIN_LIVRO_CAIXA', 'VER') = 0
             THROW 50001, N'Você não tem permissão para ver o livro caixa contábil.', 1;
+        IF @Acao = 'EXPORTAR' AND SIS.fn_SIS_Tem_Permissao(@IdUsuario, 'FIN_LIVRO_CAIXA', 'EXPORTAR') = 0
+            THROW 50001, N'Você não tem permissão para baixar a planilha do livro caixa contábil.', 1;
+        IF @Acao = 'ENVIAR' AND SIS.fn_SIS_Tem_Permissao(@IdUsuario, 'FIN_LIVRO_CAIXA', 'ENVIAR') = 0
+            THROW 50001, N'Você não tem permissão para registrar ou enviar o livro caixa à contabilidade.', 1;
 
         SET @EtapaAtual = 'Período';
         SET @DtAte   = ISNULL(@DtAte, EOMONTH(SYSDATETIME(), -1));

@@ -814,3 +814,36 @@ button.cal-quadro:hover, button.cal-quadro:focus-visible { border-color: var(--c
 .linha-meses { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; margin-bottom: 12px; }
 .janela-ocorrencias { width: min(1100px, calc(100vw - 32px)); }
 .janela-ocorrencias .rolagem { max-height: calc(60vh / var(--zoom, 1)); }
+
+/* =============================================================================
+   P33b4 (06/12/2026) – Livro caixa contábil e impressão das telas de relatório.
+   Impressão (padrão de relatórios, item 2; pedido do Celso): só o conteúdo, com
+   o cabecalho-impressao (logomarca, título, filtros, emissão); sem topo, menu,
+   filtros nem botões; tabela inteira (sem rolagem), cabeçalho das colunas em
+   toda página; sempre claro (o escuro só vale em @media screen). Tela larga:
+   class="pagina-paisagem" no <main> imprime em A4 deitado.
+   ========================================================================== */
+.tabela-livro td.col-data { white-space: nowrap; }
+.tabela-livro tr.linha-grupo td { background: var(--superficie-suave); border-top: 2px solid var(--borda); }
+.tabela-livro tr.linha-total td { background: var(--superficie-suave); border-bottom: 2px solid var(--borda); }
+.tabela-livro tr.linha-saldo td { background: var(--azul-fundo); }
+.tabela-livro tr.linha-estornada td, .tabela-livro tr.linha-fora-saldo td { color: var(--texto-suave); }
+.so-impressao { display: none; }
+@page paisagem { size: A4 landscape; margin: 10mm; }
+@media print {
+  .topo, .menu, .nao-imprimir, .dica, .botao-ajuda { display: none !important; }
+  body:has(.cabecalho-impressao) .cabecalho { display: none; }
+  .so-impressao { display: block; }
+  .cabecalho-impressao { display: flex; gap: 16px; align-items: center; margin-bottom: 8px; font-size: 10pt; }
+  .logo-impressao { max-height: 40px; max-width: 200px; }
+  .titulo-impressao { font-size: 15pt; font-weight: 700; }
+  .pagina-paisagem { page: paisagem; }
+  .corpo, .conteudo, .area-lista { display: block; min-height: 0; padding: 0; margin: 0; }
+  .cartao { border: 0; border-radius: 0; }
+  .rolagem { overflow: visible !important; max-height: none !important; }
+  .tabela-larga { min-width: 0; }
+  .tabela { font-size: 8.5pt; width: 100%; }
+  .tabela thead { display: table-header-group; }
+  .tabela tr { break-inside: avoid; }
+  .tabela a { color: inherit; text-decoration: none; }
+}

@@ -15,6 +15,8 @@
 //                - saldos de abertura: lista e gravar (incluir, alterar, excluir).
 //              A API só repassa: permissão e regras estão nas procedures
 //              FIN_Livro_*.
+//              P33b4: a planilha confere EXPORTAR e a entrega ENVIAR no banco
+//              (@Acao do FIN_Livro_Caixa_Resumo v1.1).
 // =============================================================================
 using System.Globalization;
 using System.IO.Compression;
@@ -66,14 +68,16 @@ public static class LivroCaixaEndpoints
             ["Modo"] = LerModo(modo)
         }, usuario, ct);
 
-    internal static Task<List<Linha>> ResumoAsync(Banco banco, Contexto usuario, int? idEmpresa, DateOnly? de, DateOnly? ate, string? modo, CancellationToken ct) =>
+    internal static Task<List<Linha>> ResumoAsync(Banco banco, Contexto usuario, int? idEmpresa, DateOnly? de, DateOnly? ate, string? modo, CancellationToken ct,
+                                                  string acao = "VER") =>
         banco.ExecutarAsync("FIN.FIN_Livro_Caixa_Resumo", new Dictionary<string, object?>
         {
             ["IdUsuario"] = usuario.IdUsuario,
             ["IdEmpresa"] = idEmpresa is > 0 ? idEmpresa : null,
             ["DtDe"] = de,
             ["DtAte"] = ate,
-            ["Modo"] = LerModo(modo)
+            ["Modo"] = LerModo(modo),
+            ["Acao"] = acao
         }, usuario, ct);
 
     private static Task<IResult> Listar(int? idEmpresa, DateOnly? de, DateOnly? ate, int? idConta, bool? ocultarEstornados, string? texto, string? modo,
@@ -251,9 +255,10 @@ public static class LivroCaixaEndpoints
 
     /// <summary>Monta o(s) arquivo(s) do livro: um só (Resumo + aba por empresa) ou um por empresa (POR_EMPRESA, só com todas as empresas).</summary>
     private static async Task<(List<ArquivoLivro> Arquivos, DateOnly De, DateOnly Ate)> MontarAsync(Banco banco, Contexto usuario, int? idEmpresa,
-                                                                                               DateOnly? de, DateOnly? ate, string? modo, CancellationToken ct)
+                                                                                               DateOnly? de, DateOnly? ate, string? modo, string acao, CancellationToken ct)
     {
-        var resumo = await ResumoAsync(banco, usuario, idEmpresa, de, ate, modo, ct);
+        // a permissão da ação (EXPORTAR na planilha, ENVIAR na entrega) é conferida no banco pelo resumo (P33b4)
+        var resumo = await ResumoAsync(banco, usuario, idEmpresa, de, ate, modo, ct, acao);
         var linhas = await LinhasAsync(banco, usuario, idEmpresa, de, ate, null, false, null, modo, ct);
         var primeira = resumo.FirstOrDefault();
         var dDe = (primeira is null ? null : Data(primeira, "DT_DE")) ?? de ?? DateOnly.FromDateTime(DateTime.Today);
@@ -319,7 +324,7 @@ public static class LivroCaixaEndpoints
         Resposta.Rodar(http, banco, logger, async () =>
         {
             var usuario = http.Usuario();
-            var (arquivos, dDe, dAte) = await MontarAsync(banco, usuario, idEmpresa, de, ate, modo, http.RequestAborted);
+            var (arquivos, dDe, dAte) = await MontarAsync(banco, usuario, idEmpresa, de, ate, modo, "EXPORTAR", http.RequestAborted);
             if (arquivos.Count == 1)
                 return Results.File(arquivos[0].Conteudo, TipoXlsx, arquivos[0].Nome);
             using var ms = new MemoryStream();
@@ -353,7 +358,7 @@ public static class LivroCaixaEndpoints
                 return Resposta.Atencao("A pasta dos anexos não está configurada (parâmetro ANEXO_PASTA_RAIZ).");
 
             // modo sempre o do parâmetro: a entrega guarda as regras do momento
-            var (arquivos, dDe, dAte) = await MontarAsync(banco, usuario, p.IdEmpresa, p.De, p.Ate, null, http.RequestAborted);
+            var (arquivos, dDe, dAte) = await MontarAsync(banco, usuario, p.IdEmpresa, p.De, p.Ate, null, "ENVIAR", http.RequestAborted);
 
             var agora = DateTime.Now;
             var pastaRelativa = agora.ToString("yyyy") + "\\" + agora.ToString("MM");
