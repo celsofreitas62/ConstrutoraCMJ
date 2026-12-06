@@ -17,6 +17,7 @@
     v1.4 (05/12/2026) - P02a: FIN.Ocorrencia (o controle da geração,
                         ULTIMA_COMPETENCIA e QTD_GERADAS, fica no registro da
                         própria geração).
+    v1.5 (06/12/2026) - P33a1: FIN.Parcela_Reajuste.
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -36,4 +37,6 @@ EXEC SIS.SIS_Auditoria_Trigger_Gerar @Tabela = N'BANCO.Caixa_Fechamento', @Criar
 EXEC SIS.SIS_Auditoria_Trigger_Gerar @Tabela = N'BANCO.Regra_Classificacao', @Criar = 1;
 GO
 EXEC SIS.SIS_Auditoria_Trigger_Gerar @Tabela = N'FIN.Ocorrencia', @Criar = 1, @CamposIgnorados = N'ULTIMA_COMPETENCIA,QTD_GERADAS';
+GO
+EXEC SIS.SIS_Auditoria_Trigger_Gerar @Tabela = N'FIN.Parcela_Reajuste', @Criar = 1;
 GO

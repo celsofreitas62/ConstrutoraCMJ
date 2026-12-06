@@ -20,6 +20,8 @@
                         parceiro) e CAD.Pessoa_Tipo nas tabelas da tela CAD_PESSOA.
     v1.3 (05/12/2026) - P01b: tela CAD_FERIADO (Feriados, tabela SIS.Feriado;
                         nasce desligada, liberada em Sistema › Módulos e telas).
+    v1.4 (06/12/2026) - P33a1: tela CAD_INDICE (Índices de reajuste, tabelas
+                        CAD.Indice e CAD.Indice_Valor; nasce desligada).
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -35,6 +37,7 @@ FROM (VALUES
         ('CAD',   'CAD_PESSOA',       N'Pessoas',          'cad/pessoas.html',        20, 'CAD.Pessoa,CAD.Pessoa_Contato,CAD.Pessoa_Vinculo,CAD.Pessoa_Dado_Bancario,CAD.Pessoa_Tipo'),
         ('CAD',   'CAD_PARCEIRO_TIPO', N'Tipos de parceiro', 'cad/parceiro-tipos.html', 25, 'CAD.Parceiro_Tipo'),
         ('CAD',   'CAD_FERIADO',      N'Feriados',         'cad/feriados.html',       50, 'SIS.Feriado'),
+        ('CAD',   'CAD_INDICE',       N'Índices de reajuste', 'cad/indices.html',     55, 'CAD.Indice,CAD.Indice_Valor'),
         ('CAD',   'CAD_CENTRO_CUSTO', N'Centros de custo', 'cad/centros-custo.html',  30, 'CAD.Centro_Custo'),
         ('CAD',   'CAD_PLANO_CONTA',  N'Plano de contas',  'cad/plano-contas.html',   40, 'CAD.Plano_Grupo,CAD.Plano_Subgrupo,CAD.Plano_Conta'),
         ('BANCO', 'BANCO_CONTA',      N'Contas bancárias', 'banco/contas.html',       10, 'BANCO.Conta'),
@@ -69,7 +72,8 @@ FROM (VALUES
         ('CAD_PARCEIRO_TIPO', 'VER'), ('CAD_PARCEIRO_TIPO', 'INCLUIR'), ('CAD_PARCEIRO_TIPO', 'ALTERAR'), ('CAD_PARCEIRO_TIPO', 'EXCLUIR'),
         ('CAD_PARCEIRO_TIPO', 'DESATIVAR'), ('CAD_PARCEIRO_TIPO', 'EXPORTAR'), ('CAD_PARCEIRO_TIPO', 'DESFAZER'),
         ('CAD_FERIADO', 'VER'), ('CAD_FERIADO', 'INCLUIR'), ('CAD_FERIADO', 'ALTERAR'), ('CAD_FERIADO', 'DESATIVAR'),
-        ('CAD_FERIADO', 'EXPORTAR'), ('CAD_FERIADO', 'DESFAZER')
+        ('CAD_FERIADO', 'EXPORTAR'), ('CAD_FERIADO', 'DESFAZER'),
+        ('CAD_INDICE', 'VER'), ('CAD_INDICE', 'INCLUIR'), ('CAD_INDICE', 'ALTERAR'), ('CAD_INDICE', 'EXPORTAR'), ('CAD_INDICE', 'DESFAZER')
      ) v (ITEM, ACAO)
 INNER JOIN SIS.Item i ON i.CODIGO = v.ITEM
 INNER JOIN SIS.Acao a ON a.CODIGO = v.ACAO
