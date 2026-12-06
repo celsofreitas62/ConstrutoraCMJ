@@ -15,9 +15,23 @@
     <li>Clique no histórico para abrir o lançamento.</li>
     <li>Linhas em cinza: estornadas (o estorno anula a linha) ou de antes do saldo de abertura (não contam no saldo). Linha azul: saldo de abertura informado.</li>
   </ul>
+  <h2>Aba Resumo</h2>
+  <ul>
+    <li>Para o mesmo período e empresa, mostra cada <strong>conta</strong>, o <strong>total da empresa</strong> e, com Todas, o total de todas as empresas: saldo anterior, entradas, saídas, saldo de abertura (quando cai dentro do período) e saldo final do livro.</li>
+    <li><strong>Conferência com o banco</strong>: ao lado do saldo final aparecem o <strong>saldo no sistema</strong> no último dia do período, a <strong>diferença</strong> e o saldo do <strong>último extrato OFX</strong> importado (com a data).</li>
+    <li>No modo <strong>REAL</strong> a diferença tem de ser zero: valor em vermelho pede conferência. No modo <strong>INTEGRADOS</strong> a diferença é o movimento que não é integrado à contabilidade, só para conferência.</li>
+    <li>Clique no nome de uma conta para ver o livro só dela.</li>
+  </ul>
+  <h2>Aba Saldos de abertura</h2>
+  <ul>
+    <li>É o saldo de partida do livro informado pela contabilidade: um para a <strong>empresa toda</strong> e/ou um para cada <strong>conta</strong>. As linhas antes da data do saldo aparecem em cinza e não contam no saldo.</li>
+    <li><strong>+ Incluir saldo de abertura</strong>: empresa, conta (vazia = empresa toda), data, valor (pode ser negativo) e observação. <strong>Alterar</strong> muda a data, o valor ou a observação; <strong>Excluir</strong> apaga (o antes fica no <strong>Histórico</strong>). Tudo pede confirmação; atalho Ctrl+S grava.</li>
+    <li>Mudar um saldo deixa <strong>desatualizadas</strong> as entregas do livro que o usam: a mensagem diz quantas, e o sistema avisa por e-mail.</li>
+    <li>Os saldos de abertura valem no modo INTEGRADOS. No modo REAL o livro parte do saldo inicial das contas bancárias (a aba avisa).</li>
+  </ul>
   <h2>Imprimir e planilha</h2>
   <ul>
-    <li><strong>Imprimir</strong> imprime o livro como está na tela (com os filtros usados), em A4 deitado. Para gerar um PDF, escolha a impressora <strong>Microsoft Print to PDF</strong>.</li>
+    <li><strong>Imprimir</strong> imprime a aba aberta (Livro, Resumo ou Saldos de abertura) como está na tela, com os filtros usados, em A4 deitado. Para gerar um PDF, escolha a impressora <strong>Microsoft Print to PDF</strong>.</li>
     <li><strong>Baixar planilha (.xlsx)</strong> gera o Excel do período: aba Resumo e uma aba por empresa (ou um arquivo por empresa, num .zip, conforme a configuração). Precisa da permissão de exportar.</li>
   </ul>
   <h2>Cuidados</h2>

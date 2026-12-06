@@ -9,6 +9,7 @@
   <script src="/js/mensagens.js" defer></script>
   <script src="/js/dicas.js" defer></script>
   <script src="/js/layout.js" defer></script>
+  <script src="/js/historico.js" defer></script>
   <script src="/js/fin/livro-caixa.js" defer></script>
 </head>
 <body data-tela="fin/livro-caixa.html" data-ajuda="fin-livro-caixa" data-exige-tela>
@@ -65,6 +66,8 @@
 
       <div class="abas nao-imprimir" role="tablist" aria-label="Partes do livro caixa">
         <button type="button" class="aba" role="tab" id="aba-livro" aria-controls="painel-livro" aria-selected="true">Livro</button>
+        <button type="button" class="aba" role="tab" id="aba-resumo" aria-controls="painel-resumo" aria-selected="false" tabindex="-1">Resumo</button>
+        <button type="button" class="aba" role="tab" id="aba-aberturas" aria-controls="painel-aberturas" aria-selected="false" tabindex="-1">Saldos de abertura</button>
       </div>
 
       <div class="area-lista">
@@ -90,6 +93,50 @@
           <div class="rodape-lista">
             <span id="contagem" aria-live="polite"></span>
             <span id="legenda-modo"></span>
+          </div>
+        </div>
+        <div class="cartao" id="painel-resumo" role="tabpanel" aria-labelledby="aba-resumo" hidden>
+          <p class="subtitulo texto-painel" id="resumo-nota"></p>
+          <div class="rolagem">
+            <table class="tabela tabela-larga tabela-lancamentos tabela-livro">
+              <thead>
+                <tr>
+                  <th scope="col">Empresa / conta</th>
+                  <th scope="col" class="numero">Saldo anterior</th>
+                  <th scope="col" class="numero">Entradas</th>
+                  <th scope="col" class="numero">Saídas</th>
+                  <th scope="col" class="numero">Saldo de abertura</th>
+                  <th scope="col" class="numero">Saldo final do livro</th>
+                  <th scope="col" class="numero" data-dica="Saldo da conta no sistema no último dia do período (tudo o que passou na conta).">Saldo no sistema</th>
+                  <th scope="col" class="numero" data-dica="Saldo final do livro menos o saldo no sistema.">Diferença</th>
+                  <th scope="col" class="numero" data-dica="Saldo do último extrato OFX importado até o último dia do período, com a data dele.">Último extrato (OFX)</th>
+                </tr>
+              </thead>
+              <tbody id="resumo-linhas"></tbody>
+            </table>
+          </div>
+        </div>
+        <div class="cartao" id="painel-aberturas" role="tabpanel" aria-labelledby="aba-aberturas" hidden>
+          <div class="barra-painel">
+            <p class="subtitulo" id="aberturas-nota">Saldo de partida do livro, informado pela contabilidade: um para a empresa toda e/ou um para cada conta. As linhas antes da data do saldo não contam no saldo.</p>
+            <button data-dica="Informa um saldo de abertura novo (empresa toda ou uma conta). Pede confirmação antes de gravar." type="button" class="botao botao-principal nao-imprimir" id="botao-abertura-incluir" hidden>+ Incluir saldo de abertura</button>
+          </div>
+          <div class="aviso-faixa" id="aviso-aberturas-real" role="note" hidden>O livro está no modo REAL: estes saldos não são usados agora (o livro parte do saldo inicial das contas bancárias). Eles voltam a valer se o modo voltar para INTEGRADOS.</div>
+          <div class="rolagem">
+            <table class="tabela tabela-larga tabela-lancamentos">
+              <thead>
+                <tr>
+                  <th scope="col">Empresa</th>
+                  <th scope="col">Conta</th>
+                  <th scope="col">Data</th>
+                  <th scope="col" class="numero">Valor</th>
+                  <th scope="col">Observação</th>
+                  <th scope="col">Última alteração</th>
+                  <th scope="col" class="nao-imprimir"><span class="so-leitor">Ações</span></th>
+                </tr>
+              </thead>
+              <tbody id="aberturas-linhas"></tbody>
+            </table>
           </div>
         </div>
         <aside class="cartao ajuda nao-imprimir" id="ajuda" hidden></aside>

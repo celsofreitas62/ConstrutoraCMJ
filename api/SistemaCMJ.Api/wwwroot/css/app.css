@@ -828,6 +828,8 @@ button.cal-quadro:hover, button.cal-quadro:focus-visible { border-color: var(--c
 .tabela-livro tr.linha-total td { background: var(--superficie-suave); border-bottom: 2px solid var(--borda); }
 .tabela-livro tr.linha-saldo td { background: var(--azul-fundo); }
 .tabela-livro tr.linha-estornada td, .tabela-livro tr.linha-fora-saldo td { color: var(--texto-suave); }
+.barra-painel { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; padding: 14px; }
+.barra-painel p { margin: 0; flex: 1 1 320px; }
 .so-impressao { display: none; }
 @page paisagem { size: A4 landscape; margin: 10mm; }
 @media print {
