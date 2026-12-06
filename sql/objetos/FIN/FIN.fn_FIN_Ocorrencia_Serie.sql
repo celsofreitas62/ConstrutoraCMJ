@@ -20,6 +20,13 @@
     v1.1 (05/12/2026) - P02d: grade de meses do tamanho exato (TOP); antes gerava
                         10.000 números para cada ocorrência (lista de 135
                         levava ~9 s).
+    v1.2 (06/12/2026) - P02e2 (projeção na agenda, muitas linhas): o ajuste do dia
+                        útil lê direto o SIS.Calendario quando a data está no
+                        calendário pronto (dia útil = fica; senão o próximo ou o
+                        anterior dia útil do calendário) e só chama
+                        SIS.fn_SIS_Dia_Util_Ajustar fora dele; a regra PARAMETRO
+                        é lida uma vez (FIN_VENC_NAO_UTIL_PAGAR/_RECEBER). Mesmo
+                        resultado da função, sem uma chamada por linha.
 
   Homologação:
     -- SELECT * FROM FIN.fn_FIN_Ocorrencia_Serie('P', 'MENSAL', 31, 0, 'PARAMETRO', '2026-01-01', NULL, 12, '2026-01-01', '2026-12-01');
@@ -52,7 +59,12 @@ RETURN
                DATEADD(DAY, 1 - DAY(ISNULL(@Ate, @CompetenciaInicio)), ISNULL(@Ate, @CompetenciaInicio))                 AS ATE,
                CASE WHEN @DiaVencimento BETWEEN 1 AND 31 THEN @DiaVencimento ELSE 1 END                                   AS DIA,
                CASE WHEN @MesesVencimento BETWEEN 0 AND 12 THEN @MesesVencimento ELSE 0 END                               AS MESES,
-               CASE WHEN @AjusteDiaUtil IN ('PROXIMO', 'ANTERIOR', 'MANTER') THEN @AjusteDiaUtil ELSE 'PARAMETRO' END     AS AJUSTE
+               CASE WHEN @AjusteDiaUtil IN ('PROXIMO', 'ANTERIOR', 'MANTER') THEN @AjusteDiaUtil ELSE 'PARAMETRO' END     AS AJUSTE,
+               CAST(CASE WHEN @AjusteDiaUtil IN ('PROXIMO', 'ANTERIOR', 'MANTER') THEN @AjusteDiaUtil
+                         ELSE ISNULL((SELECT CASE WHEN UPPER(LTRIM(RTRIM(p.VALOR))) IN (N'PROXIMO', N'ANTERIOR', N'MANTER') THEN UPPER(LTRIM(RTRIM(p.VALOR))) END
+                                      FROM SIS.Parametro p WITH (NOLOCK)
+                                      WHERE p.CHAVE = CASE WHEN @Tipo = 'P' THEN 'FIN_VENC_NAO_UTIL_PAGAR' ELSE 'FIN_VENC_NAO_UTIL_RECEBER' END), N'PROXIMO')
+                    END AS VARCHAR(8))                                                                                AS REGRA
     ),
     Faixa AS (
         SELECT r.*,
@@ -78,12 +90,21 @@ RETURN
     SELECT s.COMPETENCIA,
            s.NUMERO,
            v.DT_VENCIMENTO_BASE,
-           CASE s.AJUSTE WHEN 'PARAMETRO' THEN FIN.fn_FIN_Vencimento_Ajustar(v.DT_VENCIMENTO_BASE, @Tipo)
-                         ELSE SIS.fn_SIS_Dia_Util_Ajustar(v.DT_VENCIMENTO_BASE, 'BANCO', s.AJUSTE) END AS DT_VENCIMENTO
+           CASE WHEN s.REGRA = 'MANTER'  THEN v.DT_VENCIMENTO_BASE
+                WHEN c.DT IS NULL         THEN SIS.fn_SIS_Dia_Util_Ajustar(v.DT_VENCIMENTO_BASE, 'BANCO', s.REGRA)   -- fora do calendário pronto
+                WHEN c.UTIL_BANCO = 1     THEN v.DT_VENCIMENTO_BASE
+                ELSE ISNULL(CASE WHEN s.REGRA = 'ANTERIOR'
+                                 THEN (SELECT MAX(c2.DT) FROM SIS.Calendario c2 WITH (NOLOCK)
+                                       WHERE c2.DT < v.DT_VENCIMENTO_BASE AND c2.DT >= DATEADD(DAY, -100, v.DT_VENCIMENTO_BASE) AND c2.UTIL_BANCO = 1)
+                                 ELSE (SELECT MIN(c2.DT) FROM SIS.Calendario c2 WITH (NOLOCK)
+                                       WHERE c2.DT > v.DT_VENCIMENTO_BASE AND c2.DT <= DATEADD(DAY, 100, v.DT_VENCIMENTO_BASE) AND c2.UTIL_BANCO = 1) END,
+                            SIS.fn_SIS_Dia_Util_Ajustar(v.DT_VENCIMENTO_BASE, 'BANCO', s.REGRA))
+           END AS DT_VENCIMENTO
     FROM Serie s
     CROSS APPLY (SELECT DATEADD(MONTH, s.MESES, s.COMPETENCIA) AS MES_VENC) m
     CROSS APPLY (SELECT DATEFROMPARTS(YEAR(m.MES_VENC), MONTH(m.MES_VENC),
                         CASE WHEN s.DIA > DAY(EOMONTH(m.MES_VENC)) THEN DAY(EOMONTH(m.MES_VENC)) ELSE s.DIA END) AS DT_VENCIMENTO_BASE) v
+    LEFT JOIN SIS.Calendario c WITH (NOLOCK) ON c.DT = v.DT_VENCIMENTO_BASE
     WHERE s.COMPETENCIA >= s.DE
       AND (@CompetenciaFim IS NULL OR s.COMPETENCIA <= @CompetenciaFim)
       AND (@QtdVezes IS NULL OR s.NUMERO <= @QtdVezes)

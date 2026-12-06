@@ -22,6 +22,8 @@
 # v1.6 (05/12/2026) - P02c: ocorrencias mensais do Access (MIG.Tabelas_Access v1.1,
 #                     MIG_Carga_Processar v1.1 com @Somente, MIG_Ocorrencias_Processar;
 #                     a FIN.Ocorrencia vem do MASTER 3.1).
+# v1.7 (06/12/2026) - P02c2: respostas da Renata as ocorrencias mensais
+#                     (MIG.Ocorrencia_Resposta e carga, MIG_Ocorrencias_Processar v1.2).
 # Uso: python3 sql/ferramentas/montar_migracao.py   (SISTEMACMJ_SQL = pasta sql)
 import os, datetime
 BASE = os.environ.get('SISTEMACMJ_SQL', os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
@@ -30,7 +32,7 @@ src = open(os.path.join(BASE, 'ferramentas', 'montar_pacote.py'), encoding='utf-
 ns = {}
 exec(src.split('PARTE = sys.argv')[0], ns)
 ordem = []
-for k in ['ORDEM_03C_MIG', 'ORDEM_03C2', 'ORDEM_03C2B', 'ORDEM_04D2', 'ORDEM_P02C']:
+for k in ['ORDEM_03C_MIG', 'ORDEM_03C2', 'ORDEM_03C2B', 'ORDEM_04D2', 'ORDEM_P02C', 'ORDEM_P02C2']:
     for f in ns[k]:
         if '/MIG/' in f and f not in ordem:
             ordem.append(f)

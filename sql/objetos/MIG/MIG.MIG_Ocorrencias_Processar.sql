@@ -28,10 +28,16 @@
                 nada; pode rodar de novo (na virada, com o Access novo): inclui
                 as novas e atualiza só as que ninguém alterou no sistema.
                 Devolve a lista (uma linha por ocorrência do Access).
+                Respostas da CMJ (v1.2, P02c2): MIG.Ocorrencia_Resposta encerra
+                (CONTINUA = 0), muda de centro (CENTRO_DESTINO: centro, empresa
+                e a conta bancária mais usada pelas ocorrências daquele centro)
+                e marca o valor estimado (VALOR_ESTIMADO).
                 Schema MIG: só migração, não entra no MASTER.
 
   Changelog:
     v1.0 (05/12/2026) - Criação (P02c).
+    v1.2 (06/12/2026) - P02c2: aplica as respostas da Renata
+                        (MIG.Ocorrencia_Resposta) e grava VALOR_ESTIMADO.
 
   Homologação (LOCAL):
     -- EXEC MIG.MIG_Carga_Processar @Somente = N'Access_Ocorrencias,Access_Ocorrencias_AnoMes';
@@ -82,7 +88,7 @@ BEGIN
                CAST(NULL AS INT) AS ID_CENTRO, CAST(NULL AS INT) AS ID_EMPRESA, CAST(NULL AS INT) AS ID_PESSOA, CAST(NULL AS INT) AS ID_PLANO,
                CAST(NULL AS INT) AS ID_CONTA, CAST(NULL AS INT) AS ID_HIST, CAST(N'' AS NVARCHAR(80)) AS DESCRICAO, CAST(NULL AS DATE) AS INICIO,
                CAST('' AS VARCHAR(10)) AS STATUS, CAST(N'' AS NVARCHAR(400)) AS MOTIVO, CAST(N'' AS NVARCHAR(400)) AS AVISO,
-               CAST(NULL AS INT) AS ID_OCORRENCIA, CAST(0 AS BIT) AS ALTERADA_NO_SISTEMA
+               CAST(NULL AS INT) AS ID_OCORRENCIA, CAST(0 AS BIT) AS ALTERADA_NO_SISTEMA, CAST(0 AS BIT) AS ESTIMADO
         INTO #O
         FROM MIG.Access_Ocorrencias a;
 
@@ -144,6 +150,35 @@ BEGIN
         WHERE o.STATUS = '' AND (p.ATIVO = 0 OR c.ATIVO = 0 OR pc.ATIVO = 0);
 
         UPDATE #O SET STATUS = 'ATIVA' WHERE STATUS = '';
+
+        -- Respostas da CMJ (P02c2)
+        SET @EtapaAtual = 'Respostas da CMJ';
+        IF OBJECT_ID(N'MIG.Ocorrencia_Resposta', N'U') IS NOT NULL
+        BEGIN
+            -- muda de centro: centro, empresa e a conta mais usada pelas ocorrências do centro novo
+            UPDATE o
+               SET o.ID_CENTRO  = c.ID_CENTRO_CUSTO,
+                   o.ID_EMPRESA = c.ID_EMPRESA,
+                   o.ID_CONTA   = (SELECT TOP (1) x.ID_CONTA FROM #O x
+                                   WHERE x.ID_CENTRO = c.ID_CENTRO_CUSTO AND x.ID_CONTA IS NOT NULL AND x.STATUS = 'ATIVA'
+                                   GROUP BY x.ID_CONTA ORDER BY COUNT(*) DESC, x.ID_CONTA),
+                   o.AVISO      = LTRIM(o.AVISO + N' Conferência da CMJ: mudou para o centro ' + c.CODIGO + N'.')
+            FROM #O o
+            INNER JOIN MIG.Ocorrencia_Resposta r ON r.CODIGO_ACCESS = o.NUM
+            INNER JOIN CAD.Centro_Custo c ON c.CODIGO = r.CENTRO_DESTINO
+            WHERE r.CENTRO_DESTINO IS NOT NULL AND o.STATUS = 'ATIVA';
+
+            UPDATE o
+               SET o.STATUS = 'ENCERRADA',
+                   o.MOTIVO = LEFT(N'Conferência da CMJ (06/12/2026): não continua.' + ISNULL(N' ' + NULLIF(r.OBSERVACAO, N''), N''), 400)
+            FROM #O o
+            INNER JOIN MIG.Ocorrencia_Resposta r ON r.CODIGO_ACCESS = o.NUM
+            WHERE r.CONTINUA = 0 AND r.CENTRO_DESTINO IS NULL AND o.STATUS = 'ATIVA';
+
+            UPDATE o SET o.ESTIMADO = 1
+            FROM #O o INNER JOIN MIG.Ocorrencia_Resposta r ON r.CODIGO_ACCESS = o.NUM
+            WHERE r.VALOR_ESTIMADO = 1;
+        END;
         UPDATE #O SET ID_CONTA = NULL, AVISO = LTRIM(AVISO + N' Conta bancária do Access desativada: ficou sem conta prevista.')
         WHERE ID_CONTA IS NOT NULL AND NOT EXISTS (SELECT 1 FROM BANCO.Conta k WHERE k.ID_CONTA = #O.ID_CONTA AND k.ATIVO = 1);
 
@@ -163,7 +198,7 @@ BEGIN
                                         AJUSTE_DIA_UTIL, COMPETENCIA_INICIO, ATUALIZA_VALOR, GERACAO_AUTOMATICA, SITUACAO, MOTIVO_SITUACAO,
                                         COMPETENCIA_ACCESS_ATE, ULTIMA_COMPETENCIA, CODIGO_ACCESS, USUARIO_CRIACAO)
             SELECT o.DESCRICAO, o.TIPO, o.ID_EMPRESA, o.ID_CENTRO, o.ID_PESSOA, o.ID_PLANO, o.ID_HIST, o.ID_CONTA,
-                   o.DOC, o.COMPL, o.OBS, o.INTEGRACAO, o.VALOR, 0, 'MENSAL', o.DIA, 0,
+                   o.DOC, o.COMPL, o.OBS, o.INTEGRACAO, o.VALOR, o.ESTIMADO, 'MENSAL', o.DIA, 0,
                    'PARAMETRO', o.INICIO, 1, 1, o.STATUS, CASE WHEN o.STATUS = 'ENCERRADA' THEN o.MOTIVO ELSE N'' END,
                    CASE WHEN @AccessAte >= o.INICIO THEN @AccessAte END, CASE WHEN @AccessAte >= o.INICIO THEN @AccessAte END, o.NUM, @Usuario
             FROM #O o
@@ -173,7 +208,7 @@ BEGIN
             UPDATE x
                SET x.DESCRICAO = o.DESCRICAO, x.TIPO = o.TIPO, x.ID_EMPRESA = o.ID_EMPRESA, x.ID_CENTRO_CUSTO = o.ID_CENTRO, x.ID_PESSOA = o.ID_PESSOA,
                    x.ID_PLANO_CONTA = o.ID_PLANO, x.ID_HISTORICO_PADRAO = o.ID_HIST, x.ID_CONTA_PREVISTA = o.ID_CONTA, x.DOCUMENTO = o.DOC,
-                   x.HISTORICO = o.COMPL, x.OBSERVACAO = o.OBS, x.INTEGRACAO = o.INTEGRACAO, x.VALOR = o.VALOR, x.DIA_VENCIMENTO = o.DIA,
+                   x.HISTORICO = o.COMPL, x.OBSERVACAO = o.OBS, x.INTEGRACAO = o.INTEGRACAO, x.VALOR = o.VALOR, x.VALOR_ESTIMADO = o.ESTIMADO, x.DIA_VENCIMENTO = o.DIA,
                    x.COMPETENCIA_INICIO = o.INICIO, x.SITUACAO = o.STATUS, x.MOTIVO_SITUACAO = CASE WHEN o.STATUS = 'ENCERRADA' THEN o.MOTIVO ELSE N'' END,
                    x.COMPETENCIA_ACCESS_ATE = CASE WHEN @AccessAte >= o.INICIO THEN @AccessAte END,
                    x.ULTIMA_COMPETENCIA = CASE WHEN @AccessAte >= o.INICIO THEN @AccessAte END
@@ -190,7 +225,7 @@ BEGIN
         SELECT o.NUM AS NUM_ACCESS, o.ID_OCORRENCIA, o.STATUS, o.MOTIVO, o.AVISO, o.TIPO, o.DESCRICAO, ISNULL(p.NOME, N'') AS PARCEIRO,
                o.VALOR, o.DIA, ISNULL(CONVERT(NVARCHAR(30), c.CODIGO) + N' - ' + c.DESCRICAO, N'') AS CENTRO_CUSTO,
                ISNULL(CONVERT(NVARCHAR(12), v.CODIGO) + N' - ' + v.DESCRICAO, N'') AS PLANO_CONTA, ISNULL(k.DESCRICAO, N'') AS CONTA_PREVISTA,
-               o.DOC AS DOCUMENTO, o.COMPL AS COMPLEMENTO, o.INICIO, @AccessAte AS ACCESS_ATE, o.ALTERADA_NO_SISTEMA,
+               o.DOC AS DOCUMENTO, o.COMPL AS COMPLEMENTO, o.INICIO, @AccessAte AS ACCESS_ATE, o.ALTERADA_NO_SISTEMA, o.ESTIMADO AS VALOR_ESTIMADO,
                @QtdIncluidas AS QTD_INCLUIDAS, @QtdAtualizadas AS QTD_ATUALIZADAS
         FROM #O o
         LEFT JOIN CAD.Pessoa p ON p.ID_PESSOA = o.ID_PESSOA
