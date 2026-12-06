@@ -1,0 +1,192 @@
+﻿/*******************************************************************************
+  Objeto      : [FIN].[FIN_Livro_Caixa_Listar]
+  Autor       : Celso de Freitas
+  Refatorado  : Claude
+  Criação     : 06/12/2026
+  Descrição   : Linhas do livro caixa contábil no período (P33b, pedido da
+                Renata): por empresa (@IdEmpresa vazio = todas), em ordem de
+                data, com conta, documento, parceiro, plano de contas, centro,
+                histórico, ENTRADA, SAIDA, SALDO_CONTA e SALDO_EMPRESA
+                acumulados (a partir do saldo anterior). Linhas pela fonte
+                única FIN.fn_FIN_Livro_Linhas + aberturas
+                (FIN.fn_FIN_Livro_Aberturas); modo pelo parâmetro
+                FIN_LIVRO_MODO (INTEGRADOS = como o Access; REAL = movimento
+                real das contas), @Modo só para conferência.
+                ORIGEM: BAIXA, TRANSFERENCIA, TARIFA, AJUSTE ou ABERTURA (saldo
+                de abertura dentro do período: não é entrada nem saída).
+                CONTA_SALDO = 0: histórico antes da abertura (não mexe no
+                saldo). @OcultarEstornados e @Texto só escondem linhas (os
+                saldos contam tudo). Todas as linhas trazem o MODO.
+                Período padrão: mês anterior; no máximo FIN_LIVRO_MAX_DIAS.
+                Permissão: VER em FIN_LIVRO_CAIXA (recusa por THROW 50001).
+  Changelog:
+    v1.0 (06/12/2026) - Criação (P33b1).
+
+  Homologação (LOCAL):
+    -- EXEC FIN.FIN_Livro_Caixa_Listar @IdUsuario = 2, @IdEmpresa = 29, @DtDe = '2026-10-01', @DtAte = '2026-10-31';
+*******************************************************************************/
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
+CREATE OR ALTER PROCEDURE [FIN].[FIN_Livro_Caixa_Listar]
+    @IdUsuario          INT,
+    @IdEmpresa          INT            = NULL,
+    @DtDe               DATE           = NULL,
+    @DtAte              DATE           = NULL,
+    @IdConta            INT            = NULL,
+    @OcultarEstornados  BIT            = 0,
+    @Texto              NVARCHAR(100)  = NULL,
+    @Modo               VARCHAR(10)    = NULL
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET XACT_ABORT ON;
+
+    DECLARE @NomeProc          NVARCHAR(128) = N'[FIN].[FIN_Livro_Caixa_Listar]';
+    DECLARE @EtapaAtual        VARCHAR(100)  = 'Permissão';
+    DECLARE @MaxDias           INT;
+    DECLARE @CaixaContabil     NVARCHAR(60);
+    DECLARE @SoCentroContabil  BIT;
+    DECLARE @IncluiSoContabil  BIT;
+
+    DROP TABLE IF EXISTS #L;
+    DROP TABLE IF EXISTS #SA;
+
+    BEGIN TRY
+        IF SIS.fn_SIS_Tem_Permissao(@IdUsuario, 'FIN_LIVRO_CAIXA', 'VER') = 0
+            THROW 50001, N'Você não tem permissão para ver o livro caixa contábil.', 1;
+
+        SET @EtapaAtual = 'Período';
+        SET @DtAte   = ISNULL(@DtAte, EOMONTH(SYSDATETIME(), -1));
+        SET @DtDe    = ISNULL(@DtDe, DATEFROMPARTS(YEAR(@DtAte), MONTH(@DtAte), 1));
+        SET @MaxDias = ISNULL(SIS.fn_SIS_Parametro_Inteiro('FIN_LIVRO_MAX_DIAS'), 400);
+        IF @DtDe > @DtAte
+            THROW 50001, N'A data inicial é depois da final.', 1;
+        IF DATEDIFF(DAY, @DtDe, @DtAte) + 1 > @MaxDias
+            THROW 50001, N'Período grande demais para o livro caixa: escolha no máximo o número de dias do parâmetro FIN_LIVRO_MAX_DIAS.', 1;
+        IF @IdEmpresa IS NOT NULL AND NOT EXISTS (SELECT 1 FROM CAD.Empresa e WHERE e.ID_EMPRESA = @IdEmpresa)
+            THROW 50001, N'Empresa não encontrada.', 1;
+
+        SET @Modo = UPPER(ISNULL(NULLIF(LTRIM(RTRIM(@Modo)), ''), ISNULL(SIS.fn_SIS_Parametro('FIN_LIVRO_MODO'), 'INTEGRADOS')));
+        IF @Modo NOT IN ('INTEGRADOS', 'REAL')
+            THROW 50001, N'Modo do livro caixa inválido (use INTEGRADOS ou REAL).', 1;
+        SET @CaixaContabil    = ISNULL(SIS.fn_SIS_Parametro('FIN_LIVRO_CAIXA_CONTABIL'), N'Caixa contábil');
+        SET @SoCentroContabil = CASE WHEN ISNULL(SIS.fn_SIS_Parametro('FIN_LIVRO_SO_CENTRO_CONTABIL'), 'S') = 'S' THEN 1 ELSE 0 END;
+        SET @IncluiSoContabil = CASE WHEN ISNULL(SIS.fn_SIS_Parametro('FIN_LIVRO_INCLUI_SO_CONTABIL'), 'S') = 'S' THEN 1 ELSE 0 END;
+
+        SET @EtapaAtual = 'Linhas';
+        CREATE TABLE #L
+        (
+            SEQ               INT IDENTITY(1,1) NOT NULL,
+            ID_EMPRESA        INT            NOT NULL,
+            ID_CONTA          INT            NULL,
+            DATA              DATE           NOT NULL,
+            ORIGEM            VARCHAR(15)    NOT NULL,
+            ID_BAIXA          BIGINT         NULL,
+            ID_LANCAMENTO     BIGINT         NULL,
+            ID_PARCELA        BIGINT         NULL,
+            ID_TRANSFERENCIA  BIGINT         NULL,
+            ID_MOVIMENTO      BIGINT         NULL,
+            TIPO_LANCAMENTO   CHAR(1)        NOT NULL,
+            ID_PESSOA         INT            NULL,
+            ID_PLANO_CONTA    INT            NULL,
+            ID_CENTRO_CUSTO   INT            NULL,
+            DOCUMENTO         NVARCHAR(40)   NOT NULL,
+            HISTORICO         NVARCHAR(400)  NOT NULL,
+            VALOR             DECIMAL(18,2)  NOT NULL,
+            ESTORNADO         BIT            NOT NULL,
+            INTEGRACAO        VARCHAR(12)    NOT NULL,
+            ID_CONTA_OUTRA    INT            NULL,
+            ORDEM             TINYINT        NOT NULL,
+            ID_ORDEM          BIGINT         NOT NULL,
+            CONTA_SALDO       BIT            NOT NULL
+        );
+
+        INSERT INTO #L (ID_EMPRESA, ID_CONTA, DATA, ORIGEM, ID_BAIXA, ID_LANCAMENTO, ID_PARCELA, ID_TRANSFERENCIA, ID_MOVIMENTO, TIPO_LANCAMENTO,
+                        ID_PESSOA, ID_PLANO_CONTA, ID_CENTRO_CUSTO, DOCUMENTO, HISTORICO, VALOR, ESTORNADO, INTEGRACAO, ID_CONTA_OUTRA, ORDEM, ID_ORDEM, CONTA_SALDO)
+        SELECT f.ID_EMPRESA, f.ID_CONTA, f.DATA, f.ORIGEM, f.ID_BAIXA, f.ID_LANCAMENTO, f.ID_PARCELA, f.ID_TRANSFERENCIA, f.ID_MOVIMENTO, ISNULL(f.TIPO_LANCAMENTO, ''),
+               f.ID_PESSOA, f.ID_PLANO_CONTA, f.ID_CENTRO_CUSTO, ISNULL(f.DOCUMENTO, N''), ISNULL(f.HISTORICO, N''), ISNULL(f.VALOR, 0), ISNULL(f.ESTORNADO, 0),
+               ISNULL(f.INTEGRACAO, ''), f.ID_CONTA_OUTRA, f.ORDEM, f.ID_ORDEM, f.CONTA_SALDO
+        FROM FIN.fn_FIN_Livro_Linhas(@IdEmpresa, @DtAte, @Modo, @CaixaContabil, @SoCentroContabil, @IncluiSoContabil) f
+        WHERE (@IdConta IS NULL OR f.ID_CONTA = @IdConta)
+        UNION ALL
+        SELECT a.ID_EMPRESA, a.ID_CONTA, a.DATA, 'ABERTURA', NULL, NULL, NULL, NULL, NULL, '', NULL, NULL, NULL, N'', ISNULL(a.HISTORICO, N''),
+               ISNULL(a.VALOR, 0), 0, '', NULL, 0, 0, 1
+        FROM FIN.fn_FIN_Livro_Aberturas(@IdEmpresa, @DtAte, @Modo) a
+        WHERE (@IdConta IS NULL OR a.ID_CONTA = @IdConta);
+
+        SET @EtapaAtual = 'Saldo anterior';
+        SELECT l.ID_EMPRESA, l.ID_CONTA, CAST(SUM(l.VALOR) AS DECIMAL(18,2)) AS SALDO
+        INTO #SA
+        FROM #L l
+        WHERE l.DATA < @DtDe AND l.CONTA_SALDO = 1
+        GROUP BY l.ID_EMPRESA, l.ID_CONTA;
+
+        SET @Texto = NULLIF(LTRIM(RTRIM(ISNULL(@Texto, N''))), N'');
+
+        SET @EtapaAtual = 'Consulta';
+        ;WITH p AS
+        (
+            SELECT l.*,
+                   CAST(ISNULL((SELECT s.SALDO FROM #SA s WHERE s.ID_EMPRESA = l.ID_EMPRESA AND ISNULL(s.ID_CONTA, -1) = ISNULL(l.ID_CONTA, -1)), 0)
+                        + SUM(CASE WHEN l.CONTA_SALDO = 1 THEN l.VALOR ELSE 0 END)
+                          OVER (PARTITION BY l.ID_EMPRESA, l.ID_CONTA ORDER BY l.DATA, l.ORDEM, l.ID_ORDEM, l.SEQ ROWS UNBOUNDED PRECEDING) AS DECIMAL(18,2)) AS SALDO_CONTA,
+                   CAST(ISNULL((SELECT SUM(s.SALDO) FROM #SA s WHERE s.ID_EMPRESA = l.ID_EMPRESA), 0)
+                        + SUM(CASE WHEN l.CONTA_SALDO = 1 THEN l.VALOR ELSE 0 END)
+                          OVER (PARTITION BY l.ID_EMPRESA ORDER BY l.DATA, l.ORDEM, l.ID_ORDEM, l.SEQ ROWS UNBOUNDED PRECEDING) AS DECIMAL(18,2)) AS SALDO_EMPRESA
+            FROM #L l
+            WHERE l.DATA BETWEEN @DtDe AND @DtAte
+        )
+        SELECT CAST(@Modo AS VARCHAR(10)) AS MODO,
+               p.ID_EMPRESA, CAST(ISNULL(NULLIF(e.NOME_FANTASIA, N''), e.RAZAO_SOCIAL) AS NVARCHAR(120)) AS EMPRESA,
+               ISNULL(p.ID_CONTA, 0) AS ID_CONTA,
+               CAST(CASE WHEN p.ID_CONTA IS NULL THEN N'(saldo da empresa)'
+                         ELSE k.DESCRICAO + CASE WHEN k.ID_EMPRESA <> p.ID_EMPRESA THEN N' (' + ISNULL(NULLIF(ek.NOME_FANTASIA, N''), ek.RAZAO_SOCIAL) + N')' ELSE N'' END
+                    END AS NVARCHAR(200)) AS CONTA,
+               p.DATA, p.ORIGEM,
+               ISNULL(p.ID_LANCAMENTO, 0) AS ID_LANCAMENTO, ISNULL(p.ID_BAIXA, 0) AS ID_BAIXA, ISNULL(p.ID_TRANSFERENCIA, 0) AS ID_TRANSFERENCIA,
+               p.TIPO_LANCAMENTO, p.DOCUMENTO,
+               CAST(ISNULL(CONVERT(NVARCHAR(10), pa.NUMERO) + N'/' + CONVERT(NVARCHAR(10), pa.QTD_PARCELAS), N'') AS NVARCHAR(30)) AS PARCELA,
+               CAST(ISNULL(ISNULL(NULLIF(pe.NOME_FANTASIA, N''), pe.NOME), N'') AS NVARCHAR(200)) AS PARCEIRO,
+               CAST(ISNULL(CONVERT(NVARCHAR(12), pc.CODIGO) + N' ' + pc.DESCRICAO, N'') AS NVARCHAR(200)) AS PLANO,
+               CAST(ISNULL(pc.CONTA_CONTABIL_REF, '') AS VARCHAR(30)) AS CONTA_CONTABIL_REF,
+               CAST(ISNULL(cc.DESCRICAO, N'') AS NVARCHAR(200)) AS CENTRO,
+               CAST(CASE WHEN p.ORIGEM = 'TRANSFERENCIA' AND p.HISTORICO = N'' THEN N'Transferência' ELSE p.HISTORICO END AS NVARCHAR(400)) AS HISTORICO,
+               CAST(ISNULL(ko.DESCRICAO, N'') AS NVARCHAR(60)) AS OUTRA_CONTA,
+               CAST(CASE WHEN p.ORIGEM <> 'ABERTURA' AND p.VALOR > 0 THEN p.VALOR ELSE 0 END AS DECIMAL(18,2)) AS ENTRADA,
+               CAST(CASE WHEN p.ORIGEM <> 'ABERTURA' AND p.VALOR < 0 THEN -p.VALOR ELSE 0 END AS DECIMAL(18,2)) AS SAIDA,
+               p.VALOR, p.SALDO_CONTA, p.SALDO_EMPRESA, p.ESTORNADO, p.CONTA_SALDO, p.INTEGRACAO
+        FROM p
+        INNER JOIN CAD.Empresa e        WITH (NOLOCK) ON e.ID_EMPRESA = p.ID_EMPRESA
+        LEFT  JOIN BANCO.Conta k        WITH (NOLOCK) ON k.ID_CONTA = p.ID_CONTA
+        LEFT  JOIN CAD.Empresa ek       WITH (NOLOCK) ON ek.ID_EMPRESA = k.ID_EMPRESA
+        LEFT  JOIN BANCO.Conta ko       WITH (NOLOCK) ON ko.ID_CONTA = p.ID_CONTA_OUTRA
+        LEFT  JOIN FIN.Parcela pa       WITH (NOLOCK) ON pa.ID_PARCELA = p.ID_PARCELA
+        LEFT  JOIN CAD.Pessoa pe        WITH (NOLOCK) ON pe.ID_PESSOA = p.ID_PESSOA
+        LEFT  JOIN CAD.vw_CAD_Plano_Conta pc WITH (NOLOCK) ON pc.ID_PLANO_CONTA = p.ID_PLANO_CONTA
+        LEFT  JOIN CAD.Centro_Custo cc  WITH (NOLOCK) ON cc.ID_CENTRO_CUSTO = p.ID_CENTRO_CUSTO
+        WHERE (ISNULL(@OcultarEstornados, 0) = 0 OR p.ESTORNADO = 0)
+          AND (@Texto IS NULL OR p.HISTORICO LIKE N'%' + @Texto + N'%' OR p.DOCUMENTO LIKE N'%' + @Texto + N'%'
+               OR ISNULL(pe.NOME, N'') LIKE N'%' + @Texto + N'%' OR ISNULL(pe.NOME_FANTASIA, N'') LIKE N'%' + @Texto + N'%')
+        ORDER BY EMPRESA, p.ID_EMPRESA, p.DATA, p.ORDEM, p.ID_ORDEM, p.SEQ;
+
+        DROP TABLE IF EXISTS #L;
+        DROP TABLE IF EXISTS #SA;
+    END TRY
+    BEGIN CATCH
+        IF XACT_STATE() <> -1
+        BEGIN
+            DROP TABLE IF EXISTS #L;
+            DROP TABLE IF EXISTS #SA;
+        END;
+        IF ERROR_NUMBER() = 50001 THROW;
+
+        IF XACT_STATE() <> -1
+            INSERT INTO SIS.Log_Erro (ROTINA, ETAPA, NUMERO_ERRO, MENSAGEM, LINHA, DT_ERRO)
+            VALUES (@NomeProc, @EtapaAtual, ERROR_NUMBER(), ERROR_MESSAGE(), ERROR_LINE(), SYSDATETIME());
+
+        THROW 50001, N'Não foi possível montar o livro caixa. O erro foi registrado para análise.', 1;
+    END CATCH;
+END;
+GO

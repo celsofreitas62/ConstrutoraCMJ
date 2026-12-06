@@ -53,6 +53,13 @@
                         FIN_REAJUSTE_MESES_APOS_INDICE (2),
                         FIN_REAJUSTE_VENCIDAS (N), FIN_REAJUSTE_CASAS_FATOR (8)
                         e FIN_REAJUSTE_TIPO_PARCELA (ACCESS).
+    v2.1 (06/12/2026) - P33b1 (livro caixa contábil; padrões como o Access até
+                        a Renata responder o questionário P33b): FIN_LIVRO_MODO
+                        (INTEGRADOS; REAL = movimento real das contas, escolha
+                        do Celso 06/12/2026), FIN_LIVRO_CAIXA_CONTABIL (Caixa
+                        contábil), FIN_LIVRO_SO_CENTRO_CONTABIL (S),
+                        FIN_LIVRO_INCLUI_SO_CONTABIL (S) e FIN_LIVRO_MAX_DIAS
+                        (400).
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -175,7 +182,17 @@ FROM (VALUES
         ('FIN_REAJUSTE_CASAS_FATOR', N'8', 'INTEIRO',
          N'Reajuste das parcelas de venda: casas decimais do fator (número-índice do mês ÷ número-índice da data-base). O valor da parcela fica sempre com 2 casas.', 1, N''),
         ('FIN_REAJUSTE_TIPO_PARCELA', N'ACCESS', 'TEXTO',
-         N'Planilha das parcelas: ACCESS = tipo de parcela como veio do Access; ARRUMADO = nome padrão (Mensal, Semestral, Anual, Chaves, Aporte, Entrada, Reserva) com o número.', 1, N'ACCESS;ARRUMADO')
+         N'Planilha das parcelas: ACCESS = tipo de parcela como veio do Access; ARRUMADO = nome padrão (Mensal, Semestral, Anual, Chaves, Aporte, Entrada, Reserva) com o número.', 1, N'ACCESS;ARRUMADO'),
+        ('FIN_LIVRO_MODO', N'INTEGRADOS', 'TEXTO',
+         N'Livro caixa contábil: INTEGRADOS = como o "Extrato Movimento Contábil" do Access (só lançamentos com integração, empresa do lançamento, transferências só do lado do Caixa contábil); REAL = tudo o que passou nas contas da empresa (bate com o extrato do banco).', 1, N'INTEGRADOS;REAL'),
+        ('FIN_LIVRO_CAIXA_CONTABIL', N'Caixa contábil', 'TEXTO',
+         N'Livro caixa contábil (modo INTEGRADOS): nome das contas que fazem o papel do caixa contábil (os antigos créditos e débitos soltos do Access); as transferências entram só do lado dessas contas.', 1, N''),
+        ('FIN_LIVRO_SO_CENTRO_CONTABIL', N'S', 'SN',
+         N'Livro caixa contábil (modo INTEGRADOS): S = só lançamentos de centros de custo marcados como contábeis (como as obras "Contábil" do Access); N = todos os centros.', 1, N''),
+        ('FIN_LIVRO_INCLUI_SO_CONTABIL', N'S', 'SN',
+         N'Livro caixa contábil (modo INTEGRADOS): S = os lançamentos "só contábil" também entram (como no Access); N = só os de integração completa.', 1, N''),
+        ('FIN_LIVRO_MAX_DIAS', N'400', 'INTEIRO',
+         N'Livro caixa contábil: período máximo de uma consulta, em dias.', 1, N'')
      ) v (CHAVE, VALOR, TIPO, DESCRICAO, NIVEL, OPCOES);
 
 INSERT INTO SIS.Parametro (CHAVE, VALOR, VALOR_PADRAO, TIPO, DESCRICAO, ID_MODULO, EDITAVEL_ADMIN, NIVEL_MINIMO, OPCOES)
