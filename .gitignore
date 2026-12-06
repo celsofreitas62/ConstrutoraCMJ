@@ -77,3 +77,6 @@ testes/api/*_resultado.txt
 
 # Entregas temporarias para o servidor da CMJ (pelo Google Drive): nao versionar
 Entrega_CMJ/
+
+# Arquivos baixados pelos testes das telas (planilhas de conferência)
+testes/telas/saida/

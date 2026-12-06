@@ -42,6 +42,10 @@
 //                20) conciliação (04i4d): "Lançar" na linha sem par da Orion abre a ficha
 //                   com o histórico (Cancelar, nada gravado), "Lançar pelas regras" com a
 //                   contagem, cartão "Regras de classificação" e janela "Nova regra".
+//                21) Módulos e telas só do nível 2 (P30).
+//                22) índices e reajuste (P33a3): "Informar o mês" com "Ver o número" (nada
+//                   gravado), prévia do reajuste com a lista, e a planilha .xlsx baixada
+//                   (abas, cabeçalho, linhas) em pastaSaida (config.json) para conferência.
 //              Resultado: uma linha por conferência, "RESULTADO: OK" ou
 //              "RESULTADO: FALHAS (n)" no fim; código de saída = falhas.
 //              Foto da tela em cada falha em %LOCALAPPDATA%\SistemaCMJ\testes_telas.
@@ -1610,6 +1614,68 @@ foreach (var (rota, oque) in new[] { ("/api/cad/consulta/cep/37701000", "consult
         Linha(motivo21.Length == 0, "modulos e telas: so o nivel 2 (menu, lista, historico, previa e aviso de telas novas)", motivo21);
     }
     catch (Exception erro) { Linha(false, "modulos e telas: so o nivel 2", erro.Message.Split('\n')[0]); }
+}
+
+// ---------------------------------------------------------------- 22) Índices e reajuste das parcelas de venda (P33a3, 06/12/2026)
+// Não grava nada: na tela de índices abre "Informar o mês", digita a variação e confere o número (prévia);
+// na tela de reajuste faz a prévia do último mês do índice e baixa a planilha do mês seguinte (uma aba por
+// empresa), que fica em pastaSaida para conferência e é aberta aqui (abas, cabeçalho e linhas).
+{
+    errosJs.Clear();
+    errosApi.Clear();
+    var motivo22 = "";
+    try
+    {
+        await pagina.GotoAsync(endereco + "/cad/indices.html");
+        await pagina.WaitForLoadStateAsync(LoadState.NetworkIdle);
+        await pagina.WaitForFunctionAsync("() => document.querySelector('#contagem').textContent !== 'Buscando…' && document.querySelector('#contagem').textContent !== ''", null, new() { Timeout = 15000 });
+        if (await pagina.Locator("#linhas tr").CountAsync() == 0) motivo22 = "lista de meses do indice vazia";
+        if (motivo22.Length == 0 && await pagina.Locator("#botao-informar").IsVisibleAsync())
+        {
+            await pagina.Locator("#botao-informar").ClickAsync();
+            var jan = pagina.Locator("dialog.janela", new() { HasText = "Informar" });
+            await jan.WaitForAsync(new() { Timeout = 10000 });
+            await jan.Locator("label.campo", new() { HasText = "Variação do mês" }).Locator("input").FillAsync("0,25");
+            await jan.Locator(".janela-botoes .botao", new() { HasText = "Ver o número" }).ClickAsync();
+            await jan.Locator(".aviso-faixa").WaitForAsync(new() { State = WaitForSelectorState.Visible, Timeout = 10000 });
+            var txt = await jan.Locator(".aviso-faixa").InnerTextAsync();
+            if (!txt.Contains("nada foi gravado")) motivo22 = "previa do indice sem o numero: " + txt;
+            await Foto("visual_indices_informar");
+            await jan.Locator(".janela-botoes .botao", new() { HasText = "Cancelar" }).ClickAsync();
+        }
+        await pagina.GotoAsync(endereco + "/fin/reajuste.html");
+        await pagina.WaitForLoadStateAsync(LoadState.NetworkIdle);
+        if (motivo22.Length == 0)
+        {
+            await pagina.Locator("#botao-previa").ClickAsync();
+            await pagina.Locator("#previa-mensagem").WaitForAsync(new() { State = WaitForSelectorState.Visible, Timeout = 30000 });
+            var j22 = await JanelaAberta();
+            if (j22 is not null) motivo22 = "janela aberta na previa: " + j22.Value.Titulo + ": " + j22.Value.Texto;
+            else if (await pagina.Locator("#quadro-lista").IsVisibleAsync() && await pagina.Locator("#linhas tr").CountAsync() == 0) motivo22 = "previa sem linhas";
+            await Foto("visual_reajuste_previa");
+        }
+        if (motivo22.Length == 0 && await pagina.Locator("#botao-planilha").IsVisibleAsync())
+        {
+            await pagina.Locator("#mes-planilha").FillAsync(DateTime.Today.AddMonths(1).ToString("yyyy-MM"));
+            await pagina.Locator("#por-empresa").CheckAsync();
+            var baixado = await pagina.RunAndWaitForDownloadAsync(() => pagina.Locator("#botao-planilha").ClickAsync(), new() { Timeout = 30000 });
+            var pastaSaida = config.TryGetProperty("pastaSaida", out var ps) ? ps.GetString()! : pastaFotos;
+            Directory.CreateDirectory(pastaSaida);
+            var arquivo22 = Path.Combine(pastaSaida, "Parcelas_venda_teste.xlsx");
+            await baixado.SaveAsAsync(arquivo22);
+            using var zip = System.IO.Compression.ZipFile.OpenRead(arquivo22);
+            var abas = zip.Entries.Count(e => e.FullName.StartsWith("xl/worksheets/sheet"));
+            string Ler(string nome) { using var s = new StreamReader(zip.GetEntry(nome)!.Open()); return s.ReadToEnd(); }
+            var aba1 = zip.GetEntry("xl/worksheets/sheet1.xml") is null ? "" : Ler("xl/worksheets/sheet1.xml");
+            if (abas < 1 || !aba1.Contains("Cliente") || !aba1.Contains("Vencimento")) motivo22 = "planilha sem a aba ou sem o cabecalho";
+            Console.WriteLine("       planilha: " + arquivo22 + " (" + abas + " aba(s), " + new FileInfo(arquivo22).Length + " bytes)");
+        }
+        if (motivo22.Length == 0 && errosJs.Count > 0) motivo22 = "erro de JavaScript: " + errosJs[0];
+        if (motivo22.Length == 0 && errosApi.Count > 0) motivo22 = "API respondeu " + errosApi[0];
+        if (motivo22.Length > 0) await Foto("falha_reajuste_p33a3");
+        Linha(motivo22.Length == 0, "indices e reajuste: informar o mes (previa), previa do reajuste e planilha .xlsx", motivo22);
+    }
+    catch (Exception erro) { await Foto("falha_reajuste_p33a3"); Linha(false, "indices e reajuste", erro.Message.Split('\n')[0]); }
 }
 
 // ---------------------------------------------------------------- Fim

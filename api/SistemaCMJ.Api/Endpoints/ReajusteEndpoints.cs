@@ -2,7 +2,7 @@
 //  SistemaCMJ.Api - Endpoints/ReajusteEndpoints.cs
 //  Autor     : Celso de Freitas
 //  Refatorado: Claude
-//  Criação   : 06/12/2026 (P33a2)
+//  Criação   : 06/12/2026 (P33a2; P33a3: lista dos índices)
 //  Descrição : Reajuste das parcelas de venda (FIN_REAJUSTE) e índices de
 //              reajuste (CAD_INDICE), pedido da Renata de 06/12/2026:
 //                - índices: meses de um índice e gravar o mês (pela variação
@@ -28,6 +28,7 @@ public static class ReajusteEndpoints
 {
     public static void Mapear(WebApplication app)
     {
+        app.MapGet("/api/cad/indices", Indices);
         app.MapGet("/api/cad/indices/valores", IndiceValores);
         app.MapPost("/api/cad/indices/valores", IndiceGravar);
         app.MapPost("/api/fin/reajuste/aplicar", Aplicar);
@@ -47,6 +48,17 @@ public static class ReajusteEndpoints
         data = new DateOnly(d.Year, d.Month, 1);
         return true;
     }
+
+    private static Task<IResult> Indices(HttpContext http, Banco banco, ILogger<Program> logger) =>
+        Resposta.Rodar(http, banco, logger, async () =>
+        {
+            var usuario = http.Usuario();
+            var linhas = await banco.ExecutarAsync("CAD.CAD_Indice_Listar", new Dictionary<string, object?>
+            {
+                ["IdUsuario"] = usuario.IdUsuario
+            }, usuario, http.RequestAborted);
+            return Resposta.Ok(linhas);
+        });
 
     private static Task<IResult> IndiceValores(int? idIndice, int? meses, HttpContext http, Banco banco, ILogger<Program> logger) =>
         Resposta.Rodar(http, banco, logger, async () =>

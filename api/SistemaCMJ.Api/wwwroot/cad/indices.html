@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SistemaCMJ – Índices de reajuste</title>
+  <link rel="stylesheet" href="/css/app.css">
+  <script src="/js/api.js" defer></script>
+  <script src="/js/mensagens.js" defer></script>
+  <script src="/js/dicas.js" defer></script>
+  <script src="/js/layout.js" defer></script>
+  <script src="/js/historico.js" defer></script>
+  <script src="/js/cad/indices.js" defer></script>
+</head>
+<body data-tela="cad/indices.html" data-ajuda="cad-indices" data-exige-tela>
+  <header class="topo" id="topo"></header>
+  <div class="corpo">
+    <nav class="menu" id="menu"></nav>
+    <main class="conteudo">
+      <div class="cabecalho">
+        <div class="cabecalho-titulo">
+          <div class="caminho" id="caminho">Cadastros › Índices de reajuste</div>
+          <h1>Índices de reajuste</h1>
+        </div>
+        <button data-dica="Baixa a lista que está na tela num arquivo que o Excel abre." type="button" class="botao" id="botao-exportar" hidden>Exportar Excel</button>
+        <button data-dica="Informa o índice de um mês: digite a variação publicada (o sistema calcula o número-índice) ou o número-índice oficial da FGV." type="button" class="botao botao-principal" id="botao-informar" hidden>+ Informar o mês</button>
+        <button type="button" class="botao botao-ajuda" id="botao-ajuda" aria-label="Ajuda desta tela">?</button>
+      </div>
+
+      <form class="cartao filtros" id="filtros" role="search">
+        <label data-dica="Índice mostrado na lista. INCC-M: reajuste das parcelas durante a obra; IGP-M: depois do habite-se." class="campo f-2">Índice
+          <select id="indice"></select>
+        </label>
+        <label data-dica="Quantos meses mostrar, do mais novo para o mais antigo." class="campo f-1">Mostrar
+          <select id="meses">
+            <option value="12">12 meses</option>
+            <option value="36" selected>36 meses</option>
+            <option value="120">10 anos</option>
+          </select>
+        </label>
+      </form>
+
+      <div class="cartao resumo-ocorrencias" id="resumo" aria-live="polite"></div>
+
+      <div class="area-lista">
+        <div class="cartao">
+          <div class="rolagem">
+            <table class="tabela">
+              <thead>
+                <tr>
+                  <th scope="col">Mês</th>
+                  <th scope="col" class="numero">Variação do mês</th>
+                  <th scope="col" class="numero">Número-índice</th>
+                  <th scope="col">Origem</th>
+                  <th scope="col" class="numero">Acumulado no ano</th>
+                  <th scope="col" class="numero">Acumulado 12 meses</th>
+                  <th scope="col">Gravado por / em</th>
+                  <th scope="col"><span class="so-leitor">Ações</span></th>
+                </tr>
+              </thead>
+              <tbody id="linhas"></tbody>
+            </table>
+          </div>
+          <div class="rodape-lista">
+            <span id="contagem" aria-live="polite"></span>
+            <span>Calculado = (variação ÷ 100 + 1) × número-índice do mês anterior; quando a FGV publicar o número oficial, use Corrigir</span>
+          </div>
+        </div>
+        <aside class="cartao ajuda" id="ajuda" hidden></aside>
+      </div>
+    </main>
+  </div>
+</body>
+</html>

@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <title>Ajuda: Reajuste das parcelas de venda</title>
+</head>
+<body>
+  <p><strong>Para que serve:</strong> reajustar todo mês as parcelas dos contratos de venda pelo índice (contrato, cláusula 7ª) e gerar a planilha Excel das parcelas do mês seguinte, como era feito no Access.</p>
+  <h2>Como usar</h2>
+  <ul>
+    <li>Primeiro informe o índice do mês em <strong>Índices</strong> (ex.: INCC-M de novembro, publicado no fim de novembro).</li>
+    <li>Escolha o <strong>índice</strong> e o <strong>mês do índice</strong> e clique em <strong>Ver prévia</strong>. Nada é gravado: aparece cada parcela com o valor original (do contrato), o fator, o valor atual e o valor novo, e os totais.</li>
+    <li>O valor novo de cada parcela = <strong>valor original × (número-índice do mês ÷ número-índice da data-base do contrato)</strong>, com o fator em 8 casas e o valor em centavos.</li>
+    <li>Quais parcelas entram: as em aberto que vencem a partir do mês indicado na prévia (o índice de novembro, aplicado em dezembro, reajusta as que vencem a partir de janeiro).</li>
+    <li>Use os filtros (cliente, obra, empresa, resultado) para conferir. <strong>Fica de fora</strong> mostra o motivo (ex.: parcela com baixa parcial, mês contábil fechado).</li>
+    <li><strong>Reajustar</strong> grava todas as parcelas da prévia de uma vez (pede confirmação; atalho Ctrl+S).</li>
+    <li>Depois, em <strong>Planilha das parcelas do mês</strong>, escolha o mês de vencimento (o sistema já sugere o mês seguinte ao reajuste) e clique em <strong>Baixar planilha (.xlsx)</strong>. Marque <strong>Uma aba por empresa</strong> se quiser uma aba separada para cada empresa.</li>
+    <li><strong>Reajustes feitos</strong> mostra o histórico (quem fez, quando, totais) e permite <strong>Desfazer</strong> o mais novo, com motivo.</li>
+  </ul>
+  <h2>Cuidados</h2>
+  <ul>
+    <li>O mesmo índice e mês não é aplicado duas vezes: para refazer, desfaça antes. Também não dá para aplicar um mês mais antigo por cima de um mais novo.</li>
+    <li>Desfazer só é possível enquanto nenhuma parcela do reajuste recebeu baixa ou foi mudada depois.</li>
+    <li>As regras que ainda dependem de confirmação da CMJ (reajustar ou não as vencidas, nome do tipo de parcela, casas do índice) ficam em <strong>Parâmetros de uso</strong> (FIN_REAJUSTE_*).</li>
+    <li>Só aparecem os botões que o seu usuário pode usar.</li>
+  </ul>
+</body>
+</html>

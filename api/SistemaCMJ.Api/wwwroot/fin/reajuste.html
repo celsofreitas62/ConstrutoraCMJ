@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SistemaCMJ – Reajuste das parcelas de venda</title>
+  <link rel="stylesheet" href="/css/app.css">
+  <script src="/js/api.js" defer></script>
+  <script src="/js/mensagens.js" defer></script>
+  <script src="/js/dicas.js" defer></script>
+  <script src="/js/layout.js" defer></script>
+  <script src="/js/fin/reajuste.js" defer></script>
+</head>
+<body data-tela="fin/reajuste.html" data-ajuda="fin-reajuste" data-exige-tela>
+  <header class="topo" id="topo"></header>
+  <div class="corpo">
+    <nav class="menu" id="menu"></nav>
+    <main class="conteudo">
+      <div class="cabecalho">
+        <div class="cabecalho-titulo">
+          <div class="caminho" id="caminho">Financeiro › Reajuste das parcelas de venda</div>
+          <h1>Reajuste das parcelas de venda</h1>
+        </div>
+        <button data-dica="Mostra os reajustes já feitos, com os totais, e permite desfazer o mais novo." type="button" class="botao" id="botao-historico">Reajustes feitos</button>
+        <a data-dica="Abre o cadastro dos índices (INCC-M, IGP-M) para informar o mês." class="botao" href="/cad/indices.html" id="botao-indices">Índices</a>
+        <button type="button" class="botao botao-ajuda" id="botao-ajuda" aria-label="Ajuda desta tela">?</button>
+      </div>
+
+      <section class="cartao" aria-labelledby="titulo-reajuste" id="quadro-reajuste">
+        <h2 id="titulo-reajuste">Reajustar</h2>
+        <form class="linha-meses" id="form-reajuste">
+          <label data-dica="Índice do reajuste. INCC-M: parcelas durante a obra (contrato, cláusula 7ª)." class="campo">Índice
+            <select id="indice"></select>
+          </label>
+          <label data-dica="Mês do índice publicado (ex.: novembro/2026, aplicado em dezembro, reajusta as parcelas que vencem a partir de janeiro/2027). Precisa estar informado em Índices." class="campo">Mês do índice *
+            <input type="month" id="mes-indice" required>
+          </label>
+          <button data-dica="Calcula o valor novo de cada parcela, sem gravar nada, e mostra o resultado." type="submit" class="botao" id="botao-previa">Ver prévia</button>
+          <button data-dica="Grava o reajuste das parcelas da prévia, todas de uma vez, num lote (dá para desfazer em Reajustes feitos). Pede confirmação. Atalho: Ctrl+S." type="button" class="botao botao-principal" id="botao-reajustar" disabled hidden>Reajustar</button>
+        </form>
+        <div id="previa-mensagem" class="aviso-faixa" role="status" hidden></div>
+        <div class="resumo-ocorrencias" id="previa-resumo" aria-live="polite" hidden></div>
+      </section>
+
+      <section class="cartao" aria-labelledby="titulo-planilha" id="quadro-planilha">
+        <h2 id="titulo-planilha">Planilha das parcelas do mês</h2>
+        <form class="linha-meses" id="form-planilha">
+          <label data-dica="Mês de vencimento das parcelas da planilha (normalmente o mês seguinte ao reajuste)." class="campo">Vencimento em *
+            <input type="month" id="mes-planilha" required>
+          </label>
+          <label data-dica="Além da aba com todas as parcelas, cria uma aba para cada empresa (cada uma tem a sua carteira de cobrança)." class="marcacao">
+            <input type="checkbox" id="por-empresa"> Uma aba por empresa
+          </label>
+          <button data-dica="Baixa a planilha Excel (.xlsx) com vencimento, tipo, nº da parcela, cliente e valor, mais empresa, obra e unidade." type="submit" class="botao botao-principal" id="botao-planilha" hidden>Baixar planilha (.xlsx)</button>
+        </form>
+      </section>
+
+      <form class="cartao filtros" id="filtros" role="search" hidden>
+        <label data-dica="Digite parte do nome do cliente, da obra ou da unidade. A lista atualiza sozinha." class="campo f-3">Cliente, obra ou unidade
+          <input type="search" id="busca" maxlength="60" autocomplete="off">
+        </label>
+        <label data-dica="Mostra só as parcelas de uma empresa." class="campo f-1">Empresa
+          <select id="empresa"><option value="">Todas</option></select>
+        </label>
+        <label data-dica="O que acontece com a parcela: reajusta, não muda ou fica de fora (com o motivo)." class="campo f-1">Resultado
+          <select id="situacao">
+            <option value="">Todos</option>
+            <option value="OK">Reajusta</option>
+            <option value="IGUAL">Não muda</option>
+            <option value="FORA">Fica de fora</option>
+          </select>
+        </label>
+      </form>
+
+      <div class="area-lista">
+        <div class="cartao" id="quadro-lista" hidden>
+          <div class="rolagem">
+            <table class="tabela tabela-larga tabela-lancamentos">
+              <thead>
+                <tr>
+                  <th scope="col">Empresa / obra</th>
+                  <th scope="col">Unidade</th>
+                  <th scope="col">Cliente</th>
+                  <th scope="col">Parcela</th>
+                  <th scope="col">Vencimento</th>
+                  <th scope="col" class="numero">Valor original</th>
+                  <th scope="col" class="numero">Fator</th>
+                  <th scope="col" class="numero">Valor atual</th>
+                  <th scope="col" class="numero">Valor novo</th>
+                  <th scope="col">Resultado</th>
+                </tr>
+              </thead>
+              <tbody id="linhas"></tbody>
+            </table>
+          </div>
+          <div class="rodape-lista">
+            <span id="contagem" aria-live="polite"></span>
+            <span>Valor novo = valor original × (número-índice do mês ÷ número-índice da data-base do contrato)</span>
+          </div>
+        </div>
+        <aside class="cartao ajuda" id="ajuda" hidden></aside>
+      </div>
+    </main>
+  </div>
+</body>
+</html>
