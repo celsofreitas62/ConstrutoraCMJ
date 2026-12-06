@@ -19,7 +19,7 @@
                         própria geração).
     v1.5 (06/12/2026) - P33a1: FIN.Parcela_Reajuste.
     v1.6 (06/12/2026) - P33a2: FIN.Reajuste (os itens não mudam depois de gravados).
-    v1.7 (06/12/2026) - P33b1: FIN.Livro_Abertura.
+    v1.7 (06/12/2026) - P33b1: FIN.Livro_Abertura. P33b2: FIN.Livro_Entrega.
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -44,4 +44,5 @@ EXEC SIS.SIS_Auditoria_Trigger_Gerar @Tabela = N'FIN.Parcela_Reajuste', @Criar =
 GO
 EXEC SIS.SIS_Auditoria_Trigger_Gerar @Tabela = N'FIN.Reajuste', @Criar = 1;
 EXEC SIS.SIS_Auditoria_Trigger_Gerar @Tabela = N'FIN.Livro_Abertura', @Criar = 1;
+EXEC SIS.SIS_Auditoria_Trigger_Gerar @Tabela = N'FIN.Livro_Entrega', @Criar = 1, @CamposIgnorados = N'DT_AVISO_DESATUALIZADA';
 GO

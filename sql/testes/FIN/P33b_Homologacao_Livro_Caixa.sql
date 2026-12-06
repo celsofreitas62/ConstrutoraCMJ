@@ -1,11 +1,13 @@
 ﻿/*******************************************************************************
-  Teste       : P33b1 - livro caixa contábil (linhas pela fonte única, resumo,
+  Teste       : P33b1/P33b2 - livro caixa contábil (linhas pela fonte única, resumo,
                 saldo anterior/final encadeados, modo REAL = saldo das contas,
                 modo INTEGRADOS sem lançamentos sem integração, parâmetros
                 "só contábil" e "Caixa contábil", saldo de abertura, ocultar
-                estornos, recusas de permissão e de período)
+                estornos, recusas de permissão e de período; P33b2: entregas
+                (gravar, recusas, assinatura, desatualizada, rotina de aviso,
+                cancelar))
   Autor       : Celso de Freitas / Refatorado: Claude
-  Criação     : 06/12/2026 (v1.0). Roda no SISTEMACMJ_LOCAL com o movimento
+  Criação     : 06/12/2026 (v1.0 P33b1; v1.1 P33b2). Roda no SISTEMACMJ_LOCAL com o movimento
                 migrado; usa a empresa com mais baixas integradas.
   Observação  : não muda nada (tudo desfeito com ROLLBACK).
 *******************************************************************************/
@@ -29,12 +31,15 @@ FROM FIN.Baixa b JOIN FIN.Parcela p ON p.ID_PARCELA = b.ID_PARCELA JOIN FIN.Lanc
 WHERE b.DT_PAGAMENTO BETWEEN @De AND @Ate AND l.INTEGRACAO = 'COMPLETA'
 GROUP BY l.ID_EMPRESA ORDER BY COUNT(*) DESC;
 
-INSERT @r SELECT N'estrutura: tabela de abertura, 2 funções, 2 procedures, tela FIN_LIVRO_CAIXA com 2 ações, 5 parâmetros', N'1|2|2|2|5',
-       CAST((SELECT COUNT(*) FROM sys.tables WHERE object_id = OBJECT_ID(N'FIN.Livro_Abertura')) AS NVARCHAR(5)) + N'|'
-     + CAST((SELECT COUNT(*) FROM sys.objects WHERE object_id IN (OBJECT_ID(N'FIN.fn_FIN_Livro_Linhas'), OBJECT_ID(N'FIN.fn_FIN_Livro_Aberturas'))) AS NVARCHAR(5)) + N'|'
-     + CAST((SELECT COUNT(*) FROM sys.procedures WHERE object_id IN (OBJECT_ID(N'FIN.FIN_Livro_Caixa_Listar'), OBJECT_ID(N'FIN.FIN_Livro_Caixa_Resumo'))) AS NVARCHAR(5)) + N'|'
+INSERT @r SELECT N'estrutura: 2 tabelas, 4 funções, 6 procedures, tela FIN_LIVRO_CAIXA com 4 ações, 8 parâmetros, rotina, grupo CONTABILIDADE', N'2|4|6|4|8|1|1',
+       CAST((SELECT COUNT(*) FROM sys.tables WHERE object_id IN (OBJECT_ID(N'FIN.Livro_Abertura'), OBJECT_ID(N'FIN.Livro_Entrega'))) AS NVARCHAR(5)) + N'|'
+     + CAST((SELECT COUNT(*) FROM sys.objects WHERE object_id IN (OBJECT_ID(N'FIN.fn_FIN_Livro_Linhas'), OBJECT_ID(N'FIN.fn_FIN_Livro_Aberturas'),
+                                                                 OBJECT_ID(N'FIN.fn_FIN_Livro_Regras'), OBJECT_ID(N'FIN.fn_FIN_Livro_Assinatura'))) AS NVARCHAR(5)) + N'|'
+     + CAST((SELECT COUNT(*) FROM sys.procedures WHERE name LIKE N'FIN[_]Livro[_]%' AND SCHEMA_NAME(schema_id) = N'FIN') AS NVARCHAR(5)) + N'|'
      + CAST((SELECT COUNT(*) FROM SIS.Item_Acao ia JOIN SIS.Item i ON i.ID_ITEM = ia.ID_ITEM WHERE i.CODIGO = 'FIN_LIVRO_CAIXA') AS NVARCHAR(5)) + N'|'
-     + CAST((SELECT COUNT(*) FROM SIS.Parametro WHERE CHAVE LIKE 'FIN[_]LIVRO[_]%') AS NVARCHAR(5));
+     + CAST((SELECT COUNT(*) FROM SIS.Parametro WHERE CHAVE LIKE 'FIN[_]LIVRO[_]%') AS NVARCHAR(5)) + N'|'
+     + CAST((SELECT COUNT(*) FROM SIS.Rotina WHERE CODIGO = 'LIVRO_ENTREGA_CONFERIR') AS NVARCHAR(5)) + N'|'
+     + CAST((SELECT COUNT(*) FROM SIS.Grupo_Email WHERE CODIGO = 'CONTABILIDADE') AS NVARCHAR(5));
 
 IF @Emp IS NOT NULL
 BEGIN
@@ -136,6 +141,94 @@ END
 ELSE
     INSERT @r VALUES (N'sem baixas integradas em out/26: o resto passa direto', N'S', N'S');
 
+-- 8) P33b2: entregas (transação própria)
+DECLARE @G TABLE (SUCESSO BIT, MENSAGEM NVARCHAR(400), ID INT, QTD_LINHAS INT, SALDO_FINAL DECIMAL(18,2));
+DECLARE @C TABLE (SUCESSO BIT, MENSAGEM NVARCHAR(400));
+DECLARE @E TABLE (ID_LIVRO_ENTREGA INT, ID_EMPRESA INT, EMPRESA NVARCHAR(120), DT_DE DATE, DT_ATE DATE, MODO VARCHAR(10), QTD_LINHAS INT,
+                  ENTRADAS DECIMAL(18,2), SAIDAS DECIMAL(18,2), SALDO_FINAL DECIMAL(18,2), FORMA VARCHAR(10), DESTINATARIO NVARCHAR(200),
+                  EMAIL_DESTINO NVARCHAR(400), DT_HORA_ENTREGA DATETIME2(0), ENVIADO_POR NVARCHAR(100), ID_ANEXO BIGINT, NOME_ARQUIVO NVARCHAR(260),
+                  ID_EMAIL BIGINT, SITUACAO_EMAIL VARCHAR(12), OBSERVACAO NVARCHAR(400), SITUACAO VARCHAR(10), MOTIVO_CANCELAMENTO NVARCHAR(400),
+                  DT_CANCELAMENTO DATETIME2(0), USUARIO_CANCELAMENTO NVARCHAR(100), DESATUALIZADA BIT, QTD_LINHAS_ATUAL INT, SALDO_FINAL_ATUAL DECIMAL(18,2),
+                  DT_AVISO_DESATUALIZADA DATETIME2(0));
+DECLARE @IdEnt INT, @IdLanc BIGINT, @Emails INT, @A1 VARBINARY(32), @A2 VARBINARY(32);
+IF @Emp IS NOT NULL
+BEGIN
+    BEGIN TRAN;
+    UPDATE SIS.Item SET HABILITADO = 1 WHERE CODIGO = 'FIN_LIVRO_CAIXA';
+    UPDATE SIS.Modulo SET HABILITADO = 1, LIBERADO_LICENCA = 1 WHERE CODIGO IN ('CAD', 'FIN', 'BANCO');
+    UPDATE SIS.Parametro SET VALOR = N'INTEGRADOS' WHERE CHAVE = 'FIN_LIVRO_MODO';
+    UPDATE SIS.Parametro SET VALOR = N'SISTEMA_AVISO' WHERE CHAVE = 'FIN_LIVRO_AVISO_GRUPO';
+    UPDATE SIS.Parametro SET VALOR = N'400' WHERE CHAVE = 'FIN_LIVRO_MAX_DIAS';
+
+    SELECT @A1 = ASSINATURA FROM FIN.fn_FIN_Livro_Assinatura(@Emp, @De, @Ate, 'INTEGRADOS', N'Caixa contábil', 1, 1);
+    SELECT @A2 = ASSINATURA FROM FIN.fn_FIN_Livro_Assinatura(@Emp, @De, @Ate, 'INTEGRADOS', N'Caixa contábil', 1, 1);
+    INSERT @r SELECT N'assinatura: 32 bytes e sempre a mesma para os mesmos dados', N'32|S',
+           CAST(DATALENGTH(@A1) AS NVARCHAR(5)) + N'|' + CASE WHEN @A1 = @A2 THEN N'S' ELSE N'N' END;
+
+    INSERT @G EXEC FIN.FIN_Livro_Entrega_Gravar @IdUsuario = @Geral, @IdEmpresa = @Emp, @DtDe = @De, @DtAte = @Ate, @Forma = 'EMAIL', @EmailDestino = N'';
+    INSERT @G EXEC FIN.FIN_Livro_Entrega_Gravar @IdUsuario = @Geral, @IdEmpresa = @Emp, @DtDe = @De, @DtAte = @Ate, @Forma = 'EMAIL', @EmailDestino = N'contador@exemplo.com.br; errado@';
+    INSERT @G EXEC FIN.FIN_Livro_Entrega_Gravar @IdUsuario = @Geral, @IdEmpresa = @Emp, @DtDe = @De, @DtAte = @Ate, @Forma = 'MANUAL';
+    INSERT @G EXEC FIN.FIN_Livro_Entrega_Gravar @IdUsuario = @Geral, @IdEmpresa = @Emp, @DtDe = @De, @DtAte = @Ate, @Forma = 'MANUAL', @Destinatario = N'x', @DtHoraEntrega = '2099-01-01';
+    INSERT @G EXEC FIN.FIN_Livro_Entrega_Gravar @IdUsuario = -1, @IdEmpresa = @Emp, @DtDe = @De, @DtAte = @Ate, @Forma = 'MANUAL', @Destinatario = N'x';
+    INSERT @G EXEC FIN.FIN_Livro_Entrega_Gravar @IdUsuario = @Geral, @IdEmpresa = @Emp, @DtDe = @De, @DtAte = @Ate, @Forma = 'PAPEL', @Destinatario = N'x';
+    INSERT @r SELECT N'entrega recusada: e-mail vazio, e-mail inválido, sem quem recebeu, futuro, sem permissão, forma errada', N'0|S|S|S|S|S|S',
+           CAST(SUM(CAST(SUCESSO AS INT)) AS NVARCHAR(5))
+         + N'|' + CASE WHEN EXISTS (SELECT 1 FROM @G WHERE MENSAGEM LIKE N'Informe o e-mail%') THEN N'S' ELSE N'N' END
+         + N'|' + CASE WHEN EXISTS (SELECT 1 FROM @G WHERE MENSAGEM = N'E-mail inválido: errado@.') THEN N'S' ELSE N'N' END
+         + N'|' + CASE WHEN EXISTS (SELECT 1 FROM @G WHERE MENSAGEM LIKE N'Informe quem recebeu%') THEN N'S' ELSE N'N' END
+         + N'|' + CASE WHEN EXISTS (SELECT 1 FROM @G WHERE MENSAGEM LIKE N'%não pode ser no futuro%') THEN N'S' ELSE N'N' END
+         + N'|' + CASE WHEN EXISTS (SELECT 1 FROM @G WHERE MENSAGEM LIKE N'Você não tem permissão%') THEN N'S' ELSE N'N' END
+         + N'|' + CASE WHEN EXISTS (SELECT 1 FROM @G WHERE MENSAGEM LIKE N'Forma de entrega inválida%') THEN N'S' ELSE N'N' END
+    FROM @G;
+    DELETE @G;
+
+    INSERT @G EXEC FIN.FIN_Livro_Entrega_Gravar @IdUsuario = @Geral, @IdEmpresa = @Emp, @DtDe = @De, @DtAte = @Ate, @Forma = 'MANUAL',
+         @Destinatario = N'Escritório do contador (teste)', @EmailDestino = N'contador@exemplo.com.br', @Observacao = N'teste';
+    SELECT @IdEnt = ID FROM @G;
+    INSERT @r SELECT N'entrega manual gravada com a assinatura e os totais de agora', N'1|S|S',
+           CAST((SELECT CAST(SUCESSO AS INT) FROM @G) AS NVARCHAR(1)) + N'|'
+         + CASE WHEN (SELECT ASSINATURA FROM FIN.Livro_Entrega WHERE ID_LIVRO_ENTREGA = @IdEnt) = @A1 THEN N'S' ELSE N'N' END + N'|'
+         + CASE WHEN EXISTS (SELECT 1 FROM FIN.Livro_Entrega e CROSS APPLY FIN.fn_FIN_Livro_Assinatura(@Emp, @De, @Ate, 'INTEGRADOS', N'Caixa contábil', 1, 1) a
+                             WHERE e.ID_LIVRO_ENTREGA = @IdEnt AND e.QTD_LINHAS = a.QTD_LINHAS AND e.SALDO_FINAL = a.SALDO_FINAL AND e.MODO = 'INTEGRADOS'
+                               AND e.ENVIADO_POR <> N'' AND e.SITUACAO = 'ENTREGUE') THEN N'S' ELSE N'N' END;
+    DELETE @G;
+
+    INSERT @E EXEC FIN.FIN_Livro_Entrega_Listar @IdUsuario = @Geral, @IdEmpresa = @Emp;
+    INSERT @r SELECT N'lista: a entrega aparece em dia (não desatualizada)', N'1|0', CAST((SELECT COUNT(*) FROM @E WHERE ID_LIVRO_ENTREGA = @IdEnt) AS NVARCHAR(5)) + N'|'
+         + CAST((SELECT CAST(DESATUALIZADA AS INT) FROM @E WHERE ID_LIVRO_ENTREGA = @IdEnt) AS NVARCHAR(1));
+    DELETE @E;
+
+    -- muda o histórico de um lançamento do período: a entrega fica desatualizada
+    SELECT TOP 1 @IdLanc = f.ID_LANCAMENTO FROM FIN.fn_FIN_Livro_Linhas(@Emp, @Ate, 'INTEGRADOS', N'Caixa contábil', 1, 1) f
+    WHERE f.DATA BETWEEN @De AND @Ate AND f.ID_LANCAMENTO IS NOT NULL ORDER BY f.ID_BAIXA;
+    UPDATE FIN.Lancamento SET HISTORICO = LEFT(ISNULL(HISTORICO, N'') + N' (alterado no teste)', 200) WHERE ID_LANCAMENTO = @IdLanc;
+    INSERT @E EXEC FIN.FIN_Livro_Entrega_Listar @IdUsuario = @Geral, @IdEmpresa = @Emp;
+    INSERT @r SELECT N'lançamento alterado depois da entrega: lista mostra DESATUALIZADA', N'1', CAST((SELECT CAST(DESATUALIZADA AS INT) FROM @E WHERE ID_LIVRO_ENTREGA = @IdEnt) AS NVARCHAR(1));
+    DELETE @E;
+
+    SET @Emails = (SELECT COUNT(*) FROM SIS.Email_Fila WHERE TIPO = 'LIVRO_ENTREGA_AVISO');
+    EXEC FIN.FIN_Livro_Entrega_Conferir_Processar @bRunLocal = 1;
+    INSERT @r SELECT N'rotina em teste: manda o aviso e não marca a entrega', N'1|0',
+           CAST((SELECT COUNT(*) FROM SIS.Email_Fila WHERE TIPO = 'LIVRO_ENTREGA_AVISO') - @Emails AS NVARCHAR(5)) + N'|'
+         + CAST((SELECT COUNT(*) FROM FIN.Livro_Entrega WHERE ID_LIVRO_ENTREGA = @IdEnt AND DT_AVISO_DESATUALIZADA IS NOT NULL) AS NVARCHAR(5));
+    EXEC FIN.FIN_Livro_Entrega_Conferir_Processar @bRunLocal = 0;
+    EXEC FIN.FIN_Livro_Entrega_Conferir_Processar @bRunLocal = 0;
+    INSERT @r SELECT N'rotina de verdade: marca a entrega e avisa uma vez só (2 rodadas)', N'2|1',
+           CAST((SELECT COUNT(*) FROM SIS.Email_Fila WHERE TIPO = 'LIVRO_ENTREGA_AVISO') - @Emails AS NVARCHAR(5)) + N'|'
+         + CAST((SELECT COUNT(*) FROM FIN.Livro_Entrega WHERE ID_LIVRO_ENTREGA = @IdEnt AND DT_AVISO_DESATUALIZADA IS NOT NULL) AS NVARCHAR(5));
+
+    -- cancelar
+    INSERT @C EXEC FIN.FIN_Livro_Entrega_Cancelar @IdUsuario = @Geral, @IdEntrega = @IdEnt, @Motivo = N'';
+    INSERT @C EXEC FIN.FIN_Livro_Entrega_Cancelar @IdUsuario = @Geral, @IdEntrega = @IdEnt, @Motivo = N'registro de teste';
+    INSERT @C EXEC FIN.FIN_Livro_Entrega_Cancelar @IdUsuario = @Geral, @IdEntrega = @IdEnt, @Motivo = N'de novo';
+    INSERT @r SELECT N'cancelar: sem motivo recusa; com motivo cancela; de novo recusa', N'0|1|0',
+           STRING_AGG(CAST(CAST(SUCESSO AS INT) AS NVARCHAR(1)), N'|') FROM @C;
+    INSERT @E EXEC FIN.FIN_Livro_Entrega_Listar @IdUsuario = @Geral;
+    INSERT @r SELECT N'lista: cancelada com motivo e nunca desatualizada', N'CANCELADA|registro de teste|0',
+           (SELECT SITUACAO + N'|' + MOTIVO_CANCELAMENTO + N'|' + CAST(CAST(DESATUALIZADA AS INT) AS NVARCHAR(1)) FROM @E WHERE ID_LIVRO_ENTREGA = @IdEnt);
+    ROLLBACK;
+END;
+
 -- 7) Recusas (cada uma na sua transação: a recusa invalida a transação)
 DECLARE @Caso INT = 1, @Nome NVARCHAR(150), @Esp NVARCHAR(100);
 WHILE @Emp IS NOT NULL AND @Caso <= 4
@@ -163,7 +256,8 @@ BEGIN
     SET @Caso += 1;
 END;
 
-INSERT @r SELECT N'nada ficou gravado (ROLLBACK)', N'0', CAST((SELECT COUNT(*) FROM FIN.Livro_Abertura WHERE OBSERVACAO = N'teste') AS NVARCHAR(5));
+INSERT @r SELECT N'nada ficou gravado (ROLLBACK)', N'0|0', CAST((SELECT COUNT(*) FROM FIN.Livro_Abertura WHERE OBSERVACAO = N'teste') AS NVARCHAR(5)) + N'|'
+     + CAST((SELECT COUNT(*) FROM FIN.Livro_Entrega WHERE OBSERVACAO = N'teste') AS NVARCHAR(5));
 
 SELECT CASO, ESPERADO, OBTIDO, CASE WHEN ESPERADO = OBTIDO THEN 'OK' ELSE 'FALHA' END AS RESULTADO FROM @r;
 SELECT COUNT(*) AS TOTAL, SUM(CASE WHEN ESPERADO = OBTIDO THEN 0 ELSE 1 END) AS FALHAS FROM @r;

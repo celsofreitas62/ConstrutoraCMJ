@@ -1,5 +1,5 @@
 ﻿/*******************************************************************************
-  Pacote      : P33b - livro caixa contabil: FIN.Livro_Abertura, linhas e aberturas (fonte unica), listar e resumo; parametros FIN_LIVRO_*; tela FIN_LIVRO_CAIXA desligada; banco continua 3.0
+  Pacote      : P33b - livro caixa contabil: abertura, linhas (fonte unica), listar e resumo; entregas (assinatura, gravar, cancelar, listar, rotina de conferencia e aviso); grupo CONTABILIDADE; parametros FIN_LIVRO_*; tela FIN_LIVRO_CAIXA desligada; banco continua 3.0
   Banco       : SISTEMACMJ_LOCAL (somente desenvolvimento)
   Gerado em   : 06/12/2026 pelo Claude, juntando os arquivos de sql/objetos/
                 na ordem da regra 59. NÃO EDITAR ESTE ARQUIVO: corrigir o
@@ -66,6 +66,113 @@ BEGIN
     CREATE UNIQUE INDEX UQ_Livro_Abertura_EMPRESA ON [FIN].[Livro_Abertura] (ID_EMPRESA) WHERE ID_CONTA IS NULL;
     CREATE UNIQUE INDEX UQ_Livro_Abertura_CONTA   ON [FIN].[Livro_Abertura] (ID_EMPRESA, ID_CONTA) WHERE ID_CONTA IS NOT NULL;
 END;
+GO
+
+-- =============================================================================
+-- Arquivo: sql/objetos/FIN/FIN.Livro_Entrega.sql
+-- =============================================================================
+/*******************************************************************************
+  Objeto      : [FIN].[Livro_Entrega]
+  Autor       : Celso de Freitas
+  Refatorado  : Claude
+  Criação     : 06/12/2026
+  Descrição   : Registro de cada entrega do livro caixa contábil à
+                contabilidade (P33b2, pedido da Renata): empresa (vazio = o
+                arquivo com todas), período, modo e regras usadas (para
+                refazer a conta igual), totais e ASSINATURA (SHA-256 das
+                linhas e do saldo anterior na hora da entrega:
+                FIN.fn_FIN_Livro_Assinatura), forma (EMAIL pelo sistema ou
+                MANUAL), destinatário e e-mail, data e hora, quem enviou,
+                arquivo entregue (SIS.Anexo) e e-mail da fila (ID_EMAIL, sem
+                FK: a fila é limpa com o tempo).
+                Se depois da entrega alguma linha do período (ou de antes, que
+                muda o saldo anterior) for alterada, a assinatura refeita não
+                bate: a entrega fica DESATUALIZADA (lista e aviso diário por
+                e-mail, sugestão aprovada pelo Celso em 06/12/2026);
+                DT_AVISO_DESATUALIZADA = já avisado. Registro errado é
+                CANCELADO com motivo (nada é apagado).
+  Changelog:
+    v1.0 (06/12/2026) - Criação (P33b2).
+*******************************************************************************/
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
+IF OBJECT_ID(N'[FIN].[Livro_Entrega]', N'U') IS NULL
+BEGIN
+    CREATE TABLE [FIN].[Livro_Entrega]
+    (
+        ID_LIVRO_ENTREGA        INT            IDENTITY(1,1) NOT NULL,
+        ID_EMPRESA              INT            NULL,
+        DT_DE                   DATE           NOT NULL,
+        DT_ATE                  DATE           NOT NULL,
+        MODO                    VARCHAR(10)    NOT NULL,
+        CAIXA_CONTABIL          NVARCHAR(60)   NOT NULL CONSTRAINT DF_Livro_Entrega_CAIXA_CONTABIL DEFAULT (N''),
+        SO_CENTRO_CONTABIL      BIT            NOT NULL CONSTRAINT DF_Livro_Entrega_SO_CENTRO      DEFAULT (1),
+        INCLUI_SO_CONTABIL      BIT            NOT NULL CONSTRAINT DF_Livro_Entrega_INCLUI_SO      DEFAULT (1),
+        ASSINATURA              VARBINARY(32)  NOT NULL,
+        QTD_LINHAS              INT            NOT NULL CONSTRAINT DF_Livro_Entrega_QTD_LINHAS     DEFAULT (0),
+        ENTRADAS                DECIMAL(18,2)  NOT NULL CONSTRAINT DF_Livro_Entrega_ENTRADAS       DEFAULT (0),
+        SAIDAS                  DECIMAL(18,2)  NOT NULL CONSTRAINT DF_Livro_Entrega_SAIDAS         DEFAULT (0),
+        SALDO_FINAL             DECIMAL(18,2)  NOT NULL CONSTRAINT DF_Livro_Entrega_SALDO_FINAL    DEFAULT (0),
+        FORMA                   VARCHAR(10)    NOT NULL,
+        DESTINATARIO            NVARCHAR(200)  NOT NULL CONSTRAINT DF_Livro_Entrega_DESTINATARIO   DEFAULT (N''),
+        EMAIL_DESTINO           NVARCHAR(400)  NOT NULL CONSTRAINT DF_Livro_Entrega_EMAIL_DESTINO  DEFAULT (N''),
+        DT_HORA_ENTREGA         DATETIME2(0)   NOT NULL,
+        ENVIADO_POR             NVARCHAR(100)  NOT NULL,
+        ID_ANEXO                BIGINT         NULL,
+        ID_EMAIL                BIGINT         NULL,
+        OBSERVACAO              NVARCHAR(400)  NOT NULL CONSTRAINT DF_Livro_Entrega_OBSERVACAO     DEFAULT (N''),
+        SITUACAO                VARCHAR(10)    NOT NULL CONSTRAINT DF_Livro_Entrega_SITUACAO       DEFAULT ('ENTREGUE'),
+        DT_CANCELAMENTO         DATETIME2(0)   NULL,
+        USUARIO_CANCELAMENTO    NVARCHAR(100)  NULL,
+        MOTIVO_CANCELAMENTO     NVARCHAR(400)  NULL,
+        DT_AVISO_DESATUALIZADA  DATETIME2(0)   NULL,
+        DT_CRIACAO              DATETIME2(0)   NOT NULL CONSTRAINT DF_Livro_Entrega_DT_CRIACAO      DEFAULT (SYSDATETIME()),
+        USUARIO_CRIACAO         NVARCHAR(100)  NOT NULL CONSTRAINT DF_Livro_Entrega_USUARIO_CRIACAO DEFAULT (ISNULL(CONVERT(NVARCHAR(100), SESSION_CONTEXT(N'USUARIO')), SUSER_SNAME())),
+        DT_ALTERACAO            DATETIME2(0)   NULL,
+        USUARIO_ALTERACAO       NVARCHAR(100)  NULL,
+        CONSTRAINT PK_Livro_Entrega          PRIMARY KEY CLUSTERED (ID_LIVRO_ENTREGA),
+        CONSTRAINT FK_Livro_Entrega_Empresa  FOREIGN KEY (ID_EMPRESA) REFERENCES [CAD].[Empresa] (ID_EMPRESA),
+        CONSTRAINT FK_Livro_Entrega_Anexo    FOREIGN KEY (ID_ANEXO)   REFERENCES [SIS].[Anexo] (ID_ANEXO),
+        CONSTRAINT CK_Livro_Entrega_MODO     CHECK (MODO IN ('INTEGRADOS', 'REAL')),
+        CONSTRAINT CK_Livro_Entrega_FORMA    CHECK (FORMA IN ('EMAIL', 'MANUAL')),
+        CONSTRAINT CK_Livro_Entrega_SITUACAO CHECK (SITUACAO IN ('ENTREGUE', 'CANCELADA')),
+        CONSTRAINT CK_Livro_Entrega_PERIODO  CHECK (DT_DE <= DT_ATE)
+    );
+    CREATE INDEX IX_Livro_Entrega_PERIODO ON [FIN].[Livro_Entrega] (DT_ATE, ID_EMPRESA) INCLUDE (SITUACAO);
+END;
+GO
+
+-- =============================================================================
+-- Arquivo: sql/objetos/FIN/FIN.fn_FIN_Livro_Regras.sql
+-- =============================================================================
+/*******************************************************************************
+  Objeto      : [FIN].[fn_FIN_Livro_Regras]
+  Autor       : Celso de Freitas
+  Refatorado  : Claude
+  Criação     : 06/12/2026
+  Descrição   : Regras do livro caixa contábil lidas dos parâmetros (fonte
+                única para o listar, o resumo e as entregas, P33b): MODO
+                (FIN_LIVRO_MODO; @Modo informado tem prioridade),
+                CAIXA_CONTABIL (FIN_LIVRO_CAIXA_CONTABIL), SO_CENTRO_CONTABIL e
+                INCLUI_SO_CONTABIL (S/N). Modo fora de INTEGRADOS/REAL volta
+                como veio, para quem chama recusar.
+  Changelog:
+    v1.0 (06/12/2026) - Criação (P33b2).
+*******************************************************************************/
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
+CREATE OR ALTER FUNCTION [FIN].[fn_FIN_Livro_Regras] (@Modo VARCHAR(10))
+RETURNS TABLE
+AS
+RETURN
+    SELECT CAST(UPPER(ISNULL(NULLIF(LTRIM(RTRIM(@Modo)), ''), ISNULL(NULLIF(LTRIM(RTRIM(SIS.fn_SIS_Parametro('FIN_LIVRO_MODO'))), N''), N'INTEGRADOS'))) AS VARCHAR(10)) AS MODO,
+           CAST(ISNULL(SIS.fn_SIS_Parametro('FIN_LIVRO_CAIXA_CONTABIL'), N'Caixa contábil') AS NVARCHAR(60)) AS CAIXA_CONTABIL,
+           CAST(CASE WHEN UPPER(ISNULL(SIS.fn_SIS_Parametro('FIN_LIVRO_SO_CENTRO_CONTABIL'), N'S')) = N'N' THEN 0 ELSE 1 END AS BIT) AS SO_CENTRO_CONTABIL,
+           CAST(CASE WHEN UPPER(ISNULL(SIS.fn_SIS_Parametro('FIN_LIVRO_INCLUI_SO_CONTABIL'), N'S')) = N'N' THEN 0 ELSE 1 END AS BIT) AS INCLUI_SO_CONTABIL;
 GO
 
 -- =============================================================================
@@ -247,6 +354,72 @@ RETURN
 GO
 
 -- =============================================================================
+-- Arquivo: sql/objetos/FIN/FIN.fn_FIN_Livro_Assinatura.sql
+-- =============================================================================
+/*******************************************************************************
+  Objeto      : [FIN].[fn_FIN_Livro_Assinatura]
+  Autor       : Celso de Freitas
+  Refatorado  : Claude
+  Criação     : 06/12/2026
+  Descrição   : "Impressão digital" do livro caixa contábil de um período
+                (P33b2): SHA-256 do saldo anterior e de cada linha do período
+                (origem, registro, conta, data, valor, plano, parceiro,
+                documento e histórico), mais os totais (QTD_LINHAS, ENTRADAS,
+                SAIDAS, SALDO_FINAL). Mesmas linhas do livro
+                (FIN.fn_FIN_Livro_Linhas + aberturas). Usada para gravar a
+                entrega e para saber se ela ficou desatualizada: qualquer
+                mudança que altere o que foi entregue (inclusive o saldo
+                anterior) muda a assinatura.
+  Changelog:
+    v1.0 (06/12/2026) - Criação (P33b2).
+*******************************************************************************/
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
+CREATE OR ALTER FUNCTION [FIN].[fn_FIN_Livro_Assinatura]
+(
+    @IdEmpresa         INT,
+    @DtDe              DATE,
+    @DtAte             DATE,
+    @Modo              VARCHAR(10),
+    @CaixaContabil     NVARCHAR(60),
+    @SoCentroContabil  BIT,
+    @IncluiSoContabil  BIT
+)
+RETURNS TABLE
+AS
+RETURN
+    WITH L AS
+    (
+        SELECT f.ID_EMPRESA, f.ID_CONTA, f.DATA, f.ORIGEM, f.ID_ORDEM, f.VALOR, f.CONTA_SALDO, f.ID_PLANO_CONTA, f.ID_PESSOA, f.DOCUMENTO, f.HISTORICO
+        FROM FIN.fn_FIN_Livro_Linhas(@IdEmpresa, @DtAte, @Modo, @CaixaContabil, @SoCentroContabil, @IncluiSoContabil) f
+        UNION ALL
+        SELECT a.ID_EMPRESA, a.ID_CONTA, a.DATA, 'ABERTURA', 0, a.VALOR, CAST(1 AS BIT), NULL, NULL, N'', a.HISTORICO
+        FROM FIN.fn_FIN_Livro_Aberturas(@IdEmpresa, @DtAte, @Modo) a
+    ),
+    T AS
+    (
+        SELECT CAST(SUM(CASE WHEN l.CONTA_SALDO = 1 AND l.DATA < @DtDe THEN l.VALOR ELSE 0 END) AS DECIMAL(18,2)) AS SALDO_ANTERIOR,
+               SUM(CASE WHEN l.DATA >= @DtDe AND l.ORIGEM <> 'ABERTURA' THEN 1 ELSE 0 END) AS QTD_LINHAS,
+               CAST(SUM(CASE WHEN l.CONTA_SALDO = 1 AND l.DATA >= @DtDe AND l.ORIGEM <> 'ABERTURA' AND l.VALOR > 0 THEN l.VALOR ELSE 0 END) AS DECIMAL(18,2)) AS ENTRADAS,
+               CAST(SUM(CASE WHEN l.CONTA_SALDO = 1 AND l.DATA >= @DtDe AND l.ORIGEM <> 'ABERTURA' AND l.VALOR < 0 THEN -l.VALOR ELSE 0 END) AS DECIMAL(18,2)) AS SAIDAS,
+               CAST(SUM(CASE WHEN l.CONTA_SALDO = 1 THEN l.VALOR ELSE 0 END) AS DECIMAL(18,2)) AS SALDO_FINAL,
+               STRING_AGG(CASE WHEN l.DATA >= @DtDe
+                               THEN CAST(CONCAT(l.ORIGEM, N'|', l.ID_ORDEM, N'|', l.ID_EMPRESA, N'|', l.ID_CONTA, N'|', CONVERT(CHAR(8), l.DATA, 112), N'|',
+                                                l.VALOR, N'|', l.CONTA_SALDO, N'|', l.ID_PLANO_CONTA, N'|', l.ID_PESSOA, N'|', l.DOCUMENTO, N'|', l.HISTORICO) AS NVARCHAR(MAX))
+                          END, NCHAR(10)) WITHIN GROUP (ORDER BY l.DATA, l.ORIGEM, l.ID_ORDEM, l.ID_EMPRESA, l.ID_CONTA) AS TEXTO
+        FROM L l
+    )
+    SELECT CAST(HASHBYTES('SHA2_256', CONCAT(CAST(N'' AS NVARCHAR(MAX)), N'SA|', ISNULL(t.SALDO_ANTERIOR, 0), NCHAR(10), ISNULL(t.TEXTO, N''))) AS VARBINARY(32)) AS ASSINATURA,
+           ISNULL(t.QTD_LINHAS, 0) AS QTD_LINHAS,
+           ISNULL(t.ENTRADAS, 0)   AS ENTRADAS,
+           ISNULL(t.SAIDAS, 0)     AS SAIDAS,
+           ISNULL(t.SALDO_FINAL, 0) AS SALDO_FINAL
+    FROM T t;
+GO
+
+-- =============================================================================
 -- Arquivo: sql/objetos/FIN/FIN.FIN_Livro_Caixa_Listar.sql
 -- =============================================================================
 /*******************************************************************************
@@ -271,7 +444,7 @@ GO
                 Período padrão: mês anterior; no máximo FIN_LIVRO_MAX_DIAS.
                 Permissão: VER em FIN_LIVRO_CAIXA (recusa por THROW 50001).
   Changelog:
-    v1.0 (06/12/2026) - Criação (P33b1).
+    v1.0 (06/12/2026) - Criação (P33b1); regras pela FIN.fn_FIN_Livro_Regras (P33b2).
 
   Homologação (LOCAL):
     -- EXEC FIN.FIN_Livro_Caixa_Listar @IdUsuario = 2, @IdEmpresa = 29, @DtDe = '2026-10-01', @DtAte = '2026-10-31';
@@ -319,12 +492,10 @@ BEGIN
         IF @IdEmpresa IS NOT NULL AND NOT EXISTS (SELECT 1 FROM CAD.Empresa e WHERE e.ID_EMPRESA = @IdEmpresa)
             THROW 50001, N'Empresa não encontrada.', 1;
 
-        SET @Modo = UPPER(ISNULL(NULLIF(LTRIM(RTRIM(@Modo)), ''), ISNULL(SIS.fn_SIS_Parametro('FIN_LIVRO_MODO'), 'INTEGRADOS')));
+        SELECT @Modo = r.MODO, @CaixaContabil = r.CAIXA_CONTABIL, @SoCentroContabil = r.SO_CENTRO_CONTABIL, @IncluiSoContabil = r.INCLUI_SO_CONTABIL
+        FROM FIN.fn_FIN_Livro_Regras(@Modo) r;
         IF @Modo NOT IN ('INTEGRADOS', 'REAL')
             THROW 50001, N'Modo do livro caixa inválido (use INTEGRADOS ou REAL).', 1;
-        SET @CaixaContabil    = ISNULL(SIS.fn_SIS_Parametro('FIN_LIVRO_CAIXA_CONTABIL'), N'Caixa contábil');
-        SET @SoCentroContabil = CASE WHEN ISNULL(SIS.fn_SIS_Parametro('FIN_LIVRO_SO_CENTRO_CONTABIL'), 'S') = 'S' THEN 1 ELSE 0 END;
-        SET @IncluiSoContabil = CASE WHEN ISNULL(SIS.fn_SIS_Parametro('FIN_LIVRO_INCLUI_SO_CONTABIL'), 'S') = 'S' THEN 1 ELSE 0 END;
 
         SET @EtapaAtual = 'Linhas';
         CREATE TABLE #L
@@ -466,7 +637,7 @@ GO
                 modo REAL também as contas ativas da empresa).
                 Permissão: VER em FIN_LIVRO_CAIXA (recusa por THROW 50001).
   Changelog:
-    v1.0 (06/12/2026) - Criação (P33b1).
+    v1.0 (06/12/2026) - Criação (P33b1); regras pela FIN.fn_FIN_Livro_Regras (P33b2).
 
   Homologação (LOCAL):
     -- EXEC FIN.FIN_Livro_Caixa_Resumo @IdUsuario = 2, @DtDe = '2026-10-01', @DtAte = '2026-10-31';
@@ -512,12 +683,10 @@ BEGIN
         IF @IdEmpresa IS NOT NULL AND NOT EXISTS (SELECT 1 FROM CAD.Empresa e WHERE e.ID_EMPRESA = @IdEmpresa)
             THROW 50001, N'Empresa não encontrada.', 1;
 
-        SET @Modo = UPPER(ISNULL(NULLIF(LTRIM(RTRIM(@Modo)), ''), ISNULL(SIS.fn_SIS_Parametro('FIN_LIVRO_MODO'), 'INTEGRADOS')));
+        SELECT @Modo = r.MODO, @CaixaContabil = r.CAIXA_CONTABIL, @SoCentroContabil = r.SO_CENTRO_CONTABIL, @IncluiSoContabil = r.INCLUI_SO_CONTABIL
+        FROM FIN.fn_FIN_Livro_Regras(@Modo) r;
         IF @Modo NOT IN ('INTEGRADOS', 'REAL')
             THROW 50001, N'Modo do livro caixa inválido (use INTEGRADOS ou REAL).', 1;
-        SET @CaixaContabil    = ISNULL(SIS.fn_SIS_Parametro('FIN_LIVRO_CAIXA_CONTABIL'), N'Caixa contábil');
-        SET @SoCentroContabil = CASE WHEN ISNULL(SIS.fn_SIS_Parametro('FIN_LIVRO_SO_CENTRO_CONTABIL'), 'S') = 'S' THEN 1 ELSE 0 END;
-        SET @IncluiSoContabil = CASE WHEN ISNULL(SIS.fn_SIS_Parametro('FIN_LIVRO_INCLUI_SO_CONTABIL'), 'S') = 'S' THEN 1 ELSE 0 END;
 
         SET @EtapaAtual = 'Linhas';
         CREATE TABLE #L
@@ -642,6 +811,391 @@ END;
 GO
 
 -- =============================================================================
+-- Arquivo: sql/objetos/FIN/FIN.FIN_Livro_Entrega_Gravar.sql
+-- =============================================================================
+/*******************************************************************************
+  Objeto      : [FIN].[FIN_Livro_Entrega_Gravar]
+  Autor       : Celso de Freitas
+  Refatorado  : Claude
+  Criação     : 06/12/2026
+  Descrição   : Registra a entrega do livro caixa contábil à contabilidade
+                (P33b2, pedido da Renata): empresa (vazio = todas), período,
+                forma (EMAIL = enviado pelo sistema, com @IdEmail da fila;
+                MANUAL = entregue por fora: pendrive, e-mail próprio, papel),
+                destinatário e/ou e-mail(s) separados por ";", data e hora
+                (MANUAL pode informar quando entregou; nunca no futuro),
+                observação e o arquivo entregue (@IdAnexo, SIS.Anexo ativo).
+                Grava as regras do momento (modo, Caixa contábil, centro e
+                "só contábil") e a assinatura/totais da FIN.fn_FIN_Livro_Assinatura,
+                para saber depois se a entrega ficou desatualizada.
+                Entregar de novo o mesmo período é permitido (fica o
+                histórico; a lista mostra todas).
+                Permissão: ENVIAR em FIN_LIVRO_CAIXA. Devolve 1 linha:
+                SUCESSO, MENSAGEM, ID, QTD_LINHAS, SALDO_FINAL.
+  Changelog:
+    v1.0 (06/12/2026) - Criação (P33b2).
+
+  Homologação (LOCAL):
+    -- EXEC FIN.FIN_Livro_Entrega_Gravar @IdUsuario = 2, @IdEmpresa = 29, @DtDe = '2026-10-01', @DtAte = '2026-10-31',
+    --      @Forma = 'MANUAL', @Destinatario = N'Escritório do contador';
+*******************************************************************************/
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
+CREATE OR ALTER PROCEDURE [FIN].[FIN_Livro_Entrega_Gravar]
+    @IdUsuario      INT,
+    @IdEmpresa      INT            = NULL,
+    @DtDe           DATE           = NULL,
+    @DtAte          DATE           = NULL,
+    @Forma          VARCHAR(10)    = 'MANUAL',
+    @Destinatario   NVARCHAR(200)  = N'',
+    @EmailDestino   NVARCHAR(400)  = N'',
+    @Observacao     NVARCHAR(400)  = N'',
+    @IdAnexo        BIGINT         = NULL,
+    @IdEmail        BIGINT         = NULL,
+    @DtHoraEntrega  DATETIME2(0)   = NULL
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET XACT_ABORT ON;
+
+    DECLARE @NomeProc   NVARCHAR(128) = N'[FIN].[FIN_Livro_Entrega_Gravar]';
+    DECLARE @EtapaAtual VARCHAR(100)  = 'Validação';
+    DECLARE @Usuario    NVARCHAR(100) = ISNULL(SIS.fn_SIS_Usuario_Login(@IdUsuario), N'sistema');
+    DECLARE @Recusa     NVARCHAR(400) = N'';
+    DECLARE @MaxDias INT, @Modo VARCHAR(10), @Caixa NVARCHAR(60), @SoCentro BIT, @InclSo BIT;
+    DECLARE @Assinatura VARBINARY(32), @Qtd INT, @Ent DECIMAL(18,2), @Sai DECIMAL(18,2), @Saldo DECIMAL(18,2), @Id INT;
+
+    BEGIN TRY
+        SET @Forma        = UPPER(LTRIM(RTRIM(ISNULL(@Forma, ''))));
+        SET @Destinatario = LTRIM(RTRIM(ISNULL(@Destinatario, N'')));
+        SET @EmailDestino = REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(@EmailDestino, N''))), N',', N';'), N' ', N'');
+        SET @Observacao   = LTRIM(RTRIM(ISNULL(@Observacao, N'')));
+        SET @DtAte        = ISNULL(@DtAte, EOMONTH(SYSDATETIME(), -1));
+        SET @DtDe         = ISNULL(@DtDe, DATEFROMPARTS(YEAR(@DtAte), MONTH(@DtAte), 1));
+        SET @DtHoraEntrega = CASE WHEN @Forma = 'EMAIL' OR @DtHoraEntrega IS NULL THEN CAST(SYSDATETIME() AS DATETIME2(0)) ELSE @DtHoraEntrega END;
+        SET @MaxDias      = ISNULL(SIS.fn_SIS_Parametro_Inteiro('FIN_LIVRO_MAX_DIAS'), 400);
+        SELECT @Modo = r.MODO, @Caixa = r.CAIXA_CONTABIL, @SoCentro = r.SO_CENTRO_CONTABIL, @InclSo = r.INCLUI_SO_CONTABIL FROM FIN.fn_FIN_Livro_Regras(NULL) r;
+
+        IF SIS.fn_SIS_Tem_Permissao(@IdUsuario, 'FIN_LIVRO_CAIXA', 'ENVIAR') = 0
+            SET @Recusa = N'Você não tem permissão para registrar a entrega do livro caixa.';
+        ELSE IF @DtDe > @DtAte
+            SET @Recusa = N'A data inicial é depois da final.';
+        ELSE IF DATEDIFF(DAY, @DtDe, @DtAte) + 1 > @MaxDias
+            SET @Recusa = N'Período grande demais para o livro caixa: escolha no máximo o número de dias do parâmetro FIN_LIVRO_MAX_DIAS.';
+        ELSE IF @IdEmpresa IS NOT NULL AND NOT EXISTS (SELECT 1 FROM CAD.Empresa e WHERE e.ID_EMPRESA = @IdEmpresa)
+            SET @Recusa = N'Empresa não encontrada.';
+        ELSE IF @Modo NOT IN ('INTEGRADOS', 'REAL')
+            SET @Recusa = N'O parâmetro FIN_LIVRO_MODO está com um valor inválido (use INTEGRADOS ou REAL).';
+        ELSE IF @Forma NOT IN ('EMAIL', 'MANUAL')
+            SET @Recusa = N'Forma de entrega inválida (EMAIL ou MANUAL).';
+        ELSE IF @Forma = 'EMAIL' AND @EmailDestino = N''
+            SET @Recusa = N'Informe o e-mail de quem recebeu.';
+        ELSE IF @Forma = 'MANUAL' AND @Destinatario = N'' AND @EmailDestino = N''
+            SET @Recusa = N'Informe quem recebeu (nome ou e-mail).';
+        ELSE IF EXISTS (SELECT 1 FROM STRING_SPLIT(@EmailDestino, N';') s WHERE s.value <> N'' AND SIS.fn_SIS_Email_Valido(s.value) = 0)
+            SET @Recusa = N'E-mail inválido: ' + LEFT((SELECT TOP 1 s.value FROM STRING_SPLIT(@EmailDestino, N';') s
+                                                      WHERE s.value <> N'' AND SIS.fn_SIS_Email_Valido(s.value) = 0), 200) + N'.';
+        ELSE IF @DtHoraEntrega > DATEADD(MINUTE, 5, SYSDATETIME())
+            SET @Recusa = N'A data e hora da entrega não pode ser no futuro.';
+        ELSE IF @IdAnexo IS NOT NULL AND NOT EXISTS (SELECT 1 FROM SIS.Anexo a WHERE a.ID_ANEXO = @IdAnexo AND a.SITUACAO = 'ATIVO')
+            SET @Recusa = N'Arquivo da entrega não encontrado.';
+
+        IF @Recusa <> N''
+        BEGIN
+            SELECT CAST(0 AS BIT) AS SUCESSO, CAST(@Recusa AS NVARCHAR(400)) AS MENSAGEM, CAST(NULL AS INT) AS ID, 0 AS QTD_LINHAS, CAST(0 AS DECIMAL(18,2)) AS SALDO_FINAL;
+            RETURN;
+        END;
+
+        SET @EtapaAtual = 'Assinatura';
+        SELECT @Assinatura = a.ASSINATURA, @Qtd = a.QTD_LINHAS, @Ent = a.ENTRADAS, @Sai = a.SAIDAS, @Saldo = a.SALDO_FINAL
+        FROM FIN.fn_FIN_Livro_Assinatura(@IdEmpresa, @DtDe, @DtAte, @Modo, @Caixa, @SoCentro, @InclSo) a;
+
+        SET @EtapaAtual = 'Gravação';
+        EXEC SIS.SIS_Contexto_Gravar @IdUsuario = @IdUsuario;
+        INSERT INTO FIN.Livro_Entrega (ID_EMPRESA, DT_DE, DT_ATE, MODO, CAIXA_CONTABIL, SO_CENTRO_CONTABIL, INCLUI_SO_CONTABIL, ASSINATURA, QTD_LINHAS,
+                                       ENTRADAS, SAIDAS, SALDO_FINAL, FORMA, DESTINATARIO, EMAIL_DESTINO, DT_HORA_ENTREGA, ENVIADO_POR, ID_ANEXO, ID_EMAIL,
+                                       OBSERVACAO, USUARIO_CRIACAO)
+        VALUES (@IdEmpresa, @DtDe, @DtAte, @Modo, ISNULL(@Caixa, N''), ISNULL(@SoCentro, 1), ISNULL(@InclSo, 1), @Assinatura, ISNULL(@Qtd, 0),
+                ISNULL(@Ent, 0), ISNULL(@Sai, 0), ISNULL(@Saldo, 0), @Forma, @Destinatario, @EmailDestino, @DtHoraEntrega, @Usuario, @IdAnexo, @IdEmail,
+                @Observacao, @Usuario);
+        SET @Id = SCOPE_IDENTITY();
+
+        SELECT CAST(1 AS BIT) AS SUCESSO,
+               CAST(N'Entrega registrada: ' + CAST(ISNULL(@Qtd, 0) AS NVARCHAR(10)) + N' linha(s), saldo final ' + FORMAT(ISNULL(@Saldo, 0), 'N2', 'pt-BR') + N'.' AS NVARCHAR(400)) AS MENSAGEM,
+               @Id AS ID, ISNULL(@Qtd, 0) AS QTD_LINHAS, ISNULL(@Saldo, 0) AS SALDO_FINAL;
+    END TRY
+    BEGIN CATCH
+        IF @@TRANCOUNT > 0 AND XACT_STATE() = -1 ROLLBACK TRANSACTION;
+        IF XACT_STATE() <> -1
+            INSERT INTO SIS.Log_Erro (ROTINA, ETAPA, NUMERO_ERRO, MENSAGEM, LINHA, DT_ERRO)
+            VALUES (@NomeProc, @EtapaAtual, ERROR_NUMBER(), ERROR_MESSAGE(), ERROR_LINE(), SYSDATETIME());
+        SELECT CAST(0 AS BIT) AS SUCESSO, CAST(N'Não foi possível registrar a entrega. O erro foi registrado para análise.' AS NVARCHAR(400)) AS MENSAGEM,
+               CAST(NULL AS INT) AS ID, 0 AS QTD_LINHAS, CAST(0 AS DECIMAL(18,2)) AS SALDO_FINAL;
+    END CATCH;
+END;
+GO
+
+-- =============================================================================
+-- Arquivo: sql/objetos/FIN/FIN.FIN_Livro_Entrega_Cancelar.sql
+-- =============================================================================
+/*******************************************************************************
+  Objeto      : [FIN].[FIN_Livro_Entrega_Cancelar]
+  Autor       : Celso de Freitas
+  Refatorado  : Claude
+  Criação     : 06/12/2026
+  Descrição   : Cancela um registro de entrega do livro caixa feito por engano
+                (P33b2): situação CANCELADA, com motivo obrigatório, quem e
+                quando. Nada é apagado; o e-mail já enviado não volta.
+                Permissão: CANCELAR em FIN_LIVRO_CAIXA. Devolve SUCESSO, MENSAGEM.
+  Changelog:
+    v1.0 (06/12/2026) - Criação (P33b2).
+*******************************************************************************/
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
+CREATE OR ALTER PROCEDURE [FIN].[FIN_Livro_Entrega_Cancelar]
+    @IdUsuario  INT,
+    @IdEntrega  INT,
+    @Motivo     NVARCHAR(400) = N''
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET XACT_ABORT ON;
+
+    DECLARE @NomeProc   NVARCHAR(128) = N'[FIN].[FIN_Livro_Entrega_Cancelar]';
+    DECLARE @EtapaAtual VARCHAR(100)  = 'Validação';
+    DECLARE @Usuario    NVARCHAR(100) = ISNULL(SIS.fn_SIS_Usuario_Login(@IdUsuario), N'sistema');
+    DECLARE @Recusa     NVARCHAR(400) = N'';
+    DECLARE @Situacao   VARCHAR(10), @Linhas INT;
+
+    BEGIN TRY
+        SET @Motivo = LTRIM(RTRIM(ISNULL(@Motivo, N'')));
+        SELECT @Situacao = e.SITUACAO FROM FIN.Livro_Entrega e WHERE e.ID_LIVRO_ENTREGA = @IdEntrega;
+
+        IF SIS.fn_SIS_Tem_Permissao(@IdUsuario, 'FIN_LIVRO_CAIXA', 'CANCELAR') = 0
+            SET @Recusa = N'Você não tem permissão para cancelar registros de entrega do livro caixa.';
+        ELSE IF @Situacao IS NULL
+            SET @Recusa = N'Entrega não encontrada.';
+        ELSE IF @Situacao = 'CANCELADA'
+            SET @Recusa = N'Esta entrega já está cancelada.';
+        ELSE IF @Motivo = N''
+            SET @Recusa = N'Informe o motivo do cancelamento.';
+
+        IF @Recusa <> N''
+        BEGIN
+            SELECT CAST(0 AS BIT) AS SUCESSO, CAST(@Recusa AS NVARCHAR(400)) AS MENSAGEM;
+            RETURN;
+        END;
+
+        SET @EtapaAtual = 'Gravação';
+        EXEC SIS.SIS_Contexto_Gravar @IdUsuario = @IdUsuario;
+        UPDATE FIN.Livro_Entrega
+           SET SITUACAO = 'CANCELADA', DT_CANCELAMENTO = SYSDATETIME(), USUARIO_CANCELAMENTO = @Usuario, MOTIVO_CANCELAMENTO = @Motivo,
+               DT_ALTERACAO = SYSDATETIME(), USUARIO_ALTERACAO = @Usuario
+        WHERE ID_LIVRO_ENTREGA = @IdEntrega AND SITUACAO = 'ENTREGUE';
+        SET @Linhas = @@ROWCOUNT;
+
+        SELECT CAST(CASE WHEN @Linhas = 1 THEN 1 ELSE 0 END AS BIT) AS SUCESSO,
+               CAST(CASE WHEN @Linhas = 1 THEN N'Registro de entrega cancelado.' ELSE N'Esta entrega já está cancelada.' END AS NVARCHAR(400)) AS MENSAGEM;
+    END TRY
+    BEGIN CATCH
+        IF XACT_STATE() <> -1
+            INSERT INTO SIS.Log_Erro (ROTINA, ETAPA, NUMERO_ERRO, MENSAGEM, LINHA, DT_ERRO)
+            VALUES (@NomeProc, @EtapaAtual, ERROR_NUMBER(), ERROR_MESSAGE(), ERROR_LINE(), SYSDATETIME());
+        SELECT CAST(0 AS BIT) AS SUCESSO, CAST(N'Não foi possível cancelar a entrega. O erro foi registrado para análise.' AS NVARCHAR(400)) AS MENSAGEM;
+    END CATCH;
+END;
+GO
+
+-- =============================================================================
+-- Arquivo: sql/objetos/FIN/FIN.FIN_Livro_Entrega_Listar.sql
+-- =============================================================================
+/*******************************************************************************
+  Objeto      : [FIN].[FIN_Livro_Entrega_Listar]
+  Autor       : Celso de Freitas
+  Refatorado  : Claude
+  Criação     : 06/12/2026
+  Descrição   : Entregas do livro caixa contábil (P33b2), da mais nova para a
+                mais antiga, dos últimos @Meses meses (padrão 24), de uma
+                empresa (as de "todas" também aparecem) ou de todas: período,
+                modo, totais, forma, destinatário, e-mail, quando e quem,
+                arquivo, situação do e-mail na fila, cancelamento, e
+                DESATUALIZADA (entrega ativa cuja assinatura refeita hoje, com
+                as mesmas regras gravadas, não bate: algo mudou depois de
+                entregue) com QTD_LINHAS_ATUAL e SALDO_FINAL_ATUAL.
+                Permissão: VER em FIN_LIVRO_CAIXA (recusa por THROW 50001).
+  Changelog:
+    v1.0 (06/12/2026) - Criação (P33b2).
+*******************************************************************************/
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
+CREATE OR ALTER PROCEDURE [FIN].[FIN_Livro_Entrega_Listar]
+    @IdUsuario  INT,
+    @IdEmpresa  INT = NULL,
+    @Meses      INT = 24
+AS
+BEGIN
+    SET NOCOUNT ON;
+    DECLARE @NomeProc NVARCHAR(128) = N'[FIN].[FIN_Livro_Entrega_Listar]';
+
+    BEGIN TRY
+        IF SIS.fn_SIS_Tem_Permissao(@IdUsuario, 'FIN_LIVRO_CAIXA', 'VER') = 0
+            THROW 50001, N'Você não tem permissão para ver as entregas do livro caixa.', 1;
+        SET @Meses = CASE WHEN ISNULL(@Meses, 24) BETWEEN 1 AND 600 THEN @Meses ELSE 24 END;
+
+        SELECT e.ID_LIVRO_ENTREGA, ISNULL(e.ID_EMPRESA, 0) AS ID_EMPRESA,
+               CAST(CASE WHEN e.ID_EMPRESA IS NULL THEN N'Todas as empresas' ELSE ISNULL(NULLIF(em.NOME_FANTASIA, N''), em.RAZAO_SOCIAL) END AS NVARCHAR(120)) AS EMPRESA,
+               e.DT_DE, e.DT_ATE, e.MODO, e.QTD_LINHAS, e.ENTRADAS, e.SAIDAS, e.SALDO_FINAL,
+               e.FORMA, e.DESTINATARIO, e.EMAIL_DESTINO, e.DT_HORA_ENTREGA, e.ENVIADO_POR,
+               ISNULL(e.ID_ANEXO, 0) AS ID_ANEXO, CAST(ISNULL(an.NOME_ORIGINAL, N'') AS NVARCHAR(260)) AS NOME_ARQUIVO,
+               ISNULL(e.ID_EMAIL, 0) AS ID_EMAIL, CAST(ISNULL(f.STATUS, '') AS VARCHAR(12)) AS SITUACAO_EMAIL,
+               e.OBSERVACAO, e.SITUACAO, ISNULL(e.MOTIVO_CANCELAMENTO, N'') AS MOTIVO_CANCELAMENTO, e.DT_CANCELAMENTO,
+               ISNULL(e.USUARIO_CANCELAMENTO, N'') AS USUARIO_CANCELAMENTO,
+               CAST(CASE WHEN e.SITUACAO = 'ENTREGUE' AND a.ASSINATURA <> e.ASSINATURA THEN 1 ELSE 0 END AS BIT) AS DESATUALIZADA,
+               CASE WHEN e.SITUACAO = 'ENTREGUE' THEN a.QTD_LINHAS END AS QTD_LINHAS_ATUAL,
+               CASE WHEN e.SITUACAO = 'ENTREGUE' THEN a.SALDO_FINAL END AS SALDO_FINAL_ATUAL,
+               e.DT_AVISO_DESATUALIZADA
+        FROM FIN.Livro_Entrega e WITH (NOLOCK)
+        LEFT JOIN CAD.Empresa em  WITH (NOLOCK) ON em.ID_EMPRESA = e.ID_EMPRESA
+        LEFT JOIN SIS.Anexo an    WITH (NOLOCK) ON an.ID_ANEXO = e.ID_ANEXO
+        LEFT JOIN SIS.Email_Fila f WITH (NOLOCK) ON f.ID_EMAIL = e.ID_EMAIL
+        OUTER APPLY (SELECT s.ASSINATURA, s.QTD_LINHAS, s.SALDO_FINAL
+                     FROM FIN.fn_FIN_Livro_Assinatura(e.ID_EMPRESA, e.DT_DE, e.DT_ATE, e.MODO, e.CAIXA_CONTABIL, e.SO_CENTRO_CONTABIL, e.INCLUI_SO_CONTABIL) s
+                     WHERE e.SITUACAO = 'ENTREGUE') a
+        WHERE e.DT_HORA_ENTREGA >= DATEADD(MONTH, -@Meses, SYSDATETIME())
+          AND (@IdEmpresa IS NULL OR e.ID_EMPRESA = @IdEmpresa OR e.ID_EMPRESA IS NULL)
+        ORDER BY e.DT_ATE DESC, e.DT_HORA_ENTREGA DESC, e.ID_LIVRO_ENTREGA DESC;
+    END TRY
+    BEGIN CATCH
+        IF ERROR_NUMBER() = 50001 THROW;
+        INSERT INTO SIS.Log_Erro (ROTINA, ETAPA, NUMERO_ERRO, MENSAGEM, LINHA, DT_ERRO)
+        VALUES (@NomeProc, 'Consulta', ERROR_NUMBER(), ERROR_MESSAGE(), ERROR_LINE(), SYSDATETIME());
+        THROW 50001, N'Não foi possível carregar as entregas do livro caixa. O erro foi registrado para análise.', 1;
+    END CATCH;
+END;
+GO
+
+-- =============================================================================
+-- Arquivo: sql/objetos/FIN/FIN.FIN_Livro_Entrega_Conferir_Processar.sql
+-- =============================================================================
+/*******************************************************************************
+  Objeto      : [FIN].[FIN_Livro_Entrega_Conferir_Processar]
+  Autor       : Celso de Freitas
+  Refatorado  : Claude
+  Criação     : 06/12/2026
+  Descrição   : Rotina agendada LIVRO_ENTREGA_CONFERIR (todo dia; P33b2,
+                sugestão aprovada pelo Celso em 06/12/2026): refaz a assinatura
+                das entregas ativas do livro caixa dos últimos
+                FIN_LIVRO_CONFERIR_MESES meses (com as regras gravadas em cada
+                uma) que ainda não foram avisadas; as que mudaram depois de
+                entregues vão num e-mail de ALERTA para o grupo
+                FIN_LIVRO_AVISO_GRUPO (fábrica SISTEMA_AVISO: administradora e
+                administrador geral, regra do Celso de 05/12/2026), com o que
+                mudou (linhas e saldo final). Cada entrega é avisada uma vez
+                (DT_AVISO_DESATUALIZADA); em modo teste (@bRunLocal = 1)
+                avisa mas não marca (regra 36). Sem nada mudado, não manda nada.
+  Changelog:
+    v1.0 (06/12/2026) - Criação (P33b2).
+
+  Homologação (LOCAL):
+    -- EXEC FIN.FIN_Livro_Entrega_Conferir_Processar @bRunLocal = 1;
+*******************************************************************************/
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
+CREATE OR ALTER PROCEDURE [FIN].[FIN_Livro_Entrega_Conferir_Processar]
+    @bRunLocal  BIT  = NULL,
+    @Hoje       DATE = NULL
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET @bRunLocal = ISNULL(@bRunLocal, CASE WHEN DB_NAME() LIKE '%[_]LOCAL' THEN 1 ELSE 0 END);
+    SET @Hoje      = ISNULL(@Hoje, CAST(SYSDATETIME() AS DATE));
+
+    DECLARE @NomeProc   NVARCHAR(128) = N'[FIN].[FIN_Livro_Entrega_Conferir_Processar]';
+    DECLARE @EtapaAtual VARCHAR(100)  = 'Conferência';
+    DECLARE @Sistema    NVARCHAR(100) = ISNULL(SIS.fn_SIS_Parametro('SISTEMA_NOME'), N'SisCMJ');
+    DECLARE @Meses      INT           = ISNULL(SIS.fn_SIS_Parametro_Inteiro('FIN_LIVRO_CONFERIR_MESES'), 12);
+    DECLARE @Grupo VARCHAR(30), @Para NVARCHAR(MAX), @Texto NVARCHAR(MAX), @Corpo NVARCHAR(MAX), @Assunto NVARCHAR(400), @Chave NVARCHAR(200), @IdEmail BIGINT;
+    DECLARE @Qtd INT = 0;
+
+    DROP TABLE IF EXISTS #Mudou;
+
+    BEGIN TRY
+        SELECT e.ID_LIVRO_ENTREGA, e.ID_EMPRESA,
+               CAST(CASE WHEN e.ID_EMPRESA IS NULL THEN N'Todas as empresas' ELSE ISNULL(NULLIF(em.NOME_FANTASIA, N''), em.RAZAO_SOCIAL) END AS NVARCHAR(120)) AS EMPRESA,
+               e.DT_DE, e.DT_ATE, e.DT_HORA_ENTREGA, e.DESTINATARIO, e.EMAIL_DESTINO,
+               e.QTD_LINHAS, e.SALDO_FINAL, a.QTD_LINHAS AS QTD_ATUAL, a.SALDO_FINAL AS SALDO_ATUAL
+        INTO #Mudou
+        FROM FIN.Livro_Entrega e
+        LEFT JOIN CAD.Empresa em ON em.ID_EMPRESA = e.ID_EMPRESA
+        CROSS APPLY FIN.fn_FIN_Livro_Assinatura(e.ID_EMPRESA, e.DT_DE, e.DT_ATE, e.MODO, e.CAIXA_CONTABIL, e.SO_CENTRO_CONTABIL, e.INCLUI_SO_CONTABIL) a
+        WHERE e.SITUACAO = 'ENTREGUE'
+          AND e.DT_AVISO_DESATUALIZADA IS NULL
+          AND e.DT_ATE >= DATEADD(MONTH, -@Meses, @Hoje)
+          AND a.ASSINATURA <> e.ASSINATURA;
+        SET @Qtd = @@ROWCOUNT;
+
+        IF @Qtd > 0
+        BEGIN
+            SET @EtapaAtual = 'Aviso';
+            SET @Grupo = CONVERT(VARCHAR(30), LTRIM(RTRIM(ISNULL(SIS.fn_SIS_Parametro('FIN_LIVRO_AVISO_GRUPO'), N''))));
+            SET @Para  = CASE WHEN @Grupo = '' THEN N'' ELSE SIS.fn_SIS_Emails_Do_Grupo(@Grupo) END;
+
+            IF @Para = N''
+                INSERT INTO SIS.Log_Erro (ROTINA, ETAPA, NUMERO_ERRO, MENSAGEM, LINHA, DT_ERRO)
+                VALUES (@NomeProc, @EtapaAtual, 0, N'Aviso de livro caixa desatualizado não enviado: o grupo de e-mail do parâmetro FIN_LIVRO_AVISO_GRUPO está vazio ou sem destinatário.', 0, SYSDATETIME());
+            ELSE
+            BEGIN
+                SET @Texto = N'<p><b>' + CAST(@Qtd AS NVARCHAR(10)) + N' entrega(s) do livro caixa contábil</b> tiveram lançamentos alterados depois de entregues '
+                           + N'(baixa, estorno, valor, data, conta, plano ou histórico do período, ou de antes dele, que muda o saldo anterior). '
+                           + N'A contabilidade está com um livro que não bate mais com o sistema:</p>'
+                           + N'<table cellpadding="6" cellspacing="0" border="1" style="border-collapse:collapse"><tr><th>Empresa</th><th>Período</th><th>Entregue em</th><th>Para</th>'
+                           + N'<th>Linhas (entregue / hoje)</th><th>Saldo final (entregue / hoje)</th></tr>'
+                           + (SELECT STRING_AGG(CAST(N'<tr><td>' + SIS.fn_SIS_Texto_HTML(m.EMPRESA) + N'</td><td>' + CONVERT(NVARCHAR(10), m.DT_DE, 103) + N' a ' + CONVERT(NVARCHAR(10), m.DT_ATE, 103)
+                                                + N'</td><td>' + CONVERT(NVARCHAR(16), m.DT_HORA_ENTREGA, 103) + N' ' + LEFT(CONVERT(NVARCHAR(8), m.DT_HORA_ENTREGA, 108), 5)
+                                                + N'</td><td>' + SIS.fn_SIS_Texto_HTML(ISNULL(NULLIF(m.DESTINATARIO, N''), m.EMAIL_DESTINO))
+                                                + N'</td><td align="right">' + CAST(m.QTD_LINHAS AS NVARCHAR(10)) + N' / ' + CAST(m.QTD_ATUAL AS NVARCHAR(10))
+                                                + N'</td><td align="right">' + FORMAT(m.SALDO_FINAL, 'N2', 'pt-BR') + N' / ' + FORMAT(m.SALDO_ATUAL, 'N2', 'pt-BR') + N'</td></tr>' AS NVARCHAR(MAX)), N'')
+                                     WITHIN GROUP (ORDER BY m.DT_ATE, m.EMPRESA)
+                              FROM #Mudou m)
+                           + N'</table><p>O que fazer: confira em <b>Financeiro › Livro caixa contábil</b> (aba Entregas) e, se for o caso, '
+                           + N'gere de novo e reenvie o livro do período ao contador. Cada entrega é avisada uma vez só.</p>';
+                SET @Corpo   = SIS.fn_SIS_Email_HTML(N'Livro caixa contábil mudou depois de entregue', 'ALERTA', @Texto, @NomeProc, @Grupo, 0);
+                SET @Assunto = LEFT(@Sistema + N' - Livro caixa contábil mudou depois de entregue (' + CAST(@Qtd AS NVARCHAR(10)) + N')', 400);
+                SET @Chave   = N'LIVRO_ENTREGA_' + CONVERT(NVARCHAR(8), @Hoje, 112)
+                             + CASE WHEN @bRunLocal = 1 THEN N'_' + CONVERT(NVARCHAR(30), SYSDATETIME(), 126) ELSE N'' END;
+                EXEC SIS.SIS_Email_Enfileirar @Para = @Para, @Assunto = @Assunto, @CorpoHTML = @Corpo, @Tipo = 'LIVRO_ENTREGA_AVISO',
+                     @Origem = @NomeProc, @ChaveOrigem = @Chave, @Grupo = @Grupo, @IdEmail = @IdEmail OUTPUT;
+
+                IF @bRunLocal = 0
+                    UPDATE e SET e.DT_AVISO_DESATUALIZADA = SYSDATETIME()
+                    FROM FIN.Livro_Entrega e INNER JOIN #Mudou m ON m.ID_LIVRO_ENTREGA = e.ID_LIVRO_ENTREGA
+                    WHERE e.DT_AVISO_DESATUALIZADA IS NULL;
+            END;
+        END;
+
+        DROP TABLE IF EXISTS #Mudou;
+    END TRY
+    BEGIN CATCH
+        IF XACT_STATE() <> -1
+        BEGIN
+            DROP TABLE IF EXISTS #Mudou;
+            INSERT INTO SIS.Log_Erro (ROTINA, ETAPA, NUMERO_ERRO, MENSAGEM, LINHA, DT_ERRO)
+            VALUES (@NomeProc, @EtapaAtual, ERROR_NUMBER(), ERROR_MESSAGE(), ERROR_LINE(), SYSDATETIME());
+        END;
+        THROW;
+    END CATCH;
+END;
+GO
+
+-- =============================================================================
 -- Arquivo: sql/objetos/FIN/Carga_FIN_Parametro.sql
 -- =============================================================================
 /*******************************************************************************
@@ -706,6 +1260,9 @@ GO
                         contábil), FIN_LIVRO_SO_CENTRO_CONTABIL (S),
                         FIN_LIVRO_INCLUI_SO_CONTABIL (S) e FIN_LIVRO_MAX_DIAS
                         (400).
+    v2.2 (06/12/2026) - P33b2 (entregas do livro caixa): FIN_LIVRO_ENTREGA_GRUPO
+                        (CONTABILIDADE), FIN_LIVRO_AVISO_GRUPO (SISTEMA_AVISO)
+                        e FIN_LIVRO_CONFERIR_MESES (12).
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -838,7 +1395,13 @@ FROM (VALUES
         ('FIN_LIVRO_INCLUI_SO_CONTABIL', N'S', 'SN',
          N'Livro caixa contábil (modo INTEGRADOS): S = os lançamentos "só contábil" também entram (como no Access); N = só os de integração completa.', 1, N''),
         ('FIN_LIVRO_MAX_DIAS', N'400', 'INTEIRO',
-         N'Livro caixa contábil: período máximo de uma consulta, em dias.', 1, N'')
+         N'Livro caixa contábil: período máximo de uma consulta, em dias.', 1, N''),
+        ('FIN_LIVRO_ENTREGA_GRUPO', N'CONTABILIDADE', 'TEXTO',
+         N'Livro caixa contábil: grupo de e-mail da contabilidade (Sistema › E-mails › Grupos de e-mail); quem já vem como destinatário no envio do livro pelo sistema.', 1, N''),
+        ('FIN_LIVRO_AVISO_GRUPO', N'SISTEMA_AVISO', 'TEXTO',
+         N'Livro caixa contábil: grupo de e-mail que recebe o aviso de livro alterado depois de entregue à contabilidade.', 1, N''),
+        ('FIN_LIVRO_CONFERIR_MESES', N'12', 'INTEIRO',
+         N'Livro caixa contábil: quantos meses para trás a rotina diária confere se alguma entrega ficou desatualizada.', 1, N'')
      ) v (CHAVE, VALOR, TIPO, DESCRICAO, NIVEL, OPCOES);
 
 INSERT INTO SIS.Parametro (CHAVE, VALOR, VALOR_PADRAO, TIPO, DESCRICAO, ID_MODULO, EDITAVEL_ADMIN, NIVEL_MINIMO, OPCOES)
@@ -926,6 +1489,9 @@ GO
     v2.0 (06/12/2026) - P33b1: tela FIN_LIVRO_CAIXA (Livro caixa contábil;
                         nasce desligada): VER e EXPORTAR (planilha); a entrega
                         à contabilidade entra no P33b2.
+    v2.1 (06/12/2026) - P33b2: ações ENVIAR (registrar/enviar a entrega) e
+                        CANCELAR (cancelar registro de entrega) em
+                        FIN_LIVRO_CAIXA; FIN.Livro_Entrega nas tabelas da tela.
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -1228,17 +1794,161 @@ GO
 
 -- P33b1: Livro caixa contábil
 INSERT INTO SIS.Item (ID_MODULO, ID_ITEM_PAI, CODIGO, NOME, TIPO, CAMINHO, ORDEM, EXCLUSIVO_GERAL, HABILITADO, TABELAS_DA_TELA)
-SELECT m.ID_MODULO, NULL, 'FIN_LIVRO_CAIXA', N'Livro caixa contábil', 'TELA', 'fin/livro-caixa.html', 36, 0, 0, 'FIN.Livro_Abertura'
+SELECT m.ID_MODULO, NULL, 'FIN_LIVRO_CAIXA', N'Livro caixa contábil', 'TELA', 'fin/livro-caixa.html', 36, 0, 0, 'FIN.Livro_Abertura,FIN.Livro_Entrega'
 FROM SIS.Modulo m
 WHERE m.CODIGO = 'FIN'
   AND NOT EXISTS (SELECT 1 FROM SIS.Item i WHERE i.CODIGO = 'FIN_LIVRO_CAIXA');
 
 INSERT INTO SIS.Item_Acao (ID_ITEM, ID_ACAO)
 SELECT i.ID_ITEM, a.ID_ACAO
-FROM (VALUES (CAST('VER' AS VARCHAR(20))), ('EXPORTAR')) v (ACAO)
+FROM (VALUES (CAST('VER' AS VARCHAR(20))), ('EXPORTAR'), ('ENVIAR'), ('CANCELAR')) v (ACAO)
 INNER JOIN SIS.Item i ON i.CODIGO = 'FIN_LIVRO_CAIXA'
 INNER JOIN SIS.Acao a ON a.CODIGO = v.ACAO
 WHERE NOT EXISTS (SELECT 1 FROM SIS.Item_Acao ia WHERE ia.ID_ITEM = i.ID_ITEM AND ia.ID_ACAO = a.ID_ACAO);
+GO
+
+UPDATE SIS.Item SET TABELAS_DA_TELA = 'FIN.Livro_Abertura,FIN.Livro_Entrega'
+WHERE CODIGO = 'FIN_LIVRO_CAIXA' AND TABELAS_DA_TELA = 'FIN.Livro_Abertura';
+GO
+
+-- =============================================================================
+-- Arquivo: sql/objetos/FIN/Carga_FIN_Livro.sql
+-- =============================================================================
+/*******************************************************************************
+  Objeto      : carga do livro caixa contábil (grupo de e-mail da contabilidade)
+  Autor       : Celso de Freitas
+  Refatorado  : Claude
+  Criação     : 06/12/2026
+  Descrição   : Grupo de e-mail CONTABILIDADE (P33b2): nasce sem destinatário;
+                a administradora cadastra o contador em Sistema › E-mails ›
+                Grupos de e-mail (é o grupo do parâmetro
+                FIN_LIVRO_ENTREGA_GRUPO). Só insere o que falta.
+  Changelog:
+    v1.0 (06/12/2026) - Criação (P33b2).
+*******************************************************************************/
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
+INSERT INTO SIS.Grupo_Email (CODIGO, NOME, DESCRICAO, USUARIO_CRIACAO)
+SELECT 'CONTABILIDADE', N'Contabilidade',
+       N'Contador(es) que recebem o livro caixa contábil do mês enviado pelo sistema (Financeiro › Livro caixa contábil).', N'instalacao'
+WHERE NOT EXISTS (SELECT 1 FROM SIS.Grupo_Email g WHERE g.CODIGO = 'CONTABILIDADE');
+GO
+
+-- =============================================================================
+-- Arquivo: sql/objetos/SIS/Carga_SIS_Rotina.sql
+-- =============================================================================
+/*******************************************************************************
+  Objeto      : carga inicial de [SIS].[Rotina]
+  Autor       : Celso de Freitas
+  Refatorado  : Claude
+  Criação     : 16/11/2026
+  Descrição   : Rotinas automáticas da base SIS. Só insere o que falta
+                (regra 39): agenda já mudada pela tela não é desfeita.
+                Cada etapa seguinte acrescenta aqui as rotinas do seu módulo
+                (ex.: avisos de vencimento, retorno do banco), com a
+                procedure sem parâmetros que a rotina chama.
+                A próxima execução é calculada na inclusão.
+
+  Changelog:
+    v1.0 (16/11/2026) - Criação (etapa 02d): limpeza do log passo a passo e
+                        liberação de e-mails presos.
+    v1.1 (22/11/2026) - Etapa 04b (P20): LIXEIRA_LIMPEZA (limpeza e aviso da
+                        lixeira, todo dia às 06:40).
+    v1.2 (05/12/2026) - P01b: CALENDARIO_ESTENDER (todo dia 1º às 05:20: estende
+                        o calendário de dias úteis e avisa se ficar curto).
+    v1.3 (06/12/2026) - P02e1: OCORRENCIA_GERAR (todo dia às 05:40: geração
+                        automática das ocorrências mensais; só age com
+                        FIN_OCORRENCIA_AUTO_ATIVA = S).
+    v1.4 (06/12/2026) - P33b2: LIVRO_ENTREGA_CONFERIR (todo dia às 06:15:
+                        avisa se alguma entrega do livro caixa contábil ficou
+                        desatualizada).
+*******************************************************************************/
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
+INSERT INTO SIS.Rotina (CODIGO, NOME, DESCRICAO, PROCEDIMENTO, ID_MODULO, FREQUENCIA, INTERVALO_MINUTOS, HORARIO, DIAS_SEMANA, DIA_MES,
+                        TEMPO_LIMITE_MINUTOS, ATIVA, PROXIMA_EXECUCAO, USUARIO_CRIACAO)
+SELECT v.CODIGO, v.NOME, v.DESCRICAO, v.PROCEDIMENTO, m.ID_MODULO, v.FREQUENCIA, v.INTERVALO, v.HORARIO, v.DIAS, v.DIA_MES,
+       v.LIMITE, 1, SIS.fn_SIS_Rotina_Proxima(v.FREQUENCIA, v.INTERVALO, v.HORARIO, v.DIAS, v.DIA_MES, SYSDATETIME()), N'instalacao'
+FROM (VALUES
+        (CAST('LOG_LIMPEZA' AS VARCHAR(40)), CAST(N'Limpeza do log passo a passo' AS NVARCHAR(80)),
+         CAST(N'Apaga o log passo a passo das rotinas mais antigo que o parâmetro LOG_PASSO_DIAS_RETENCAO. O log de erros não é apagado.' AS NVARCHAR(400)),
+         CAST(N'SIS.SIS_Log_Limpar_Processar' AS NVARCHAR(256)), CAST('SIS' AS VARCHAR(10)), CAST('DIARIA' AS VARCHAR(10)),
+         CAST(0 AS INT), CAST('03:10' AS TIME(0)), CAST('' AS VARCHAR(20)), CAST(0 AS TINYINT), CAST(60 AS INT)),
+        ('EMAIL_PRESOS', N'Liberar e-mails presos',
+         N'Devolve para a fila os e-mails que ficaram "processando" (o serviço parou no meio do envio), conforme o parâmetro EMAIL_MINUTOS_PRESO.',
+         N'SIS.SIS_Email_Presos_Liberar', 'SIS', 'MINUTOS', 10, '00:00', '', 0, 10),
+        ('LIXEIRA_LIMPEZA', N'Lixeira: limpeza e aviso',
+         N'Apaga de vez o que passou do prazo da lixeira (LIXEIRA_DIAS_GUARDA ou o prazo da tela) e avisa por e-mail o que será apagado nos próximos LIXEIRA_AVISO_DIAS dia(s).',
+         N'SIS.SIS_Lixeira_Processar', 'SIS', 'DIARIA', 0, '06:40', '', 0, 30),
+        ('CALENDARIO_ESTENDER', N'Calendário: estender',
+         N'Refaz o calendário de dias úteis (anda sozinho um ano a cada virada de ano) e avisa por e-mail (CALENDARIO_AVISO_GRUPO) se falhar ou se ficar com menos de CALENDARIO_AVISO_ANOS anos à frente.',
+         N'SIS.SIS_Calendario_Processar', 'SIS', 'MENSAL', 0, '05:20', '', 1, 10),
+        ('OCORRENCIA_GERAR', N'Ocorrências mensais: gerar',
+         N'Lança sozinha as ocorrências mensais marcadas "geração automática" (FIN_OCORRENCIA_AUTO_DIAS_ANTES dias antes da virada, FIN_OCORRENCIA_AUTO_MESES_FRENTE mês à frente) e avisa por e-mail (FIN_OCORRENCIA_AUTO_GRUPO). Só age com FIN_OCORRENCIA_AUTO_ATIVA = S.',
+         N'FIN.FIN_Ocorrencia_Automatica_Processar', 'FIN', 'DIARIA', 0, '05:40', '', 0, 30),
+        ('LIVRO_ENTREGA_CONFERIR', N'Livro caixa: conferir entregas',
+         N'Confere se alguma entrega do livro caixa contábil dos últimos FIN_LIVRO_CONFERIR_MESES meses ficou desatualizada (lançamento alterado depois de entregue) e avisa por e-mail (FIN_LIVRO_AVISO_GRUPO), uma vez por entrega.',
+         N'FIN.FIN_Livro_Entrega_Conferir_Processar', 'FIN', 'DIARIA', 0, '06:15', '', 0, 30)
+     ) v (CODIGO, NOME, DESCRICAO, PROCEDIMENTO, MODULO, FREQUENCIA, INTERVALO, HORARIO, DIAS, DIA_MES, LIMITE)
+INNER JOIN SIS.Modulo m ON m.CODIGO = v.MODULO
+WHERE NOT EXISTS (SELECT 1 FROM SIS.Rotina r WHERE r.CODIGO = v.CODIGO);
+GO
+
+-- =============================================================================
+-- Arquivo: sql/objetos/SIS/Carga_SIS_Email_Tipo_Dica.sql
+-- =============================================================================
+/*******************************************************************************
+  Objeto      : carga inicial de [SIS].[Email_Tipo_Dica]
+  Autor       : Celso de Freitas
+  Refatorado  : Claude
+  Criação     : 28/11/2026
+  Descrição   : Dicas de configuração dos tipos de e-mail que o sistema manda
+                (aparecem nos e-mails do ambiente de teste). Só insere o que
+                falta (PADRAO_SQL regra 39). Tipo de e-mail novo: acrescentar
+                aqui a linha dele.
+
+  Changelog:
+    v1.0 (28/11/2026) - Criação (etapa P28b2): todos (*), ALERTA, ALERTA_EMAIL,
+                        NOTA_VERSAO, LIXEIRA_AVISO, COMUNICADO e COMUNICADO_PREVIA.
+    v1.1 (05/12/2026) - P01b: CALENDARIO_AVISO.
+    v1.2 (06/12/2026) - P02e1: OCORRENCIA_AUTOMATICA.
+    v1.3 (06/12/2026) - P33b2: LIVRO_ENTREGA_AVISO e LIVRO_CAIXA (envio do livro ao contador).
+*******************************************************************************/
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
+INSERT INTO SIS.Email_Tipo_Dica (TIPO, NOME, DICAS)
+SELECT v.TIPO, v.NOME, v.DICAS
+FROM (VALUES
+        ('*', N'Todos os e-mails',
+         N'Nome do sistema no remetente e nos textos: parâmetro SISTEMA_NOME (Sistema › Configuração › Parâmetros).|Logomarca e cores do e-mail: parâmetros EMPRESA_LOGO_EMAIL, EMPRESA_COR_PRINCIPAL e EMAIL_COR_ALERTA.|CNPJ no rodapé dos e-mails a clientes e terceiros: parâmetro EMAIL_RODAPE_CNPJ.|Ver tudo o que o sistema mandou, reenviar ou cancelar: Sistema › E-mails › E-mails enviados.'),
+        ('ALERTA', N'Alerta técnico (backup, atualização, restauração)',
+         N'Quem recebe: o endereço do parâmetro EMAIL_ADMIN_ALERTA.|Quando o atraso do backup vira alerta: parâmetros BACKUP_HORAS_ALERTA_COMPLETO, BACKUP_HORAS_ALERTA_LOG e BACKUP_DIAS_ALERTA_TESTE.|Situação dos backups e restauração: Sistema › Backups.'),
+        ('ALERTA_EMAIL', N'Aviso de e-mail que não saiu',
+         N'Quem recebe: o endereço do parâmetro EMAIL_ADMIN_ALERTA.|Reenviar ou cancelar o e-mail com problema: Sistema › E-mails › E-mails enviados.'),
+        ('NOTA_VERSAO', N'Nota de versão nova instalada',
+         N'Quem recebe: o grupo de e-mail do parâmetro VERSAO_AVISO_GRUPO (Sistema › E-mails › Grupos de e-mail).|Ligar ou desligar este e-mail: parâmetro VERSAO_AVISO_EMAIL_ATIVO.|Janela "O que há de novo" nas telas: parâmetros NOVIDADES_AVISO_ATIVO e NOVIDADES_VERSOES_MAX. Todas as notas: Sistema › Versões.'),
+        ('LIXEIRA_AVISO', N'Aviso do que vai ser apagado da lixeira',
+         N'Quem recebe: o grupo de e-mail do parâmetro LIXEIRA_AVISO_GRUPO (Sistema › E-mails › Grupos de e-mail).|Com quantos dias de antecedência avisa: parâmetro LIXEIRA_AVISO_DIAS.|Quanto tempo fica guardado: parâmetro LIXEIRA_DIAS_GUARDA ou o prazo de cada tela (Sistema › Lixeira › aba Prazos).'),
+        ('COMUNICADO', N'Comunicado (boletim)',
+         N'Quem recebe: os grupos de e-mail do comunicado (Sistema › E-mails › Grupos de e-mail).|Conta de envio: a Externa, quando existir o e-mail do domínio da empresa; até lá sai pela conta interna.'),
+        ('COMUNICADO_PREVIA', N'Prévia de comunicado para aprovar',
+         N'Quem recebe a prévia: o grupo de aprovação do comunicado (Sistema › E-mails › Grupos de e-mail).|O comunicado só sai para os destinatários depois de aprovado.'),
+        ('CALENDARIO_AVISO', N'Aviso do calendário de dias úteis',
+         N'Quem recebe: o grupo de e-mail do parâmetro CALENDARIO_AVISO_GRUPO (fábrica: SISTEMA_AVISO; Sistema › E-mails › Grupos de e-mail).|Quando avisa: falha da rotina "Calendário: estender" ou calendário pronto com menos anos à frente que o parâmetro CALENDARIO_AVISO_ANOS.|Situação e botão Refazer calendário: Cadastros › Feriados.'),
+        ('OCORRENCIA_AUTOMATICA', N'Geração automática das ocorrências mensais',
+         N'Quem recebe: o grupo de e-mail do parâmetro FIN_OCORRENCIA_AUTO_GRUPO (fábrica: SISTEMA_AVISO).|Quando avisa: no dia em que a rotina "Ocorrências mensais: gerar" lança algo (resumo) ou deixa ocorrências de fora (ALERTA, repete a cada dia até serem geradas).|Liga e desliga: parâmetro FIN_OCORRENCIA_AUTO_ATIVA; lotes gerados em Financeiro › Ocorrências mensais › Lotes.'),
+        ('LIVRO_ENTREGA_AVISO', N'Livro caixa alterado depois de entregue',
+         N'Quem recebe: o grupo de e-mail do parâmetro FIN_LIVRO_AVISO_GRUPO (fábrica: SISTEMA_AVISO).|Quando avisa: a rotina "Livro caixa: conferir entregas" achou lançamentos alterados depois da entrega (cada entrega é avisada uma vez); quantos meses para trás: FIN_LIVRO_CONFERIR_MESES.|Onde ver: Financeiro › Livro caixa contábil, aba Entregas.'),
+        ('LIVRO_CAIXA', N'Livro caixa contábil enviado ao contador',
+         N'Quem recebe: os e-mails escolhidos na hora do envio (já vêm os do grupo do parâmetro FIN_LIVRO_ENTREGA_GRUPO, fábrica: CONTABILIDADE).|Vai com a planilha do livro em anexo; cada envio fica registrado em Financeiro › Livro caixa contábil, aba Entregas.')
+     ) v (TIPO, NOME, DICAS)
+WHERE NOT EXISTS (SELECT 1 FROM SIS.Email_Tipo_Dica d WHERE d.TIPO = v.TIPO);
 GO
 
 -- =============================================================================
@@ -1265,7 +1975,7 @@ GO
                         própria geração).
     v1.5 (06/12/2026) - P33a1: FIN.Parcela_Reajuste.
     v1.6 (06/12/2026) - P33a2: FIN.Reajuste (os itens não mudam depois de gravados).
-    v1.7 (06/12/2026) - P33b1: FIN.Livro_Abertura.
+    v1.7 (06/12/2026) - P33b1: FIN.Livro_Abertura. P33b2: FIN.Livro_Entrega.
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -1290,6 +2000,7 @@ EXEC SIS.SIS_Auditoria_Trigger_Gerar @Tabela = N'FIN.Parcela_Reajuste', @Criar =
 GO
 EXEC SIS.SIS_Auditoria_Trigger_Gerar @Tabela = N'FIN.Reajuste', @Criar = 1;
 EXEC SIS.SIS_Auditoria_Trigger_Gerar @Tabela = N'FIN.Livro_Abertura', @Criar = 1;
+EXEC SIS.SIS_Auditoria_Trigger_Gerar @Tabela = N'FIN.Livro_Entrega', @Criar = 1, @CamposIgnorados = N'DT_AVISO_DESATUALIZADA';
 GO
 
 PRINT N'Pacote p33b concluído sem erro.';

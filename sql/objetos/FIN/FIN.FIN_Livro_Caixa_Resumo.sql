@@ -19,7 +19,7 @@
                 modo REAL também as contas ativas da empresa).
                 Permissão: VER em FIN_LIVRO_CAIXA (recusa por THROW 50001).
   Changelog:
-    v1.0 (06/12/2026) - Criação (P33b1).
+    v1.0 (06/12/2026) - Criação (P33b1); regras pela FIN.fn_FIN_Livro_Regras (P33b2).
 
   Homologação (LOCAL):
     -- EXEC FIN.FIN_Livro_Caixa_Resumo @IdUsuario = 2, @DtDe = '2026-10-01', @DtAte = '2026-10-31';
@@ -65,12 +65,10 @@ BEGIN
         IF @IdEmpresa IS NOT NULL AND NOT EXISTS (SELECT 1 FROM CAD.Empresa e WHERE e.ID_EMPRESA = @IdEmpresa)
             THROW 50001, N'Empresa não encontrada.', 1;
 
-        SET @Modo = UPPER(ISNULL(NULLIF(LTRIM(RTRIM(@Modo)), ''), ISNULL(SIS.fn_SIS_Parametro('FIN_LIVRO_MODO'), 'INTEGRADOS')));
+        SELECT @Modo = r.MODO, @CaixaContabil = r.CAIXA_CONTABIL, @SoCentroContabil = r.SO_CENTRO_CONTABIL, @IncluiSoContabil = r.INCLUI_SO_CONTABIL
+        FROM FIN.fn_FIN_Livro_Regras(@Modo) r;
         IF @Modo NOT IN ('INTEGRADOS', 'REAL')
             THROW 50001, N'Modo do livro caixa inválido (use INTEGRADOS ou REAL).', 1;
-        SET @CaixaContabil    = ISNULL(SIS.fn_SIS_Parametro('FIN_LIVRO_CAIXA_CONTABIL'), N'Caixa contábil');
-        SET @SoCentroContabil = CASE WHEN ISNULL(SIS.fn_SIS_Parametro('FIN_LIVRO_SO_CENTRO_CONTABIL'), 'S') = 'S' THEN 1 ELSE 0 END;
-        SET @IncluiSoContabil = CASE WHEN ISNULL(SIS.fn_SIS_Parametro('FIN_LIVRO_INCLUI_SO_CONTABIL'), 'S') = 'S' THEN 1 ELSE 0 END;
 
         SET @EtapaAtual = 'Linhas';
         CREATE TABLE #L

@@ -60,6 +60,9 @@
                         contábil), FIN_LIVRO_SO_CENTRO_CONTABIL (S),
                         FIN_LIVRO_INCLUI_SO_CONTABIL (S) e FIN_LIVRO_MAX_DIAS
                         (400).
+    v2.2 (06/12/2026) - P33b2 (entregas do livro caixa): FIN_LIVRO_ENTREGA_GRUPO
+                        (CONTABILIDADE), FIN_LIVRO_AVISO_GRUPO (SISTEMA_AVISO)
+                        e FIN_LIVRO_CONFERIR_MESES (12).
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -192,7 +195,13 @@ FROM (VALUES
         ('FIN_LIVRO_INCLUI_SO_CONTABIL', N'S', 'SN',
          N'Livro caixa contábil (modo INTEGRADOS): S = os lançamentos "só contábil" também entram (como no Access); N = só os de integração completa.', 1, N''),
         ('FIN_LIVRO_MAX_DIAS', N'400', 'INTEIRO',
-         N'Livro caixa contábil: período máximo de uma consulta, em dias.', 1, N'')
+         N'Livro caixa contábil: período máximo de uma consulta, em dias.', 1, N''),
+        ('FIN_LIVRO_ENTREGA_GRUPO', N'CONTABILIDADE', 'TEXTO',
+         N'Livro caixa contábil: grupo de e-mail da contabilidade (Sistema › E-mails › Grupos de e-mail); quem já vem como destinatário no envio do livro pelo sistema.', 1, N''),
+        ('FIN_LIVRO_AVISO_GRUPO', N'SISTEMA_AVISO', 'TEXTO',
+         N'Livro caixa contábil: grupo de e-mail que recebe o aviso de livro alterado depois de entregue à contabilidade.', 1, N''),
+        ('FIN_LIVRO_CONFERIR_MESES', N'12', 'INTEIRO',
+         N'Livro caixa contábil: quantos meses para trás a rotina diária confere se alguma entrega ficou desatualizada.', 1, N'')
      ) v (CHAVE, VALOR, TIPO, DESCRICAO, NIVEL, OPCOES);
 
 INSERT INTO SIS.Parametro (CHAVE, VALOR, VALOR_PADRAO, TIPO, DESCRICAO, ID_MODULO, EDITAVEL_ADMIN, NIVEL_MINIMO, OPCOES)
