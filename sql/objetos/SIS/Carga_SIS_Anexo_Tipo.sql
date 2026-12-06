@@ -10,6 +10,8 @@
   Changelog:
     v1.0 (16/11/2026) - Criação (etapa 02c).
     v1.1 (25/11/2026) - Etapa 04e: CERTIDAO (certidões negativas, com validade).
+    v1.2 (06/12/2026) - P33b3: LIVRO_CAIXA (planilha do livro caixa contábil
+                        guardada em cada entrega à contabilidade).
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -27,6 +29,7 @@ FROM (VALUES
         ('DOCUMENTO',    N'Documento pessoal / da empresa', 'pdf,jpg,jpeg,png'),
         ('CERTIDAO',     N'Certidão',                   'pdf,jpg,jpeg,png'),
         ('LOGOMARCA',    N'Logomarca',                  'png,jpg,jpeg,svg'),
+        ('LIVRO_CAIXA',  N'Livro caixa contábil',       'xlsx'),
         ('OUTRO',        N'Outro',                      'pdf,doc,docx,xls,xlsx,jpg,jpeg,png,txt,zip')
      ) v (CODIGO, NOME, EXTENSOES)
 WHERE NOT EXISTS (SELECT 1 FROM SIS.Anexo_Tipo t WHERE t.CODIGO = v.CODIGO);

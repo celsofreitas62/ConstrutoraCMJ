@@ -1,5 +1,5 @@
 ﻿/*******************************************************************************
-  Pacote      : P33b3 - saldos de abertura do livro (listar, gravar; acao ALTERAR em FIN_LIVRO_CAIXA) e regra 19: DROP das #temp no CATCH so com XACT_STATE() <> -1 em 17 procedures (transacao condenada nao aceita escrita); banco continua 3.0
+  Pacote      : P33b3 - entrega do livro com a planilha como anexo e envio por e-mail ao contador (FIN_Livro_Entrega_Gravar v1.1, tipo de anexo LIVRO_CAIXA, parametro FIN_LIVRO_PLANILHA_ARQUIVO); saldos de abertura do livro (listar, gravar; acao ALTERAR em FIN_LIVRO_CAIXA) e regra 19: DROP das #temp no CATCH so com XACT_STATE() <> -1 em 17 procedures (transacao condenada nao aceita escrita); banco continua 3.0
   Banco       : SISTEMACMJ_LOCAL (somente desenvolvimento)
   Gerado em   : 06/12/2026 pelo Claude, juntando os arquivos de sql/objetos/
                 na ordem da regra 59. NÃO EDITAR ESTE ARQUIVO: corrigir o
@@ -17,6 +17,506 @@ BEGIN
     RAISERROR(N'Banco errado: este pacote só roda no SISTEMACMJ_LOCAL. Nada foi executado.', 16, 1);
     SET NOEXEC ON;
 END;
+GO
+
+-- =============================================================================
+-- Arquivo: sql/objetos/FIN/FIN.FIN_Livro_Entrega_Gravar.sql
+-- =============================================================================
+/*******************************************************************************
+  Objeto      : [FIN].[FIN_Livro_Entrega_Gravar]
+  Autor       : Celso de Freitas
+  Refatorado  : Claude
+  Criação     : 06/12/2026
+  Descrição   : Registra a entrega do livro caixa contábil à contabilidade
+                (P33b2, pedido da Renata): empresa (vazio = todas), período,
+                forma (EMAIL = enviado pelo sistema, com @IdEmail da fila;
+                MANUAL = entregue por fora: pendrive, e-mail próprio, papel),
+                destinatário e/ou e-mail(s) separados por ";", data e hora
+                (MANUAL pode informar quando entregou; nunca no futuro),
+                observação e o arquivo entregue (@IdAnexo, SIS.Anexo ativo).
+                Grava as regras do momento (modo, Caixa contábil, centro e
+                "só contábil") e a assinatura/totais da FIN.fn_FIN_Livro_Assinatura,
+                para saber depois se a entrega ficou desatualizada.
+                Entregar de novo o mesmo período é permitido (fica o
+                histórico; a lista mostra todas).
+                Permissão: ENVIAR em FIN_LIVRO_CAIXA. Devolve 1 linha:
+                SUCESSO, MENSAGEM, ID, QTD_LINHAS, SALDO_FINAL.
+                P33b3: @Arquivos = planilha(s) que a API acabou de gravar na
+                pasta dos anexos (JSON [{"nomeOriginal","nomeArquivo","pasta",
+                "caminho","tamanho","hash"}], hash SHA-256 em hexadecimal):
+                viram anexos do tipo LIVRO_CAIXA da entrega (o primeiro fica
+                em ID_ANEXO). Forma EMAIL: o e-mail com os anexos vai para o
+                grupo FIN_LIVRO_ENTREGA_GRUPO (CONTABILIDADE) mais os e-mails
+                de @EmailDestino; sem arquivo ou sem destinatário, recusa.
+                Entrega, anexos e e-mail na fila: tudo ou nada (se recusar ou
+                falhar, a API apaga os arquivos).
+  Changelog:
+    v1.0 (06/12/2026) - Criação (P33b2).
+    v1.1 (06/12/2026) - P33b3: @Arquivos (anexos LIVRO_CAIXA da entrega) e
+                        envio pelo sistema (forma EMAIL: grupo da contabilidade
+                        + e-mails informados, com a planilha anexada), numa
+                        transação só (regra 17: dentro de outra, SAVE TRANSACTION).
+
+  Homologação (LOCAL):
+    -- EXEC FIN.FIN_Livro_Entrega_Gravar @IdUsuario = 2, @IdEmpresa = 29, @DtDe = '2026-10-01', @DtAte = '2026-10-31',
+    --      @Forma = 'MANUAL', @Destinatario = N'Escritório do contador';
+*******************************************************************************/
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
+CREATE OR ALTER PROCEDURE [FIN].[FIN_Livro_Entrega_Gravar]
+    @IdUsuario      INT,
+    @IdEmpresa      INT            = NULL,
+    @DtDe           DATE           = NULL,
+    @DtAte          DATE           = NULL,
+    @Forma          VARCHAR(10)    = 'MANUAL',
+    @Destinatario   NVARCHAR(200)  = N'',
+    @EmailDestino   NVARCHAR(400)  = N'',
+    @Observacao     NVARCHAR(400)  = N'',
+    @IdAnexo        BIGINT         = NULL,
+    @IdEmail        BIGINT         = NULL,
+    @DtHoraEntrega  DATETIME2(0)   = NULL,
+    @Arquivos       NVARCHAR(MAX)  = NULL
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET XACT_ABORT ON;
+
+    DECLARE @NomeProc   NVARCHAR(128) = N'[FIN].[FIN_Livro_Entrega_Gravar]';
+    DECLARE @EtapaAtual VARCHAR(100)  = 'Validação';
+    DECLARE @Usuario    NVARCHAR(100) = ISNULL(SIS.fn_SIS_Usuario_Login(@IdUsuario), N'sistema');
+    DECLARE @Recusa     NVARCHAR(400) = N'';
+    DECLARE @MaxDias INT, @Modo VARCHAR(10), @Caixa NVARCHAR(60), @SoCentro BIT, @InclSo BIT;
+    DECLARE @Assinatura VARBINARY(32), @Qtd INT, @Ent DECIMAL(18,2), @Sai DECIMAL(18,2), @Saldo DECIMAL(18,2), @Id INT;
+    DECLARE @TranCountEntrada INT = @@TRANCOUNT, @QtdArq INT = 0, @IdTipoAnexo INT, @PrimeiroAnexo BIGINT;
+    DECLARE @Grupo VARCHAR(30), @Para NVARCHAR(MAX) = N'', @Sistema NVARCHAR(100), @NomeEmpresa NVARCHAR(120), @Periodo NVARCHAR(40);
+    DECLARE @Assunto NVARCHAR(400), @Texto NVARCHAR(MAX), @Corpo NVARCHAR(MAX), @AnexosEmail NVARCHAR(MAX), @IdEmailNovo BIGINT, @Chave NVARCHAR(200);
+
+    BEGIN TRY
+        SET @Forma        = UPPER(LTRIM(RTRIM(ISNULL(@Forma, ''))));
+        SET @Destinatario = LTRIM(RTRIM(ISNULL(@Destinatario, N'')));
+        SET @EmailDestino = REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(@EmailDestino, N''))), N',', N';'), N' ', N'');
+        SET @Observacao   = LTRIM(RTRIM(ISNULL(@Observacao, N'')));
+        SET @DtAte        = ISNULL(@DtAte, EOMONTH(SYSDATETIME(), -1));
+        SET @DtDe         = ISNULL(@DtDe, DATEFROMPARTS(YEAR(@DtAte), MONTH(@DtAte), 1));
+        SET @DtHoraEntrega = CASE WHEN @Forma = 'EMAIL' OR @DtHoraEntrega IS NULL THEN CAST(SYSDATETIME() AS DATETIME2(0)) ELSE @DtHoraEntrega END;
+        SET @MaxDias      = ISNULL(SIS.fn_SIS_Parametro_Inteiro('FIN_LIVRO_MAX_DIAS'), 400);
+        SELECT @Modo = r.MODO, @Caixa = r.CAIXA_CONTABIL, @SoCentro = r.SO_CENTRO_CONTABIL, @InclSo = r.INCLUI_SO_CONTABIL FROM FIN.fn_FIN_Livro_Regras(NULL) r;
+        SET @IdTipoAnexo = (SELECT t.ID_ANEXO_TIPO FROM SIS.Anexo_Tipo t WHERE t.CODIGO = 'LIVRO_CAIXA');
+
+        DROP TABLE IF EXISTS #Arq;
+        CREATE TABLE #Arq (ORDEM INT IDENTITY(1,1), NOME_ORIGINAL NVARCHAR(260), NOME_ARQUIVO VARCHAR(100), PASTA VARCHAR(50), CAMINHO NVARCHAR(400),
+                           TAMANHO BIGINT, HASH VARBINARY(32));
+        IF ISJSON(@Arquivos) = 1
+            INSERT INTO #Arq (NOME_ORIGINAL, NOME_ARQUIVO, PASTA, CAMINHO, TAMANHO, HASH)
+            SELECT LEFT(LTRIM(RTRIM(ISNULL(j.nomeOriginal, N''))), 260), LEFT(LTRIM(RTRIM(ISNULL(j.nomeArquivo, ''))), 100), LEFT(ISNULL(j.pasta, ''), 50),
+                   LEFT(ISNULL(j.caminho, N''), 400), ISNULL(j.tamanho, 0), TRY_CONVERT(VARBINARY(32), j.hash, 2)
+            FROM OPENJSON(@Arquivos) WITH (nomeOriginal NVARCHAR(260), nomeArquivo VARCHAR(100), pasta VARCHAR(50), caminho NVARCHAR(400),
+                                          tamanho BIGINT, hash VARCHAR(64)) j;
+        SET @QtdArq = (SELECT COUNT(*) FROM #Arq);
+
+        IF @Forma = 'EMAIL'
+        BEGIN
+            SET @Grupo = CONVERT(VARCHAR(30), LTRIM(RTRIM(ISNULL(SIS.fn_SIS_Parametro('FIN_LIVRO_ENTREGA_GRUPO'), N''))));
+            SET @Para  = CASE WHEN @Grupo = '' THEN N'' ELSE ISNULL(SIS.fn_SIS_Emails_Do_Grupo(@Grupo), N'') END;
+            SET @Para  = CASE WHEN @Para = N'' THEN @EmailDestino WHEN @EmailDestino = N'' THEN @Para ELSE @Para + N';' + @EmailDestino END;
+        END;
+
+        IF SIS.fn_SIS_Tem_Permissao(@IdUsuario, 'FIN_LIVRO_CAIXA', 'ENVIAR') = 0
+            SET @Recusa = N'Você não tem permissão para registrar a entrega do livro caixa.';
+        ELSE IF @DtDe > @DtAte
+            SET @Recusa = N'A data inicial é depois da final.';
+        ELSE IF DATEDIFF(DAY, @DtDe, @DtAte) + 1 > @MaxDias
+            SET @Recusa = N'Período grande demais para o livro caixa: escolha no máximo o número de dias do parâmetro FIN_LIVRO_MAX_DIAS.';
+        ELSE IF @IdEmpresa IS NOT NULL AND NOT EXISTS (SELECT 1 FROM CAD.Empresa e WHERE e.ID_EMPRESA = @IdEmpresa)
+            SET @Recusa = N'Empresa não encontrada.';
+        ELSE IF @Modo NOT IN ('INTEGRADOS', 'REAL')
+            SET @Recusa = N'O parâmetro FIN_LIVRO_MODO está com um valor inválido (use INTEGRADOS ou REAL).';
+        ELSE IF @Forma NOT IN ('EMAIL', 'MANUAL')
+            SET @Recusa = N'Forma de entrega inválida (EMAIL ou MANUAL).';
+        ELSE IF @Forma = 'EMAIL' AND @Para = N''
+            SET @Recusa = N'Sem destinatário: cadastre o e-mail do contador no grupo ' + ISNULL(NULLIF(CONVERT(NVARCHAR(30), @Grupo), N''), N'da contabilidade')
+                        + N' (Sistema › E-mails › Grupos de e-mail) ou informe o e-mail.';
+        ELSE IF @Forma = 'MANUAL' AND @Destinatario = N'' AND @EmailDestino = N''
+            SET @Recusa = N'Informe quem recebeu (nome ou e-mail).';
+        ELSE IF EXISTS (SELECT 1 FROM STRING_SPLIT(@EmailDestino, N';') s WHERE s.value <> N'' AND SIS.fn_SIS_Email_Valido(s.value) = 0)
+            SET @Recusa = N'E-mail inválido: ' + LEFT((SELECT TOP 1 s.value FROM STRING_SPLIT(@EmailDestino, N';') s
+                                                      WHERE s.value <> N'' AND SIS.fn_SIS_Email_Valido(s.value) = 0), 200) + N'.';
+        ELSE IF @Forma = 'EMAIL' AND @QtdArq = 0 AND @IdAnexo IS NULL
+            SET @Recusa = N'Para enviar por e-mail, a planilha do livro precisa ir junto.';
+        ELSE IF @DtHoraEntrega > DATEADD(MINUTE, 5, SYSDATETIME())
+            SET @Recusa = N'A data e hora da entrega não pode ser no futuro.';
+        ELSE IF @IdAnexo IS NOT NULL AND NOT EXISTS (SELECT 1 FROM SIS.Anexo a WHERE a.ID_ANEXO = @IdAnexo AND a.SITUACAO = 'ATIVO')
+            SET @Recusa = N'Arquivo da entrega não encontrado.';
+        ELSE IF @QtdArq > 0 AND @IdTipoAnexo IS NULL
+            SET @Recusa = N'O tipo de anexo LIVRO_CAIXA não está cadastrado: rode a atualização do sistema.';
+        ELSE IF EXISTS (SELECT 1 FROM #Arq a WHERE a.NOME_ORIGINAL = N'' OR a.NOME_ARQUIVO NOT LIKE '%_.xlsx' OR a.NOME_ARQUIVO LIKE '%[^a-zA-Z0-9.-]%'
+                                                  OR a.TAMANHO <= 0 OR a.HASH IS NULL OR DATALENGTH(a.HASH) <> 32 OR a.CAMINHO = N'')
+            SET @Recusa = N'Arquivo da planilha inválido.';
+
+        IF @Recusa <> N''
+        BEGIN
+            DROP TABLE IF EXISTS #Arq;
+            SELECT CAST(0 AS BIT) AS SUCESSO, CAST(@Recusa AS NVARCHAR(400)) AS MENSAGEM, CAST(NULL AS INT) AS ID, 0 AS QTD_LINHAS, CAST(0 AS DECIMAL(18,2)) AS SALDO_FINAL;
+            RETURN;
+        END;
+
+        SET @EtapaAtual = 'Assinatura';
+        SELECT @Assinatura = a.ASSINATURA, @Qtd = a.QTD_LINHAS, @Ent = a.ENTRADAS, @Sai = a.SAIDAS, @Saldo = a.SALDO_FINAL
+        FROM FIN.fn_FIN_Livro_Assinatura(@IdEmpresa, @DtDe, @DtAte, @Modo, @Caixa, @SoCentro, @InclSo) a;
+
+        SET @EtapaAtual = 'Gravação';
+        EXEC SIS.SIS_Contexto_Gravar @IdUsuario = @IdUsuario;
+        IF @Forma = 'EMAIL' SET @EmailDestino = LEFT(@Para, 400);
+        IF @TranCountEntrada = 0 BEGIN TRANSACTION; ELSE SAVE TRANSACTION LivroEntregaGravar;
+        INSERT INTO FIN.Livro_Entrega (ID_EMPRESA, DT_DE, DT_ATE, MODO, CAIXA_CONTABIL, SO_CENTRO_CONTABIL, INCLUI_SO_CONTABIL, ASSINATURA, QTD_LINHAS,
+                                       ENTRADAS, SAIDAS, SALDO_FINAL, FORMA, DESTINATARIO, EMAIL_DESTINO, DT_HORA_ENTREGA, ENVIADO_POR, ID_ANEXO, ID_EMAIL,
+                                       OBSERVACAO, USUARIO_CRIACAO)
+        VALUES (@IdEmpresa, @DtDe, @DtAte, @Modo, ISNULL(@Caixa, N''), ISNULL(@SoCentro, 1), ISNULL(@InclSo, 1), @Assinatura, ISNULL(@Qtd, 0),
+                ISNULL(@Ent, 0), ISNULL(@Sai, 0), ISNULL(@Saldo, 0), @Forma, @Destinatario, @EmailDestino, @DtHoraEntrega, @Usuario, @IdAnexo, @IdEmail,
+                @Observacao, @Usuario);
+        SET @Id = SCOPE_IDENTITY();
+
+        IF @QtdArq > 0
+        BEGIN
+            SET @EtapaAtual = 'Anexos';
+            INSERT INTO SIS.Anexo (TABELA_REFERENCIA, ID_REFERENCIA, ID_ANEXO_TIPO, NOME_ORIGINAL, NOME_ARQUIVO, PASTA_RELATIVA, EXTENSAO, TAMANHO_BYTES,
+                                   HASH_SHA256, DESCRICAO, USUARIO_CRIACAO)
+            SELECT N'FIN.Livro_Entrega', @Id, @IdTipoAnexo, a.NOME_ORIGINAL, a.NOME_ARQUIVO, a.PASTA, 'xlsx', a.TAMANHO, a.HASH,
+                   N'Livro caixa contábil entregue à contabilidade', @Usuario
+            FROM #Arq a ORDER BY a.ORDEM;
+
+            SET @PrimeiroAnexo = (SELECT TOP 1 x.ID_ANEXO FROM SIS.Anexo x INNER JOIN #Arq a ON a.NOME_ARQUIVO = x.NOME_ARQUIVO ORDER BY a.ORDEM);
+            UPDATE FIN.Livro_Entrega SET ID_ANEXO = @PrimeiroAnexo WHERE ID_LIVRO_ENTREGA = @Id AND ID_ANEXO IS NULL;
+        END;
+
+        IF @Forma = 'EMAIL'
+        BEGIN
+            SET @EtapaAtual = 'E-mail';
+            SET @Sistema     = ISNULL(NULLIF(LTRIM(RTRIM(SIS.fn_SIS_Parametro('SISTEMA_NOME'))), N''), N'SisCMJ');
+            SET @NomeEmpresa = CASE WHEN @IdEmpresa IS NULL THEN N'todas as empresas'
+                                    ELSE (SELECT ISNULL(NULLIF(e.NOME_FANTASIA, N''), e.RAZAO_SOCIAL) FROM CAD.Empresa e WHERE e.ID_EMPRESA = @IdEmpresa) END;
+            SET @Periodo     = CONVERT(NVARCHAR(10), @DtDe, 103) + N' a ' + CONVERT(NVARCHAR(10), @DtAte, 103);
+            SET @Texto = N'<p>Segue em anexo o <b>livro caixa contábil</b> de <b>' + SIS.fn_SIS_Texto_HTML(ISNULL(@NomeEmpresa, N'')) + N'</b>, período de '
+                       + @Periodo + N'.</p>'
+                       + N'<table cellpadding="6" cellspacing="0" border="1" style="border-collapse:collapse">'
+                       + N'<tr><td>Lançamentos</td><td align="right">' + CAST(ISNULL(@Qtd, 0) AS NVARCHAR(10)) + N'</td></tr>'
+                       + N'<tr><td>Entradas</td><td align="right">' + FORMAT(ISNULL(@Ent, 0), 'N2', 'pt-BR') + N'</td></tr>'
+                       + N'<tr><td>Saídas</td><td align="right">' + FORMAT(ISNULL(@Sai, 0), 'N2', 'pt-BR') + N'</td></tr>'
+                       + N'<tr><td>Saldo final</td><td align="right"><b>' + FORMAT(ISNULL(@Saldo, 0), 'N2', 'pt-BR') + N'</b></td></tr></table>'
+                       + CASE WHEN @Observacao <> N'' THEN N'<p>' + SIS.fn_SIS_Texto_HTML(@Observacao) + N'</p>' ELSE N'' END
+                       + N'<p>Arquivo(s): ' + ISNULL((SELECT STRING_AGG(CAST(SIS.fn_SIS_Texto_HTML(a.NOME_ORIGINAL) AS NVARCHAR(MAX)), N', ') WITHIN GROUP (ORDER BY a.ORDEM) FROM #Arq a), N'')
+                       + N'.</p><p>Qualquer dúvida, é só responder este e-mail.</p>';
+            SET @Corpo   = SIS.fn_SIS_Email_HTML(N'Livro caixa contábil - ' + @Periodo, 'INFO', @Texto, @NomeProc, '', 1);
+            SET @Assunto = LEFT(@Sistema + N' - Livro caixa contábil - ' + ISNULL(@NomeEmpresa, N'') + N' - ' + @Periodo, 400);
+            SET @AnexosEmail = (SELECT a.CAMINHO AS caminho, a.NOME_ORIGINAL AS nome, '' AS cid FROM #Arq a ORDER BY a.ORDEM FOR JSON PATH);
+            SET @Chave = N'LIVRO_ENTREGA_' + CAST(@Id AS NVARCHAR(20));
+            EXEC SIS.SIS_Email_Enfileirar @Para = @Para, @Assunto = @Assunto, @CorpoHTML = @Corpo, @Tipo = 'LIVRO_CAIXA',
+                 @Origem = @NomeProc, @ChaveOrigem = @Chave, @Anexos = @AnexosEmail, @IdEmail = @IdEmailNovo OUTPUT;
+            IF @IdEmailNovo IS NULL
+                THROW 50002, N'Nenhum e-mail válido para enviar o livro caixa.', 1;
+            UPDATE FIN.Livro_Entrega SET ID_EMAIL = @IdEmailNovo WHERE ID_LIVRO_ENTREGA = @Id;
+        END;
+
+        IF @TranCountEntrada = 0 COMMIT TRANSACTION;
+        DROP TABLE IF EXISTS #Arq;
+
+        SELECT CAST(1 AS BIT) AS SUCESSO,
+               CAST(CASE WHEN @Forma = 'EMAIL' THEN N'Livro enviado por e-mail (fila do sistema): ' ELSE N'Entrega registrada: ' END
+                    + CAST(ISNULL(@Qtd, 0) AS NVARCHAR(10)) + N' linha(s), saldo final ' + FORMAT(ISNULL(@Saldo, 0), 'N2', 'pt-BR') + N'.' AS NVARCHAR(400)) AS MENSAGEM,
+               @Id AS ID, ISNULL(@Qtd, 0) AS QTD_LINHAS, ISNULL(@Saldo, 0) AS SALDO_FINAL;
+    END TRY
+    BEGIN CATCH
+        IF XACT_STATE() = -1 OR (@TranCountEntrada = 0 AND @@TRANCOUNT > 0)
+            ROLLBACK TRANSACTION;
+        ELSE IF XACT_STATE() = 1 AND @TranCountEntrada > 0
+            ROLLBACK TRANSACTION LivroEntregaGravar;
+        IF XACT_STATE() <> -1
+            DROP TABLE IF EXISTS #Arq;
+        IF XACT_STATE() <> -1
+            INSERT INTO SIS.Log_Erro (ROTINA, ETAPA, NUMERO_ERRO, MENSAGEM, LINHA, DT_ERRO)
+            VALUES (@NomeProc, @EtapaAtual, ERROR_NUMBER(), ERROR_MESSAGE(), ERROR_LINE(), SYSDATETIME());
+        SELECT CAST(0 AS BIT) AS SUCESSO, CAST(N'Não foi possível registrar a entrega. O erro foi registrado para análise.' AS NVARCHAR(400)) AS MENSAGEM,
+               CAST(NULL AS INT) AS ID, 0 AS QTD_LINHAS, CAST(0 AS DECIMAL(18,2)) AS SALDO_FINAL;
+    END CATCH;
+END;
+GO
+
+-- =============================================================================
+-- Arquivo: sql/objetos/SIS/Carga_SIS_Anexo_Tipo.sql
+-- =============================================================================
+/*******************************************************************************
+  Objeto      : carga inicial de [SIS].[Anexo_Tipo]
+  Autor       : Celso de Freitas
+  Refatorado  : Claude
+  Criação     : 16/11/2026
+  Descrição   : Tipos de anexo e extensões aceitas. Só insere o que falta
+                (regra 39). LOGOMARCA: logomarca de cada obra (pedido do Celso,
+                15/11/2026), anexada no cadastro da obra (etapa 03).
+
+  Changelog:
+    v1.0 (16/11/2026) - Criação (etapa 02c).
+    v1.1 (25/11/2026) - Etapa 04e: CERTIDAO (certidões negativas, com validade).
+    v1.2 (06/12/2026) - P33b3: LIVRO_CAIXA (planilha do livro caixa contábil
+                        guardada em cada entrega à contabilidade).
+*******************************************************************************/
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
+INSERT INTO SIS.Anexo_Tipo (CODIGO, NOME, EXTENSOES)
+SELECT v.CODIGO, v.NOME, v.EXTENSOES
+FROM (VALUES
+        (CAST('CONTRATO' AS VARCHAR(30)), CAST(N'Contrato' AS NVARCHAR(60)), CAST('pdf,doc,docx,jpg,jpeg,png' AS VARCHAR(200))),
+        ('NOTA_FISCAL',  N'Nota fiscal',                'pdf,xml,jpg,jpeg,png'),
+        ('COMPROVANTE',  N'Comprovante de pagamento',   'pdf,jpg,jpeg,png'),
+        ('ACORDO',       N'Acordo / renegociação',      'pdf,doc,docx,jpg,jpeg,png'),
+        ('BOLETO',       N'Boleto',                     'pdf'),
+        ('MEDICAO',      N'Boletim de medição',         'pdf,xlsx,xls,jpg,jpeg,png'),
+        ('DOCUMENTO',    N'Documento pessoal / da empresa', 'pdf,jpg,jpeg,png'),
+        ('CERTIDAO',     N'Certidão',                   'pdf,jpg,jpeg,png'),
+        ('LOGOMARCA',    N'Logomarca',                  'png,jpg,jpeg,svg'),
+        ('LIVRO_CAIXA',  N'Livro caixa contábil',       'xlsx'),
+        ('OUTRO',        N'Outro',                      'pdf,doc,docx,xls,xlsx,jpg,jpeg,png,txt,zip')
+     ) v (CODIGO, NOME, EXTENSOES)
+WHERE NOT EXISTS (SELECT 1 FROM SIS.Anexo_Tipo t WHERE t.CODIGO = v.CODIGO);
+GO
+
+-- =============================================================================
+-- Arquivo: sql/objetos/FIN/Carga_FIN_Parametro.sql
+-- =============================================================================
+/*******************************************************************************
+  Objeto      : carga dos parâmetros do financeiro em [SIS].[Parametro]
+  Autor       : Celso de Freitas
+  Refatorado  : Claude
+  Criação     : 25/11/2026
+  Descrição   : Trava de datas (aprovada em 18/11/2026) e proteções contra
+                erro de digitação nos lançamentos (P17, aprovado em 25/11/2026).
+                Regras FIN_REGRA_*: AVISO (pede confirmação, que fica
+                registrada), BLOQUEIO (não deixa gravar) ou NAO (desligada).
+                Só insere o que falta (regra 39): nunca sobrescreve o valor
+                que a CMJ já alterou. NIVEL_MINIMO e OPCOES são da instalação
+                e são acertados sempre. Os parâmetros de uso têm NIVEL_MINIMO
+                1 (os dois administradores alteram em "Parâmetros de uso").
+  Changelog:
+    v1.0 (25/11/2026) - Criação (etapa 04f).
+    v1.1 (25/11/2026) - Etapa 04f2a: parâmetros da lista (dias "a vencer",
+                        situação e visão ao abrir, canceladas em "todas").
+    v1.2 (26/11/2026) - Etapa 04f2c (P27): regras das pendências automáticas
+                        FIN_PEND_* (todas só para lançamentos em aberto;
+                        data de corte e valor do anexo alteráveis pela
+                        administradora, pedido do Celso em 26/11/2026).
+    v1.3 (26/11/2026) - Etapa 04g: baixa (juros, multa, carência, cálculo
+                        no a pagar, limite de desconto) e fechamento de caixa
+                        (tipos de conta, aviso na transferência entre
+                        empresas). Aprovado pelo Celso em 26/11/2026.
+    v1.4 (27/11/2026) - Etapa 04g2: BANCO_EXTRATO_MAX_DIAS (período máximo do
+                        extrato) e FIN_CAIXA_FECHAMENTO_ATRASO_DIAS (dias sem
+                        fechar o caixa até a conta aparecer como atrasada).
+    v1.5 (27/11/2026) - Etapa 04g3: FIN_BAIXA_FORMA_PADRAO (forma de pagamento
+                        que a janela de baixa já traz escolhida). Aprovado
+                        pelo Celso em 27/11/2026.
+    v1.6 (30/11/2026) - Etapa 04i1 (conciliação pelo OFX, aprovada pelo
+                        Celso em 30/11/2026): BANCO_OFX_TAMANHO_MAX_KB,
+                        BANCO_CONCILIA_DIAS_TOLERANCIA,
+                        BANCO_CONCILIA_AUTOMATICA e
+                        BANCO_CONCILIA_ATRASO_DIAS (aviso de conta sem
+                        conciliar, sugestão 3 aprovada).
+    v1.7 (02/12/2026) - Etapa 04i4 (lançar pela linha e regras, aprovado pelo
+                        Celso em 02/12/2026): BANCO_LIQUIDACAO_TEXTOS (aviso
+                        de liquidação de cobrança ao lançar pela linha) e
+                        BANCO_REGRA_LANCAR_AUTOMATICO (regras marcadas lançam
+                        sozinhas; nasce N).
+    v1.8 (05/12/2026) - P01 (feriados e dias úteis, aprovado pelo Celso em
+                        05/12/2026): FIN_VENC_NAO_UTIL_PAGAR e
+                        FIN_VENC_NAO_UTIL_RECEBER (vencimento em dia sem
+                        expediente bancário vai para o próximo dia útil).
+    v1.9 (06/12/2026) - P02e1 (geração automática das ocorrências mensais,
+                        decisões do Celso de 06/12/2026):
+                        FIN_OCORRENCIA_AUTO_ATIVA (nasce N), _DIAS_ANTES (5),
+                        _MESES_FRENTE (1) e _GRUPO (SISTEMA_AVISO).
+    v2.0 (06/12/2026) - P33a2 (reajuste das parcelas de venda; padrões até a
+                        Renata responder o questionário P33a):
+                        FIN_REAJUSTE_MESES_APOS_INDICE (2),
+                        FIN_REAJUSTE_VENCIDAS (N), FIN_REAJUSTE_CASAS_FATOR (8)
+                        e FIN_REAJUSTE_TIPO_PARCELA (ACCESS).
+    v2.1 (06/12/2026) - P33b1 (livro caixa contábil; padrões como o Access até
+                        a Renata responder o questionário P33b): FIN_LIVRO_MODO
+                        (INTEGRADOS; REAL = movimento real das contas, escolha
+                        do Celso 06/12/2026), FIN_LIVRO_CAIXA_CONTABIL (Caixa
+                        contábil), FIN_LIVRO_SO_CENTRO_CONTABIL (S),
+                        FIN_LIVRO_INCLUI_SO_CONTABIL (S) e FIN_LIVRO_MAX_DIAS
+                        (400).
+    v2.2 (06/12/2026) - P33b2 (entregas do livro caixa): FIN_LIVRO_ENTREGA_GRUPO
+                        (CONTABILIDADE), FIN_LIVRO_AVISO_GRUPO (SISTEMA_AVISO)
+                        e FIN_LIVRO_CONFERIR_MESES (12).
+    v2.3 (06/12/2026) - P33b3: FIN_LIVRO_PLANILHA_ARQUIVO (UNICO = um arquivo com
+                        o resumo e uma aba por empresa; POR_EMPRESA = um arquivo
+                        por empresa).
+*******************************************************************************/
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
+DROP TABLE IF EXISTS #CargaParametro;
+
+SELECT v.CHAVE, v.VALOR, v.TIPO, v.DESCRICAO, v.NIVEL, v.OPCOES
+INTO #CargaParametro
+FROM (VALUES
+        (CAST('FIN_TRAVA_DATAS_ATIVA' AS VARCHAR(60)), CAST(N'S' AS NVARCHAR(4000)), CAST('SN' AS VARCHAR(10)),
+         CAST(N'Liga a trava de datas dos lançamentos (datas muito antigas ou futuras são recusadas; quem tem a permissão "Lançar fora da trava de datas" grava informando o motivo).' AS NVARCHAR(400)),
+         CAST(1 AS TINYINT), CAST(N'' AS NVARCHAR(200))),
+        ('FIN_DIAS_TOLERANCIA_MES_ANTERIOR', N'5', 'INTEIRO',
+         N'Data anterior ao 1º dia do mês atual é recusada, menos até este dia do mês, quando o mês anterior ainda é aceito.', 1, N''),
+        ('FIN_EMISSAO_DIAS_FUTURO', N'0', 'INTEIRO',
+         N'Quantos dias no futuro a data de emissão do documento pode ter (0 = não pode ser futura).', 1, N''),
+        ('FIN_BAIXA_DIAS_FUTURO', N'0', 'INTEIRO',
+         N'Quantos dias no futuro a data de pagamento, recebimento, transferência ou movimento bancário pode ter (0 = não pode ser futura).', 1, N''),
+        ('FIN_VENCIMENTO_ANOS_FUTURO', N'35', 'INTEIRO',
+         N'Até quantos anos à frente um vencimento pode ser lançado.', 1, N''),
+        ('FIN_DATA_AVISO_DIAS', N'3', 'INTEIRO',
+         N'Data de emissão (ou vencimento no passado) a mais destes dias de hoje, mesmo dentro do permitido: a tela pede para confirmar a data.', 1, N''),
+        ('FIN_REGRA_DUPLIC_DOCUMENTO', N'BLOQUEIO', 'TEXTO',
+         N'Mesmo parceiro e mesmo número de documento já lançado (no mesmo tipo, a pagar ou a receber). Vale para documento com número.', 1, N'AVISO;BLOQUEIO;NAO'),
+        ('FIN_REGRA_DUPLIC_VALOR', N'AVISO', 'TEXTO',
+         N'Possível duplicidade: mesmo parceiro, mesmo valor de parcela e vencimento próximo (dias em FIN_DUPLIC_VALOR_DIAS).', 1, N'AVISO;BLOQUEIO;NAO'),
+        ('FIN_DUPLIC_VALOR_DIAS', N'5', 'INTEIRO',
+         N'Diferença de dias no vencimento para considerar possível duplicidade.', 1, N''),
+        ('FIN_REGRA_VALOR_FORA_PADRAO', N'AVISO', 'TEXTO',
+         N'Valor fora do padrão: maior que FIN_VALOR_FORA_PADRAO_VEZES vezes a média dos lançamentos do mesmo parceiro e conta do plano.', 1, N'AVISO;BLOQUEIO;NAO'),
+        ('FIN_VALOR_FORA_PADRAO_VEZES', N'3', 'DECIMAL',
+         N'Quantas vezes acima da média o valor precisa estar para o aviso de valor fora do padrão.', 1, N''),
+        ('FIN_VALOR_FORA_PADRAO_MIN_HIST', N'3', 'INTEIRO',
+         N'Quantos lançamentos anteriores (mesmo parceiro e conta) são necessários para calcular a média do valor fora do padrão.', 1, N''),
+        ('FIN_VALOR_FORA_PADRAO_MESES', N'12', 'INTEIRO',
+         N'Quantos meses para trás entram na média do valor fora do padrão.', 1, N''),
+        ('FIN_REGRA_VENC_ANTES_EMISSAO', N'AVISO', 'TEXTO',
+         N'Vencimento de alguma parcela antes da data de emissão do documento.', 1, N'AVISO;BLOQUEIO;NAO'),
+        ('FIN_REGRA_COMPETENCIA_DISTANTE', N'AVISO', 'TEXTO',
+         N'Mês de competência distante do mês de emissão (mais que FIN_COMPETENCIA_MESES meses).', 1, N'AVISO;BLOQUEIO;NAO'),
+        ('FIN_COMPETENCIA_MESES', N'3', 'INTEIRO',
+         N'Diferença máxima, em meses, entre a competência e a emissão antes do aviso.', 1, N''),
+        ('FIN_REGRA_TIPO_PARCEIRO', N'AVISO', 'TEXTO',
+         N'Parceiro sem o tipo Fornecedor (contas a pagar) ou Cliente (contas a receber); o aviso oferece marcar o tipo.', 1, N'AVISO;BLOQUEIO;NAO'),
+        ('FIN_REGRA_TIPO_CONTA', N'AVISO', 'TEXTO',
+         N'Conta do plano de receita usada em contas a pagar, ou de despesa em contas a receber.', 1, N'AVISO;BLOQUEIO;NAO'),
+        ('FIN_LISTA_POR_PAGINA', N'100', 'INTEIRO',
+         N'Quantas linhas por página nas listas de contas a pagar e a receber.', 1, N''),
+        ('FIN_LISTA_DIAS_A_VENCER', N'7', 'INTEIRO',
+         N'Quantos dias à frente contam como "a vencer" no contador e no filtro das listas de contas a pagar e a receber.', 1, N''),
+        ('FIN_LISTA_SITUACAO_INICIAL', N'EM_ABERTO', 'TEXTO',
+         N'Situação já escolhida ao abrir as listas de contas a pagar e a receber (TODAS = sem filtro).', 1, N'EM_ABERTO;VENCIDA;HOJE;A_VENCER;TODAS'),
+        ('FIN_LISTA_VISAO_INICIAL', N'PARCELA', 'TEXTO',
+         N'Visão ao abrir as listas: PARCELA (uma linha por vencimento) ou LANCAMENTO (uma linha por lançamento).', 1, N'PARCELA;LANCAMENTO'),
+        ('FIN_LISTA_OCULTA_CANCELADAS', N'S', 'SN',
+         N'S = a situação "Todas" não mostra as parcelas canceladas (aparecem só escolhendo "Cancelada").', 1, N''),
+        ('FIN_PEND_SEM_CENTRO', N'S', 'SN',
+         N'Pendência automática: lançamento em aberto sem centro de custo.', 1, N''),
+        ('FIN_PEND_SEM_PLANO', N'S', 'SN',
+         N'Pendência automática: lançamento em aberto sem conta do plano de contas.', 1, N''),
+        ('FIN_PEND_SEM_DOCUMENTO', N'P', 'TEXTO',
+         N'Pendência automática: lançamento em aberto sem número de documento. P = só contas a pagar, R = só a receber, A = ambos, N = desligada.', 1, N'P;R;A;N'),
+        ('FIN_PEND_PAGAR_SEM_ANEXO_VALOR', N'1000.00', 'DECIMAL',
+         N'Pendência automática: conta a pagar em aberto com valor total acima deste, sem nenhum anexo (nota, boleto, contrato). 0 = desligada.', 1, N''),
+        ('FIN_PEND_RECEBER_NAO_APTO', N'S', 'SN',
+         N'Pendência automática: conta a receber em aberto de parceiro com o cadastro não apto para cobrança (falta CPF/CNPJ, endereço completo ou e-mail de cobrança).', 1, N''),
+        ('FIN_PEND_VENCIDA_DIAS', N'30', 'INTEIRO',
+         N'Pendência automática: parcela em aberto vencida há mais destes dias. 0 = desligada.', 1, N''),
+        ('FIN_PEND_A_PARTIR_DE', N'2022-01-01', 'DATA',
+         N'As pendências automáticas só olham os lançamentos em aberto com emissão a partir desta data. 01/01/2022 (início dos dados migrados) = todos.', 1, N''),
+        ('FIN_BAIXA_MULTA_PERC', N'2.00', 'DECIMAL',
+         N'Baixa com atraso: multa sugerida, em % do saldo da parcela (uma vez). 0 = sem multa.', 1, N''),
+        ('FIN_BAIXA_JUROS_MES_PERC', N'1.00', 'DECIMAL',
+         N'Baixa com atraso: juros sugeridos, em % ao mês, proporcionais aos dias de atraso (pro rata). 0 = sem juros.', 1, N''),
+        ('FIN_BAIXA_CARENCIA_DIAS', N'0', 'INTEIRO',
+         N'Baixa: dias depois do vencimento sem multa nem juros. Passou da carência, conta desde o vencimento.', 1, N''),
+        ('FIN_BAIXA_CALCULA_PAGAR', N'N', 'SN',
+         N'Calcular juros e multa também nas contas a pagar (N = o valor informado pelo fornecedor é digitado).', 1, N''),
+        ('FIN_BAIXA_DESCONTO_LIMITE_PERC', N'5.00', 'DECIMAL',
+         N'Desconto máximo na baixa a receber, em % do saldo da parcela. Acima disso, só com a ação "Desconto acima do limite" e motivo. 0 = sem limite.', 1, N''),
+        ('FIN_CAIXA_FECHAMENTO_TIPOS', N'CAIXA', 'TEXTO',
+         N'Tipos de conta que usam o fechamento de caixa, separados por vírgula (CAIXA, CORRENTE, POUPANCA, APLICACAO, PERMUTA). Vazio = nenhum.', 1, N''),
+        ('FIN_TRANSF_ENTRE_EMPRESAS', N'AVISO', 'TEXTO',
+         N'Transferência entre contas de empresas diferentes do grupo: AVISO (pede confirmação), BLOQUEIO (não deixa) ou NAO (sem aviso).', 1, N'AVISO;BLOQUEIO;NAO'),
+        ('BANCO_EXTRATO_MAX_DIAS', N'400', 'INTEIRO',
+         N'Extrato da conta: período máximo de uma consulta, em dias.', 1, N''),
+        ('FIN_CAIXA_FECHAMENTO_ATRASO_DIAS', N'1', 'INTEIRO',
+         N'Fechamento de caixa: dias com movimento sem fechar até a conta aparecer como "fechamento atrasado". 0 = não avisa.', 1, N''),
+        ('FIN_BAIXA_FORMA_PADRAO', N'PIX', 'TEXTO',
+         N'Janela de baixa: forma de pagamento que já vem escolhida (o usuário pode trocar).', 1, N'PIX;BOLETO;TED;DOC;DEBITO;DINHEIRO;CHEQUE;PERMUTA;CARTAO;OUTRA'),
+        ('BANCO_OFX_TAMANHO_MAX_KB', N'5120', 'INTEIRO',
+         N'Conciliação: tamanho máximo de cada arquivo OFX importado, em KB.', 1, N''),
+        ('BANCO_CONCILIA_DIAS_TOLERANCIA', N'3', 'INTEIRO',
+         N'Conciliação: diferença máxima de dias entre a data do extrato e a do movimento do sistema para formar um par (mesmo valor).', 1, N''),
+        ('BANCO_CONCILIA_AUTOMATICA', N'S', 'SN',
+         N'Conciliação: conciliar sozinho na importação quando houver um único par possível (N = tudo vira sugestão para o usuário confirmar).', 1, N''),
+        ('BANCO_CONCILIA_ATRASO_DIAS', N'7', 'INTEIRO',
+         N'Conciliação: dias com movimento sem conciliar até a conta aparecer como "conciliação atrasada" na tela de saldos. 0 = não avisa.', 1, N''),
+        ('BANCO_LIQUIDACAO_TEXTOS', N'LIQ.COBRANCA,RECEB. COB', 'TEXTO',
+         N'Conciliação: trechos do histórico do extrato (separados por vírgula) que indicam liquidação de cobrança (crédito agrupado das parcelas). Ao lançar uma linha assim, o sistema avisa para usar "Procurar outros movimentos" e não duplicar a receita.', 1, N''),
+        ('BANCO_REGRA_LANCAR_AUTOMATICO', N'N', 'SN',
+         N'Conciliação: S = as regras de classificação marcadas "lançar sozinho" criam o lançamento já baixado e conciliado na importação (só quando não há aviso). N = as regras só sugerem.', 1, N''),
+        ('FIN_VENC_NAO_UTIL_PAGAR', N'PROXIMO', 'TEXTO',
+         N'Contas a pagar: vencimento que cai em sábado, domingo ou feriado bancário. PROXIMO = próximo dia útil; ANTERIOR = dia útil anterior; MANTER = fica na data.', 1, N'PROXIMO;ANTERIOR;MANTER'),
+        ('FIN_VENC_NAO_UTIL_RECEBER', N'PROXIMO', 'TEXTO',
+         N'Contas a receber: vencimento que cai em sábado, domingo ou feriado bancário. PROXIMO = próximo dia útil; ANTERIOR = dia útil anterior; MANTER = fica na data.', 1, N'PROXIMO;ANTERIOR;MANTER'),
+        ('FIN_OCORRENCIA_AUTO_ATIVA', N'N', 'SN',
+         N'Ocorrências mensais: S = a rotina diária "Ocorrências mensais: gerar" lança sozinha as ocorrências marcadas "geração automática". Nasce N: ligue na virada do Access, para não lançar em dobro.', 1, N''),
+        ('FIN_OCORRENCIA_AUTO_DIAS_ANTES', N'5', 'INTEIRO',
+         N'Ocorrências mensais: quantos dias antes da virada do mês a geração automática já lança o(s) mês(es) seguinte(s).', 1, N''),
+        ('FIN_OCORRENCIA_AUTO_MESES_FRENTE', N'1', 'INTEIRO',
+         N'Ocorrências mensais: quantos meses à frente a geração automática lança (1 = só o mês seguinte; máximo 12). Os meses mais distantes aparecem na agenda como previsão.', 1, N''),
+        ('FIN_OCORRENCIA_AUTO_GRUPO', N'SISTEMA_AVISO', 'TEXTO',
+         N'Ocorrências mensais: grupo de e-mail que recebe o resumo da geração automática e o alerta das ocorrências recusadas (Sistema › E-mails › Grupos de e-mail).', 1, N''),
+        ('FIN_REAJUSTE_MESES_APOS_INDICE', N'2', 'INTEIRO',
+         N'Reajuste das parcelas de venda: o índice de um mês reajusta as parcelas que vencem a partir de quantos meses depois (2 = o INCC-M de novembro, aplicado em dezembro, vale para os vencimentos a partir de janeiro).', 1, N''),
+        ('FIN_REAJUSTE_VENCIDAS', N'N', 'SN',
+         N'Reajuste das parcelas de venda: S = reajusta também as parcelas vencidas e não pagas (como o Access fazia); N = vencida fica com o valor do mês do vencimento (contrato, cláusula 7ª).', 1, N''),
+        ('FIN_REAJUSTE_CASAS_FATOR', N'8', 'INTEIRO',
+         N'Reajuste das parcelas de venda: casas decimais do fator (número-índice do mês ÷ número-índice da data-base). O valor da parcela fica sempre com 2 casas.', 1, N''),
+        ('FIN_REAJUSTE_TIPO_PARCELA', N'ACCESS', 'TEXTO',
+         N'Planilha das parcelas: ACCESS = tipo de parcela como veio do Access; ARRUMADO = nome padrão (Mensal, Semestral, Anual, Chaves, Aporte, Entrada, Reserva) com o número.', 1, N'ACCESS;ARRUMADO'),
+        ('FIN_LIVRO_MODO', N'INTEGRADOS', 'TEXTO',
+         N'Livro caixa contábil: INTEGRADOS = como o "Extrato Movimento Contábil" do Access (só lançamentos com integração, empresa do lançamento, transferências só do lado do Caixa contábil); REAL = tudo o que passou nas contas da empresa (bate com o extrato do banco).', 1, N'INTEGRADOS;REAL'),
+        ('FIN_LIVRO_CAIXA_CONTABIL', N'Caixa contábil', 'TEXTO',
+         N'Livro caixa contábil (modo INTEGRADOS): nome das contas que fazem o papel do caixa contábil (os antigos créditos e débitos soltos do Access); as transferências entram só do lado dessas contas.', 1, N''),
+        ('FIN_LIVRO_SO_CENTRO_CONTABIL', N'S', 'SN',
+         N'Livro caixa contábil (modo INTEGRADOS): S = só lançamentos de centros de custo marcados como contábeis (como as obras "Contábil" do Access); N = todos os centros.', 1, N''),
+        ('FIN_LIVRO_INCLUI_SO_CONTABIL', N'S', 'SN',
+         N'Livro caixa contábil (modo INTEGRADOS): S = os lançamentos "só contábil" também entram (como no Access); N = só os de integração completa.', 1, N''),
+        ('FIN_LIVRO_MAX_DIAS', N'400', 'INTEIRO',
+         N'Livro caixa contábil: período máximo de uma consulta, em dias.', 1, N''),
+        ('FIN_LIVRO_ENTREGA_GRUPO', N'CONTABILIDADE', 'TEXTO',
+         N'Livro caixa contábil: grupo de e-mail da contabilidade (Sistema › E-mails › Grupos de e-mail); quem já vem como destinatário no envio do livro pelo sistema.', 1, N''),
+        ('FIN_LIVRO_AVISO_GRUPO', N'SISTEMA_AVISO', 'TEXTO',
+         N'Livro caixa contábil: grupo de e-mail que recebe o aviso de livro alterado depois de entregue à contabilidade.', 1, N''),
+        ('FIN_LIVRO_CONFERIR_MESES', N'12', 'INTEIRO',
+         N'Livro caixa contábil: quantos meses para trás a rotina diária confere se alguma entrega ficou desatualizada.', 1, N''),
+        ('FIN_LIVRO_PLANILHA_ARQUIVO', N'UNICO', 'TEXTO',
+         N'Livro caixa contábil, planilha de todas as empresas: UNICO = um arquivo .xlsx com a aba Resumo e uma aba por empresa; POR_EMPRESA = um arquivo .xlsx por empresa (no download vêm juntos num .zip; no e-mail, um anexo por empresa).', 1, N'UNICO;POR_EMPRESA')
+     ) v (CHAVE, VALOR, TIPO, DESCRICAO, NIVEL, OPCOES);
+
+INSERT INTO SIS.Parametro (CHAVE, VALOR, VALOR_PADRAO, TIPO, DESCRICAO, ID_MODULO, EDITAVEL_ADMIN, NIVEL_MINIMO, OPCOES)
+SELECT c.CHAVE, c.VALOR, c.VALOR, c.TIPO, c.DESCRICAO, m.ID_MODULO, 1, c.NIVEL, c.OPCOES
+FROM #CargaParametro c
+INNER JOIN SIS.Modulo m ON m.CODIGO = 'FIN'
+WHERE NOT EXISTS (SELECT 1 FROM SIS.Parametro p WHERE p.CHAVE = c.CHAVE);
+
+UPDATE p
+   SET p.NIVEL_MINIMO = c.NIVEL, p.OPCOES = c.OPCOES, p.DESCRICAO = c.DESCRICAO, p.VALOR_PADRAO = c.VALOR
+FROM SIS.Parametro p
+INNER JOIN #CargaParametro c ON c.CHAVE = p.CHAVE
+WHERE p.NIVEL_MINIMO <> c.NIVEL OR p.OPCOES <> c.OPCOES OR p.DESCRICAO <> c.DESCRICAO OR p.VALOR_PADRAO <> c.VALOR;
+
+-- Parâmetros de uso de outras etapas que os dois administradores também alteram
+UPDATE p
+   SET p.NIVEL_MINIMO = 1
+FROM SIS.Parametro p
+WHERE p.CHAVE IN ('CENTRO_ENCERRADO_BLOQUEIA')
+  AND p.NIVEL_MINIMO <> 1;
+
+DROP TABLE IF EXISTS #CargaParametro;
 GO
 
 -- =============================================================================

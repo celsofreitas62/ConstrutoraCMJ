@@ -2,14 +2,19 @@
   Teste       : P33b3 - saldos de abertura do livro caixa (listar e gravar:
                 incluir, alterar, excluir, recusas de permissão, empresa,
                 conta de outra empresa, data futura, duplicidade; aviso de
-                entregas desatualizadas; o saldo entra no resumo do livro)
+                entregas desatualizadas; o saldo entra no resumo do livro);
+                v1.1: entrega com a planilha como anexo LIVRO_CAIXA e envio
+                por e-mail (fila com anexo), recusas sem arquivo, arquivo
+                inválido e sem destinatário
   Autor       : Celso de Freitas / Refatorado: Claude
-  Criação     : 06/12/2026 (v1.0). Roda no SISTEMACMJ_LOCAL.
+  Criação     : 06/12/2026 (v1.0; v1.1 entregas com arquivo e e-mail). Roda no SISTEMACMJ_LOCAL.
   Observação  : não muda nada (tudo desfeito com ROLLBACK).
 *******************************************************************************/
 SET NOCOUNT ON;
 DECLARE @r TABLE (CASO NVARCHAR(150), ESPERADO NVARCHAR(200), OBTIDO NVARCHAR(200));
 DECLARE @G TABLE (SUCESSO BIT, MENSAGEM NVARCHAR(400), ID INT);
+DECLARE @E TABLE (SUCESSO BIT, MENSAGEM NVARCHAR(400), ID INT, QTD_LINHAS INT, SALDO_FINAL DECIMAL(18,2));
+DECLARE @Arq NVARCHAR(MAX) = N'[{"nomeOriginal":"Livro_caixa_teste.xlsx","nomeArquivo":"0123456789abcdef0123456789abcdef.xlsx","pasta":"2026\\12","caminho":"C:\\nao_existe\\0123456789abcdef0123456789abcdef.xlsx","tamanho":1234,"hash":"' + REPLICATE('AB', 32) + N'"}]';
 DECLARE @A TABLE (ID_LIVRO_ABERTURA INT, ID_EMPRESA INT, EMPRESA NVARCHAR(120), ID_CONTA INT, CONTA NVARCHAR(60), DT_ABERTURA DATE, VALOR DECIMAL(18,2),
                   ORIGEM VARCHAR(10), OBSERVACAO NVARCHAR(400), DT_CRIACAO DATETIME2(0), USUARIO_CRIACAO NVARCHAR(100), DT_ULTIMA_ALTERACAO DATETIME2(0),
                   USUARIO_ULTIMA_ALTERACAO NVARCHAR(100), MODO_ATUAL VARCHAR(10), PODE_ALTERAR BIT);
@@ -100,6 +105,38 @@ INSERT @r SELECT N'listar: 2 saldos (empresa primeiro), modo e permissão', N'2|
 DELETE @G;
 INSERT @G EXEC FIN.FIN_Livro_Abertura_Gravar @IdUsuario = @Geral, @IdAbertura = @Id, @Excluir = 1;
 INSERT @r SELECT N'excluir', N'1|0', (SELECT CAST(SUCESSO AS NVARCHAR(1)) FROM @G) + N'|' + CAST((SELECT COUNT(*) FROM FIN.Livro_Abertura WHERE ID_LIVRO_ABERTURA = @Id) AS NVARCHAR(5));
+
+-- entregas com arquivo (v1.1)
+UPDATE SIS.Parametro SET VALOR = N'CONTABILIDADE' WHERE CHAVE = 'FIN_LIVRO_ENTREGA_GRUPO';
+DELETE d FROM SIS.Grupo_Email_Destinatario d JOIN SIS.Grupo_Email g ON g.ID_GRUPO_EMAIL = d.ID_GRUPO_EMAIL WHERE g.CODIGO = 'CONTABILIDADE';
+INSERT @E EXEC FIN.FIN_Livro_Entrega_Gravar @IdUsuario = @Geral, @IdEmpresa = @Emp, @DtDe = '2026-10-01', @DtAte = '2026-10-31', @Forma = 'EMAIL', @Arquivos = @Arq;
+INSERT @r SELECT N'e-mail sem ninguém no grupo e sem e-mail informado: recusa', N'0|Sem destinatário%', (SELECT CAST(SUCESSO AS NVARCHAR(1)) + N'|' + CASE WHEN MENSAGEM LIKE N'Sem destinatário%' THEN N'Sem destinatário%' ELSE MENSAGEM END FROM @E);
+DELETE @E;
+INSERT @E EXEC FIN.FIN_Livro_Entrega_Gravar @IdUsuario = @Geral, @IdEmpresa = @Emp, @DtDe = '2026-10-01', @DtAte = '2026-10-31', @Forma = 'EMAIL', @EmailDestino = N'contador@teste.com.br';
+INSERT @r SELECT N'e-mail sem a planilha: recusa', N'0|Para enviar por e-mail, a planilha do livro precisa ir junto.', (SELECT CAST(SUCESSO AS NVARCHAR(1)) + N'|' + MENSAGEM FROM @E);
+DELETE @E;
+DECLARE @ArqRuim NVARCHAR(MAX) = REPLACE(@Arq, N'0123456789abcdef0123456789abcdef.xlsx","pasta', N'../x.xlsx","pasta');
+INSERT @E EXEC FIN.FIN_Livro_Entrega_Gravar @IdUsuario = @Geral, @IdEmpresa = @Emp, @DtDe = '2026-10-01', @DtAte = '2026-10-31', @Forma = 'MANUAL', @Destinatario = N'Contador', @Arquivos = @ArqRuim;
+INSERT @r SELECT N'nome de arquivo inválido: recusa', N'0|Arquivo da planilha inválido.', (SELECT CAST(SUCESSO AS NVARCHAR(1)) + N'|' + MENSAGEM FROM @E);
+DELETE @E;
+INSERT @E EXEC FIN.FIN_Livro_Entrega_Gravar @IdUsuario = @Geral, @IdEmpresa = @Emp, @DtDe = '2026-10-01', @DtAte = '2026-10-31', @Forma = 'EMAIL',
+     @EmailDestino = N'contador@teste.com.br', @Observacao = N'teste', @Arquivos = @Arq;
+DECLARE @IdEnt INT = (SELECT ID FROM @E);
+INSERT @r SELECT N'enviar por e-mail com a planilha: entrega, anexo LIVRO_CAIXA, e-mail na fila com 1 anexo', N'1|1|1|1|1',
+       (SELECT CAST(SUCESSO AS NVARCHAR(1)) FROM @E) + N'|'
+     + CAST((SELECT COUNT(*) FROM SIS.Anexo a JOIN SIS.Anexo_Tipo t ON t.ID_ANEXO_TIPO = a.ID_ANEXO_TIPO
+             WHERE a.TABELA_REFERENCIA = N'FIN.Livro_Entrega' AND a.ID_REFERENCIA = @IdEnt AND t.CODIGO = 'LIVRO_CAIXA') AS NVARCHAR(5)) + N'|'
+     + CAST((SELECT COUNT(*) FROM FIN.Livro_Entrega e JOIN SIS.Anexo a ON a.ID_ANEXO = e.ID_ANEXO WHERE e.ID_LIVRO_ENTREGA = @IdEnt) AS NVARCHAR(5)) + N'|'
+     + CAST((SELECT COUNT(*) FROM FIN.Livro_Entrega e JOIN SIS.Email_Fila f ON f.ID_EMAIL = e.ID_EMAIL WHERE e.ID_LIVRO_ENTREGA = @IdEnt AND f.TIPO = 'LIVRO_CAIXA') AS NVARCHAR(5)) + N'|'
+     + CAST((SELECT COUNT(*) FROM FIN.Livro_Entrega e JOIN SIS.Email_Fila_Anexo x ON x.ID_EMAIL = e.ID_EMAIL WHERE e.ID_LIVRO_ENTREGA = @IdEnt) AS NVARCHAR(5));
+DELETE @E;
+DECLARE @Arq2 NVARCHAR(MAX) = REPLACE(@Arq, N'0123456789abcdef', N'fedcba9876543210');
+INSERT @E EXEC FIN.FIN_Livro_Entrega_Gravar @IdUsuario = @Geral, @IdEmpresa = @Emp, @DtDe = '2026-10-01', @DtAte = '2026-10-31', @Forma = 'MANUAL',
+     @Destinatario = N'Contador', @Observacao = N'teste', @Arquivos = @Arq2;
+INSERT @r SELECT N'registro manual com a planilha: anexo guardado, sem e-mail', N'1|1|0',
+       (SELECT CAST(SUCESSO AS NVARCHAR(1)) FROM @E) + N'|'
+     + CAST((SELECT COUNT(*) FROM SIS.Anexo a WHERE a.TABELA_REFERENCIA = N'FIN.Livro_Entrega' AND a.ID_REFERENCIA = (SELECT ID FROM @E)) AS NVARCHAR(5)) + N'|'
+     + CAST((SELECT COUNT(*) FROM FIN.Livro_Entrega e WHERE e.ID_LIVRO_ENTREGA = (SELECT ID FROM @E) AND e.ID_EMAIL IS NOT NULL) AS NVARCHAR(5));
 
 ROLLBACK;
 

@@ -10,6 +10,7 @@
 //              título opcional, a linha de cabeçalho em negrito com filtro e
 //              congelada, e colunas de texto, número, moeda (#.##0,00) e data
 //              (dd/mm/aaaa). Linha de total opcional (soma das colunas de moeda).
+//  P33b3     : coluna de moeda com Somar = false fica fora do total (saldo).
 // =============================================================================
 using System.Globalization;
 using System.IO.Compression;
@@ -20,7 +21,8 @@ namespace SistemaCMJ.Api.Infra;
 
 public enum TipoColuna { Texto, Numero, Moeda, Data }
 
-public sealed record ColunaPlanilha(string Titulo, TipoColuna Tipo, double Largura = 14);
+/// <summary>Somar = false: coluna de moeda que não entra na linha de total (ex.: saldo acumulado).</summary>
+public sealed record ColunaPlanilha(string Titulo, TipoColuna Tipo, double Largura = 14, bool Somar = true);
 
 public sealed class AbaPlanilha
 {
@@ -124,14 +126,14 @@ public static class PlanilhaXlsx
             sb.Append("</row>");
         }
         var ultima = r;
-        if (aba.Total && aba.Linhas.Count > 0 && cols.Any(c => c.Tipo == TipoColuna.Moeda))
+        if (aba.Total && aba.Linhas.Count > 0 && cols.Any(c => c.Tipo == TipoColuna.Moeda && c.Somar))
         {
             r += 2;
             sb.Append($"""<row r="{r}">""");
             var rotulo = cols.FindIndex(c => c.Tipo != TipoColuna.Moeda);
             for (var c = 0; c < cols.Count; c++)
             {
-                if (cols[c].Tipo == TipoColuna.Moeda)
+                if (cols[c].Tipo == TipoColuna.Moeda && cols[c].Somar)
                 {
                     var soma = aba.Linhas.Sum(l => c < l.Length ? Numero(l[c]) ?? 0m : 0m);
                     var letra = Coluna(c);
