@@ -1,0 +1,24 @@
+﻿backup COMPLETO: codigo 0
+backup LOG: codigo 0
+Arquivos na nuvem depois:
+   2026_11\SISTEMACMJ_COMPLETO_20261120_230000.bak
+   2026_11\SISTEMACMJ_LOG_20261121_0100.trn
+   2026_12\SISTEMACMJ_COMPLETO_20261207_162001.bak
+   2026_12\SISTEMACMJ_LOG_20261207_1621.trn
+PASSOU completo novo copiado na subpasta 2026_12
+PASSOU log novo copiado na subpasta do mes (BACKUP_NUVEM_LOGS = S)
+PASSOU guarda 2 completos (o novo e o de 20/11)
+PASSOU completos de 15/10 (subpasta) e 01/09 (raiz, jeito antigo) apagados
+PASSOU logs mais velhos que o completo de 20/11 apagados (15/10 e 20/11 22h)
+PASSOU log depois do completo de 20/11 preservado (21/11 01h)
+PASSOU subpasta 2026_10 vazia apagada
+PASSOU pasta Outros (nao e do sistema) preservada
+PASSOU principal (BACKUP_PASTA) com o completo e o log
+Final do backup.log:
+   2026-12-07 16:20:02 [COMPLETO] OK: C:\SisCMJ_TesteBackup\D\SISTEMACMJ_COMPLETO_20261207_162001.bak (30.3 MB, conferido)
+   2026-12-07 16:20:02 [COMPLETO] Copia na nuvem: C:\SisCMJ_TesteBackup\Nuvem\2026_12\SISTEMACMJ_COMPLETO_20261207_162001.bak
+   2026-12-07 16:20:02 [COMPLETO] Nuvem: guarda 2 completo(s); apagados 2 completo(s), 2 log(s), 1 subpasta(s) vazia(s).
+   2026-12-07 16:21:04 [LOG] OK: C:\SisCMJ_TesteBackup\D\SISTEMACMJ_LOG_20261207_1621.trn (121.5 MB)
+   2026-12-07 16:21:04 [LOG] Copia na nuvem: C:\SisCMJ_TesteBackup\Nuvem\2026_12\SISTEMACMJ_LOG_20261207_1621.trn
+
+RESULTADO: OK

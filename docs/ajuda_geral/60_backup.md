@@ -25,7 +25,7 @@ A tela **Sistema › Backups › Backups e restauração** é o lado do usuário
 | `SISTEMACMJ_SEGURANCA_<data>.bak` | feito logo antes de cada restauração, para desfazer um engano |
 
 - Pasta: parâmetro `BACKUP_PASTA` (na CMJ, `D:\SisCMJ_Backup`, no HD de 1 TB). Limpeza: `BACKUP_DIAS_MANTER` dias. **Nunca** apaga o último completo nem os logs depois dele.
-- Nuvem: `BACKUP_PASTA_EXTERNA` (pasta sincronizada com o Google Drive), guardando `BACKUP_NUVEM_MANTER` completos. Vai **sem senha** (o Express não cifra backup; decisão do Celso de 20/11/2026).
+- Nuvem: `BACKUP_PASTA_EXTERNA` (pasta sincronizada com o Google Drive; na CMJ `C:\SisCMJ\Backup`), em subpastas por período criadas pelo sistema (`BACKUP_NUVEM_SUBPASTA`, padrão `AAAA_MM` = 2027_01), guardando `BACKUP_NUVEM_MANTER` completos contando todas as subpastas (padrão 31 = o último mês; a empresa decide na tela de parâmetros, assim como `BACKUP_DIAS_MANTER`); logs na nuvem só com `BACKUP_NUVEM_LOGS` = S (padrão N: o completo das 23h basta). Subpastas do período que ficam vazias são apagadas; outras pastas não. A restauração pela tela lê só a `BACKUP_PASTA`. Vai **sem senha** (o Express não cifra backup; decisão do Celso de 20/11/2026).
 
 ## Restauração pela tela, por dentro
 
