@@ -49,6 +49,9 @@
 //                23) livro caixa contábil (P33b4): livro, planilha (.xlsx ou .zip), saldo de
 //                   abertura de teste (incluir, alterar com Ctrl+S, excluir), entrega MANUAL
 //                   (baixar o arquivo entregue e cancelar); EMAIL só com livroTestarEmail.
+//                24) código curto das telas (P34); 25) Enter passa de campo (P36);
+//                26) projeção das ocorrências na tela inicial (P02e3): lista, calendário,
+//                   ficha da ocorrência e volta, caixa "Incluir projeção".
 //              Resultado: uma linha por conferência, "RESULTADO: OK" ou
 //              "RESULTADO: FALHAS (n)" no fim; código de saída = falhas.
 //              Foto da tela em cada falha em %LOCALAPPDATA%\SistemaCMJ\testes_telas.
@@ -1980,6 +1983,81 @@ foreach (var (rota, oque) in new[] { ("/api/cad/consulta/cep/37701000", "consult
         Linha(motivo25.Length == 0, "enter: passa de campo ate o Gravar sem gravar (" + vistos25.Count + " campos); no filtro continua Mostrar", motivo25);
     }
     catch (Exception erro) { await Foto("falha_enter_p36"); Linha(false, "enter passa de campo (passo: " + passo25 + ")", erro.Message.Split('\n')[0]); }
+}
+
+// ---------------------------------------------------------------- 26) Projeção das ocorrências na tela inicial (P02e3, 07/12/2026)
+// Pelo caminho do usuário, na agenda do mês que vem: caixa "Incluir projeção" marcada (grava a preferência), linhas
+// "Projeção" na lista, marca de projeções no calendário, a linha abre a ficha da ocorrência e o "‹ Voltar para a agenda"
+// devolve à tela inicial; desmarcada, nenhuma projeção. No fim a preferência volta a ser a de antes. Não grava lançamento.
+{
+    errosJs.Clear();
+    errosApi.Clear();
+    var passo26 = "abrir a agenda";
+    bool? antes26 = null;
+    try
+    {
+        var mes26 = DateTime.Today.AddMonths(1);
+        var estado26 = "{\"visao\":\"LISTA\",\"periodo\":\"MES\",\"ref\":\"" + mes26.ToString("yyyy-MM-05") + "\",\"anos\":2,\"de\":\"\",\"ate\":\"\",\"tipo\":\"\",\"texto\":\"\",\"dia\":\"" + DateTime.Today.ToString("yyyy-MM-dd") + "\"}";
+        await pagina.GotoAsync(endereco + "/", new() { WaitUntil = WaitUntilState.NetworkIdle, Timeout = 30000 });
+        await pagina.EvaluateAsync("(e) => localStorage.setItem('cmj.inicio.estado', e)", estado26);
+        await pagina.ReloadAsync(new() { WaitUntil = WaitUntilState.NetworkIdle, Timeout = 30000 });
+        var caixa26 = pagina.Locator("#incluir-projecao");
+        await caixa26.WaitForAsync(new() { Timeout = 10000 });
+        antes26 = await caixa26.IsCheckedAsync();
+        if (antes26 != true)
+        {
+            passo26 = "marcar Incluir projecao";
+            await caixa26.CheckAsync();
+        }
+
+        passo26 = "linhas de projecao";
+        var linha26 = pagina.Locator("#linhas tr.linha-projecao");
+        await linha26.First.WaitForAsync(new() { Timeout = 15000 });
+        var qtd26 = await linha26.CountAsync();
+        var sit26 = await linha26.First.Locator(".situacao-projecao").TextContentAsync();
+        if (sit26 != "Projeção") throw new Exception("situacao = " + sit26);
+        var num26 = await linha26.First.InnerTextAsync();
+        if (!num26.Contains("ocorrência nº")) throw new Exception("linha sem o nº da ocorrencia: " + num26.Replace("\n", " | "));
+
+        passo26 = "calendario";
+        await pagina.Locator("#visao-calendario").ClickAsync();
+        await pagina.Locator("#calendario .cal-marca-projecao").First.WaitForAsync(new() { Timeout = 15000 });
+        await pagina.Locator("#visao-lista").ClickAsync();
+        await linha26.First.WaitForAsync(new() { Timeout = 15000 });
+
+        passo26 = "abrir a ficha da ocorrencia";
+        await pagina.Locator("#linhas tr.linha-projecao.clicavel").First.ClickAsync();
+        await pagina.WaitForURLAsync(u => u.Contains("/fin/ocorrencia.html") && u.Contains("voltar="), new() { Timeout = 15000 });
+        await pagina.WaitForLoadStateAsync(LoadState.NetworkIdle);
+        var voltar26 = await pagina.Locator("#link-voltar").TextContentAsync(new() { Timeout = 10000 });
+        if (voltar26 == null || !voltar26.Contains("agenda")) throw new Exception("link voltar = " + voltar26);
+        await pagina.Locator("#link-voltar").ClickAsync();
+        await pagina.WaitForURLAsync(u => !u.Contains("/fin/"), new() { Timeout = 15000 });
+        await pagina.WaitForLoadStateAsync(LoadState.NetworkIdle);
+        await pagina.Locator("#linhas tr.linha-projecao").First.WaitForAsync(new() { Timeout = 15000 });
+
+        passo26 = "desmarcar Incluir projecao";
+        // a lista só é redesenhada depois dos totais de cada dia: espera as linhas de projeção sumirem
+        await pagina.Locator("#incluir-projecao").UncheckAsync();
+        try { await pagina.Locator("#linhas tr.linha-projecao").First.WaitForAsync(new() { State = WaitForSelectorState.Detached, Timeout = 20000 }); }
+        catch (TimeoutException) { throw new Exception("desmarcada ainda mostra " + await pagina.Locator("#linhas tr.linha-projecao").CountAsync() + " projecao(oes)"); }
+        if (await pagina.Locator("#incluir-projecao").IsCheckedAsync()) throw new Exception("a caixa voltou a ficar marcada");
+
+        var motivo26 = errosJs.Count > 0 ? "erro de JavaScript: " + errosJs[0] : (errosApi.Count > 0 ? "API respondeu " + errosApi[0] : "");
+        Linha(motivo26.Length == 0, "projecao na tela inicial: " + qtd26 + " linha(s) no mes que vem, calendario, ficha da ocorrencia e volta, desmarcada some", motivo26);
+    }
+    catch (Exception erro) { await Foto("falha_projecao_p02e3"); Linha(false, "projecao na tela inicial (passo: " + passo26 + ")", erro.Message.Split('\n')[0]); }
+    finally
+    {
+        // a preferência e o período voltam a ser os de antes
+        try
+        {
+            if (antes26 != null)
+                await pagina.EvaluateAsync("(v) => fetch('/api/sis/preferencias', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CMJ': '1' }, body: JSON.stringify({ preferencias: [{ codigo: 'INICIO_INCLUI_PROJECAO', valor: v ? 'S' : 'N' }] }) })", antes26.Value);
+            await pagina.EvaluateAsync("() => localStorage.removeItem('cmj.inicio.estado')");
+        }
+        catch { }
+    }
 }
 
 // ---------------------------------------------------------------- Fim

@@ -31,6 +31,8 @@
      v1.0 (27/11/2026) - Modo DIA (etapa 04h3a).
      v1.1 (27/11/2026) - Modo MES, faixas por ano (etapa 04h3b).
      v1.2 (27/11/2026) - Clique no quadro e dica das 3 maiores (04h3c).
+     v1.3 (07/12/2026) - P02e3: marca "N projeções" (ocorrências mensais ainda
+                         não geradas) em cada quadro e na soma do ano.
    ========================================================================== */
 'use strict';
 
@@ -89,6 +91,7 @@ const AgendaCalendario = (() => {
     const marcas = Util.el('div', 'cal-marcas');
     if (q.QTD_VENCIDAS > 0) { caixa.classList.add('cal-tem-vencida'); marcas.append(Util.el('span', 'cal-marca cal-marca-vencida', qtd(q.QTD_VENCIDAS, 'vencida', 'vencidas'))); }
     if (q.QTD_PREVISAO > 0) marcas.append(Util.el('span', 'cal-marca cal-marca-previsao', qtd(q.QTD_PREVISAO, 'previsão', 'previsões')));
+    if (q.QTD_PROJECAO > 0) marcas.append(Util.el('span', 'cal-marca cal-marca-projecao', qtd(q.QTD_PROJECAO, 'projeção', 'projeções')));
     if (marcas.childElementCount) caixa.append(marcas);
     if (m.totais && m.previsto && q.SALDO_PREVISTO != null) {
       caixa.append(Util.el('div', 'cal-previsto' + (Number(q.SALDO_PREVISTO) < 0 ? ' valor-d' : ''), 'prev. ' + Util.moeda(q.SALDO_PREVISTO)));
@@ -163,7 +166,7 @@ const AgendaCalendario = (() => {
 
   /** Soma de vários quadros (total do ano na faixa de "Vários anos"). */
   function somar(qs) {
-    const t = { QTD_PAGAR: 0, QTD_RECEBER: 0, QTD_VENCIDAS: 0, QTD_PREVISAO: 0, TOTAL_D: 0, TOTAL_C: 0, SALDO: 0 };
+    const t = { QTD_PAGAR: 0, QTD_RECEBER: 0, QTD_VENCIDAS: 0, QTD_PREVISAO: 0, QTD_PROJECAO: 0, TOTAL_D: 0, TOTAL_C: 0, SALDO: 0 };
     for (const q of qs) for (const k of Object.keys(t)) t[k] += Number(q[k]) || 0;
     t.SALDO_PREVISTO = qs.length ? qs[qs.length - 1].SALDO_PREVISTO : null;
     return t;

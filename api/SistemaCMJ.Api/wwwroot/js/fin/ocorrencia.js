@@ -11,6 +11,9 @@
                os meses já gerados e os pausados. Depois de gerar, tipo,
                frequência e primeiro mês ficam travados (a trava que vale está
                no FIN_Ocorrencia_Gravar).
+   Changelog:
+     v1.1 (07/12/2026) - P02e3: ?voltar=/ (aberta pela projeção da agenda na
+                         tela inicial): o Voltar e o Cancelar devolvem à agenda.
    ========================================================================== */
 'use strict';
 
@@ -26,6 +29,15 @@ document.addEventListener('DOMContentLoaded', async () => {
   let regraMudou = !id;
   let podeEditar = id ? acoes.has('ALTERAR') : acoes.has('INCLUIR');
   const marcar = () => { sujo = true; };
+  // P02e3: aberta pela projeção da tela inicial (?voltar=/) volta para a agenda.
+  const voltar = Util.parametro('voltar');
+  const voltarValido = voltar && voltar.startsWith('/') && !voltar.startsWith('//') ? voltar : null;
+  const lista = voltarValido || '/fin/ocorrencias.html';
+  const fichaUrl = (n) => '/fin/ocorrencia.html?id=' + encodeURIComponent(n) + (voltarValido ? '&voltar=' + encodeURIComponent(voltarValido) : '');
+  if (voltarValido) {
+    $('link-voltar').href = lista;
+    $('link-voltar').textContent = '‹ Voltar para ' + (voltarValido === '/' || voltarValido === '/index.html' ? 'a agenda' : 'a tela anterior');
+  }
 
   const seletorPessoa = Seletor.criar($('seletor-pessoa'), {
     tipo: 'PESSOA', rotulo: 'Parceiro', aoMudar: marcar,
@@ -63,7 +75,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (aba.id === 'aba-historico') {
       if (!historico) historico = Historico.criar($('historico-aba'), {
         item: 'FIN_OCORRENCIA', tabela: 'FIN.Ocorrencia', id, nomeRegistro: 'Ocorrência', podeDesfazer: acoes.has('DESFAZER'),
-        aoDesfazer: () => { sujo = false; Util.recarregar('/fin/ocorrencia.html?id=' + encodeURIComponent(id) + '#historico'); }
+        aoDesfazer: () => { sujo = false; Util.recarregar(fichaUrl(id) + '#historico'); }
       });
       historico.carregar();
     }
@@ -190,7 +202,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (!(await Mensagens.tratar(r))) return false;
     sujo = false;
     await Mensagens.concluido(r.mensagem || texto);
-    location.replace('/fin/ocorrencia.html?id=' + encodeURIComponent((r.dados && r.dados.id) || id));
+    location.replace(fichaUrl((r.dados && r.dados.id) || id));
     return true;
   }
 
@@ -243,7 +255,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   // ---------- Sair ----------
   async function sair() {
     if (sujo && podeEditar && !(await Mensagens.confirmar('Descartar alterações?', 'Há alterações que ainda não foram gravadas. Elas serão perdidas.', 'Descartar'))) return;
-    location.href = '/fin/ocorrencias.html';
+    location.href = lista;
   }
   $('botao-cancelar').addEventListener('click', sair);
   $('link-voltar').addEventListener('click', (e) => { e.preventDefault(); sair(); });

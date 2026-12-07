@@ -34,6 +34,16 @@
                          no quadro abre a lista dele, Voltar nível por
                          nível, preferência INICIO_VISAO e dica das 3
                          maiores contas (04h3c).
+     v2.2 (07/12/2026) - P02e3: projeção das ocorrências mensais (meses ainda
+                         não gerados; calculada no banco, nada gravado):
+                         linha "Projeção" com cor própria, que abre a ficha
+                         da ocorrência (Voltar devolve à agenda; sem acesso à
+                         ficha, a linha só informa); caixa "Incluir projeção"
+                         grava a preferência INICIO_INCLUI_PROJECAO; quadros
+                         D e C mostram quanto é projeção; exportação com o nº
+                         da ocorrência e a competência. Correção: resposta
+                         velha dos totais (período trocado depressa) não
+                         sobrescreve mais a do período atual.
    ========================================================================== */
 'use strict';
 
@@ -171,6 +181,8 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   // ---------- campos do período ----------
   const campos = { periodo: $('periodo'), anos: $('anos'), de: $('de'), ate: $('ate'), tipo: $('tipo'), texto: $('texto') };
+  // P02e3: a ficha da ocorrência só abre para quem pode (fichas liberadas ao usuário, P34b).
+  const podeOcorrencia = Layout.telasDoUsuario().some((t) => t.ficha && String(t.caminho || '').includes('fin/ocorrencia.html'));
 
   function mostrarCampos() {
     campos.periodo.value = estado.periodo;
@@ -253,6 +265,14 @@ document.addEventListener('DOMContentLoaded', async () => {
   campos.tipo.addEventListener('change', () => { estado.tipo = campos.tipo.value; pagina = 1; guardarEstado(); carregarTudo(); });
   campos.texto.addEventListener('input', Util.atrasar(() => { estado.texto = campos.texto.value.trim(); pagina = 1; guardarEstado(); carregarLista(); }, 400));
   $('form-periodo').addEventListener('submit', (e) => e.preventDefault());
+  // P02e3: projeção das ocorrências; a escolha fica gravada nas preferências do usuário.
+  $('incluir-projecao').addEventListener('change', async (e) => {
+    const marcada = e.target.checked;
+    const r = await Api.post('/api/sis/preferencias', { preferencias: [{ codigo: 'INICIO_INCLUI_PROJECAO', valor: marcada ? 'S' : 'N' }] });
+    if (!(await Mensagens.tratar(r))) { e.target.checked = !marcada; return; }
+    pagina = 1;
+    carregarTudo();
+  });
   $('periodo-anterior').addEventListener('click', () => andar(-1));
   $('periodo-proximo').addEventListener('click', () => andar(1));
   $('periodo-hoje').addEventListener('click', () => {
@@ -299,10 +319,13 @@ document.addEventListener('DOMContentLoaded', async () => {
     return { de: ini ? iso(ini) : '', ate: fim ? iso(fim) : '' };
   }
 
+  let pedidoResumo = 0;
   async function carregarResumo() {
     const p = base();
     if (!p.de || !p.ate) return false;
+    const meu = ++pedidoResumo;
     const r = await Api.get('/api/fin/agenda/resumo', p);
+    if (meu !== pedidoResumo) return false; // chegou depois de um pedido mais novo
     if (!(await Mensagens.tratar(r))) return false;
     resumo = r.dados || {};
     desenharResumo(resumo);
@@ -312,6 +335,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   const textoValor = (v) => (v === null || v === undefined ? '—' : Util.moeda(v));
   const classeSinal = (v) => (v === null || v === undefined ? '' : (Number(v) < 0 ? ' valor-d' : ' valor-c'));
   const qtdTexto = (n, um, varios) => (Number(n) === 1 ? '1 ' + um : (Number(n) || 0) + ' ' + varios);
+  const textoProjecao = (v) => (v != null && Number(v) > 0 ? ' · projeção ' + Util.moeda(v) : '');
 
   function desenharResumo(d) {
     const semTotais = !d.VER_TOTAIS;
@@ -322,9 +346,10 @@ document.addEventListener('DOMContentLoaded', async () => {
     $('campo-tipo').hidden = !(d.VER_PAGAR && d.VER_RECEBER);
 
     $('valor-d').textContent = textoValor(d.TOTAL_D);
-    $('qtd-d').textContent = qtdTexto(d.QTD_PAGAR, 'parcela', 'parcelas') + (d.INCLUI_REALIZADO && d.REALIZADO_D != null ? ' · pago ' + Util.moeda(d.REALIZADO_D) : '');
+    $('qtd-d').textContent = qtdTexto(d.QTD_PAGAR, 'parcela', 'parcelas') + (d.INCLUI_REALIZADO && d.REALIZADO_D != null ? ' · pago ' + Util.moeda(d.REALIZADO_D) : '') + textoProjecao(d.PROJECAO_D);
     $('valor-c').textContent = textoValor(d.TOTAL_C);
-    $('qtd-c').textContent = qtdTexto(d.QTD_RECEBER, 'parcela', 'parcelas') + (d.INCLUI_REALIZADO && d.REALIZADO_C != null ? ' · recebido ' + Util.moeda(d.REALIZADO_C) : '');
+    $('qtd-c').textContent = qtdTexto(d.QTD_RECEBER, 'parcela', 'parcelas') + (d.INCLUI_REALIZADO && d.REALIZADO_C != null ? ' · recebido ' + Util.moeda(d.REALIZADO_C) : '') + textoProjecao(d.PROJECAO_C);
+    $('incluir-projecao').checked = !!d.INCLUI_PROJECAO;
     $('valor-s').textContent = textoValor(d.SALDO);
     $('valor-s').className = 'contador-valor' + classeSinal(d.SALDO);
     $('qtd-s').textContent = d.QTD_PREVISAO ? qtdTexto(d.QTD_PREVISAO, 'previsão', 'previsões') + ' no período' : 'C − D';
@@ -364,7 +389,9 @@ document.addEventListener('DOMContentLoaded', async () => {
   let totalLinhas = 0;
   let porPaginaAtual = 100;
 
-  const textoParcela = (l) => (l.QTD_PARCELAS > 1 ? l.NUMERO + '/' + l.QTD_PARCELAS : 'única');
+  const textoParcela = (l) => (l.PROJECAO ? 'mensal' : l.QTD_PARCELAS > 1 ? l.NUMERO + '/' + l.QTD_PARCELAS : 'única');
+  const textoCompetencia = (l) => (l.COMPETENCIA ? Util.dataIso(l.COMPETENCIA).substring(5, 7) + '/' + Util.dataIso(l.COMPETENCIA).substring(0, 4) : '');
+  const textoNumero = (l) => (l.PROJECAO ? 'ocorrência nº ' + l.ID_OCORRENCIA : 'nº ' + l.ID_LANCAMENTO);
   function textoSituacao(l) {
     if (l.PROJECAO) return 'Projeção';
     if (l.VENCIDA) return l.DIAS_ATRASO === 1 ? 'Vencida há 1 dia' : 'Vencida há ' + l.DIAS_ATRASO + ' dias';
@@ -406,12 +433,16 @@ document.addEventListener('DOMContentLoaded', async () => {
     return tr;
   }
 
+  /** Abre o lançamento, ou a ficha da ocorrência quando a linha é projeção (P02e3). */
   function abrirLancamento(l) {
+    if (l.PROJECAO && !podeOcorrencia) return;
     try {
       sessionStorage.setItem(CHAVE_VOLTA, JSON.stringify({ pagina, soAtraso, recorte, rolagemCalendario, rolagem: window.scrollY }));
     } catch { /* sem armazenamento: volta para o começo da lista */ }
     guardarEstado();
-    location.href = '/fin/lancamento.html?tipo=' + l.TIPO + '&id=' + encodeURIComponent(l.ID_LANCAMENTO) + '&voltar=%2F';
+    location.href = l.PROJECAO
+      ? '/fin/ocorrencia.html?id=' + encodeURIComponent(l.ID_OCORRENCIA) + '&voltar=%2F'
+      : '/fin/lancamento.html?tipo=' + l.TIPO + '&id=' + encodeURIComponent(l.ID_LANCAMENTO) + '&voltar=%2F';
   }
 
   function desenhar(linhas, totaisDia) {
@@ -428,11 +459,19 @@ document.addEventListener('DOMContentLoaded', async () => {
     for (const l of linhas) {
       const dia = Util.dataIso(l.DT_VENCIMENTO);
       if (dia !== diaAtual) { diaAtual = dia; corpo.append(linhaDia(dia, totaisDia.get(dia))); }
-      const tr = Util.el('tr', 'clicavel' + (l.VENCIDA ? ' linha-vencida' : '') + (l.PREVISAO ? ' linha-previsao' : '') + (l.PROJECAO ? ' linha-projecao' : ''));
-      tr.tabIndex = 0;
-      tr.dataset.dica = 'Abre o lançamento nº ' + l.ID_LANCAMENTO + '. O Voltar da ficha traz de volta para a agenda.';
-      tr.addEventListener('click', () => abrirLancamento(l));
-      tr.addEventListener('keydown', (e) => { if (e.key === 'Enter') abrirLancamento(l); });
+      const abre = !l.PROJECAO || podeOcorrencia;
+      const tr = Util.el('tr', (abre ? 'clicavel' : '') + (l.VENCIDA ? ' linha-vencida' : '') + (l.PREVISAO ? ' linha-previsao' : '') + (l.PROJECAO ? ' linha-projecao' : ''));
+      if (l.PROJECAO) {
+        tr.dataset.dica = 'Projeção da ocorrência mensal nº ' + l.ID_OCORRENCIA + ' (' + textoCompetencia(l) + '): este mês ainda não foi gerado como lançamento. Entra nos totais e no saldo previsto. '
+          + (abre ? 'Abre a ficha da ocorrência; o Voltar traz de volta para a agenda.' : 'Para mudar, peça a quem cuida das ocorrências mensais.');
+      } else {
+        tr.dataset.dica = 'Abre o lançamento nº ' + l.ID_LANCAMENTO + '. O Voltar da ficha traz de volta para a agenda.';
+      }
+      if (abre) {
+        tr.tabIndex = 0;
+        tr.addEventListener('click', () => abrirLancamento(l));
+        tr.addEventListener('keydown', (e) => { if (e.key === 'Enter') abrirLancamento(l); });
+      }
       const pagar = l.TIPO === 'P';
       const tipo = Util.el('td');
       tipo.append(Util.el('span', 'tipo-agenda ' + (pagar ? 'tipo-p' : 'tipo-r'), pagar ? 'Pagar' : 'Receber'));
@@ -441,10 +480,11 @@ document.addEventListener('DOMContentLoaded', async () => {
       const classe = l.VENCIDA ? 'vencida' : String(l.SITUACAO || '').toLowerCase();
       sit.append(Util.el('span', 'situacao situacao-' + classe, textoSituacao(l)));
       if (l.PREVISAO) sit.append(Util.el('span', 'sub', 'previsão'));
+      if (l.PROJECAO) sit.append(Util.el('span', 'sub', 'não gerada'));
       tr.append(
         tipo,
         celula(l.PESSOA_NOME || '(sem parceiro)', l.EMPRESA_NOME, 'forte'),
-        celula(l.HISTORICO, [l.DOCUMENTO, 'nº ' + l.ID_LANCAMENTO].filter(Boolean).join(' · ')),
+        celula(l.HISTORICO, [l.DOCUMENTO, textoNumero(l)].filter(Boolean).join(' · ')),
         celula(textoParcela(l)),
         celula(l.CENTRO_CODIGO ? l.CENTRO_CODIGO + ' – ' + l.CENTRO_DESCRICAO : ''),
         valor,
@@ -575,8 +615,8 @@ document.addEventListener('DOMContentLoaded', async () => {
       if (linhas.length < 1000 || todas.length >= (linhas[0] ? linhas[0].TOTAL_LINHAS : 0)) break;
     }
     Util.exportarCsv(soAtraso ? 'Agenda_em_atraso' : 'Agenda_financeira',
-      ['Vencimento', 'Tipo', 'Nº', 'Parceiro', 'Empresa', 'Histórico', 'Documento', 'Parcela', 'Centro de custo', 'Valor da parcela', 'Valor na agenda', 'Situação'],
-      todas.map((l) => [Util.data(l.DT_VENCIMENTO), l.TIPO === 'P' ? 'Pagar' : 'Receber', l.ID_LANCAMENTO, l.PESSOA_NOME, l.EMPRESA_NOME, l.HISTORICO, l.DOCUMENTO,
+      ['Vencimento', 'Tipo', 'Nº', 'Ocorrência', 'Competência', 'Parceiro', 'Empresa', 'Histórico', 'Documento', 'Parcela', 'Centro de custo', 'Valor da parcela', 'Valor na agenda', 'Situação'],
+      todas.map((l) => [Util.data(l.DT_VENCIMENTO), l.TIPO === 'P' ? 'Pagar' : 'Receber', l.ID_LANCAMENTO || '', l.ID_OCORRENCIA || '', textoCompetencia(l), l.PESSOA_NOME, l.EMPRESA_NOME, l.HISTORICO, l.DOCUMENTO,
         textoParcela(l), l.CENTRO_CODIGO ? l.CENTRO_CODIGO + ' – ' + l.CENTRO_DESCRICAO : '', Util.moeda(l.VALOR), Util.moeda(l.VALOR_AGENDA), textoSituacao(l)]));
   });
 

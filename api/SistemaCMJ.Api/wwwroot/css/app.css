@@ -648,7 +648,11 @@ dialog.janela::backdrop { background: rgba(30, 30, 30, .55); }
 .tipo-agenda.tipo-p { background: var(--vermelho-fundo); color: var(--cor-debito); }
 .tipo-agenda.tipo-r { background: var(--azul-fundo); color: var(--cor-credito); }
 .tabela-agenda tr.linha-previsao td { font-style: italic; }
-.tabela-agenda tr.linha-projecao td { opacity: .75; background: var(--roxo-fundo); cursor: default; }
+/* P02e3: projeção das ocorrências mensais (mês ainda não gerado) */
+.tabela-agenda tr.linha-projecao td { background: var(--roxo-fundo); font-style: italic; }
+.tabela-agenda tr.linha-projecao:not(.clicavel) td { cursor: default; }
+.situacao-projecao { background: var(--roxo-fundo); color: var(--roxo); border: 1px dashed var(--roxo); font-style: normal; }
+.cal-marca-projecao { background: var(--roxo-fundo); color: var(--roxo); border: 1px dashed var(--roxo); }
 /* 04h2: Minhas preferências */
 .topo-preferencias { min-width: 36px; padding: 0 8px; font-size: 17px; line-height: 1; justify-content: center; }
 .form-preferencias { padding: 18px; display: flex; flex-direction: column; gap: 14px; }
