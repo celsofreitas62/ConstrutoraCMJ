@@ -55,4 +55,7 @@ Arquivos: `CashBookCMJ/Reajuste_INCC/Perguntas_Reajuste_INCC_CMJ_P33a RESPONDIDO
 | Orion Inc. SPE Ltda | out/26 | 31/10/2026 | 1.993.227,48 |
 | Opera Residence Inc. SPE Ltda | out/26 | 31/10/2026 | 1.709.872,97 |
 
-Novembro o contador ainda não confirmou: será conferido com o SisCMJ rodando. Music não veio na tabela (perguntar). Usar na **P02f3d** (conferência do saldo do livro × Access em 31/10/2026; diferença vira saldo de abertura ou correção de regra).
+Novembro o contador ainda não confirmou: será conferido com o SisCMJ rodando. **Music: saldo zero em 31/10/2026** (Celso, 07/12/2026); aparece só no envio do mês que vem, já pelo SisCMJ. Usar na **P02f3d** (conferência do saldo do livro × Access em 31/10/2026; diferença vira saldo de abertura ou correção de regra).
+
+## Decisão do Celso (07/12/2026): empresas do livro caixa no cadastro
+As empresas que **vão para a contabilidade (livro caixa contábil) e controlam saldo contábil** passam a ser um campo do **cadastro da empresa** (não parâmetro geral). As 5 já conhecidas vêm marcadas **SIM**: Construtora Marcilio Judice, Holding Judice e Filhos, Orion, Opera e Music; as demais **NÃO** (Ilha das Galès, La Sante, Villagio Allegro, Res. Square, Maui). O livro, o resumo, a planilha e as entregas consideram só as marcadas. Módulo **P02f3e** (depois da P02f3c).
