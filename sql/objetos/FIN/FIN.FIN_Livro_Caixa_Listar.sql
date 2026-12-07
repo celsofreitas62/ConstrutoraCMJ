@@ -21,6 +21,8 @@
                 Permissão: VER em FIN_LIVRO_CAIXA (recusa por THROW 50001).
   Changelog:
     v1.0 (06/12/2026) - Criação (P33b1); regras pela FIN.fn_FIN_Livro_Regras (P33b2).
+    v1.1 (07/12/2026) - P02f3b: coluna HISTORICO_PADRAO (histórico padrão do
+                        lançamento, o "Histórico" do Access; o HISTORICO é o complemento).
 
   Homologação (LOCAL):
     -- EXEC FIN.FIN_Livro_Caixa_Listar @IdUsuario = 2, @IdEmpresa = 29, @DtDe = '2026-10-01', @DtAte = '2026-10-31';
@@ -151,6 +153,7 @@ BEGIN
                CAST(ISNULL(pc.CONTA_CONTABIL_REF, '') AS VARCHAR(30)) AS CONTA_CONTABIL_REF,
                CAST(ISNULL(cc.DESCRICAO, N'') AS NVARCHAR(200)) AS CENTRO,
                CAST(CASE WHEN p.ORIGEM = 'TRANSFERENCIA' AND p.HISTORICO = N'' THEN N'Transferência' ELSE p.HISTORICO END AS NVARCHAR(400)) AS HISTORICO,
+               CAST(ISNULL(hp.DESCRICAO, N'') AS NVARCHAR(80)) AS HISTORICO_PADRAO,
                CAST(ISNULL(ko.DESCRICAO, N'') AS NVARCHAR(60)) AS OUTRA_CONTA,
                CAST(CASE WHEN p.ORIGEM <> 'ABERTURA' AND p.VALOR > 0 THEN p.VALOR ELSE 0 END AS DECIMAL(18,2)) AS ENTRADA,
                CAST(CASE WHEN p.ORIGEM <> 'ABERTURA' AND p.VALOR < 0 THEN -p.VALOR ELSE 0 END AS DECIMAL(18,2)) AS SAIDA,
@@ -164,6 +167,8 @@ BEGIN
         LEFT  JOIN CAD.Pessoa pe        WITH (NOLOCK) ON pe.ID_PESSOA = p.ID_PESSOA
         LEFT  JOIN CAD.vw_CAD_Plano_Conta pc WITH (NOLOCK) ON pc.ID_PLANO_CONTA = p.ID_PLANO_CONTA
         LEFT  JOIN CAD.Centro_Custo cc  WITH (NOLOCK) ON cc.ID_CENTRO_CUSTO = p.ID_CENTRO_CUSTO
+        LEFT  JOIN FIN.Lancamento lh    WITH (NOLOCK) ON lh.ID_LANCAMENTO = p.ID_LANCAMENTO
+        LEFT  JOIN FIN.Historico_Padrao hp WITH (NOLOCK) ON hp.ID_HISTORICO_PADRAO = lh.ID_HISTORICO_PADRAO
         WHERE (ISNULL(@OcultarEstornados, 0) = 0 OR p.ESTORNADO = 0)
           AND (@Texto IS NULL OR p.HISTORICO LIKE N'%' + @Texto + N'%' OR p.DOCUMENTO LIKE N'%' + @Texto + N'%'
                OR ISNULL(pe.NOME, N'') LIKE N'%' + @Texto + N'%' OR ISNULL(pe.NOME_FANTASIA, N'') LIKE N'%' + @Texto + N'%')

@@ -1,4 +1,4 @@
-// =============================================================================
+﻿// =============================================================================
 //  SistemaCMJ.Api - Endpoints/LivroCaixaEndpoints.cs
 //  Autor     : Celso de Freitas
 //  Refatorado: Claude
@@ -17,6 +17,9 @@
 //              FIN_Livro_*.
 //              P33b4: a planilha confere EXPORTAR e a entrega ENVIAR no banco
 //              (@Acao do FIN_Livro_Caixa_Resumo v1.1).
+//              P02f3b (07/12/2026): colunas da planilha de cada empresa pelo
+//              parâmetro FIN_LIVRO_PLANILHA_COLUNAS (padrão = as do Access:
+//              data, histórico, documento, complemento, parceiro, débito, crédito).
 // =============================================================================
 using System.Globalization;
 using System.IO.Compression;
@@ -177,21 +180,32 @@ public static class LivroCaixaEndpoints
         new("Data do extrato", TipoColuna.Data, 12)
     };
 
-    private static readonly List<ColunaPlanilha> ColunasLivro = new()
+    /// <summary>Catálogo das colunas da planilha de cada empresa (FIN_LIVRO_PLANILHA_COLUNAS escolhe e ordena).</summary>
+    private static readonly Dictionary<string, (ColunaPlanilha Coluna, Func<Linha, object?> Valor)> CatalogoLivro = new(StringComparer.OrdinalIgnoreCase)
     {
-        new("Data", TipoColuna.Data, 11),
-        new("Conta", TipoColuna.Texto, 24),
-        new("Documento", TipoColuna.Texto, 14),
-        new("Parcela", TipoColuna.Texto, 8),
-        new("Parceiro", TipoColuna.Texto, 32),
-        new("Conta do plano", TipoColuna.Texto, 30),
-        new("Código contábil", TipoColuna.Texto, 14),
-        new("Centro de custo", TipoColuna.Texto, 26),
-        new("Histórico", TipoColuna.Texto, 44),
-        new("Entrada", TipoColuna.Moeda, 14),
-        new("Saída", TipoColuna.Moeda, 14),
-        new("Saldo", TipoColuna.Moeda, 15, Somar: false)
+        ["DATA"] = (new("Data pagamento", TipoColuna.Data, 12), l => Valor(l, "DATA")),
+        ["CONTA"] = (new("Conta", TipoColuna.Texto, 24), l => l.Texto("CONTA")),
+        ["HISTORICO_PADRAO"] = (new("Histórico", TipoColuna.Texto, 28), l => l.Texto("HISTORICO_PADRAO")),
+        ["DOCUMENTO"] = (new("Número documento", TipoColuna.Texto, 16), l => l.Texto("DOCUMENTO")),
+        ["COMPLEMENTO"] = (new("Complemento", TipoColuna.Texto, 44), l =>
+            l.Texto("HISTORICO") + (l.Texto("OUTRA_CONTA") != "" ? " (" + l.Texto("OUTRA_CONTA") + ")" : "") + (l.Bool("ESTORNADO") ? " [estornado]" : "")),
+        ["PARCELA"] = (new("Parcela", TipoColuna.Texto, 8), l => l.Texto("PARCELA")),
+        ["PARCEIRO"] = (new("Parceiro", TipoColuna.Texto, 32), l => l.Texto("PARCEIRO")),
+        ["PLANO"] = (new("Conta do plano", TipoColuna.Texto, 30), l => l.Texto("PLANO")),
+        ["CODIGO_CONTABIL"] = (new("Código contábil", TipoColuna.Texto, 14), l => l.Texto("CONTA_CONTABIL_REF")),
+        ["CENTRO"] = (new("Centro de custo", TipoColuna.Texto, 26), l => l.Texto("CENTRO")),
+        ["DEBITO"] = (new("Valor débito", TipoColuna.Moeda, 14), l => Valor(l, "SAIDA")),
+        ["CREDITO"] = (new("Valor crédito", TipoColuna.Moeda, 14), l => Valor(l, "ENTRADA")),
+        ["SALDO"] = (new("Saldo", TipoColuna.Moeda, 15, Somar: false), l => Valor(l, "SALDO_EMPRESA"))
     };
+
+    /// <summary>Colunas escolhidas no parâmetro; chave desconhecida é ignorada; nenhuma válida = todas do Access.</summary>
+    private static List<string> ColunasEscolhidas(string parametro)
+    {
+        var lista = (parametro ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                                     .Where(CatalogoLivro.ContainsKey).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        return lista.Count > 0 ? lista : new() { "DATA", "HISTORICO_PADRAO", "DOCUMENTO", "COMPLEMENTO", "PARCEIRO", "DEBITO", "CREDITO" };
+    }
 
     private static object? Valor(Linha l, string coluna) => l.TryGetValue(coluna, out var v) && v is not DBNull ? v : null;
 
@@ -231,24 +245,28 @@ public static class LivroCaixaEndpoints
         Valor(l, "QTD_LINHAS"), Valor(l, "SALDO_SISTEMA"), Valor(l, "DIFERENCA_SISTEMA"), Valor(l, "SALDO_EXTRATO"), Valor(l, "DT_SALDO_EXTRATO")
     };
 
-    private static AbaPlanilha AbaEmpresa(string empresa, List<Linha> linhas, Linha? resumoEmpresa, DateOnly de, DateOnly ate, string modo)
+    private static AbaPlanilha AbaEmpresa(string empresa, List<Linha> linhas, Linha? resumoEmpresa, DateOnly de, DateOnly ate, string modo, List<string> colunas)
     {
         var dados = new List<object?[]>();
-        if (resumoEmpresa is not null)
-            dados.Add(new object?[] { de.ToDateTime(TimeOnly.MinValue), "", "", "", "", "", "", "", "Saldo anterior", null, null, Valor(resumoEmpresa, "SALDO_ANTERIOR") });
+        // saldo anterior: só quando a planilha mostra a coluna do saldo
+        var iSaldo = colunas.FindIndex(c => c.Equals("SALDO", StringComparison.OrdinalIgnoreCase));
+        if (resumoEmpresa is not null && iSaldo >= 0)
+        {
+            var linha = new object?[colunas.Count];
+            var iData = colunas.FindIndex(c => c.Equals("DATA", StringComparison.OrdinalIgnoreCase));
+            if (iData >= 0) linha[iData] = de.ToDateTime(TimeOnly.MinValue);
+            var iTexto = colunas.FindIndex(c => CatalogoLivro[c].Coluna.Tipo == TipoColuna.Texto);
+            if (iTexto >= 0) linha[iTexto] = "Saldo anterior";
+            linha[iSaldo] = Valor(resumoEmpresa, "SALDO_ANTERIOR");
+            dados.Add(linha);
+        }
         foreach (var l in linhas)
-            dados.Add(new object?[]
-            {
-                Valor(l, "DATA"), l.Texto("CONTA"), l.Texto("DOCUMENTO"), l.Texto("PARCELA"), l.Texto("PARCEIRO"), l.Texto("PLANO"),
-                l.Texto("CONTA_CONTABIL_REF"), l.Texto("CENTRO"),
-                l.Texto("HISTORICO") + (l.Texto("OUTRA_CONTA") != "" ? " (" + l.Texto("OUTRA_CONTA") + ")" : "") + (l.Bool("ESTORNADO") ? " [estornado]" : ""),
-                Valor(l, "ENTRADA"), Valor(l, "SAIDA"), Valor(l, "SALDO_EMPRESA")
-            });
+            dados.Add(colunas.Select(c => CatalogoLivro[c].Valor(l)).ToArray());
         return new AbaPlanilha
         {
             Nome = empresa,
             Titulo = "Livro caixa contábil - " + empresa + " - " + Periodo(de, ate) + (modo == "REAL" ? " (movimento real das contas)" : ""),
-            Colunas = ColunasLivro,
+            Colunas = colunas.Select(c => CatalogoLivro[c].Coluna).ToList(),
             Linhas = dados
         };
     }
@@ -264,6 +282,7 @@ public static class LivroCaixaEndpoints
         var dDe = (primeira is null ? null : Data(primeira, "DT_DE")) ?? de ?? DateOnly.FromDateTime(DateTime.Today);
         var dAte = (primeira is null ? null : Data(primeira, "DT_ATE")) ?? ate ?? dDe;
         var modoAtual = primeira?.Texto("MODO") ?? "";
+        var colunas = ColunasEscolhidas(await banco.ParametroAsync("FIN_LIVRO_PLANILHA_COLUNAS", ct));
         var porEmpresa = idEmpresa is not > 0
                          && string.Equals((await banco.ParametroAsync("FIN_LIVRO_PLANILHA_ARQUIVO", ct)).Trim(), "POR_EMPRESA", StringComparison.OrdinalIgnoreCase);
 
@@ -289,7 +308,7 @@ public static class LivroCaixaEndpoints
             var sobre = idEmpresa is > 0 ? (empresas.FirstOrDefault()?.Texto("EMPRESA") ?? "empresa") : "todas as empresas";
             var abas = new List<AbaPlanilha> { AbaResumo(resumo, sobre) };
             foreach (var e in empresas)
-                abas.Add(AbaEmpresa(e.Texto("EMPRESA"), porId.GetValueOrDefault(e.Int("ID_EMPRESA") ?? 0) ?? new(), e, dDe, dAte, modoAtual));
+                abas.Add(AbaEmpresa(e.Texto("EMPRESA"), porId.GetValueOrDefault(e.Int("ID_EMPRESA") ?? 0) ?? new(), e, dDe, dAte, modoAtual, colunas));
             var nome = "Livro_caixa_" + (idEmpresa is > 0 ? NomeSeguro(sobre) : "todas") + "_" + sufixo;
             arquivos.Add(new ArquivoLivro(nome, PlanilhaXlsx.Gerar(abas)));
         }
@@ -302,7 +321,7 @@ public static class LivroCaixaEndpoints
                 var abas = new List<AbaPlanilha>
                 {
                     AbaResumo(resumo.Where(r => (r.Int("ID_EMPRESA") ?? 0) == id && r.Texto("NIVEL") != "GERAL"), nomeEmp),
-                    AbaEmpresa(nomeEmp, porId.GetValueOrDefault(id) ?? new(), e, dDe, dAte, modoAtual)
+                    AbaEmpresa(nomeEmp, porId.GetValueOrDefault(id) ?? new(), e, dDe, dAte, modoAtual, colunas)
                 };
                 arquivos.Add(new ArquivoLivro("Livro_caixa_" + NomeSeguro(nomeEmp) + "_" + sufixo, PlanilhaXlsx.Gerar(abas)));
             }

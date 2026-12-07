@@ -66,6 +66,9 @@
     v2.3 (06/12/2026) - P33b3: FIN_LIVRO_PLANILHA_ARQUIVO (UNICO = um arquivo com
                         o resumo e uma aba por empresa; POR_EMPRESA = um arquivo
                         por empresa).
+    v2.5 (07/12/2026) - P02f3b (respostas da Renata, questionário P33b):
+                        FIN_LIVRO_INCLUI_SO_CONTABIL = N, FIN_LIVRO_PLANILHA_ARQUIVO
+                        = POR_EMPRESA e FIN_LIVRO_PLANILHA_COLUNAS (as do Access).
     v2.4 (07/12/2026) - P02f3a (respostas da Renata, questionário P33a):
                         FIN_REAJUSTE_VENCIDAS = S (vencidas não pagas também
                         reajustam) e FIN_REAJUSTE_TIPO_PARCELA = ARRUMADO.
@@ -198,8 +201,8 @@ FROM (VALUES
          N'Livro caixa contábil (modo INTEGRADOS): nome das contas que fazem o papel do caixa contábil (os antigos créditos e débitos soltos do Access); as transferências entram só do lado dessas contas.', 1, N''),
         ('FIN_LIVRO_SO_CENTRO_CONTABIL', N'S', 'SN',
          N'Livro caixa contábil (modo INTEGRADOS): S = só lançamentos de centros de custo marcados como contábeis (como as obras "Contábil" do Access); N = todos os centros.', 1, N''),
-        ('FIN_LIVRO_INCLUI_SO_CONTABIL', N'S', 'SN',
-         N'Livro caixa contábil (modo INTEGRADOS): S = os lançamentos "só contábil" também entram (como no Access); N = só os de integração completa.', 1, N''),
+        ('FIN_LIVRO_INCLUI_SO_CONTABIL', N'N', 'SN',
+         N'Livro caixa contábil (modo INTEGRADOS): N = só os de integração completa (os "só contábil" servem à relação das notas fiscais pelo valor integral; o livro mostra as parcelas quando pagas); S = os "só contábil" também entram.', 1, N''),
         ('FIN_LIVRO_MAX_DIAS', N'400', 'INTEIRO',
          N'Livro caixa contábil: período máximo de uma consulta, em dias.', 1, N''),
         ('FIN_LIVRO_ENTREGA_GRUPO', N'CONTABILIDADE', 'TEXTO',
@@ -208,8 +211,10 @@ FROM (VALUES
          N'Livro caixa contábil: grupo de e-mail que recebe o aviso de livro alterado depois de entregue à contabilidade.', 1, N''),
         ('FIN_LIVRO_CONFERIR_MESES', N'12', 'INTEIRO',
          N'Livro caixa contábil: quantos meses para trás a rotina diária confere se alguma entrega ficou desatualizada.', 1, N''),
-        ('FIN_LIVRO_PLANILHA_ARQUIVO', N'UNICO', 'TEXTO',
-         N'Livro caixa contábil, planilha de todas as empresas: UNICO = um arquivo .xlsx com a aba Resumo e uma aba por empresa; POR_EMPRESA = um arquivo .xlsx por empresa (no download vêm juntos num .zip; no e-mail, um anexo por empresa).', 1, N'UNICO;POR_EMPRESA')
+        ('FIN_LIVRO_PLANILHA_ARQUIVO', N'POR_EMPRESA', 'TEXTO',
+         N'Livro caixa contábil, planilha de todas as empresas: UNICO = um arquivo .xlsx com a aba Resumo e uma aba por empresa; POR_EMPRESA = um arquivo .xlsx por empresa (no download vêm juntos num .zip; no e-mail, um anexo por empresa).', 1, N'UNICO;POR_EMPRESA'),
+        ('FIN_LIVRO_PLANILHA_COLUNAS', N'DATA,HISTORICO_PADRAO,DOCUMENTO,COMPLEMENTO,PARCEIRO,DEBITO,CREDITO', 'TEXTO',
+         N'Livro caixa contábil: colunas da planilha de cada empresa, na ordem, separadas por vírgula. Podem ser: DATA (data do pagamento), CONTA, HISTORICO_PADRAO (histórico), DOCUMENTO, COMPLEMENTO (texto do lançamento), PARCELA, PARCEIRO, PLANO, CODIGO_CONTABIL, CENTRO, DEBITO (saída), CREDITO (entrada), SALDO. Padrão = as do Access.', 1, N'')
      ) v (CHAVE, VALOR, TIPO, DESCRICAO, NIVEL, OPCOES);
 
 INSERT INTO SIS.Parametro (CHAVE, VALOR, VALOR_PADRAO, TIPO, DESCRICAO, ID_MODULO, EDITAVEL_ADMIN, NIVEL_MINIMO, OPCOES)
