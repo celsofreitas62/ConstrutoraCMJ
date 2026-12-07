@@ -4,6 +4,11 @@ Fonte única das notas de cada versão (o que foi corrigido e o que é novo), em
 O `api\publicar.cmd` copia a seção da versão do pacote para `NOTAS_DA_VERSAO.txt`; o `atualizar.cmd` mostra e grava no banco (`SIS.Atualizacao`), base da futura tela **Sistema › Versões** (pedido P22).
 **Regra**: toda versão nova ganha a sua seção aqui **antes** de publicar (o publicar recusa pacote sem nota). Título da seção = versão do banco (`## 1.8 (22/11/2026)`). Itens começam por **Novo:**, **Melhoria:** ou **Correção:**.
 
+## 3.1 (07/12/2026)
+- Novo: **código de cada tela** (por exemplo, **FIN-0008** = Livro caixa contábil), em cinza ao lado do caminho; clicar copia. Para pedir uma melhoria ou avisar um problema, basta informar o código. Ele aparece também na janela de erro, no rodapé do que for impresso e no título da ajuda.
+- Novo: a **busca do topo** abre a tela pelo código (**FIN-0008** ou só **fin8**) ou por parte do nome (**livro caixa**), só entre as telas que o usuário pode abrir. A busca de clientes e documentos continua para depois.
+- Melhoria (GERAL): a tela **Sistema › Módulos e telas** mostra e procura pelo código de cada tela.
+
 ## 3.0 (05/12/2026)
 - Novo: tela **Sistema › Módulos e telas** (só o administrador geral): liga e desliga cada módulo e cada tela do menu, sem comando nenhum. Desligar só esconde: nenhum dado é apagado, e ao ligar de novo tudo volta como estava.
 - Novo: tela **só para teste**: uma tela nova pode ficar visível só para os **usuários de teste** (marcados na própria tela) e para o administrador geral, antes de ser liberada para todos.

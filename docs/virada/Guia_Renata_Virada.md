@@ -27,6 +27,8 @@ Para: Renata (administradora do sistema). A "virada" é o dia em que a CMJ deixa
 
 ## Na primeira semana depois da virada
 
+- [Renata] Mostrar aos usuários o código de cada tela (em cinza ao lado do caminho, por exemplo FIN-0008) e pedir que informem esse código ao pedir uma melhoria ou avisar um problema; mostrar também a busca do topo, que abre a tela pelo código ou pelo nome.
+
 - [Renata] Enviar um livro caixa de teste ao contador (Financeiro › Livro caixa contábil, aba Entregas, botão "Registrar / enviar ao contador" › "Enviar por e-mail pelo sistema") e confirmar com ele que recebeu o e-mail e conseguiu abrir a planilha.
 - [Renata] Conferir o primeiro e-mail da geração automática das ocorrências mensais (resumo do que foi lançado ou aviso das recusadas) e se as contas do mês apareceram em Contas a pagar.
 - [Renata] Trabalhar a lista "Pendências de cadastro" dos parceiros (Cadastros › Parceiros): endereços sem número, e-mail para boleto e outros dados que faltam.

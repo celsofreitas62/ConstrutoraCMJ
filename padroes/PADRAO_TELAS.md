@@ -55,6 +55,12 @@ Regras para toda tela do sistema. Criado em 16/11/2026 com os pedidos do Celso; 
 16g. **Contraste WCAG AA**: texto comum 4,5:1, texto grande 3:1, nos dois temas (passo 17 dos testes das telas; o passo 18 confere que toda tela tem a sua ajuda e que os links das ajudas existem).
 16h. **Impressão e PDF sempre no claro** (o escuro fica dentro de `@media screen`). A **prévia do e-mail** aparece sempre clara, como o e-mail sai. **Logomarca** no escuro ganha uma placa clara (`--placa-logo`).
 
+## 7c. Código curto das telas (P34, aprovado pelo Celso em 06/12/2026; feito em 07/12/2026)
+
+16i. **Toda tela do menu e toda ficha têm um código curto** = prefixo do módulo (`SIS.Modulo.PREFIXO_TELA`: CAD, FIN, BCO, SIS…) + 4 dígitos (ex.: `FIN-0008`), **fixo e nunca reaproveitado**, igual em todas as instalações. Fonte única: `sql/objetos/SIS/Carga_SIS_Tela_Codigo.sql` (telas em `SIS.Item.CODIGO_CURTO`; fichas em `SIS.Item_Ficha`, com as listas que as abrem). **Tela ou ficha nova entra nessa carga no mesmo pacote** com o próximo número livre do módulo (o teste `sql/testes/SIS/P34a_Homologacao_Codigo_Tela.sql` mostra qual é); a conferência no fim da carga para a instalação se faltar código.
+16j. O código é mostrado **só pelo `js/layout.js`** (nada escrito à mão na tela): ao lado do caminho (ou do "‹ Voltar" nas fichas; clicar copia), no rodapé de toda impressão, no título da ajuda, na janela de erro (`Mensagens.alerta` tipo ERRO) e no registro de erro da API (cabeçalho `X-Tela-Codigo`). A ficha nova precisa ter `#link-voltar` no cabeçalho.
+16k. **Busca do topo** abre a tela pelo código (`FIN-0008`, `fin8`) ou pelo nome, só entre as telas e fichas que o usuário pode abrir (`Layout.telasDoUsuario()`); ficha que precisa de registro abre a lista dela.
+
 ## 8. Testes automáticos das telas (aprovado pelo Celso na 03h; feito na 04a, 22/11/2026)
 
 17. Toda tela nova entra sozinha nos testes automáticos (`testes/telas`, Playwright + Edge invisível): o teste abre cada tela do menu e confere que carrega, tem título (`h1`), não abre janela de erro ou recusa, não tem erro de JavaScript e nenhuma chamada da API responde 500. **Ficha** que não fica no menu (aberta pela lista) vai na lista `fichasSemMenu` do `testes/telas/config.json`.
