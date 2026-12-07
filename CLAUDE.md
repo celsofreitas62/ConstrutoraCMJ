@@ -149,6 +149,8 @@ Sistema de gestão financeira e de vendas de imóveis da **Construtora CMJ** (ra
 
 **P35 anotado (07/12/2026)**: pedido da Renata — pagamentos sem documento fiscal (suprimento de caixa da obra no livro caixa) e caixa físico do dinheiro recebido; migrar e tratar antes da virada.
 
+**P02f1 (07/12/2026) – Questionário do P35: FEITO.** `CashBookCMJ/Caixa_Obra/Perguntas_Caixa_Obra_Dinheiro_CMJ_P35.docx` (gerador `docs/caixa_obra/gerar_perguntas_caixa_obra.py`; 14 perguntas: exemplos reais do Access, suprimento da obra só o cheque ou cheque + despesas, caixa físico único ou por empresa, depósitos, contagem, créditos soltos da migração e saldo em dinheiro na virada). A Renata responde os **três questionários juntos** (P33a, P33b, P35). **Plano da P02f aprovado** em módulos: P02f1 questionário (feito); **aguardando as respostas**; depois P02f2 lista `PACOTES` do MASTER com p01/p02/p33 e conferência, P02f3 aplicar as respostas, P02f4 nota da 3.1 com data e guia da virada, P02f5 ensaio (notebook e VM partindo da 2.9, a CMJ pula a 3.0) e publicação. Sugestões ao Celso: roteiro de teste da 3.1 para a Renata; prazo para as respostas.
+
 **Histórico e decisões**: tudo em [docs/DIARIO_DECISOES.md](docs/DIARIO_DECISOES.md) (separado em 16/11/2026). Ler só quando precisar do motivo de uma decisão.
 
 **Ao retomar, primeiro**:
