@@ -9,7 +9,7 @@
                 Sincroniza a tabela com o .md (as notas são do sistema, não da
                 CMJ): inclui o que falta, acerta o texto do que mudou e tira o
                 item que saiu do .md. Idempotente.
-                Versões no arquivo: 3.0, 2.9, 2.8, 2.7, 2.6, 2.5, 2.4, 2.3, 2.2, 2.1, 2.0, 1.9, 1.8.
+                Versões no arquivo: 3.1, 3.0, 2.9, 2.8, 2.7, 2.6, 2.5, 2.4, 2.3, 2.2, 2.1, 2.0, 1.9, 1.8.
   Changelog:
     v1.0 (23/11/2026) - Criação (etapa 04c, P22).
 *******************************************************************************/
@@ -21,8 +21,26 @@ DROP TABLE IF EXISTS #CargaNota;
 SELECT v.VERSAO, SIS.fn_SIS_Versao_Numero(v.VERSAO) AS VERSAO_NUMERO, v.DT_VERSAO, v.ORDEM, v.TIPO, v.PUBLICO, v.TEXTO, v.TEXTO_HTML
 INTO #CargaNota
 FROM (VALUES
-       (CAST('3.0' AS VARCHAR(20)), CAST('2026-12-05' AS DATE), CAST(1 AS SMALLINT), CAST('NOVO' AS VARCHAR(10)), CAST('TODOS' AS VARCHAR(10)),
-         CAST(N'tela Sistema › Módulos e telas (só o administrador geral): liga e desliga cada módulo e cada tela do menu, sem comando nenhum. Desligar só esconde: nenhum dado é apagado, e ao ligar de novo tudo volta como estava.' AS NVARCHAR(2000)), CAST(N'tela <b>Sistema › Módulos e telas</b> (só o administrador geral): liga e desliga cada módulo e cada tela do menu, sem comando nenhum. Desligar só esconde: nenhum dado é apagado, e ao ligar de novo tudo volta como estava.' AS NVARCHAR(4000)))
+       (CAST('3.1' AS VARCHAR(20)), CAST('2026-12-07' AS DATE), CAST(1 AS SMALLINT), CAST('NOVO' AS VARCHAR(10)), CAST('TODOS' AS VARCHAR(10)),
+         CAST(N'código de cada tela (por exemplo, FIN-0008 = Livro caixa contábil), em cinza ao lado do caminho; clicar copia. Para pedir uma melhoria ou avisar um problema, basta informar o código. Ele aparece também na janela de erro, no rodapé do que for impresso e no título da ajuda.' AS NVARCHAR(2000)), CAST(N'<b>código de cada tela</b> (por exemplo, <b>FIN-0008</b> = Livro caixa contábil), em cinza ao lado do caminho; clicar copia. Para pedir uma melhoria ou avisar um problema, basta informar o código. Ele aparece também na janela de erro, no rodapé do que for impresso e no título da ajuda.' AS NVARCHAR(4000)))
+      ,('3.1', '2026-12-07', 2, 'NOVO', 'TODOS',
+         N'a busca do topo abre a tela pelo código (FIN-0008 ou só fin8) ou por parte do nome (livro caixa), só entre as telas que o usuário pode abrir. A busca de clientes e documentos continua para depois.',
+         N'a <b>busca do topo</b> abre a tela pelo código (<b>FIN-0008</b> ou só <b>fin8</b>) ou por parte do nome (<b>livro caixa</b>), só entre as telas que o usuário pode abrir. A busca de clientes e documentos continua para depois.')
+      ,('3.1', '2026-12-07', 3, 'MELHORIA', 'TODOS',
+         N'a tela Sistema › Módulos e telas mostra e procura pelo código de cada tela.',
+         N'a tela <b>Sistema › Módulos e telas</b> mostra e procura pelo código de cada tela.')
+      ,('3.1', '2026-12-07', 4, 'MELHORIA', 'TODOS',
+         N'na digitação, o Enter passa para o próximo campo (como o Tab) em todas as fichas e janelas; no último campo ele vai ao botão Gravar, sem gravar. Quem preferir o jeito antigo desliga em ⚙ Minhas preferências › Digitação.',
+         N'na digitação, o <b>Enter passa para o próximo campo</b> (como o Tab) em todas as fichas e janelas; no último campo ele vai ao botão Gravar, sem gravar. Quem preferir o jeito antigo desliga em <b>⚙ Minhas preferências › Digitação</b>.')
+      ,('3.1', '2026-12-07', 5, 'NOVO', 'TODOS',
+         N'a tela inicial mostra a projeção das ocorrências mensais: os meses das contas que se repetem e ainda não foram lançados aparecem como Projeção (linha roxa), entram nos totais e no saldo previsto e abrem a ficha da ocorrência. A caixa Incluir projeção liga e desliga, e a escolha fica gravada nas preferências.',
+         N'a <b>tela inicial mostra a projeção das ocorrências mensais</b>: os meses das contas que se repetem e ainda não foram lançados aparecem como <b>Projeção</b> (linha roxa), entram nos totais e no saldo previsto e abrem a ficha da ocorrência. A caixa <b>Incluir projeção</b> liga e desliga, e a escolha fica gravada nas preferências.')
+      ,('3.1', '2026-12-07', 6, 'CORRECAO', 'TODOS',
+         N'ao trocar de período depressa na tela inicial, os totais de um período anterior podiam aparecer no lugar dos certos.',
+         N'ao trocar de período depressa na tela inicial, os totais de um período anterior podiam aparecer no lugar dos certos.')
+      ,('3.0', '2026-12-05', 1, 'NOVO', 'TODOS',
+         N'tela Sistema › Módulos e telas (só o administrador geral): liga e desliga cada módulo e cada tela do menu, sem comando nenhum. Desligar só esconde: nenhum dado é apagado, e ao ligar de novo tudo volta como estava.',
+         N'tela <b>Sistema › Módulos e telas</b> (só o administrador geral): liga e desliga cada módulo e cada tela do menu, sem comando nenhum. Desligar só esconde: nenhum dado é apagado, e ao ligar de novo tudo volta como estava.')
       ,('3.0', '2026-12-05', 2, 'NOVO', 'TODOS',
          N'tela só para teste: uma tela nova pode ficar visível só para os usuários de teste (marcados na própria tela) e para o administrador geral, antes de ser liberada para todos.',
          N'tela <b>só para teste</b>: uma tela nova pode ficar visível só para os <b>usuários de teste</b> (marcados na própria tela) e para o administrador geral, antes de ser liberada para todos.')

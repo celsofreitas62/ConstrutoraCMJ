@@ -2,7 +2,7 @@
   Arquivo     : SISTEMACMJ_MASTER_Instalacao.sql   (MASTER v3.0)
   Autor       : Celso de Freitas
   Refatorado  : Claude
-  Gerado em   : 05/12/2026 por sql/ferramentas/montar_master.py, juntando os
+  Gerado em   : 07/12/2026 por sql/ferramentas/montar_master.py, juntando os
                 arquivos de sql/objetos aprovados (pacotes 02a a p30d), sem o schema
                 MIG (regra 60). NAO EDITAR ESTE ARQUIVO: corrigir o arquivo do
                 objeto e gerar o MASTER de novo.
@@ -18,7 +18,7 @@
                 rl_sistemacmj_api (roteiro de instalacao; a senha nao fica em
                 arquivo).
   Como rodar  : SSMS > Arquivo > Abrir > este arquivo > conferir o banco > F5.
-  Objetos     : 351 arquivos.
+  Objetos     : 411 arquivos.
 *******************************************************************************/
 -- =============================================================================
 -- 1. CONFERENCIA DO BANCO
@@ -100,6 +100,9 @@ GO
                         DT_HABILITACAO e USUARIO_HABILITACAO (última decisão de
                         ligar ou desligar, com o motivo; o histórico completo
                         fica na auditoria).
+    v1.3 (07/12/2026) - P34 (código curto das telas): PREFIXO_TELA, prefixo do
+                        código curto das telas do módulo (ex.: FIN-0036, BCO-0001),
+                        preenchido pela carga Carga_SIS_Tela_Codigo.
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -147,6 +150,15 @@ GO
 
 IF COL_LENGTH(N'SIS.Modulo', N'USUARIO_HABILITACAO') IS NULL
     ALTER TABLE [SIS].[Modulo] ADD USUARIO_HABILITACAO NVARCHAR(100) NULL;
+GO
+
+-- P34 (v1.3): prefixo do código curto das telas do módulo (2 a 5 letras)
+IF COL_LENGTH(N'SIS.Modulo', N'PREFIXO_TELA') IS NULL
+    ALTER TABLE [SIS].[Modulo] ADD PREFIXO_TELA VARCHAR(5) NOT NULL CONSTRAINT DF_Modulo_PREFIXO_TELA DEFAULT ('');
+GO
+
+IF NOT EXISTS (SELECT 1 FROM sys.check_constraints c WHERE c.name = N'CK_Modulo_PREFIXO_TELA')
+    ALTER TABLE [SIS].[Modulo] ADD CONSTRAINT CK_Modulo_PREFIXO_TELA CHECK (PREFIXO_TELA = '' OR (LEN(PREFIXO_TELA) >= 2 AND PREFIXO_TELA NOT LIKE '%[^A-Z]%'));
 GO
 GO
 
@@ -472,6 +484,12 @@ GO
                         DT_HABILITACAO e USUARIO_HABILITACAO (última decisão;
                         DT_HABILITACAO vazia = tela nova que ninguém revisou
                         ainda: entra no aviso "telas novas esperando liberação").
+    v1.4 (07/12/2026) - P34: CODIGO_CURTO, código da tela que o usuário enxerga
+                        e usa para se referir a ela (prefixo do módulo + 4
+                        dígitos, ex.: FIN-0036), fixo e nunca reaproveitado,
+                        igual em todas as instalações; só TELA (MENU fica
+                        vazio). Dado só pela carga Carga_SIS_Tela_Codigo
+                        (fichas: SIS.Item_Ficha, mesma numeração).
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -549,6 +567,22 @@ GO
 
 IF NOT EXISTS (SELECT 1 FROM sys.indexes i WHERE i.object_id = OBJECT_ID(N'[SIS].[Item]') AND i.name = N'IX_Item_ID_MODULO')
     CREATE NONCLUSTERED INDEX IX_Item_ID_MODULO ON [SIS].[Item] (ID_MODULO, ID_ITEM_PAI);
+GO
+
+-- P34 (v1.4): código curto da tela (ex.: FIN-0036)
+IF COL_LENGTH(N'SIS.Item', N'CODIGO_CURTO') IS NULL
+    ALTER TABLE [SIS].[Item] ADD CODIGO_CURTO VARCHAR(10) NOT NULL CONSTRAINT DF_Item_CODIGO_CURTO DEFAULT ('');
+GO
+
+IF NOT EXISTS (SELECT 1 FROM sys.check_constraints c WHERE c.name = N'CK_Item_CODIGO_CURTO')
+    ALTER TABLE [SIS].[Item] ADD CONSTRAINT CK_Item_CODIGO_CURTO
+        CHECK (CODIGO_CURTO = '' OR (CODIGO_CURTO LIKE '%[A-Z]-[0-9][0-9][0-9][0-9]' AND CODIGO_CURTO NOT LIKE '%[^A-Z0-9-]%' AND TIPO = 'TELA'));
+GO
+
+SET QUOTED_IDENTIFIER ON;
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes i WHERE i.object_id = OBJECT_ID(N'[SIS].[Item]') AND i.name = N'UX_Item_CODIGO_CURTO')
+    CREATE UNIQUE NONCLUSTERED INDEX UX_Item_CODIGO_CURTO ON [SIS].[Item] (CODIGO_CURTO) WHERE CODIGO_CURTO <> '';
 GO
 GO
 
@@ -4546,6 +4580,729 @@ IF NOT EXISTS (SELECT 1 FROM sys.indexes i WHERE i.object_id = OBJECT_ID(N'[SIS]
 GO
 GO
 
+-- -----------------------------------------------------------------------------
+-- Arquivo: sql/objetos/SIS/SIS.Feriado.sql
+-- -----------------------------------------------------------------------------
+/*******************************************************************************
+  Objeto      : [SIS].[Feriado]
+  Autor       : Celso de Freitas
+  Refatorado  : Claude
+  Criação     : 05/12/2026
+  Descrição   : Feriados e dias sem expediente (pedido P01). Cada linha diz
+                COMO a data se repete:
+                  FIXO   = mesmo dia e mês todo ano (DIA, MES);
+                  PASCOA = dias antes/depois do domingo de Páscoa
+                           (DIAS_PASCOA: Carnaval -48/-47, Sexta-feira da
+                           Paixão -2, Corpus Christi +60);
+                  DATA   = uma data só (DT_FERIADO), ex.: ponto facultativo.
+                ABRANGENCIA: NACIONAL, ESTADUAL, MUNICIPAL ou EMPRESA (data
+                que só a empresa quer, ex.: recesso). Duas marcas:
+                BANCO_FECHA (conta para vencimento, calendário BANCO) e
+                EMPRESA_FECHA (expediente da empresa, calendário EMPRESA).
+                ANO_INICIO/ANO_FIM: anos em que vale (ex.: 20/11 nacional
+                desde 2024). SISTEMA = 1: de fábrica (CODIGO fixo, não é
+                excluído; pode ser desativado). Toda mudança refaz o
+                SIS.Calendario (trigger tg_SIS_Feriado_Calendario).
+
+  Changelog:
+    v1.0 (05/12/2026) - Criação (P01a, desenho aprovado pelo Celso em
+                        05/12/2026).
+*******************************************************************************/
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
+IF OBJECT_ID(N'[SIS].[Feriado]', N'U') IS NULL
+BEGIN
+    CREATE TABLE [SIS].[Feriado]
+    (
+        ID_FERIADO         INT            IDENTITY(1,1) NOT NULL,
+        CODIGO             VARCHAR(30)    NOT NULL CONSTRAINT DF_Feriado_CODIGO          DEFAULT (''),
+        DESCRICAO          NVARCHAR(80)   NOT NULL,
+        TIPO               VARCHAR(6)     NOT NULL,
+        DIA                TINYINT        NULL,
+        MES                TINYINT        NULL,
+        DIAS_PASCOA        SMALLINT       NULL,
+        DT_FERIADO         DATE           NULL,
+        ABRANGENCIA        VARCHAR(10)    NOT NULL CONSTRAINT DF_Feriado_ABRANGENCIA     DEFAULT ('NACIONAL'),
+        UF                 CHAR(2)        NOT NULL CONSTRAINT DF_Feriado_UF              DEFAULT (''),
+        MUNICIPIO          NVARCHAR(60)   NOT NULL CONSTRAINT DF_Feriado_MUNICIPIO       DEFAULT (N''),
+        BANCO_FECHA        BIT            NOT NULL CONSTRAINT DF_Feriado_BANCO_FECHA     DEFAULT (1),
+        EMPRESA_FECHA      BIT            NOT NULL CONSTRAINT DF_Feriado_EMPRESA_FECHA   DEFAULT (1),
+        ANO_INICIO         SMALLINT       NULL,
+        ANO_FIM            SMALLINT       NULL,
+        OBSERVACAO         NVARCHAR(400)  NOT NULL CONSTRAINT DF_Feriado_OBSERVACAO      DEFAULT (N''),
+        SISTEMA            BIT            NOT NULL CONSTRAINT DF_Feriado_SISTEMA         DEFAULT (0),
+        ATIVO              BIT            NOT NULL CONSTRAINT DF_Feriado_ATIVO           DEFAULT (1),
+        DT_CRIACAO         DATETIME2(0)   NOT NULL CONSTRAINT DF_Feriado_DT_CRIACAO      DEFAULT (SYSDATETIME()),
+        USUARIO_CRIACAO    NVARCHAR(100)  NOT NULL CONSTRAINT DF_Feriado_USUARIO_CRIACAO DEFAULT (ISNULL(CONVERT(NVARCHAR(100), SESSION_CONTEXT(N'USUARIO')), SUSER_SNAME())),
+        DT_ALTERACAO       DATETIME2(0)   NULL,
+        USUARIO_ALTERACAO  NVARCHAR(100)  NULL,
+        CONSTRAINT PK_Feriado             PRIMARY KEY CLUSTERED (ID_FERIADO),
+        CONSTRAINT CK_Feriado_DESCRICAO   CHECK (LTRIM(RTRIM(DESCRICAO)) <> N''),
+        CONSTRAINT CK_Feriado_TIPO        CHECK (TIPO IN ('FIXO', 'PASCOA', 'DATA')),
+        CONSTRAINT CK_Feriado_ABRANGENCIA CHECK (ABRANGENCIA IN ('NACIONAL', 'ESTADUAL', 'MUNICIPAL', 'EMPRESA')),
+        CONSTRAINT CK_Feriado_ANOS        CHECK (ANO_INICIO IS NULL OR ANO_FIM IS NULL OR ANO_FIM >= ANO_INICIO),
+        CONSTRAINT CK_Feriado_CAMPOS      CHECK (
+               (TIPO = 'FIXO'   AND MES BETWEEN 1 AND 12 AND DIA >= 1
+                                AND DIA <= CASE WHEN MES = 2 THEN 28 WHEN MES IN (4, 6, 9, 11) THEN 30 ELSE 31 END
+                                AND DIAS_PASCOA IS NULL AND DT_FERIADO IS NULL)
+            OR (TIPO = 'PASCOA' AND DIAS_PASCOA BETWEEN -100 AND 100 AND DIA IS NULL AND MES IS NULL AND DT_FERIADO IS NULL)
+            OR (TIPO = 'DATA'   AND DT_FERIADO IS NOT NULL AND DIA IS NULL AND MES IS NULL AND DIAS_PASCOA IS NULL))
+    );
+END;
+GO
+
+IF NOT EXISTS (SELECT 1 FROM sys.indexes i WHERE i.object_id = OBJECT_ID(N'[SIS].[Feriado]') AND i.name = N'UQ_Feriado_CODIGO')
+    CREATE UNIQUE NONCLUSTERED INDEX UQ_Feriado_CODIGO ON [SIS].[Feriado] (CODIGO) WHERE CODIGO <> '';
+GO
+GO
+
+-- -----------------------------------------------------------------------------
+-- Arquivo: sql/objetos/SIS/SIS.Calendario.sql
+-- -----------------------------------------------------------------------------
+/*******************************************************************************
+  Objeto      : [SIS].[Calendario]
+  Autor       : Celso de Freitas
+  Refatorado  : Claude
+  Criação     : 05/12/2026
+  Descrição   : Um dia por linha, já marcado como útil ou não (P01; tabela de
+                calendário aprovada pelo Celso em 05/12/2026). Dois
+                calendários:
+                  BANCO   = sábado, domingo e feriados com BANCO_FECHA
+                            (vencimentos, boletos);
+                  EMPRESA = domingo, sábado (a menos que
+                            CALENDARIO_SABADO_EMPRESA = S) e feriados com
+                            EMPRESA_FECHA (expediente da empresa).
+                Faixa: 1º/jan de CALENDARIO_ANO_INICIAL até 31/dez do ano
+                atual + CALENDARIO_ANOS_FRENTE. Só é gravada por
+                SIS.SIS_Calendario_Gerar (chamada pela trigger do
+                SIS.Feriado e pela carga). Fora da faixa as funções de dia
+                útil calculam na hora (mesmo resultado, mais devagar).
+                DIA_SEMANA: 1 = domingo ... 7 = sábado (não depende do
+                idioma nem do DATEFIRST do servidor).
+
+  Changelog:
+    v1.0 (05/12/2026) - Criação (P01a).
+*******************************************************************************/
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
+IF OBJECT_ID(N'[SIS].[Calendario]', N'U') IS NULL
+BEGIN
+    CREATE TABLE [SIS].[Calendario]
+    (
+        DT                 DATE           NOT NULL,
+        ANO                SMALLINT       NOT NULL,
+        MES                TINYINT        NOT NULL,
+        DIA_SEMANA         TINYINT        NOT NULL,
+        FERIADO            NVARCHAR(200)  NOT NULL CONSTRAINT DF_Calendario_FERIADO       DEFAULT (N''),
+        FECHA_BANCO        BIT            NOT NULL CONSTRAINT DF_Calendario_FECHA_BANCO   DEFAULT (0),
+        FECHA_EMPRESA      BIT            NOT NULL CONSTRAINT DF_Calendario_FECHA_EMPRESA DEFAULT (0),
+        UTIL_BANCO         BIT            NOT NULL,
+        UTIL_EMPRESA       BIT            NOT NULL,
+        DT_GERACAO         DATETIME2(0)   NOT NULL CONSTRAINT DF_Calendario_DT_GERACAO    DEFAULT (SYSDATETIME()),
+        CONSTRAINT PK_Calendario            PRIMARY KEY CLUSTERED (DT),
+        CONSTRAINT CK_Calendario_DIA_SEMANA CHECK (DIA_SEMANA BETWEEN 1 AND 7)
+    );
+END;
+GO
+GO
+
+-- -----------------------------------------------------------------------------
+-- Arquivo: sql/objetos/FIN/FIN.Ocorrencia.sql
+-- -----------------------------------------------------------------------------
+/*******************************************************************************
+  Objeto      : [FIN].[Ocorrencia]
+  Autor       : Celso de Freitas
+  Refatorado  : Claude
+  Criação     : 05/12/2026
+  Descrição   : Ocorrências mensais (P02; desenho aprovado pelo Celso em
+                05/12/2026): o "modelo" de um lançamento que se repete (energia,
+                internet, aluguel, honorários; a pagar ou a receber), com os
+                campos do lançamento e a regra de repetição. A geração (P02b)
+                cria os lançamentos reais (ORIGEM = RECORRENTE) num lote do mês.
+                  FREQUENCIA: MENSAL, BIMESTRAL, TRIMESTRAL, SEMESTRAL, ANUAL,
+                    contada a partir de COMPETENCIA_INICIO (1º dia do mês).
+                  DIA_VENCIMENTO: 1 a 31 (mês mais curto = último dia do mês);
+                    MESES_VENCIMENTO: o vencimento cai N meses depois da
+                    competência (0 = no mesmo mês).
+                  AJUSTE_DIA_UTIL: PARAMETRO (segue FIN_VENC_NAO_UTIL_*),
+                    PROXIMO, ANTERIOR ou MANTER (P01).
+                  Fim: COMPETENCIA_FIM e/ou QTD_VEZES (vazios = sem fim).
+                  VALOR_ESTIMADO: 1 = o valor muda todo mês (energia), 0 = fixo.
+                  ATUALIZA_VALOR (nasce 1, pedido do Celso): a baixa do
+                    lançamento mais recente gerado atualiza o valor da
+                    ocorrência e dos meses seguintes ainda em aberto que
+                    ninguém alterou à mão (P02b).
+                  GERACAO_AUTOMATICA: entra na geração automática (P02e).
+                  SITUACAO: ATIVA, PAUSADA (até PAUSADA_ATE; vazio = até
+                    reativar) ou ENCERRADA (não volta a gerar).
+                  ULTIMA_COMPETENCIA e QTD_GERADAS: controle da geração (só a
+                    geração grava).
+                Não é apagada: encerra-se (histórico pela auditoria).
+
+  Changelog:
+    v1.0 (05/12/2026) - Criação (P02a).
+    v1.1 (05/12/2026) - P02b: COMPETENCIA_ACCESS_ATE (último mês que o Access
+                        já gerou, gravado pela migração P02c: até ele nada é
+                        gerado de novo). O que foi gerado pelo sistema fica em
+                        FIN.Ocorrencia_Geracao (fonte de "já gerada").
+*******************************************************************************/
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
+IF OBJECT_ID(N'[FIN].[Ocorrencia]', N'U') IS NULL
+BEGIN
+    CREATE TABLE [FIN].[Ocorrencia]
+    (
+        ID_OCORRENCIA        INT            IDENTITY(1,1) NOT NULL,
+        DESCRICAO            NVARCHAR(80)   NOT NULL,
+        TIPO                 CHAR(1)        NOT NULL,
+        ID_EMPRESA           INT            NOT NULL,
+        ID_CENTRO_CUSTO      INT            NOT NULL,
+        ID_PESSOA            INT            NOT NULL,
+        ID_PLANO_CONTA       INT            NOT NULL,
+        ID_HISTORICO_PADRAO  INT            NULL,
+        ID_CONTA_PREVISTA    INT            NULL,
+        DOCUMENTO            NVARCHAR(40)   NOT NULL CONSTRAINT DF_Ocorrencia_DOCUMENTO          DEFAULT (N''),
+        HISTORICO            NVARCHAR(200)  NOT NULL CONSTRAINT DF_Ocorrencia_HISTORICO          DEFAULT (N''),
+        OBSERVACAO           NVARCHAR(2000) NOT NULL CONSTRAINT DF_Ocorrencia_OBSERVACAO         DEFAULT (N''),
+        INTEGRACAO           VARCHAR(12)    NOT NULL CONSTRAINT DF_Ocorrencia_INTEGRACAO         DEFAULT ('COMPLETA'),
+        VALOR                DECIMAL(18,2)  NOT NULL,
+        VALOR_ESTIMADO       BIT            NOT NULL CONSTRAINT DF_Ocorrencia_VALOR_ESTIMADO     DEFAULT (0),
+        FREQUENCIA           VARCHAR(10)    NOT NULL CONSTRAINT DF_Ocorrencia_FREQUENCIA         DEFAULT ('MENSAL'),
+        DIA_VENCIMENTO       TINYINT        NOT NULL,
+        MESES_VENCIMENTO     TINYINT        NOT NULL CONSTRAINT DF_Ocorrencia_MESES_VENCIMENTO   DEFAULT (0),
+        AJUSTE_DIA_UTIL      VARCHAR(9)     NOT NULL CONSTRAINT DF_Ocorrencia_AJUSTE_DIA_UTIL    DEFAULT ('PARAMETRO'),
+        COMPETENCIA_INICIO   DATE           NOT NULL,
+        COMPETENCIA_FIM      DATE           NULL,
+        QTD_VEZES            SMALLINT       NULL,
+        ATUALIZA_VALOR       BIT            NOT NULL CONSTRAINT DF_Ocorrencia_ATUALIZA_VALOR     DEFAULT (1),
+        GERACAO_AUTOMATICA   BIT            NOT NULL CONSTRAINT DF_Ocorrencia_GERACAO_AUTOMATICA DEFAULT (1),
+        SITUACAO             VARCHAR(10)    NOT NULL CONSTRAINT DF_Ocorrencia_SITUACAO           DEFAULT ('ATIVA'),
+        PAUSADA_ATE          DATE           NULL,
+        MOTIVO_SITUACAO      NVARCHAR(400)  NOT NULL CONSTRAINT DF_Ocorrencia_MOTIVO_SITUACAO    DEFAULT (N''),
+        ULTIMA_COMPETENCIA   DATE           NULL,
+        QTD_GERADAS          SMALLINT       NOT NULL CONSTRAINT DF_Ocorrencia_QTD_GERADAS        DEFAULT (0),
+        CODIGO_ACCESS        INT            NULL,
+        DT_CRIACAO           DATETIME2(0)   NOT NULL CONSTRAINT DF_Ocorrencia_DT_CRIACAO         DEFAULT (SYSDATETIME()),
+        USUARIO_CRIACAO      NVARCHAR(100)  NOT NULL CONSTRAINT DF_Ocorrencia_USUARIO_CRIACAO    DEFAULT (ISNULL(CONVERT(NVARCHAR(100), SESSION_CONTEXT(N'USUARIO')), SUSER_SNAME())),
+        DT_ALTERACAO         DATETIME2(0)   NULL,
+        USUARIO_ALTERACAO    NVARCHAR(100)  NULL,
+        CONSTRAINT PK_Ocorrencia                 PRIMARY KEY CLUSTERED (ID_OCORRENCIA),
+        CONSTRAINT FK_Ocorrencia_Empresa         FOREIGN KEY (ID_EMPRESA)          REFERENCES [CAD].[Empresa] (ID_EMPRESA),
+        CONSTRAINT FK_Ocorrencia_Centro_Custo    FOREIGN KEY (ID_CENTRO_CUSTO)     REFERENCES [CAD].[Centro_Custo] (ID_CENTRO_CUSTO),
+        CONSTRAINT FK_Ocorrencia_Pessoa          FOREIGN KEY (ID_PESSOA)           REFERENCES [CAD].[Pessoa] (ID_PESSOA),
+        CONSTRAINT FK_Ocorrencia_Plano_Conta     FOREIGN KEY (ID_PLANO_CONTA)      REFERENCES [CAD].[Plano_Conta] (ID_PLANO_CONTA),
+        CONSTRAINT FK_Ocorrencia_Historico       FOREIGN KEY (ID_HISTORICO_PADRAO) REFERENCES [FIN].[Historico_Padrao] (ID_HISTORICO_PADRAO),
+        CONSTRAINT FK_Ocorrencia_Conta_Prevista  FOREIGN KEY (ID_CONTA_PREVISTA)   REFERENCES [BANCO].[Conta] (ID_CONTA),
+        CONSTRAINT CK_Ocorrencia_DESCRICAO       CHECK (LTRIM(RTRIM(DESCRICAO)) <> N''),
+        CONSTRAINT CK_Ocorrencia_TIPO            CHECK (TIPO IN ('P', 'R')),
+        CONSTRAINT CK_Ocorrencia_INTEGRACAO      CHECK (INTEGRACAO IN ('COMPLETA', 'SO_CONTABIL', 'NENHUMA')),
+        CONSTRAINT CK_Ocorrencia_VALOR           CHECK (VALOR > 0),
+        CONSTRAINT CK_Ocorrencia_FREQUENCIA      CHECK (FREQUENCIA IN ('MENSAL', 'BIMESTRAL', 'TRIMESTRAL', 'SEMESTRAL', 'ANUAL')),
+        CONSTRAINT CK_Ocorrencia_DIA_VENCIMENTO  CHECK (DIA_VENCIMENTO BETWEEN 1 AND 31),
+        CONSTRAINT CK_Ocorrencia_MESES_VENC      CHECK (MESES_VENCIMENTO BETWEEN 0 AND 12),
+        CONSTRAINT CK_Ocorrencia_AJUSTE          CHECK (AJUSTE_DIA_UTIL IN ('PARAMETRO', 'PROXIMO', 'ANTERIOR', 'MANTER')),
+        CONSTRAINT CK_Ocorrencia_INICIO          CHECK (DAY(COMPETENCIA_INICIO) = 1),
+        CONSTRAINT CK_Ocorrencia_FIM             CHECK (COMPETENCIA_FIM IS NULL OR (DAY(COMPETENCIA_FIM) = 1 AND COMPETENCIA_FIM >= COMPETENCIA_INICIO)),
+        CONSTRAINT CK_Ocorrencia_QTD_VEZES       CHECK (QTD_VEZES IS NULL OR QTD_VEZES BETWEEN 1 AND 1200),
+        CONSTRAINT CK_Ocorrencia_SITUACAO        CHECK (SITUACAO IN ('ATIVA', 'PAUSADA', 'ENCERRADA')),
+        CONSTRAINT CK_Ocorrencia_PAUSADA_ATE     CHECK (PAUSADA_ATE IS NULL OR (DAY(PAUSADA_ATE) = 1 AND SITUACAO = 'PAUSADA')),
+        CONSTRAINT CK_Ocorrencia_ULTIMA          CHECK (ULTIMA_COMPETENCIA IS NULL OR DAY(ULTIMA_COMPETENCIA) = 1)
+    );
+END;
+GO
+
+IF NOT EXISTS (SELECT 1 FROM sys.indexes i WHERE i.object_id = OBJECT_ID(N'[FIN].[Ocorrencia]') AND i.name = N'IX_Ocorrencia_SITUACAO')
+    CREATE NONCLUSTERED INDEX IX_Ocorrencia_SITUACAO ON [FIN].[Ocorrencia] (SITUACAO, TIPO) INCLUDE (ID_EMPRESA, VALOR);
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes i WHERE i.object_id = OBJECT_ID(N'[FIN].[Ocorrencia]') AND i.name = N'UQ_Ocorrencia_CODIGO_ACCESS')
+    CREATE UNIQUE NONCLUSTERED INDEX UQ_Ocorrencia_CODIGO_ACCESS ON [FIN].[Ocorrencia] (CODIGO_ACCESS) WHERE CODIGO_ACCESS IS NOT NULL;
+GO
+
+IF COL_LENGTH(N'FIN.Ocorrencia', N'COMPETENCIA_ACCESS_ATE') IS NULL
+    ALTER TABLE [FIN].[Ocorrencia] ADD COMPETENCIA_ACCESS_ATE DATE NULL
+        CONSTRAINT CK_Ocorrencia_ACCESS_ATE CHECK (COMPETENCIA_ACCESS_ATE IS NULL OR DAY(COMPETENCIA_ACCESS_ATE) = 1);
+GO
+GO
+
+-- -----------------------------------------------------------------------------
+-- Arquivo: sql/objetos/FIN/FIN.Ocorrencia_Geracao.sql
+-- -----------------------------------------------------------------------------
+/*******************************************************************************
+  Objeto      : [FIN].[Ocorrencia_Geracao]
+  Autor       : Celso de Freitas
+  Refatorado  : Claude
+  Criação     : 05/12/2026
+  Descrição   : Cada competência gerada de uma ocorrência mensal (P02b): liga
+                ocorrência + mês ao lançamento criado e ao lote do mês. Fonte de
+                "já gerada" (nunca gera duas vezes o mesmo mês: índice único
+                das gerações ATIVAS). VALOR_GERADO e DT_VENCIMENTO_GERADO
+                guardam como nasceu; ALTERADO_MANUAL = 1 quando alguém mudou o
+                valor ou o vencimento na ficha do lançamento (P02b2): esse mês
+                deixa de ser atualizado pelo "Atualiza valor" (decisão do Celso,
+                05/12/2026). SITUACAO DESFEITA = o lote foi desfeito (o
+                lançamento foi cancelado); o mês pode ser gerado de novo.
+
+  Changelog:
+    v1.0 (05/12/2026) - Criação (P02b).
+*******************************************************************************/
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
+IF OBJECT_ID(N'[FIN].[Ocorrencia_Geracao]', N'U') IS NULL
+BEGIN
+    CREATE TABLE [FIN].[Ocorrencia_Geracao]
+    (
+        ID_OCORRENCIA_GERACAO  BIGINT         IDENTITY(1,1) NOT NULL,
+        ID_OCORRENCIA          INT            NOT NULL,
+        COMPETENCIA            DATE           NOT NULL,
+        NUMERO                 INT            NOT NULL,
+        ID_LANCAMENTO          BIGINT         NOT NULL,
+        ID_LOTE                BIGINT         NOT NULL,
+        VALOR_GERADO           DECIMAL(18,2)  NOT NULL,
+        DT_VENCIMENTO_GERADO   DATE           NOT NULL,
+        ALTERADO_MANUAL        BIT            NOT NULL CONSTRAINT DF_Ocorrencia_Geracao_ALTERADO_MANUAL DEFAULT (0),
+        SITUACAO               VARCHAR(10)    NOT NULL CONSTRAINT DF_Ocorrencia_Geracao_SITUACAO        DEFAULT ('ATIVA'),
+        DT_CRIACAO             DATETIME2(0)   NOT NULL CONSTRAINT DF_Ocorrencia_Geracao_DT_CRIACAO      DEFAULT (SYSDATETIME()),
+        USUARIO_CRIACAO        NVARCHAR(100)  NOT NULL CONSTRAINT DF_Ocorrencia_Geracao_USUARIO_CRIACAO DEFAULT (ISNULL(CONVERT(NVARCHAR(100), SESSION_CONTEXT(N'USUARIO')), SUSER_SNAME())),
+        DT_ALTERACAO           DATETIME2(0)   NULL,
+        USUARIO_ALTERACAO      NVARCHAR(100)  NULL,
+        CONSTRAINT PK_Ocorrencia_Geracao             PRIMARY KEY CLUSTERED (ID_OCORRENCIA_GERACAO),
+        CONSTRAINT FK_Ocorrencia_Geracao_Ocorrencia  FOREIGN KEY (ID_OCORRENCIA) REFERENCES [FIN].[Ocorrencia] (ID_OCORRENCIA),
+        CONSTRAINT FK_Ocorrencia_Geracao_Lancamento  FOREIGN KEY (ID_LANCAMENTO) REFERENCES [FIN].[Lancamento] (ID_LANCAMENTO),
+        CONSTRAINT FK_Ocorrencia_Geracao_Lote        FOREIGN KEY (ID_LOTE)       REFERENCES [SIS].[Lote] (ID_LOTE),
+        CONSTRAINT CK_Ocorrencia_Geracao_COMPETENCIA CHECK (DAY(COMPETENCIA) = 1),
+        CONSTRAINT CK_Ocorrencia_Geracao_SITUACAO    CHECK (SITUACAO IN ('ATIVA', 'DESFEITA'))
+    );
+END;
+GO
+
+IF NOT EXISTS (SELECT 1 FROM sys.indexes i WHERE i.object_id = OBJECT_ID(N'[FIN].[Ocorrencia_Geracao]') AND i.name = N'UQ_Ocorrencia_Geracao_MES')
+    CREATE UNIQUE NONCLUSTERED INDEX UQ_Ocorrencia_Geracao_MES ON [FIN].[Ocorrencia_Geracao] (ID_OCORRENCIA, COMPETENCIA) WHERE SITUACAO = 'ATIVA';
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes i WHERE i.object_id = OBJECT_ID(N'[FIN].[Ocorrencia_Geracao]') AND i.name = N'IX_Ocorrencia_Geracao_LOTE')
+    CREATE NONCLUSTERED INDEX IX_Ocorrencia_Geracao_LOTE ON [FIN].[Ocorrencia_Geracao] (ID_LOTE) INCLUDE (ID_LANCAMENTO, SITUACAO);
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes i WHERE i.object_id = OBJECT_ID(N'[FIN].[Ocorrencia_Geracao]') AND i.name = N'IX_Ocorrencia_Geracao_LANCAMENTO')
+    CREATE NONCLUSTERED INDEX IX_Ocorrencia_Geracao_LANCAMENTO ON [FIN].[Ocorrencia_Geracao] (ID_LANCAMENTO);
+GO
+GO
+
+-- -----------------------------------------------------------------------------
+-- Arquivo: sql/objetos/CAD/CAD.Indice.sql
+-- -----------------------------------------------------------------------------
+/*******************************************************************************
+  Objeto      : [CAD].[Indice] e [CAD].[Indice_Valor]
+  Autor       : Celso de Freitas
+  Refatorado  : Claude
+  Criação     : 06/12/2026
+  Descrição   : Índices de reajuste (P33a1, pedido da Renata de 06/12/2026):
+                INCC-M e IGP-M da FGV, com o número-índice de cada mês
+                (Dez/1992 = 1 no INCC-M). Usados pelo reajuste das parcelas de
+                venda (FIN.Parcela_Reajuste) e, na fase 5, pelos contratos.
+                CAD.Indice: CASAS_CALCULO = casas do número-índice que o sistema
+                calcula enquanto a FGV não publica (fábrica 2, a confirmar com a
+                Renata; pergunta 2 do questionário P33a). SISTEMA = 1: índice de
+                fábrica (o código não muda).
+                CAD.Indice_Valor: um mês por linha (MES = dia 1º). ORIGEM:
+                  CALCULADO = (variação ÷ 100 + 1) × número-índice do mês
+                              anterior, arredondado em CASAS_CALCULO;
+                  OFICIAL   = número publicado pela FGV, digitado;
+                  INFORMADO = carga da tabela da CMJ (2026).
+  Changelog:
+    v1.0 (06/12/2026) - Criação (P33a1).
+*******************************************************************************/
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
+IF OBJECT_ID(N'[CAD].[Indice]', N'U') IS NULL
+BEGIN
+    CREATE TABLE [CAD].[Indice]
+    (
+        ID_INDICE          INT            IDENTITY(1,1) NOT NULL,
+        CODIGO             VARCHAR(20)    NOT NULL,
+        NOME               NVARCHAR(80)   NOT NULL,
+        FONTE              NVARCHAR(80)   NOT NULL CONSTRAINT DF_Indice_FONTE           DEFAULT (N''),
+        CASAS_CALCULO      TINYINT        NOT NULL CONSTRAINT DF_Indice_CASAS           DEFAULT (2),
+        OBSERVACAO         NVARCHAR(400)  NOT NULL CONSTRAINT DF_Indice_OBSERVACAO      DEFAULT (N''),
+        SISTEMA            BIT            NOT NULL CONSTRAINT DF_Indice_SISTEMA         DEFAULT (0),
+        ATIVO              BIT            NOT NULL CONSTRAINT DF_Indice_ATIVO           DEFAULT (1),
+        DT_CRIACAO         DATETIME2(0)   NOT NULL CONSTRAINT DF_Indice_DT_CRIACAO      DEFAULT (SYSDATETIME()),
+        USUARIO_CRIACAO    NVARCHAR(100)  NOT NULL CONSTRAINT DF_Indice_USUARIO_CRIACAO DEFAULT (ISNULL(CONVERT(NVARCHAR(100), SESSION_CONTEXT(N'USUARIO')), SUSER_SNAME())),
+        DT_ALTERACAO       DATETIME2(0)   NULL,
+        USUARIO_ALTERACAO  NVARCHAR(100)  NULL,
+        CONSTRAINT PK_Indice        PRIMARY KEY CLUSTERED (ID_INDICE),
+        CONSTRAINT UQ_Indice_CODIGO UNIQUE (CODIGO),
+        CONSTRAINT CK_Indice_CODIGO CHECK (CODIGO <> ''),
+        CONSTRAINT CK_Indice_NOME   CHECK (NOME <> N''),
+        CONSTRAINT CK_Indice_CASAS  CHECK (CASAS_CALCULO BETWEEN 0 AND 6)
+    );
+END;
+GO
+
+IF OBJECT_ID(N'[CAD].[Indice_Valor]', N'U') IS NULL
+BEGIN
+    CREATE TABLE [CAD].[Indice_Valor]
+    (
+        ID_INDICE_VALOR    INT            IDENTITY(1,1) NOT NULL,
+        ID_INDICE          INT            NOT NULL,
+        MES                DATE           NOT NULL,
+        VARIACAO_PERC      DECIMAL(9,4)   NULL,
+        NUMERO_INDICE      DECIMAL(18,6)  NOT NULL,
+        ORIGEM             VARCHAR(10)    NOT NULL,
+        OBSERVACAO         NVARCHAR(400)  NOT NULL CONSTRAINT DF_Indice_Valor_OBSERVACAO      DEFAULT (N''),
+        DT_CRIACAO         DATETIME2(0)   NOT NULL CONSTRAINT DF_Indice_Valor_DT_CRIACAO      DEFAULT (SYSDATETIME()),
+        USUARIO_CRIACAO    NVARCHAR(100)  NOT NULL CONSTRAINT DF_Indice_Valor_USUARIO_CRIACAO DEFAULT (ISNULL(CONVERT(NVARCHAR(100), SESSION_CONTEXT(N'USUARIO')), SUSER_SNAME())),
+        DT_ALTERACAO       DATETIME2(0)   NULL,
+        USUARIO_ALTERACAO  NVARCHAR(100)  NULL,
+        CONSTRAINT PK_Indice_Valor        PRIMARY KEY CLUSTERED (ID_INDICE_VALOR),
+        CONSTRAINT UQ_Indice_Valor_MES    UNIQUE (ID_INDICE, MES),
+        CONSTRAINT FK_Indice_Valor_Indice FOREIGN KEY (ID_INDICE) REFERENCES [CAD].[Indice] (ID_INDICE),
+        CONSTRAINT CK_Indice_Valor_MES    CHECK (DAY(MES) = 1),
+        CONSTRAINT CK_Indice_Valor_NUMERO CHECK (NUMERO_INDICE > 0),
+        CONSTRAINT CK_Indice_Valor_ORIGEM CHECK (ORIGEM IN ('CALCULADO', 'OFICIAL', 'INFORMADO'))
+    );
+END;
+GO
+GO
+
+-- -----------------------------------------------------------------------------
+-- Arquivo: sql/objetos/FIN/FIN.Parcela_Reajuste.sql
+-- -----------------------------------------------------------------------------
+/*******************************************************************************
+  Objeto      : [FIN].[Parcela_Reajuste]
+  Autor       : Celso de Freitas
+  Refatorado  : Claude
+  Criação     : 06/12/2026
+  Descrição   : Dados do reajuste de cada parcela de venda (P33a1, pedido da
+                Renata de 06/12/2026; contrato, cláusula 7ª): o valor original
+                (do contrato, na data-base), o índice, o mês e o número-índice
+                da data-base, o tipo e o número da parcela. O reajuste (P33a2)
+                faz valor novo = VALOR_BASE × (número-índice do mês ÷
+                NUMERO_INDICE_BASE) e guarda o último mês e fator usados.
+                Liga-se ao módulo de venda de imóveis da fase 5 (pedido do
+                Celso de 06/12/2026): ID_VENDA fica nulo até lá; a venda do
+                Access de cada parcela está em FIN.Lancamento_Venda_Access
+                (CONTRATO = imóvel + cliente) e o grupo de data-base do Access
+                em GRUPO_ACCESS. Vale para as parcelas migradas e para as que a
+                venda gerar depois.
+                SOFRE_REAJUSTE = 0: parcela de valor fixo (fica fora do
+                reajuste, mas entra na planilha do mês).
+  Changelog:
+    v1.0 (06/12/2026) - Criação (P33a1).
+*******************************************************************************/
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
+IF OBJECT_ID(N'[FIN].[Parcela_Reajuste]', N'U') IS NULL
+BEGIN
+    CREATE TABLE [FIN].[Parcela_Reajuste]
+    (
+        ID_PARCELA           BIGINT         NOT NULL,
+        SOFRE_REAJUSTE       BIT            NOT NULL CONSTRAINT DF_Parcela_Reajuste_SOFRE   DEFAULT (1),
+        ID_INDICE            INT            NULL,
+        MES_BASE             DATE           NULL,
+        NUMERO_INDICE_BASE   DECIMAL(18,6)  NULL,
+        VALOR_BASE           DECIMAL(18,2)  NOT NULL,
+        TIPO_PARCELA         NVARCHAR(30)   NOT NULL CONSTRAINT DF_Parcela_Reajuste_TIPO    DEFAULT (N''),
+        NUMERO_PARCELA       SMALLINT       NULL,
+        QTD_PARCELAS         SMALLINT       NULL,
+        GRUPO_ACCESS         INT            NULL,
+        ID_VENDA             BIGINT         NULL,
+        ULTIMO_MES_INDICE    DATE           NULL,
+        ULTIMO_FATOR         DECIMAL(18,8)  NULL,
+        DT_ULTIMO_REAJUSTE   DATETIME2(0)   NULL,
+        OBSERVACAO           NVARCHAR(400)  NOT NULL CONSTRAINT DF_Parcela_Reajuste_OBS     DEFAULT (N''),
+        DT_CRIACAO           DATETIME2(0)   NOT NULL CONSTRAINT DF_Parcela_Reajuste_DT_CRIACAO      DEFAULT (SYSDATETIME()),
+        USUARIO_CRIACAO      NVARCHAR(100)  NOT NULL CONSTRAINT DF_Parcela_Reajuste_USUARIO_CRIACAO DEFAULT (ISNULL(CONVERT(NVARCHAR(100), SESSION_CONTEXT(N'USUARIO')), SUSER_SNAME())),
+        DT_ALTERACAO         DATETIME2(0)   NULL,
+        USUARIO_ALTERACAO    NVARCHAR(100)  NULL,
+        CONSTRAINT PK_Parcela_Reajuste         PRIMARY KEY CLUSTERED (ID_PARCELA),
+        CONSTRAINT FK_Parcela_Reajuste_Parcela FOREIGN KEY (ID_PARCELA) REFERENCES [FIN].[Parcela] (ID_PARCELA),
+        CONSTRAINT FK_Parcela_Reajuste_Indice  FOREIGN KEY (ID_INDICE) REFERENCES [CAD].[Indice] (ID_INDICE),
+        CONSTRAINT CK_Parcela_Reajuste_VALOR   CHECK (VALOR_BASE >= 0),
+        CONSTRAINT CK_Parcela_Reajuste_MES     CHECK (MES_BASE IS NULL OR DAY(MES_BASE) = 1),
+        CONSTRAINT CK_Parcela_Reajuste_INDICE  CHECK (SOFRE_REAJUSTE = 0 OR (ID_INDICE IS NOT NULL AND NUMERO_INDICE_BASE > 0))
+    );
+    CREATE NONCLUSTERED INDEX IX_Parcela_Reajuste_INDICE ON [FIN].[Parcela_Reajuste] (SOFRE_REAJUSTE, ID_INDICE) INCLUDE (NUMERO_INDICE_BASE, VALOR_BASE);
+END;
+GO
+GO
+
+-- -----------------------------------------------------------------------------
+-- Arquivo: sql/objetos/FIN/FIN.Reajuste.sql
+-- -----------------------------------------------------------------------------
+/*******************************************************************************
+  Objeto      : [FIN].[Reajuste] e [FIN].[Reajuste_Item]
+  Autor       : Celso de Freitas
+  Refatorado  : Claude
+  Criação     : 06/12/2026
+  Descrição   : Histórico dos reajustes das parcelas de venda (P33a2, pedido da
+                Renata de 06/12/2026). Um reajuste = um índice num mês (ex.:
+                INCC-M de nov/26) aplicado às parcelas em aberto que vencem a
+                partir de VENCIMENTO_DE (e às vencidas, com o parâmetro
+                FIN_REAJUSTE_VENCIDAS = S), de uma empresa ou de todas. Cada
+                parcela mudada vira um item com o valor antes e depois, o fator e
+                o que a FIN.Parcela_Reajuste tinha antes (para desfazer).
+                SITUACAO: APLICADO ou DESFEITO (com motivo, quem e quando).
+                ID_LOTE: o lote do reajuste (a auditoria das parcelas e dos
+                lançamentos fica ligada a ele).
+  Changelog:
+    v1.0 (06/12/2026) - Criação (P33a2).
+*******************************************************************************/
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
+IF OBJECT_ID(N'[FIN].[Reajuste]', N'U') IS NULL
+BEGIN
+    CREATE TABLE [FIN].[Reajuste]
+    (
+        ID_REAJUSTE        INT            IDENTITY(1,1) NOT NULL,
+        ID_INDICE          INT            NOT NULL,
+        MES_INDICE         DATE           NOT NULL,
+        NUMERO_INDICE      DECIMAL(18,6)  NOT NULL,
+        VENCIMENTO_DE      DATE           NOT NULL,
+        INCLUI_VENCIDAS    BIT            NOT NULL CONSTRAINT DF_Reajuste_VENCIDAS DEFAULT (0),
+        ID_EMPRESA         INT            NULL,
+        SITUACAO           VARCHAR(10)    NOT NULL CONSTRAINT DF_Reajuste_SITUACAO DEFAULT ('APLICADO'),
+        QTD_PARCELAS       INT            NOT NULL CONSTRAINT DF_Reajuste_QTD      DEFAULT (0),
+        VALOR_ANTES        DECIMAL(18,2)  NOT NULL CONSTRAINT DF_Reajuste_ANTES    DEFAULT (0),
+        VALOR_DEPOIS       DECIMAL(18,2)  NOT NULL CONSTRAINT DF_Reajuste_DEPOIS   DEFAULT (0),
+        ID_LOTE            BIGINT         NULL,
+        MOTIVO_DESFEITO    NVARCHAR(400)  NOT NULL CONSTRAINT DF_Reajuste_MOTIVO   DEFAULT (N''),
+        DT_DESFEITO        DATETIME2(0)   NULL,
+        USUARIO_DESFEITO   NVARCHAR(100)  NULL,
+        DT_CRIACAO         DATETIME2(0)   NOT NULL CONSTRAINT DF_Reajuste_DT_CRIACAO      DEFAULT (SYSDATETIME()),
+        USUARIO_CRIACAO    NVARCHAR(100)  NOT NULL CONSTRAINT DF_Reajuste_USUARIO_CRIACAO DEFAULT (ISNULL(CONVERT(NVARCHAR(100), SESSION_CONTEXT(N'USUARIO')), SUSER_SNAME())),
+        DT_ALTERACAO       DATETIME2(0)   NULL,
+        USUARIO_ALTERACAO  NVARCHAR(100)  NULL,
+        CONSTRAINT PK_Reajuste          PRIMARY KEY CLUSTERED (ID_REAJUSTE),
+        CONSTRAINT FK_Reajuste_Indice   FOREIGN KEY (ID_INDICE)  REFERENCES [CAD].[Indice] (ID_INDICE),
+        CONSTRAINT FK_Reajuste_Empresa  FOREIGN KEY (ID_EMPRESA) REFERENCES [CAD].[Empresa] (ID_EMPRESA),
+        CONSTRAINT FK_Reajuste_Lote     FOREIGN KEY (ID_LOTE)    REFERENCES [SIS].[Lote] (ID_LOTE),
+        CONSTRAINT CK_Reajuste_MES      CHECK (DAY(MES_INDICE) = 1),
+        CONSTRAINT CK_Reajuste_SITUACAO CHECK (SITUACAO IN ('APLICADO', 'DESFEITO'))
+    );
+    CREATE NONCLUSTERED INDEX IX_Reajuste_INDICE ON [FIN].[Reajuste] (ID_INDICE, MES_INDICE, SITUACAO);
+END;
+GO
+
+IF OBJECT_ID(N'[FIN].[Reajuste_Item]', N'U') IS NULL
+BEGIN
+    CREATE TABLE [FIN].[Reajuste_Item]
+    (
+        ID_REAJUSTE_ITEM     BIGINT         IDENTITY(1,1) NOT NULL,
+        ID_REAJUSTE          INT            NOT NULL,
+        ID_PARCELA           BIGINT         NOT NULL,
+        ID_LANCAMENTO        BIGINT         NOT NULL,
+        NUMERO_INDICE_BASE   DECIMAL(18,6)  NOT NULL,
+        FATOR                DECIMAL(18,8)  NOT NULL,
+        VALOR_ANTES          DECIMAL(18,2)  NOT NULL,
+        VALOR_DEPOIS         DECIMAL(18,2)  NOT NULL,
+        ULTIMO_MES_ANTES     DATE           NULL,
+        ULTIMO_FATOR_ANTES   DECIMAL(18,8)  NULL,
+        DT_ULTIMO_ANTES      DATETIME2(0)   NULL,
+        CONSTRAINT PK_Reajuste_Item          PRIMARY KEY CLUSTERED (ID_REAJUSTE_ITEM),
+        CONSTRAINT FK_Reajuste_Item_Reajuste FOREIGN KEY (ID_REAJUSTE) REFERENCES [FIN].[Reajuste] (ID_REAJUSTE),
+        CONSTRAINT FK_Reajuste_Item_Parcela  FOREIGN KEY (ID_PARCELA)  REFERENCES [FIN].[Parcela] (ID_PARCELA),
+        CONSTRAINT UQ_Reajuste_Item          UNIQUE (ID_REAJUSTE, ID_PARCELA)
+    );
+    CREATE NONCLUSTERED INDEX IX_Reajuste_Item_PARCELA ON [FIN].[Reajuste_Item] (ID_PARCELA, ID_REAJUSTE);
+END;
+GO
+GO
+
+-- -----------------------------------------------------------------------------
+-- Arquivo: sql/objetos/FIN/FIN.Livro_Abertura.sql
+-- -----------------------------------------------------------------------------
+/*******************************************************************************
+  Objeto      : [FIN].[Livro_Abertura]
+  Autor       : Celso de Freitas
+  Refatorado  : Claude
+  Criação     : 06/12/2026
+  Descrição   : Saldo de abertura do livro caixa contábil (P33b), por empresa
+                (ID_CONTA vazio = saldo da empresa) ou por conta. Vale no modo
+                INTEGRADOS (FIN_LIVRO_MODO): a partir de DT_ABERTURA o saldo do
+                livro = VALOR + linhas do dia em diante; linhas anteriores ficam
+                como histórico (não contam no saldo), como o saldo inicial da
+                conta bancária. No modo REAL vale o saldo inicial da própria
+                conta (BANCO.Conta). Informado pela administradora (saldo que a
+                contabilidade tem no dia) ou vindo da migração.
+                ORIGEM: INFORMADO ou MIGRACAO.
+  Changelog:
+    v1.0 (06/12/2026) - Criação (P33b1).
+*******************************************************************************/
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
+IF OBJECT_ID(N'[FIN].[Livro_Abertura]', N'U') IS NULL
+BEGIN
+    CREATE TABLE [FIN].[Livro_Abertura]
+    (
+        ID_LIVRO_ABERTURA  INT            IDENTITY(1,1) NOT NULL,
+        ID_EMPRESA         INT            NOT NULL,
+        ID_CONTA           INT            NULL,
+        DT_ABERTURA        DATE           NOT NULL,
+        VALOR              DECIMAL(18,2)  NOT NULL CONSTRAINT DF_Livro_Abertura_VALOR      DEFAULT (0),
+        ORIGEM             VARCHAR(10)    NOT NULL CONSTRAINT DF_Livro_Abertura_ORIGEM     DEFAULT ('INFORMADO'),
+        OBSERVACAO         NVARCHAR(400)  NOT NULL CONSTRAINT DF_Livro_Abertura_OBSERVACAO DEFAULT (N''),
+        DT_CRIACAO         DATETIME2(0)   NOT NULL CONSTRAINT DF_Livro_Abertura_DT_CRIACAO      DEFAULT (SYSDATETIME()),
+        USUARIO_CRIACAO    NVARCHAR(100)  NOT NULL CONSTRAINT DF_Livro_Abertura_USUARIO_CRIACAO DEFAULT (ISNULL(CONVERT(NVARCHAR(100), SESSION_CONTEXT(N'USUARIO')), SUSER_SNAME())),
+        DT_ALTERACAO       DATETIME2(0)   NULL,
+        USUARIO_ALTERACAO  NVARCHAR(100)  NULL,
+        CONSTRAINT PK_Livro_Abertura         PRIMARY KEY CLUSTERED (ID_LIVRO_ABERTURA),
+        CONSTRAINT FK_Livro_Abertura_Empresa FOREIGN KEY (ID_EMPRESA) REFERENCES [CAD].[Empresa] (ID_EMPRESA),
+        CONSTRAINT FK_Livro_Abertura_Conta   FOREIGN KEY (ID_CONTA)   REFERENCES [BANCO].[Conta] (ID_CONTA),
+        CONSTRAINT CK_Livro_Abertura_ORIGEM  CHECK (ORIGEM IN ('INFORMADO', 'MIGRACAO'))
+    );
+    CREATE UNIQUE INDEX UQ_Livro_Abertura_EMPRESA ON [FIN].[Livro_Abertura] (ID_EMPRESA) WHERE ID_CONTA IS NULL;
+    CREATE UNIQUE INDEX UQ_Livro_Abertura_CONTA   ON [FIN].[Livro_Abertura] (ID_EMPRESA, ID_CONTA) WHERE ID_CONTA IS NOT NULL;
+END;
+GO
+GO
+
+-- -----------------------------------------------------------------------------
+-- Arquivo: sql/objetos/FIN/FIN.Livro_Entrega.sql
+-- -----------------------------------------------------------------------------
+/*******************************************************************************
+  Objeto      : [FIN].[Livro_Entrega]
+  Autor       : Celso de Freitas
+  Refatorado  : Claude
+  Criação     : 06/12/2026
+  Descrição   : Registro de cada entrega do livro caixa contábil à
+                contabilidade (P33b2, pedido da Renata): empresa (vazio = o
+                arquivo com todas), período, modo e regras usadas (para
+                refazer a conta igual), totais e ASSINATURA (SHA-256 das
+                linhas e do saldo anterior na hora da entrega:
+                FIN.fn_FIN_Livro_Assinatura), forma (EMAIL pelo sistema ou
+                MANUAL), destinatário e e-mail, data e hora, quem enviou,
+                arquivo entregue (SIS.Anexo) e e-mail da fila (ID_EMAIL, sem
+                FK: a fila é limpa com o tempo).
+                Se depois da entrega alguma linha do período (ou de antes, que
+                muda o saldo anterior) for alterada, a assinatura refeita não
+                bate: a entrega fica DESATUALIZADA (lista e aviso diário por
+                e-mail, sugestão aprovada pelo Celso em 06/12/2026);
+                DT_AVISO_DESATUALIZADA = já avisado. Registro errado é
+                CANCELADO com motivo (nada é apagado).
+  Changelog:
+    v1.0 (06/12/2026) - Criação (P33b2).
+*******************************************************************************/
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
+IF OBJECT_ID(N'[FIN].[Livro_Entrega]', N'U') IS NULL
+BEGIN
+    CREATE TABLE [FIN].[Livro_Entrega]
+    (
+        ID_LIVRO_ENTREGA        INT            IDENTITY(1,1) NOT NULL,
+        ID_EMPRESA              INT            NULL,
+        DT_DE                   DATE           NOT NULL,
+        DT_ATE                  DATE           NOT NULL,
+        MODO                    VARCHAR(10)    NOT NULL,
+        CAIXA_CONTABIL          NVARCHAR(60)   NOT NULL CONSTRAINT DF_Livro_Entrega_CAIXA_CONTABIL DEFAULT (N''),
+        SO_CENTRO_CONTABIL      BIT            NOT NULL CONSTRAINT DF_Livro_Entrega_SO_CENTRO      DEFAULT (1),
+        INCLUI_SO_CONTABIL      BIT            NOT NULL CONSTRAINT DF_Livro_Entrega_INCLUI_SO      DEFAULT (1),
+        ASSINATURA              VARBINARY(32)  NOT NULL,
+        QTD_LINHAS              INT            NOT NULL CONSTRAINT DF_Livro_Entrega_QTD_LINHAS     DEFAULT (0),
+        ENTRADAS                DECIMAL(18,2)  NOT NULL CONSTRAINT DF_Livro_Entrega_ENTRADAS       DEFAULT (0),
+        SAIDAS                  DECIMAL(18,2)  NOT NULL CONSTRAINT DF_Livro_Entrega_SAIDAS         DEFAULT (0),
+        SALDO_FINAL             DECIMAL(18,2)  NOT NULL CONSTRAINT DF_Livro_Entrega_SALDO_FINAL    DEFAULT (0),
+        FORMA                   VARCHAR(10)    NOT NULL,
+        DESTINATARIO            NVARCHAR(200)  NOT NULL CONSTRAINT DF_Livro_Entrega_DESTINATARIO   DEFAULT (N''),
+        EMAIL_DESTINO           NVARCHAR(400)  NOT NULL CONSTRAINT DF_Livro_Entrega_EMAIL_DESTINO  DEFAULT (N''),
+        DT_HORA_ENTREGA         DATETIME2(0)   NOT NULL,
+        ENVIADO_POR             NVARCHAR(100)  NOT NULL,
+        ID_ANEXO                BIGINT         NULL,
+        ID_EMAIL                BIGINT         NULL,
+        OBSERVACAO              NVARCHAR(400)  NOT NULL CONSTRAINT DF_Livro_Entrega_OBSERVACAO     DEFAULT (N''),
+        SITUACAO                VARCHAR(10)    NOT NULL CONSTRAINT DF_Livro_Entrega_SITUACAO       DEFAULT ('ENTREGUE'),
+        DT_CANCELAMENTO         DATETIME2(0)   NULL,
+        USUARIO_CANCELAMENTO    NVARCHAR(100)  NULL,
+        MOTIVO_CANCELAMENTO     NVARCHAR(400)  NULL,
+        DT_AVISO_DESATUALIZADA  DATETIME2(0)   NULL,
+        DT_CRIACAO              DATETIME2(0)   NOT NULL CONSTRAINT DF_Livro_Entrega_DT_CRIACAO      DEFAULT (SYSDATETIME()),
+        USUARIO_CRIACAO         NVARCHAR(100)  NOT NULL CONSTRAINT DF_Livro_Entrega_USUARIO_CRIACAO DEFAULT (ISNULL(CONVERT(NVARCHAR(100), SESSION_CONTEXT(N'USUARIO')), SUSER_SNAME())),
+        DT_ALTERACAO            DATETIME2(0)   NULL,
+        USUARIO_ALTERACAO       NVARCHAR(100)  NULL,
+        CONSTRAINT PK_Livro_Entrega          PRIMARY KEY CLUSTERED (ID_LIVRO_ENTREGA),
+        CONSTRAINT FK_Livro_Entrega_Empresa  FOREIGN KEY (ID_EMPRESA) REFERENCES [CAD].[Empresa] (ID_EMPRESA),
+        CONSTRAINT FK_Livro_Entrega_Anexo    FOREIGN KEY (ID_ANEXO)   REFERENCES [SIS].[Anexo] (ID_ANEXO),
+        CONSTRAINT CK_Livro_Entrega_MODO     CHECK (MODO IN ('INTEGRADOS', 'REAL')),
+        CONSTRAINT CK_Livro_Entrega_FORMA    CHECK (FORMA IN ('EMAIL', 'MANUAL')),
+        CONSTRAINT CK_Livro_Entrega_SITUACAO CHECK (SITUACAO IN ('ENTREGUE', 'CANCELADA')),
+        CONSTRAINT CK_Livro_Entrega_PERIODO  CHECK (DT_DE <= DT_ATE)
+    );
+    CREATE INDEX IX_Livro_Entrega_PERIODO ON [FIN].[Livro_Entrega] (DT_ATE, ID_EMPRESA) INCLUDE (SITUACAO);
+END;
+GO
+GO
+
+-- -----------------------------------------------------------------------------
+-- Arquivo: sql/objetos/SIS/SIS.Item_Ficha.sql
+-- -----------------------------------------------------------------------------
+/*******************************************************************************
+  Objeto      : [SIS].[Item_Ficha]
+  Autor       : Celso de Freitas
+  Refatorado  : Claude
+  Criação     : 07/12/2026
+  Descrição   : Fichas do sistema (P34): telas abertas a partir de uma lista
+                (ex.: ficha do lançamento, aberta por Contas a pagar ou a
+                receber), que não estão no menu mas têm código curto próprio,
+                na mesma numeração das telas do módulo (SIS.Item.CODIGO_CURTO).
+                CAMINHO     : página da ficha (relativo ao wwwroot, sem "?").
+                ITENS_LISTA : códigos de SIS.Item (TELA) que abrem a ficha,
+                              separados por vírgula; a ficha vale para quem
+                              tem VER em pelo menos uma delas. Vazio = qualquer
+                              usuário logado (ex.: Minhas preferências).
+                Criada e mantida só por carga (Carga_SIS_Tela_Codigo), nunca
+                por tela. Ficha que deixar de existir fica ATIVO = 0 e o código
+                continua ocupado (nunca reaproveitado).
+
+  Changelog:
+    v1.0 (07/12/2026) - Criação (P34, código curto das telas).
+*******************************************************************************/
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
+IF OBJECT_ID(N'[SIS].[Item_Ficha]', N'U') IS NULL
+BEGIN
+    CREATE TABLE [SIS].[Item_Ficha]
+    (
+        ID_ITEM_FICHA      INT            IDENTITY(1,1) NOT NULL,
+        ID_MODULO          INT            NOT NULL,
+        CODIGO_CURTO       VARCHAR(10)    NOT NULL,
+        NOME               NVARCHAR(80)   NOT NULL,
+        CAMINHO            VARCHAR(200)   NOT NULL,
+        ITENS_LISTA        VARCHAR(400)   NOT NULL CONSTRAINT DF_Item_Ficha_ITENS_LISTA     DEFAULT (''),
+        ATIVO              BIT            NOT NULL CONSTRAINT DF_Item_Ficha_ATIVO           DEFAULT (1),
+        DT_CRIACAO         DATETIME2(0)   NOT NULL CONSTRAINT DF_Item_Ficha_DT_CRIACAO      DEFAULT (SYSDATETIME()),
+        USUARIO_CRIACAO    NVARCHAR(100)  NOT NULL CONSTRAINT DF_Item_Ficha_USUARIO_CRIACAO DEFAULT (ISNULL(CONVERT(NVARCHAR(100), SESSION_CONTEXT(N'USUARIO')), SUSER_SNAME())),
+        DT_ALTERACAO       DATETIME2(0)   NULL,
+        USUARIO_ALTERACAO  NVARCHAR(100)  NULL,
+        CONSTRAINT PK_Item_Ficha              PRIMARY KEY CLUSTERED (ID_ITEM_FICHA),
+        CONSTRAINT UQ_Item_Ficha_CODIGO_CURTO UNIQUE (CODIGO_CURTO),
+        CONSTRAINT UQ_Item_Ficha_CAMINHO      UNIQUE (CAMINHO),
+        CONSTRAINT FK_Item_Ficha_Modulo       FOREIGN KEY (ID_MODULO) REFERENCES [SIS].[Modulo] (ID_MODULO),
+        CONSTRAINT CK_Item_Ficha_CODIGO_CURTO CHECK (CODIGO_CURTO LIKE '%[A-Z]-[0-9][0-9][0-9][0-9]' AND CODIGO_CURTO NOT LIKE '%[^A-Z0-9-]%'),
+        CONSTRAINT CK_Item_Ficha_CAMINHO      CHECK (CAMINHO <> '' AND CAMINHO NOT LIKE '%?%'),
+        CONSTRAINT CK_Item_Ficha_ITENS_LISTA  CHECK (ITENS_LISTA NOT LIKE '%[^A-Z0-9_,]%')
+    );
+END;
+GO
+GO
+
 -- =============================================================================
 -- 5. FUNCTIONS
 -- =============================================================================
@@ -6878,6 +7635,498 @@ GO
 GO
 
 -- -----------------------------------------------------------------------------
+-- Arquivo: sql/objetos/SIS/SIS.fn_SIS_Pascoa.sql
+-- -----------------------------------------------------------------------------
+/*******************************************************************************
+  Objeto      : [SIS].[fn_SIS_Pascoa]
+  Autor       : Celso de Freitas
+  Refatorado  : Claude
+  Criação     : 05/12/2026
+  Descrição   : Domingo de Páscoa do ano (calendário gregoriano, algoritmo de
+                Meeus/Jones/Butcher). Base dos feriados móveis (P01):
+                Carnaval, Sexta-feira da Paixão e Corpus Christi.
+                Ano fora de 1583..9999 devolve 1º de janeiro do ano 2000
+                (nunca NULL; ano assim não acontece no sistema).
+
+  Changelog:
+    v1.0 (05/12/2026) - Criação (P01a).
+
+  Homologação:
+    -- SELECT SIS.fn_SIS_Pascoa(2026);   -- 2026-04-05
+*******************************************************************************/
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
+CREATE OR ALTER FUNCTION [SIS].[fn_SIS_Pascoa] (@Ano SMALLINT)
+RETURNS DATE
+WITH SCHEMABINDING
+AS
+BEGIN
+    IF @Ano IS NULL OR @Ano < 1583 OR @Ano > 9999
+        RETURN CAST('20000101' AS DATE);
+
+    DECLARE @a INT = @Ano % 19,
+            @b INT = @Ano / 100,
+            @c INT = @Ano % 100;
+    DECLARE @d INT = @b / 4,
+            @e INT = @b % 4,
+            @f INT = (@b + 8) / 25;
+    DECLARE @g INT = (@b - @f + 1) / 3;
+    DECLARE @h INT = (19 * @a + @b - @d - @g + 15) % 30;
+    DECLARE @i INT = @c / 4,
+            @k INT = @c % 4;
+    DECLARE @l INT = (32 + 2 * @e + 2 * @i - @h - @k) % 7;
+    DECLARE @m INT = (@a + 11 * @h + 22 * @l) / 451;
+
+    RETURN DATEFROMPARTS(@Ano, (@h + @l - 7 * @m + 114) / 31, ((@h + @l - 7 * @m + 114) % 31) + 1);
+END;
+GO
+GO
+
+-- -----------------------------------------------------------------------------
+-- Arquivo: sql/objetos/SIS/SIS.fn_SIS_Feriado_Datas.sql
+-- -----------------------------------------------------------------------------
+/*******************************************************************************
+  Objeto      : [SIS].[fn_SIS_Feriado_Datas]
+  Autor       : Celso de Freitas
+  Refatorado  : Claude
+  Criação     : 05/12/2026
+  Descrição   : FONTE ÚNICA das datas dos feriados (P01): para cada ano da
+                faixa, a data de cada feriado ativo de SIS.Feriado (fixo,
+                móvel pela Páscoa ou data única), respeitando ANO_INICIO e
+                ANO_FIM. Usada pela geração do SIS.Calendario e pelas
+                funções de dia útil quando a data está fora do calendário.
+                Uma linha por feriado (dois feriados na mesma data = duas
+                linhas). Faixa limitada a 1.000 anos.
+
+  Changelog:
+    v1.0 (05/12/2026) - Criação (P01a).
+
+  Homologação:
+    -- SELECT * FROM SIS.fn_SIS_Feriado_Datas(2026, 2026) ORDER BY DT;
+*******************************************************************************/
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
+CREATE OR ALTER FUNCTION [SIS].[fn_SIS_Feriado_Datas] (@AnoInicio SMALLINT, @AnoFim SMALLINT)
+RETURNS TABLE
+AS
+RETURN
+(
+    WITH Digito AS (SELECT n FROM (VALUES (0), (1), (2), (3), (4), (5), (6), (7), (8), (9)) v (n)),
+    Ano AS (
+        SELECT CAST(ISNULL(@AnoInicio, 2000) + a.n * 100 + b.n * 10 + c.n AS SMALLINT) AS ANO
+        FROM Digito a CROSS JOIN Digito b CROSS JOIN Digito c
+        WHERE ISNULL(@AnoInicio, 2000) + a.n * 100 + b.n * 10 + c.n <= ISNULL(@AnoFim, ISNULL(@AnoInicio, 2000))
+    )
+    SELECT x.DT,
+           y.ANO,
+           f.ID_FERIADO,
+           f.CODIGO,
+           f.DESCRICAO,
+           f.TIPO,
+           f.ABRANGENCIA,
+           f.BANCO_FECHA,
+           f.EMPRESA_FECHA
+    FROM Ano y
+    INNER JOIN SIS.Feriado f
+            ON f.ATIVO = 1
+           AND y.ANO BETWEEN ISNULL(f.ANO_INICIO, 1583) AND ISNULL(f.ANO_FIM, 9999)
+           AND (f.TIPO <> 'DATA' OR YEAR(f.DT_FERIADO) = y.ANO)
+    CROSS APPLY (SELECT CASE f.TIPO
+                            WHEN 'FIXO'   THEN DATEFROMPARTS(y.ANO, f.MES, f.DIA)
+                            WHEN 'PASCOA' THEN DATEADD(DAY, f.DIAS_PASCOA, SIS.fn_SIS_Pascoa(y.ANO))
+                            ELSE f.DT_FERIADO
+                        END AS DT) x
+);
+GO
+GO
+
+-- -----------------------------------------------------------------------------
+-- Arquivo: sql/objetos/SIS/SIS.fn_SIS_Dia_Util.sql
+-- -----------------------------------------------------------------------------
+/*******************************************************************************
+  Objeto      : [SIS].[fn_SIS_Dia_Util]
+  Autor       : Celso de Freitas
+  Refatorado  : Claude
+  Criação     : 05/12/2026
+  Descrição   : 1 se a data é dia útil, 0 se não é (P01).
+                @Calendario: 'BANCO' (padrão; sábado, domingo e feriados em
+                que o banco fecha) ou 'EMPRESA' (expediente da empresa: domingo,
+                sábado conforme CALENDARIO_SABADO_EMPRESA e feriados em que a
+                empresa fecha). Lê o SIS.Calendario; data fora da faixa do
+                calendário é calculada na hora pela mesma fonte
+                (SIS.fn_SIS_Feriado_Datas). Data nula devolve 0.
+
+  Changelog:
+    v1.0 (05/12/2026) - Criação (P01a).
+
+  Homologação:
+    -- SELECT SIS.fn_SIS_Dia_Util('2026-12-25', 'BANCO');   -- 0 (Natal)
+*******************************************************************************/
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
+CREATE OR ALTER FUNCTION [SIS].[fn_SIS_Dia_Util] (@Data DATE, @Calendario VARCHAR(7))
+RETURNS BIT
+AS
+BEGIN
+    DECLARE @Util       BIT;
+    DECLARE @Empresa    BIT = CASE WHEN UPPER(ISNULL(@Calendario, 'BANCO')) = 'EMPRESA' THEN 1 ELSE 0 END;
+    DECLARE @DiaSemana  INT;
+
+    IF @Data IS NULL RETURN CAST(0 AS BIT);
+
+    SELECT @Util = CASE WHEN @Empresa = 1 THEN c.UTIL_EMPRESA ELSE c.UTIL_BANCO END
+    FROM SIS.Calendario c
+    WHERE c.DT = @Data;
+
+    IF @Util IS NOT NULL RETURN @Util;
+
+    -- Fora da faixa do calendário: calcula pela mesma regra
+    SET @DiaSemana = DATEDIFF(DAY, '19000107', @Data) % 7 + 1;   -- 1 = domingo
+    IF @DiaSemana = 1 RETURN CAST(0 AS BIT);
+    IF @DiaSemana = 7 AND (@Empresa = 0 OR SIS.fn_SIS_Parametro_SN('CALENDARIO_SABADO_EMPRESA') = 0) RETURN CAST(0 AS BIT);
+
+    IF EXISTS (SELECT 1
+               FROM SIS.fn_SIS_Feriado_Datas(YEAR(@Data), YEAR(@Data)) f
+               WHERE f.DT = @Data
+                 AND ((@Empresa = 1 AND f.EMPRESA_FECHA = 1) OR (@Empresa = 0 AND f.BANCO_FECHA = 1)))
+        RETURN CAST(0 AS BIT);
+
+    RETURN CAST(1 AS BIT);
+END;
+GO
+GO
+
+-- -----------------------------------------------------------------------------
+-- Arquivo: sql/objetos/SIS/SIS.fn_SIS_Dia_Util_Ajustar.sql
+-- -----------------------------------------------------------------------------
+/*******************************************************************************
+  Objeto      : [SIS].[fn_SIS_Dia_Util_Ajustar]
+  Autor       : Celso de Freitas
+  Refatorado  : Claude
+  Criação     : 05/12/2026
+  Descrição   : Data que cai em dia não útil vai para outro dia útil (P01).
+                @Regra: 'PROXIMO' (padrão; próximo dia útil), 'ANTERIOR' (dia
+                útil anterior) ou 'MANTER' (devolve a própria data). Data que
+                já é útil volta igual. @Calendario: 'BANCO' ou 'EMPRESA'
+                (ver SIS.fn_SIS_Dia_Util). Procura até 100 dias; data nula
+                volta nula (não há data segura para pôr no lugar).
+
+  Changelog:
+    v1.0 (05/12/2026) - Criação (P01a).
+
+  Homologação:
+    -- SELECT SIS.fn_SIS_Dia_Util_Ajustar('2026-12-25', 'BANCO', 'PROXIMO');   -- 2026-12-28
+*******************************************************************************/
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
+CREATE OR ALTER FUNCTION [SIS].[fn_SIS_Dia_Util_Ajustar] (@Data DATE, @Calendario VARCHAR(7), @Regra VARCHAR(8))
+RETURNS DATE
+AS
+BEGIN
+    DECLARE @Resultado DATE;
+    DECLARE @Empresa   BIT = CASE WHEN UPPER(ISNULL(@Calendario, 'BANCO')) = 'EMPRESA' THEN 1 ELSE 0 END;
+    DECLARE @Sentido   INT = CASE WHEN UPPER(ISNULL(@Regra, 'PROXIMO')) = 'ANTERIOR' THEN -1 ELSE 1 END;
+
+    IF @Data IS NULL OR UPPER(ISNULL(@Regra, 'PROXIMO')) = 'MANTER' RETURN @Data;
+    IF SIS.fn_SIS_Dia_Util(@Data, @Calendario) = 1 RETURN @Data;
+
+    WITH Digito AS (SELECT n FROM (VALUES (0), (1), (2), (3), (4), (5), (6), (7), (8), (9)) v (n)),
+    Num AS (SELECT a.n * 10 + b.n + 1 AS n FROM Digito a CROSS JOIN Digito b)
+    SELECT TOP 1 @Resultado = x.DT
+    FROM Num
+    CROSS APPLY (SELECT DATEADD(DAY, Num.n * @Sentido, @Data) AS DT) x
+    LEFT JOIN SIS.Calendario c ON c.DT = x.DT
+    WHERE CASE WHEN c.DT IS NULL THEN SIS.fn_SIS_Dia_Util(x.DT, @Calendario)
+               WHEN @Empresa = 1 THEN c.UTIL_EMPRESA
+               ELSE c.UTIL_BANCO END = 1
+    ORDER BY Num.n;
+
+    RETURN ISNULL(@Resultado, @Data);
+END;
+GO
+GO
+
+-- -----------------------------------------------------------------------------
+-- Arquivo: sql/objetos/SIS/SIS.fn_SIS_Dia_Util_Somar.sql
+-- -----------------------------------------------------------------------------
+/*******************************************************************************
+  Objeto      : [SIS].[fn_SIS_Dia_Util_Somar]
+  Autor       : Celso de Freitas
+  Refatorado  : Claude
+  Criação     : 05/12/2026
+  Descrição   : Soma (ou subtrai, com @Dias negativo) dias ÚTEIS a uma data
+                (P01): @Dias = 1 devolve o próximo dia útil depois da data;
+                -1, o dia útil anterior; 0, a própria data. Ex.: "boleto
+                pago, crédito em 2 dias úteis". @Calendario: 'BANCO' ou
+                'EMPRESA'. Limite de 3.000 dias úteis; data nula volta nula.
+
+  Changelog:
+    v1.0 (05/12/2026) - Criação (P01a).
+
+  Homologação:
+    -- SELECT SIS.fn_SIS_Dia_Util_Somar('2026-12-24', 1, 'BANCO');   -- 2026-12-28
+*******************************************************************************/
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
+CREATE OR ALTER FUNCTION [SIS].[fn_SIS_Dia_Util_Somar] (@Data DATE, @Dias INT, @Calendario VARCHAR(7))
+RETURNS DATE
+AS
+BEGIN
+    DECLARE @Resultado DATE;
+    DECLARE @Empresa   BIT = CASE WHEN UPPER(ISNULL(@Calendario, 'BANCO')) = 'EMPRESA' THEN 1 ELSE 0 END;
+    DECLARE @Qtd       INT = ABS(ISNULL(@Dias, 0));
+    DECLARE @Sentido   INT = CASE WHEN ISNULL(@Dias, 0) < 0 THEN -1 ELSE 1 END;
+
+    IF @Data IS NULL OR @Qtd = 0 RETURN @Data;
+    IF @Qtd > 3000 SET @Qtd = 3000;
+
+    WITH Digito AS (SELECT n FROM (VALUES (0), (1), (2), (3), (4), (5), (6), (7), (8), (9)) v (n)),
+    Num AS (
+        SELECT a.n * 1000 + b.n * 100 + c.n * 10 + d.n + 1 AS n
+        FROM Digito a CROSS JOIN Digito b CROSS JOIN Digito c CROSS JOIN Digito d
+        WHERE a.n * 1000 + b.n * 100 + c.n * 10 + d.n + 1 <= @Qtd * 2 + 60
+    ),
+    Util AS (
+        SELECT x.DT, ROW_NUMBER() OVER (ORDER BY Num.n) AS ORDEM
+        FROM Num
+        CROSS APPLY (SELECT DATEADD(DAY, Num.n * @Sentido, @Data) AS DT) x
+        LEFT JOIN SIS.Calendario c ON c.DT = x.DT
+        WHERE CASE WHEN c.DT IS NULL THEN SIS.fn_SIS_Dia_Util(x.DT, @Calendario)
+                   WHEN @Empresa = 1 THEN c.UTIL_EMPRESA
+                   ELSE c.UTIL_BANCO END = 1
+    )
+    SELECT @Resultado = u.DT
+    FROM Util u
+    WHERE u.ORDEM = @Qtd;
+
+    RETURN ISNULL(@Resultado, @Data);
+END;
+GO
+GO
+
+-- -----------------------------------------------------------------------------
+-- Arquivo: sql/objetos/FIN/FIN.fn_FIN_Vencimento_Ajustar.sql
+-- -----------------------------------------------------------------------------
+/*******************************************************************************
+  Objeto      : [FIN].[fn_FIN_Vencimento_Ajustar]
+  Autor       : Celso de Freitas
+  Refatorado  : Claude
+  Criação     : 05/12/2026
+  Descrição   : Vencimento que cai em dia sem expediente bancário (P01):
+                aplica a regra do parâmetro FIN_VENC_NAO_UTIL_PAGAR (@Tipo
+                'P') ou FIN_VENC_NAO_UTIL_RECEBER (@Tipo 'R'): PROXIMO
+                (padrão aprovado pelo Celso em 05/12/2026), ANTERIOR ou
+                MANTER, sempre pelo calendário BANCO. Usada pelas
+                ocorrências mensais (P02), parcelas de venda e boletos.
+
+  Changelog:
+    v1.0 (05/12/2026) - Criação (P01a).
+
+  Homologação:
+    -- SELECT FIN.fn_FIN_Vencimento_Ajustar('2026-11-15', 'P');   -- 2026-11-16
+*******************************************************************************/
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
+CREATE OR ALTER FUNCTION [FIN].[fn_FIN_Vencimento_Ajustar] (@Data DATE, @Tipo CHAR(1))
+RETURNS DATE
+AS
+BEGIN
+    DECLARE @Regra VARCHAR(8) = UPPER(LTRIM(RTRIM(CAST(ISNULL(SIS.fn_SIS_Parametro(
+                                    CASE WHEN @Tipo = 'P' THEN 'FIN_VENC_NAO_UTIL_PAGAR' ELSE 'FIN_VENC_NAO_UTIL_RECEBER' END), N'') AS VARCHAR(8)))));
+
+    IF @Regra NOT IN ('PROXIMO', 'ANTERIOR', 'MANTER') SET @Regra = 'PROXIMO';
+
+    RETURN SIS.fn_SIS_Dia_Util_Ajustar(@Data, 'BANCO', @Regra);
+END;
+GO
+GO
+
+-- -----------------------------------------------------------------------------
+-- Arquivo: sql/objetos/FIN/FIN.fn_FIN_Ocorrencia_Serie.sql
+-- -----------------------------------------------------------------------------
+/*******************************************************************************
+  Objeto      : [FIN].[fn_FIN_Ocorrencia_Serie]
+  Autor       : Celso de Freitas
+  Refatorado  : Claude
+  Criação     : 05/12/2026
+  Descrição   : FONTE ÚNICA da regra de repetição das ocorrências mensais (P02):
+                recebe a regra (sem ler tabela) e devolve as competências entre
+                @De e @Ate (normalizadas para o dia 1º), pela frequência contada
+                de @CompetenciaInicio, respeitando @CompetenciaFim e @QtdVezes:
+                  NUMERO             = vez da série (1, 2, 3...);
+                  DT_VENCIMENTO_BASE = @DiaVencimento no mês da competência +
+                                       @MesesVencimento (mês curto = último dia);
+                  DT_VENCIMENTO      = ajustada ao dia útil (@AjusteDiaUtil;
+                                       PARAMETRO = FIN.fn_FIN_Vencimento_Ajustar).
+                Usada por FIN.fn_FIN_Ocorrencia_Datas (ocorrências gravadas) e
+                pela prévia da ficha ainda não gravada. Até 9.999 meses.
+
+  Changelog:
+    v1.0 (05/12/2026) - Criação (P02a).
+    v1.1 (05/12/2026) - P02d: grade de meses do tamanho exato (TOP); antes gerava
+                        10.000 números para cada ocorrência (lista de 135
+                        levava ~9 s).
+    v1.2 (06/12/2026) - P02e2 (projeção na agenda, muitas linhas): o ajuste do dia
+                        útil lê direto o SIS.Calendario quando a data está no
+                        calendário pronto (dia útil = fica; senão o próximo ou o
+                        anterior dia útil do calendário) e só chama
+                        SIS.fn_SIS_Dia_Util_Ajustar fora dele; a regra PARAMETRO
+                        é lida uma vez (FIN_VENC_NAO_UTIL_PAGAR/_RECEBER). Mesmo
+                        resultado da função, sem uma chamada por linha.
+
+  Homologação:
+    -- SELECT * FROM FIN.fn_FIN_Ocorrencia_Serie('P', 'MENSAL', 31, 0, 'PARAMETRO', '2026-01-01', NULL, 12, '2026-01-01', '2026-12-01');
+*******************************************************************************/
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
+CREATE OR ALTER FUNCTION [FIN].[fn_FIN_Ocorrencia_Serie]
+(
+    @Tipo               CHAR(1),
+    @Frequencia         VARCHAR(10),
+    @DiaVencimento      TINYINT,
+    @MesesVencimento    TINYINT,
+    @AjusteDiaUtil      VARCHAR(9),
+    @CompetenciaInicio  DATE,
+    @CompetenciaFim     DATE,
+    @QtdVezes           SMALLINT,
+    @De                 DATE,
+    @Ate                DATE
+)
+RETURNS TABLE
+AS
+RETURN
+(
+    WITH Regra AS (
+        SELECT CASE @Frequencia WHEN 'BIMESTRAL' THEN 2 WHEN 'TRIMESTRAL' THEN 3 WHEN 'SEMESTRAL' THEN 6 WHEN 'ANUAL' THEN 12 ELSE 1 END AS PASSO,
+               DATEADD(DAY, 1 - DAY(@CompetenciaInicio), @CompetenciaInicio)                                              AS INICIO,
+               DATEADD(DAY, 1 - DAY(ISNULL(@De, @CompetenciaInicio)), ISNULL(@De, @CompetenciaInicio))                   AS DE,
+               DATEADD(DAY, 1 - DAY(ISNULL(@Ate, @CompetenciaInicio)), ISNULL(@Ate, @CompetenciaInicio))                 AS ATE,
+               CASE WHEN @DiaVencimento BETWEEN 1 AND 31 THEN @DiaVencimento ELSE 1 END                                   AS DIA,
+               CASE WHEN @MesesVencimento BETWEEN 0 AND 12 THEN @MesesVencimento ELSE 0 END                               AS MESES,
+               CASE WHEN @AjusteDiaUtil IN ('PROXIMO', 'ANTERIOR', 'MANTER') THEN @AjusteDiaUtil ELSE 'PARAMETRO' END     AS AJUSTE,
+               CAST(CASE WHEN @AjusteDiaUtil IN ('PROXIMO', 'ANTERIOR', 'MANTER') THEN @AjusteDiaUtil
+                         ELSE ISNULL((SELECT CASE WHEN UPPER(LTRIM(RTRIM(p.VALOR))) IN (N'PROXIMO', N'ANTERIOR', N'MANTER') THEN UPPER(LTRIM(RTRIM(p.VALOR))) END
+                                      FROM SIS.Parametro p WITH (NOLOCK)
+                                      WHERE p.CHAVE = CASE WHEN @Tipo = 'P' THEN 'FIN_VENC_NAO_UTIL_PAGAR' ELSE 'FIN_VENC_NAO_UTIL_RECEBER' END), N'PROXIMO')
+                    END AS VARCHAR(8))                                                                                AS REGRA
+    ),
+    Faixa AS (
+        SELECT r.*,
+               CASE WHEN DATEDIFF(MONTH, r.INICIO, r.DE) > 0 THEN DATEDIFF(MONTH, r.INICIO, r.DE) ELSE 0 END AS K_INI,
+               DATEDIFF(MONTH, r.INICIO, r.ATE) AS K_FIM
+        FROM Regra r
+        WHERE r.INICIO IS NOT NULL
+    ),
+    -- grade do tamanho exato (só os meses da faixa pedida; até 9.999)
+    Digito AS (SELECT n FROM (VALUES (0), (1), (2), (3), (4), (5), (6), (7), (8), (9)) v (n)),
+    Num AS (
+        SELECT TOP (CASE WHEN (SELECT f.K_FIM - f.K_INI + 1 FROM Faixa f) BETWEEN 1 AND 10000
+                         THEN (SELECT f.K_FIM - f.K_INI + 1 FROM Faixa f) ELSE 0 END)
+               CAST(ROW_NUMBER() OVER (ORDER BY (SELECT NULL)) - 1 AS INT) AS n
+        FROM Digito a CROSS JOIN Digito b CROSS JOIN Digito c CROSS JOIN Digito d
+    ),
+    Serie AS (
+        SELECT f.*, DATEADD(MONTH, f.K_INI + Num.n, f.INICIO) AS COMPETENCIA, CAST((f.K_INI + Num.n) / f.PASSO + 1 AS INT) AS NUMERO
+        FROM Faixa f
+        CROSS JOIN Num
+        WHERE (f.K_INI + Num.n) % f.PASSO = 0
+    )
+    SELECT s.COMPETENCIA,
+           s.NUMERO,
+           v.DT_VENCIMENTO_BASE,
+           CASE WHEN s.REGRA = 'MANTER'  THEN v.DT_VENCIMENTO_BASE
+                WHEN c.DT IS NULL         THEN SIS.fn_SIS_Dia_Util_Ajustar(v.DT_VENCIMENTO_BASE, 'BANCO', s.REGRA)   -- fora do calendário pronto
+                WHEN c.UTIL_BANCO = 1     THEN v.DT_VENCIMENTO_BASE
+                ELSE ISNULL(CASE WHEN s.REGRA = 'ANTERIOR'
+                                 THEN (SELECT MAX(c2.DT) FROM SIS.Calendario c2 WITH (NOLOCK)
+                                       WHERE c2.DT < v.DT_VENCIMENTO_BASE AND c2.DT >= DATEADD(DAY, -100, v.DT_VENCIMENTO_BASE) AND c2.UTIL_BANCO = 1)
+                                 ELSE (SELECT MIN(c2.DT) FROM SIS.Calendario c2 WITH (NOLOCK)
+                                       WHERE c2.DT > v.DT_VENCIMENTO_BASE AND c2.DT <= DATEADD(DAY, 100, v.DT_VENCIMENTO_BASE) AND c2.UTIL_BANCO = 1) END,
+                            SIS.fn_SIS_Dia_Util_Ajustar(v.DT_VENCIMENTO_BASE, 'BANCO', s.REGRA))
+           END AS DT_VENCIMENTO
+    FROM Serie s
+    CROSS APPLY (SELECT DATEADD(MONTH, s.MESES, s.COMPETENCIA) AS MES_VENC) m
+    CROSS APPLY (SELECT DATEFROMPARTS(YEAR(m.MES_VENC), MONTH(m.MES_VENC),
+                        CASE WHEN s.DIA > DAY(EOMONTH(m.MES_VENC)) THEN DAY(EOMONTH(m.MES_VENC)) ELSE s.DIA END) AS DT_VENCIMENTO_BASE) v
+    LEFT JOIN SIS.Calendario c WITH (NOLOCK) ON c.DT = v.DT_VENCIMENTO_BASE
+    WHERE s.COMPETENCIA >= s.DE
+      AND (@CompetenciaFim IS NULL OR s.COMPETENCIA <= @CompetenciaFim)
+      AND (@QtdVezes IS NULL OR s.NUMERO <= @QtdVezes)
+);
+GO
+GO
+
+-- -----------------------------------------------------------------------------
+-- Arquivo: sql/objetos/FIN/FIN.fn_FIN_Ocorrencia_Datas.sql
+-- -----------------------------------------------------------------------------
+/*******************************************************************************
+  Objeto      : [FIN].[fn_FIN_Ocorrencia_Datas]
+  Autor       : Celso de Freitas
+  Refatorado  : Claude
+  Criação     : 05/12/2026
+  Descrição   : Datas das ocorrências mensais GRAVADAS (P02): para cada
+                ocorrência (qualquer situação), as competências entre @De e
+                @Ate pela regra dela (fonte única FIN.fn_FIN_Ocorrencia_Serie),
+                com VALOR, TIPO, SITUACAO e:
+                  PAUSADA = 1 se a ocorrência está pausada nessa competência;
+                  GERADA  = 1 se a competência já foi gerada: geração
+                            ATIVA em FIN.Ocorrencia_Geracao ou mês até
+                            COMPETENCIA_ACCESS_ATE (gerado pelo Access).
+                Usada pela lista e prévia (P02a), pela geração (P02b) e pela
+                projeção na agenda (P02e).
+
+  Changelog:
+    v1.0 (05/12/2026) - Criação (P02a).
+    v1.1 (05/12/2026) - P02b: GERADA pela FIN.Ocorrencia_Geracao (um mês desfeito
+                        volta a poder ser gerado) e pelo mês do Access.
+
+  Homologação:
+    -- SELECT * FROM FIN.fn_FIN_Ocorrencia_Datas('2026-12-01', '2027-12-01') ORDER BY ID_OCORRENCIA, COMPETENCIA;
+*******************************************************************************/
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
+CREATE OR ALTER FUNCTION [FIN].[fn_FIN_Ocorrencia_Datas] (@De DATE, @Ate DATE)
+RETURNS TABLE
+AS
+RETURN
+(
+    SELECT o.ID_OCORRENCIA,
+           s.COMPETENCIA,
+           s.NUMERO,
+           s.DT_VENCIMENTO_BASE,
+           s.DT_VENCIMENTO,
+           o.TIPO,
+           o.VALOR,
+           o.SITUACAO,
+           CAST(CASE WHEN o.SITUACAO = 'PAUSADA' AND (o.PAUSADA_ATE IS NULL OR s.COMPETENCIA < o.PAUSADA_ATE) THEN 1 ELSE 0 END AS BIT) AS PAUSADA,
+           CAST(CASE WHEN (o.COMPETENCIA_ACCESS_ATE IS NOT NULL AND s.COMPETENCIA <= o.COMPETENCIA_ACCESS_ATE)
+                       OR EXISTS (SELECT 1 FROM FIN.Ocorrencia_Geracao g
+                                  WHERE g.ID_OCORRENCIA = o.ID_OCORRENCIA AND g.COMPETENCIA = s.COMPETENCIA AND g.SITUACAO = 'ATIVA')
+                     THEN 1 ELSE 0 END AS BIT)                                                                                AS GERADA
+    FROM FIN.Ocorrencia o
+    CROSS APPLY FIN.fn_FIN_Ocorrencia_Serie(o.TIPO, o.FREQUENCIA, o.DIA_VENCIMENTO, o.MESES_VENCIMENTO, o.AJUSTE_DIA_UTIL,
+                                            o.COMPETENCIA_INICIO, o.COMPETENCIA_FIM, o.QTD_VEZES, @De, @Ate) s
+);
+GO
+GO
+
+-- -----------------------------------------------------------------------------
 -- Arquivo: sql/objetos/FIN/FIN.fn_FIN_Agenda_Base.sql
 -- -----------------------------------------------------------------------------
 /*******************************************************************************
@@ -6899,8 +8148,20 @@ GO
                 VALOR_D / VALOR_C: o valor da agenda no lado certo (o outro
                 fica 0). ABERTO_D / ABERTO_C: só o que está em aberto (base do
                 saldo previsto acumulado).
+                PROJEÇÃO (P02e2, @Projecao = 1): os meses das ocorrências
+                mensais ainda não gerados entram como linhas PROJECAO = 1
+                (ID_PARCELA e ID_LANCAMENTO nulos, ID_OCORRENCIA e COMPETENCIA
+                preenchidos, SITUACAO 'PROJECAO'), calculadas na hora pela
+                fonte única FIN.fn_FIN_Ocorrencia_Datas (nada é gravado):
+                só ocorrências não encerradas, mês não pausado, não gerado e
+                não lançado no Access, competência a partir do mês atual e
+                vencimento a partir de hoje (projeção nunca fica "em atraso").
+                O valor projetado conta como em aberto (entra no saldo
+                previsto). O mês gerado sai da projeção e entra pela parcela.
   Changelog:
     v1.0 (27/11/2026) - Criação (etapa 04h1).
+    v1.1 (06/12/2026) - P02e2: @Projecao e as linhas projetadas das ocorrências
+                        mensais (colunas PROJECAO, ID_OCORRENCIA, COMPETENCIA).
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -6913,7 +8174,8 @@ CREATE OR ALTER FUNCTION [FIN].[fn_FIN_Agenda_Base]
     @VerPagar   BIT,
     @VerReceber BIT,
     @Realizado  BIT,
-    @IdEmpresa  INT
+    @IdEmpresa  INT,
+    @Projecao   BIT
 )
 RETURNS TABLE
 AS
@@ -6924,10 +8186,12 @@ RETURN
            CAST(CASE WHEN x.TIPO = 'P' THEN x.ABERTO + x.REALIZADO ELSE 0 END AS DECIMAL(18,2)) AS VALOR_D,
            CAST(CASE WHEN x.TIPO = 'R' THEN x.ABERTO + x.REALIZADO ELSE 0 END AS DECIMAL(18,2)) AS VALOR_C,
            CAST(CASE WHEN x.TIPO = 'P' THEN x.ABERTO ELSE 0 END AS DECIMAL(18,2))            AS ABERTO_D,
-           CAST(CASE WHEN x.TIPO = 'R' THEN x.ABERTO ELSE 0 END AS DECIMAL(18,2))            AS ABERTO_C
+           CAST(CASE WHEN x.TIPO = 'R' THEN x.ABERTO ELSE 0 END AS DECIMAL(18,2))            AS ABERTO_C,
+           x.PROJECAO, x.ID_OCORRENCIA, x.COMPETENCIA
     FROM (SELECT p.ID_PARCELA, p.ID_LANCAMENTO, l.TIPO, p.DT_VENCIMENTO, p.SITUACAO, l.PREVISAO, l.ID_EMPRESA, p.VALOR,
                  CAST(CASE WHEN p.SITUACAO IN ('ABERTA', 'PARCIAL') THEN ISNULL(p.SALDO, 0) ELSE 0 END AS DECIMAL(18,2)) AS ABERTO,
-                 CAST(CASE WHEN ISNULL(@Realizado, 0) = 1 THEN ISNULL(p.VALOR_BAIXADO, 0) ELSE 0 END AS DECIMAL(18,2)) AS REALIZADO
+                 CAST(CASE WHEN ISNULL(@Realizado, 0) = 1 THEN ISNULL(p.VALOR_BAIXADO, 0) ELSE 0 END AS DECIMAL(18,2)) AS REALIZADO,
+                 CAST(0 AS BIT) AS PROJECAO, CAST(NULL AS INT) AS ID_OCORRENCIA, CAST(NULL AS DATE) AS COMPETENCIA
           FROM FIN.Parcela p WITH (NOLOCK)
           INNER JOIN FIN.Lancamento l WITH (NOLOCK) ON l.ID_LANCAMENTO = p.ID_LANCAMENTO
           WHERE p.DT_VENCIMENTO >= @De
@@ -6936,7 +8200,32 @@ RETURN
             AND l.DT_EXCLUSAO IS NULL
             AND l.SITUACAO = 'ATIVO'
             AND ((l.TIPO = 'P' AND ISNULL(@VerPagar, 0) = 1) OR (l.TIPO = 'R' AND ISNULL(@VerReceber, 0) = 1))
-            AND (@IdEmpresa IS NULL OR l.ID_EMPRESA = @IdEmpresa)) x
+            AND (@IdEmpresa IS NULL OR l.ID_EMPRESA = @IdEmpresa)
+
+          UNION ALL
+
+          -- Projeção das ocorrências mensais (P02e2): calculada na hora, nada gravado
+          SELECT CAST(NULL AS BIGINT), CAST(NULL AS BIGINT), d.TIPO, d.DT_VENCIMENTO, CAST('PROJECAO' AS VARCHAR(10)), CAST(0 AS BIT), o.ID_EMPRESA,
+                 CAST(d.VALOR AS DECIMAL(18,2)), CAST(d.VALOR AS DECIMAL(18,2)), CAST(0 AS DECIMAL(18,2)),
+                 CAST(1 AS BIT), d.ID_OCORRENCIA, d.COMPETENCIA
+          FROM (SELECT CAST(SYSDATETIME() AS DATE) AS HOJE,
+                       DATEFROMPARTS(YEAR(SYSDATETIME()), MONTH(SYSDATETIME()), 1) AS MES_ATUAL) h
+          CROSS APPLY FIN.fn_FIN_Ocorrencia_Datas(
+                          -- o vencimento pode cair até 12 meses depois da competência (MESES_VENCIMENTO)
+                          CASE WHEN DATEADD(MONTH, -13, @De) > h.MES_ATUAL THEN DATEADD(MONTH, -13, @De) ELSE h.MES_ATUAL END,
+                          @Ate) d
+          INNER JOIN FIN.Ocorrencia o WITH (NOLOCK) ON o.ID_OCORRENCIA = d.ID_OCORRENCIA
+          WHERE ISNULL(@Projecao, 0) = 1
+            AND @Ate >= h.HOJE
+            AND d.GERADA = 0
+            AND d.PAUSADA = 0
+            AND o.SITUACAO <> 'ENCERRADA'
+            AND d.COMPETENCIA >= h.MES_ATUAL
+            AND d.DT_VENCIMENTO >= @De
+            AND d.DT_VENCIMENTO <= @Ate
+            AND d.DT_VENCIMENTO >= h.HOJE
+            AND ((d.TIPO = 'P' AND ISNULL(@VerPagar, 0) = 1) OR (d.TIPO = 'R' AND ISNULL(@VerReceber, 0) = 1))
+            AND (@IdEmpresa IS NULL OR o.ID_EMPRESA = @IdEmpresa)) x
     WHERE x.ABERTO + x.REALIZADO <> 0;
 GO
 GO
@@ -7361,6 +8650,370 @@ RETURN
       AND k.CHAVE <> N''
     ORDER BY CASE r.CONDICAO WHEN 'IGUAL' THEN 0 ELSE 1 END, CASE WHEN r.ID_CONTA IS NULL THEN 1 ELSE 0 END,
              LEN(r.TEXTO) DESC, r.QTD_USOS DESC, r.ID_REGRA DESC;
+GO
+GO
+
+-- -----------------------------------------------------------------------------
+-- Arquivo: sql/objetos/CAD/CAD.fn_CAD_Indice_Numero.sql
+-- -----------------------------------------------------------------------------
+/*******************************************************************************
+  Objeto      : [CAD].[fn_CAD_Indice_Numero]
+  Autor       : Celso de Freitas
+  Refatorado  : Claude
+  Criação     : 06/12/2026
+  Descrição   : Número-índice de um índice (código, ex.: 'INCC-M') num mês
+                (qualquer dia do mês serve). NULL se o mês não estiver
+                cadastrado (P33a1).
+  Changelog:
+    v1.0 (06/12/2026) - Criação (P33a1).
+  Homologação:
+    -- SELECT CAD.fn_CAD_Indice_Numero('INCC-M', '2026-11-01');
+*******************************************************************************/
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
+CREATE OR ALTER FUNCTION [CAD].[fn_CAD_Indice_Numero] (@Codigo VARCHAR(20), @Mes DATE)
+RETURNS DECIMAL(18,6)
+AS
+BEGIN
+    RETURN (SELECT v.NUMERO_INDICE
+            FROM CAD.Indice i
+            INNER JOIN CAD.Indice_Valor v ON v.ID_INDICE = i.ID_INDICE
+            WHERE i.CODIGO = @Codigo
+              AND v.MES = DATEFROMPARTS(YEAR(@Mes), MONTH(@Mes), 1));
+END;
+GO
+GO
+
+-- -----------------------------------------------------------------------------
+-- Arquivo: sql/objetos/FIN/FIN.fn_FIN_Tipo_Parcela_Nome.sql
+-- -----------------------------------------------------------------------------
+/*******************************************************************************
+  Objeto      : [FIN].[fn_FIN_Tipo_Parcela_Nome]
+  Autor       : Celso de Freitas
+  Refatorado  : Claude
+  Criação     : 06/12/2026
+  Descrição   : Nome do tipo de parcela de venda para a planilha (P33a2):
+                @Modo 'ACCESS' = como veio do Access; 'ARRUMADO' = nome padrão
+                (Mensal, Semestral, Anual, Chaves, Aporte, Entrada, Reserva,
+                Sinal), mantendo o número quando houver ("Mensal 2"). O modo
+                vem do parâmetro FIN_REAJUSTE_TIPO_PARCELA (pergunta 10 do
+                questionário P33a).
+  Changelog:
+    v1.0 (06/12/2026) - Criação (P33a2).
+  Homologação:
+    -- SELECT FIN.fn_FIN_Tipo_Parcela_Nome(N'Semestral4', 'ARRUMADO'), FIN.fn_FIN_Tipo_Parcela_Nome(N'Aual', 'ARRUMADO');
+*******************************************************************************/
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
+CREATE OR ALTER FUNCTION [FIN].[fn_FIN_Tipo_Parcela_Nome] (@Tipo NVARCHAR(30), @Modo VARCHAR(10))
+RETURNS NVARCHAR(30)
+AS
+BEGIN
+    DECLARE @t NVARCHAR(30) = LTRIM(RTRIM(ISNULL(@Tipo, N'')));
+    IF ISNULL(@Modo, 'ACCESS') <> 'ARRUMADO' OR @t = N'' RETURN @t;
+
+    DECLARE @Num NVARCHAR(5) = N'';
+    DECLARE @i INT = LEN(@t);
+    WHILE @i > 0 AND SUBSTRING(@t, @i, 1) LIKE N'[0-9]' SET @i -= 1;
+    IF @i < LEN(@t) SELECT @Num = SUBSTRING(@t, @i + 1, 5), @t = RTRIM(LEFT(@t, @i));
+
+    SET @t = CASE
+                 WHEN @t LIKE N'Mensa%'     THEN N'Mensal'
+                 WHEN @t LIKE N'Semest%'    THEN N'Semestral'
+                 WHEN @t LIKE N'A%ual%' OR @t LIKE N'Anua%' THEN N'Anual'
+                 WHEN @t LIKE N'Chave%'     THEN N'Chaves'
+                 WHEN @t LIKE N'Aporte%'    THEN N'Aporte'
+                 WHEN @t LIKE N'Entrada%'   THEN N'Entrada'
+                 WHEN @t LIKE N'Reserva%'   THEN N'Reserva'
+                 WHEN @t LIKE N'Sinal%'     THEN N'Sinal'
+                 WHEN @t LIKE N'Bimest%'    THEN N'Bimestral'
+                 WHEN @t LIKE N'Trimest%'   THEN N'Trimestral'
+                 ELSE UPPER(LEFT(@t, 1)) + LOWER(SUBSTRING(@t, 2, 30)) END;
+    RETURN LEFT(@t + CASE WHEN @Num <> N'' THEN N' ' + @Num ELSE N'' END, 30);
+END;
+GO
+GO
+
+-- -----------------------------------------------------------------------------
+-- Arquivo: sql/objetos/FIN/FIN.fn_FIN_Livro_Regras.sql
+-- -----------------------------------------------------------------------------
+/*******************************************************************************
+  Objeto      : [FIN].[fn_FIN_Livro_Regras]
+  Autor       : Celso de Freitas
+  Refatorado  : Claude
+  Criação     : 06/12/2026
+  Descrição   : Regras do livro caixa contábil lidas dos parâmetros (fonte
+                única para o listar, o resumo e as entregas, P33b): MODO
+                (FIN_LIVRO_MODO; @Modo informado tem prioridade),
+                CAIXA_CONTABIL (FIN_LIVRO_CAIXA_CONTABIL), SO_CENTRO_CONTABIL e
+                INCLUI_SO_CONTABIL (S/N). Modo fora de INTEGRADOS/REAL volta
+                como veio, para quem chama recusar.
+  Changelog:
+    v1.0 (06/12/2026) - Criação (P33b2).
+*******************************************************************************/
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
+CREATE OR ALTER FUNCTION [FIN].[fn_FIN_Livro_Regras] (@Modo VARCHAR(10))
+RETURNS TABLE
+AS
+RETURN
+    SELECT CAST(UPPER(ISNULL(NULLIF(LTRIM(RTRIM(@Modo)), ''), ISNULL(NULLIF(LTRIM(RTRIM(SIS.fn_SIS_Parametro('FIN_LIVRO_MODO'))), N''), N'INTEGRADOS'))) AS VARCHAR(10)) AS MODO,
+           CAST(ISNULL(SIS.fn_SIS_Parametro('FIN_LIVRO_CAIXA_CONTABIL'), N'Caixa contábil') AS NVARCHAR(60)) AS CAIXA_CONTABIL,
+           CAST(CASE WHEN UPPER(ISNULL(SIS.fn_SIS_Parametro('FIN_LIVRO_SO_CENTRO_CONTABIL'), N'S')) = N'N' THEN 0 ELSE 1 END AS BIT) AS SO_CENTRO_CONTABIL,
+           CAST(CASE WHEN UPPER(ISNULL(SIS.fn_SIS_Parametro('FIN_LIVRO_INCLUI_SO_CONTABIL'), N'S')) = N'N' THEN 0 ELSE 1 END AS BIT) AS INCLUI_SO_CONTABIL;
+GO
+GO
+
+-- -----------------------------------------------------------------------------
+-- Arquivo: sql/objetos/FIN/FIN.fn_FIN_Livro_Linhas.sql
+-- -----------------------------------------------------------------------------
+/*******************************************************************************
+  Objeto      : [FIN].[fn_FIN_Livro_Linhas]
+  Autor       : Celso de Freitas
+  Refatorado  : Claude
+  Criação     : 06/12/2026
+  Descrição   : Fonte única das linhas do livro caixa contábil (P33b), até
+                @DtAte (todo o histórico; quem chama separa saldo anterior e
+                período). VALOR positivo = entrada, negativo = saída.
+                @Modo (parâmetro FIN_LIVRO_MODO, escolha do Celso 06/12/2026):
+                  INTEGRADOS (padrão, como o "Extrato Movimento Contábil" do
+                    Access): baixas dos lançamentos COMPLETA (e SO_CONTABIL com
+                    @IncluiSoContabil = 1), da empresa DO LANÇAMENTO, só em
+                    centro contábil com @SoCentroContabil = 1 (sem centro =
+                    entra), em qualquer conta (as "só contábil" nem passam no
+                    banco); transferências só do lado das contas "Caixa
+                    contábil" (@CaixaContabil = descrição da conta: os antigos
+                    créditos e débitos soltos); tarifas bancárias.
+                  REAL: tudo o que passou nas contas da empresa (empresa DA
+                    CONTA): baixas que geraram movimento (detalhadas: o
+                    pagamento em lote vira uma linha por baixa), transferências
+                    (as duas pontas), tarifas e ajustes. Soma igual à do
+                    BANCO.Movimento (o saldo inicial da conta fica de fora).
+                CONTA_SALDO = 0: linha antes do início do saldo (REAL: antes do
+                DT_SALDO_INICIAL da conta; INTEGRADOS: antes da abertura em
+                FIN.Livro_Abertura da conta, senão da empresa): aparece como
+                histórico e não mexe no saldo.
+                ESTORNADO = 1: faz parte de um par de estorno (o original e o
+                inverso; o par soma zero).
+                ORDEM: desempate dentro do dia (baixa, depois movimento).
+  Changelog:
+    v1.0 (06/12/2026) - Criação (P33b1).
+
+  Homologação (LOCAL):
+    -- SELECT TOP 50 * FROM FIN.fn_FIN_Livro_Linhas(29, '2026-10-31', 'INTEGRADOS', N'Caixa contábil', 1, 1) ORDER BY DATA DESC;
+*******************************************************************************/
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
+CREATE OR ALTER FUNCTION [FIN].[fn_FIN_Livro_Linhas]
+(
+    @IdEmpresa         INT,
+    @DtAte             DATE,
+    @Modo              VARCHAR(10),
+    @CaixaContabil     NVARCHAR(60),
+    @SoCentroContabil  BIT,
+    @IncluiSoContabil  BIT
+)
+RETURNS TABLE
+AS
+RETURN
+    WITH Base AS
+    (
+        -- Baixas (os dois modos)
+        SELECT CASE WHEN @Modo = 'REAL' THEN k.ID_EMPRESA ELSE l.ID_EMPRESA END AS ID_EMPRESA,
+               b.ID_CONTA,
+               b.DT_PAGAMENTO                                               AS DATA,
+               CAST('BAIXA' AS VARCHAR(15))                                 AS ORIGEM,
+               b.ID_BAIXA, l.ID_LANCAMENTO, b.ID_PARCELA,
+               CAST(NULL AS BIGINT)                                         AS ID_TRANSFERENCIA,
+               b.ID_MOVIMENTO,
+               CAST(l.TIPO AS CHAR(1))                                      AS TIPO_LANCAMENTO,
+               l.ID_PESSOA, l.ID_PLANO_CONTA, l.ID_CENTRO_CUSTO,
+               CAST(ISNULL(NULLIF(l.DOCUMENTO, N''), ISNULL(m.DOCUMENTO, N'')) AS NVARCHAR(40)) AS DOCUMENTO,
+               CAST(ISNULL(l.HISTORICO, N'') AS NVARCHAR(400))              AS HISTORICO,
+               CAST(CASE WHEN l.TIPO = 'R' THEN b.VALOR_LIQUIDO ELSE -b.VALOR_LIQUIDO END AS DECIMAL(18,2)) AS VALOR,
+               CAST(CASE WHEN b.ID_BAIXA_ESTORNADA IS NOT NULL
+                           OR EXISTS (SELECT 1 FROM FIN.Baixa e WITH (NOLOCK) WHERE e.ID_BAIXA_ESTORNADA = b.ID_BAIXA)
+                         THEN 1 ELSE 0 END AS BIT)                          AS ESTORNADO,
+               CAST(l.INTEGRACAO AS VARCHAR(12))                            AS INTEGRACAO,
+               CAST(NULL AS INT)                                            AS ID_CONTA_OUTRA,
+               b.ID_LOTE,
+               CAST(1 AS TINYINT)                                           AS ORDEM,
+               b.ID_BAIXA                                                   AS ID_ORDEM
+        FROM FIN.Baixa b WITH (NOLOCK)
+        INNER JOIN FIN.Parcela p     WITH (NOLOCK) ON p.ID_PARCELA = b.ID_PARCELA
+        INNER JOIN FIN.Lancamento l  WITH (NOLOCK) ON l.ID_LANCAMENTO = p.ID_LANCAMENTO
+        INNER JOIN BANCO.Conta k     WITH (NOLOCK) ON k.ID_CONTA = b.ID_CONTA
+        LEFT  JOIN BANCO.Movimento m WITH (NOLOCK) ON m.ID_MOVIMENTO = b.ID_MOVIMENTO
+        LEFT  JOIN CAD.Centro_Custo cc WITH (NOLOCK) ON cc.ID_CENTRO_CUSTO = l.ID_CENTRO_CUSTO
+        WHERE b.DT_PAGAMENTO <= @DtAte
+          AND (   (@Modo = 'REAL' AND b.ID_MOVIMENTO IS NOT NULL AND (@IdEmpresa IS NULL OR k.ID_EMPRESA = @IdEmpresa))
+               OR (@Modo <> 'REAL'
+                   AND (@IdEmpresa IS NULL OR l.ID_EMPRESA = @IdEmpresa)
+                   AND (l.INTEGRACAO = 'COMPLETA' OR (l.INTEGRACAO = 'SO_CONTABIL' AND ISNULL(@IncluiSoContabil, 1) = 1))
+                   AND (ISNULL(@SoCentroContabil, 1) = 0 OR ISNULL(cc.CONTABIL, 1) = 1)))
+
+        UNION ALL
+
+        -- Movimentos que não são baixa
+        SELECT k.ID_EMPRESA, m.ID_CONTA, m.DT_MOVIMENTO,
+               CAST(m.TIPO AS VARCHAR(15)),
+               CAST(NULL AS BIGINT), CAST(NULL AS BIGINT), CAST(NULL AS BIGINT),
+               m.ID_TRANSFERENCIA, m.ID_MOVIMENTO,
+               CAST('' AS CHAR(1)),
+               CAST(NULL AS INT), CAST(NULL AS INT), CAST(NULL AS INT),
+               CAST(ISNULL(m.DOCUMENTO, N'') AS NVARCHAR(40)),
+               CAST(ISNULL(m.HISTORICO, N'') AS NVARCHAR(400)),
+               m.VALOR,
+               CAST(CASE WHEN m.SITUACAO = 'ESTORNADO' THEN 1 ELSE 0 END AS BIT),
+               CAST('' AS VARCHAR(12)),
+               CASE WHEN t.ID_CONTA_ORIGEM = m.ID_CONTA THEN t.ID_CONTA_DESTINO ELSE t.ID_CONTA_ORIGEM END,
+               m.ID_LOTE,
+               CAST(2 AS TINYINT),
+               m.ID_MOVIMENTO
+        FROM BANCO.Movimento m WITH (NOLOCK)
+        INNER JOIN BANCO.Conta k WITH (NOLOCK) ON k.ID_CONTA = m.ID_CONTA
+        LEFT  JOIN FIN.Transferencia t WITH (NOLOCK) ON t.ID_TRANSFERENCIA = m.ID_TRANSFERENCIA
+        WHERE m.DT_MOVIMENTO <= @DtAte
+          AND (@IdEmpresa IS NULL OR k.ID_EMPRESA = @IdEmpresa)
+          AND (   (@Modo = 'REAL' AND m.TIPO IN ('TRANSFERENCIA', 'TARIFA', 'AJUSTE'))
+               OR (@Modo <> 'REAL' AND (m.TIPO = 'TARIFA'
+                                        OR (m.TIPO = 'TRANSFERENCIA' AND k.DESCRICAO = ISNULL(@CaixaContabil, N'')))))
+    )
+    SELECT x.ID_EMPRESA, x.ID_CONTA, x.DATA, x.ORIGEM, x.ID_BAIXA, x.ID_LANCAMENTO, x.ID_PARCELA, x.ID_TRANSFERENCIA,
+           x.ID_MOVIMENTO, x.TIPO_LANCAMENTO, x.ID_PESSOA, x.ID_PLANO_CONTA, x.ID_CENTRO_CUSTO, x.DOCUMENTO, x.HISTORICO,
+           x.VALOR, x.ESTORNADO, x.INTEGRACAO, x.ID_CONTA_OUTRA, x.ID_LOTE, x.ORDEM, x.ID_ORDEM,
+           CAST(CASE WHEN @Modo = 'REAL'
+                     THEN CASE WHEN k.DT_SALDO_INICIAL IS NULL OR x.DATA >= k.DT_SALDO_INICIAL THEN 1 ELSE 0 END
+                     ELSE CASE WHEN ab.DT_ABERTURA IS NULL OR x.DATA >= ab.DT_ABERTURA THEN 1 ELSE 0 END
+                END AS BIT) AS CONTA_SALDO
+    FROM Base x
+    INNER JOIN BANCO.Conta k WITH (NOLOCK) ON k.ID_CONTA = x.ID_CONTA
+    OUTER APPLY (SELECT TOP 1 a.DT_ABERTURA
+                 FROM FIN.Livro_Abertura a WITH (NOLOCK)
+                 WHERE a.ID_EMPRESA = x.ID_EMPRESA AND (a.ID_CONTA = x.ID_CONTA OR a.ID_CONTA IS NULL)
+                 ORDER BY CASE WHEN a.ID_CONTA IS NULL THEN 1 ELSE 0 END) ab;
+GO
+GO
+
+-- -----------------------------------------------------------------------------
+-- Arquivo: sql/objetos/FIN/FIN.fn_FIN_Livro_Aberturas.sql
+-- -----------------------------------------------------------------------------
+/*******************************************************************************
+  Objeto      : [FIN].[fn_FIN_Livro_Aberturas]
+  Autor       : Celso de Freitas
+  Refatorado  : Claude
+  Criação     : 06/12/2026
+  Descrição   : Saldos de abertura do livro caixa contábil (P33b) até @DtAte,
+                no mesmo formato de conta/data/valor das linhas
+                (FIN.fn_FIN_Livro_Linhas): INTEGRADOS = FIN.Livro_Abertura
+                (ID_CONTA vazio = abertura da empresa); REAL = saldo inicial de
+                cada conta da empresa (BANCO.Conta, com data). Não é entrada nem
+                saída: só compõe o saldo.
+  Changelog:
+    v1.0 (06/12/2026) - Criação (P33b1).
+*******************************************************************************/
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
+CREATE OR ALTER FUNCTION [FIN].[fn_FIN_Livro_Aberturas]
+(
+    @IdEmpresa  INT,
+    @DtAte      DATE,
+    @Modo       VARCHAR(10)
+)
+RETURNS TABLE
+AS
+RETURN
+    SELECT a.ID_EMPRESA, a.ID_CONTA, a.DT_ABERTURA AS DATA, a.VALOR,
+           CAST(CASE WHEN a.ORIGEM = 'MIGRACAO' THEN N'Saldo de abertura (migração)' ELSE N'Saldo de abertura' END
+                + CASE WHEN a.OBSERVACAO <> N'' THEN N' - ' + a.OBSERVACAO ELSE N'' END AS NVARCHAR(400)) AS HISTORICO
+    FROM FIN.Livro_Abertura a WITH (NOLOCK)
+    WHERE @Modo <> 'REAL'
+      AND a.DT_ABERTURA <= @DtAte
+      AND (@IdEmpresa IS NULL OR a.ID_EMPRESA = @IdEmpresa)
+    UNION ALL
+    SELECT k.ID_EMPRESA, k.ID_CONTA, k.DT_SALDO_INICIAL, k.SALDO_INICIAL, CAST(N'Saldo inicial da conta' AS NVARCHAR(400))
+    FROM BANCO.Conta k WITH (NOLOCK)
+    WHERE @Modo = 'REAL'
+      AND k.DT_SALDO_INICIAL IS NOT NULL
+      AND k.DT_SALDO_INICIAL <= @DtAte
+      AND (@IdEmpresa IS NULL OR k.ID_EMPRESA = @IdEmpresa);
+GO
+GO
+
+-- -----------------------------------------------------------------------------
+-- Arquivo: sql/objetos/FIN/FIN.fn_FIN_Livro_Assinatura.sql
+-- -----------------------------------------------------------------------------
+/*******************************************************************************
+  Objeto      : [FIN].[fn_FIN_Livro_Assinatura]
+  Autor       : Celso de Freitas
+  Refatorado  : Claude
+  Criação     : 06/12/2026
+  Descrição   : "Impressão digital" do livro caixa contábil de um período
+                (P33b2): SHA-256 do saldo anterior e de cada linha do período
+                (origem, registro, conta, data, valor, plano, parceiro,
+                documento e histórico), mais os totais (QTD_LINHAS, ENTRADAS,
+                SAIDAS, SALDO_FINAL). Mesmas linhas do livro
+                (FIN.fn_FIN_Livro_Linhas + aberturas). Usada para gravar a
+                entrega e para saber se ela ficou desatualizada: qualquer
+                mudança que altere o que foi entregue (inclusive o saldo
+                anterior) muda a assinatura.
+  Changelog:
+    v1.0 (06/12/2026) - Criação (P33b2).
+*******************************************************************************/
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
+CREATE OR ALTER FUNCTION [FIN].[fn_FIN_Livro_Assinatura]
+(
+    @IdEmpresa         INT,
+    @DtDe              DATE,
+    @DtAte             DATE,
+    @Modo              VARCHAR(10),
+    @CaixaContabil     NVARCHAR(60),
+    @SoCentroContabil  BIT,
+    @IncluiSoContabil  BIT
+)
+RETURNS TABLE
+AS
+RETURN
+    WITH L AS
+    (
+        SELECT f.ID_EMPRESA, f.ID_CONTA, f.DATA, f.ORIGEM, f.ID_ORDEM, f.VALOR, f.CONTA_SALDO, f.ID_PLANO_CONTA, f.ID_PESSOA, f.DOCUMENTO, f.HISTORICO
+        FROM FIN.fn_FIN_Livro_Linhas(@IdEmpresa, @DtAte, @Modo, @CaixaContabil, @SoCentroContabil, @IncluiSoContabil) f
+        UNION ALL
+        SELECT a.ID_EMPRESA, a.ID_CONTA, a.DATA, 'ABERTURA', 0, a.VALOR, CAST(1 AS BIT), NULL, NULL, N'', a.HISTORICO
+        FROM FIN.fn_FIN_Livro_Aberturas(@IdEmpresa, @DtAte, @Modo) a
+    ),
+    T AS
+    (
+        SELECT CAST(SUM(CASE WHEN l.CONTA_SALDO = 1 AND l.DATA < @DtDe THEN l.VALOR ELSE 0 END) AS DECIMAL(18,2)) AS SALDO_ANTERIOR,
+               SUM(CASE WHEN l.DATA >= @DtDe AND l.ORIGEM <> 'ABERTURA' THEN 1 ELSE 0 END) AS QTD_LINHAS,
+               CAST(SUM(CASE WHEN l.CONTA_SALDO = 1 AND l.DATA >= @DtDe AND l.ORIGEM <> 'ABERTURA' AND l.VALOR > 0 THEN l.VALOR ELSE 0 END) AS DECIMAL(18,2)) AS ENTRADAS,
+               CAST(SUM(CASE WHEN l.CONTA_SALDO = 1 AND l.DATA >= @DtDe AND l.ORIGEM <> 'ABERTURA' AND l.VALOR < 0 THEN -l.VALOR ELSE 0 END) AS DECIMAL(18,2)) AS SAIDAS,
+               CAST(SUM(CASE WHEN l.CONTA_SALDO = 1 THEN l.VALOR ELSE 0 END) AS DECIMAL(18,2)) AS SALDO_FINAL,
+               STRING_AGG(CASE WHEN l.DATA >= @DtDe
+                               THEN CAST(CONCAT(l.ORIGEM, N'|', l.ID_ORDEM, N'|', l.ID_EMPRESA, N'|', l.ID_CONTA, N'|', CONVERT(CHAR(8), l.DATA, 112), N'|',
+                                                l.VALOR, N'|', l.CONTA_SALDO, N'|', l.ID_PLANO_CONTA, N'|', l.ID_PESSOA, N'|', l.DOCUMENTO, N'|', l.HISTORICO) AS NVARCHAR(MAX))
+                          END, NCHAR(10)) WITHIN GROUP (ORDER BY l.DATA, l.ORIGEM, l.ID_ORDEM, l.ID_EMPRESA, l.ID_CONTA) AS TEXTO
+        FROM L l
+    )
+    SELECT CAST(HASHBYTES('SHA2_256', CONCAT(CAST(N'' AS NVARCHAR(MAX)), N'SA|', ISNULL(t.SALDO_ANTERIOR, 0), NCHAR(10), ISNULL(t.TEXTO, N''))) AS VARBINARY(32)) AS ASSINATURA,
+           ISNULL(t.QTD_LINHAS, 0) AS QTD_LINHAS,
+           ISNULL(t.ENTRADAS, 0)   AS ENTRADAS,
+           ISNULL(t.SAIDAS, 0)     AS SAIDAS,
+           ISNULL(t.SALDO_FINAL, 0) AS SALDO_FINAL
+    FROM T t;
 GO
 GO
 
@@ -7797,6 +9450,9 @@ GO
                         na auditoria); obrigatório quando a troca afrouxa uma
                         proteção (SIS.fn_SIS_Parametro_Afrouxa: regra de
                         bloqueio que desce de nível, trava de datas desligada).
+    v1.6 (05/12/2026) - P01b: parâmetro CALENDARIO_* gravado refaz o calendário
+                        de dias úteis na hora (falha só registra no log: a
+                        rotina mensal refaz de novo).
 
   Homologação (LOCAL):
     -- EXEC SIS.SIS_Parametro_Gravar @IdUsuario = 2, @Chave = 'SENHA_TAMANHO_MINIMO', @Valor = N'10';
@@ -7980,6 +9636,19 @@ BEGIN
         IF @Linhas = 0
         BEGIN
             SELECT CAST(0 AS BIT) AS SUCESSO, CAST(N'O parâmetro foi alterado ou bloqueado por outra pessoa. Abra a tela de novo.' AS NVARCHAR(400)) AS MENSAGEM, @IdParametro AS ID_PARAMETRO;
+            RETURN;
+        END;
+
+        IF @Chave LIKE 'CALENDARIO[_]%'
+        BEGIN
+            BEGIN TRY
+                SET @EtapaAtual = 'Calendário';
+                EXEC SIS.SIS_Calendario_Gerar;
+            END TRY
+            BEGIN CATCH
+                IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;   -- a geração já registrou o erro; o parâmetro continua gravado
+            END CATCH;
+            SELECT CAST(1 AS BIT) AS SUCESSO, CAST(N'Parâmetro gravado. O calendário de dias úteis foi refeito.' AS NVARCHAR(400)) AS MENSAGEM, @IdParametro AS ID_PARAMETRO;
             RETURN;
         END;
 
@@ -10039,11 +11708,14 @@ GO
                   NIVEL     : 0 = módulo, 1 = direto no módulo, 2...
                   ACOES     : ações permitidas na tela ("VER,INCLUIR,...")
                               para a tela esconder os botões não permitidos.
+                  CODIGO_CURTO: código da tela para o usuário (P34, ex.:
+                              FIN-0008); vazio em módulo e agrupador.
                 Sem conferência de permissão: é o próprio menu do usuário.
                 Padrão "Listar": THROW 50001 com mensagem amigável.
 
   Changelog:
     v1.0 (15/11/2026) - Criação (etapa 02b).
+    v1.1 (07/12/2026) - P34: coluna CODIGO_CURTO.
 
   Homologação (LOCAL):
     -- EXEC SIS.SIS_Menu_Listar @IdUsuario = 2;
@@ -10113,7 +11785,7 @@ BEGIN
         OPTION (MAXRECURSION 20);
 
         SET @EtapaAtual = 'Montagem';
-        SELECT x.TIPO, x.CHAVE, x.CHAVE_PAI, x.CODIGO, x.NOME, x.CAMINHO, x.ICONE, x.NIVEL, x.ACOES
+        SELECT x.TIPO, x.CHAVE, x.CHAVE_PAI, x.CODIGO, x.NOME, x.CAMINHO, x.ICONE, x.NIVEL, x.ACOES, x.CODIGO_CURTO
         FROM (
                 SELECT CAST('MODULO' AS VARCHAR(10))                               AS TIPO,
                        CAST('M' + CONVERT(VARCHAR(10), m.ID_MODULO) AS VARCHAR(12)) AS CHAVE,
@@ -10124,6 +11796,7 @@ BEGIN
                        m.ICONE                                                     AS ICONE,
                        0                                                           AS NIVEL,
                        CAST('' AS VARCHAR(400))                                    AS ACOES,
+                       CAST('' AS VARCHAR(10))                                     AS CODIGO_CURTO,
                        CAST(RIGHT('00000' + CONVERT(VARCHAR(5), m.ORDEM_MENU), 5) + '.' + RIGHT('0000000000' + CONVERT(VARCHAR(10), m.ID_MODULO), 10) AS VARCHAR(500)) AS ORDEM_GERAL
                 FROM SIS.Modulo m WITH (NOLOCK)
                 WHERE EXISTS (SELECT 1 FROM #Vis v INNER JOIN SIS.Item i ON i.ID_ITEM = v.ID_ITEM WHERE i.ID_MODULO = m.ID_MODULO)
@@ -10139,6 +11812,7 @@ BEGIN
                        ar.NIVEL,
                        CAST(ISNULL((SELECT STRING_AGG(CAST(p.ACAO_CODIGO AS VARCHAR(400)), ',') WITHIN GROUP (ORDER BY p.ORDEM)
                                     FROM #Perm p WHERE p.ID_ITEM = i.ID_ITEM), '') AS VARCHAR(400)),
+                       CAST(i.CODIGO_CURTO AS VARCHAR(10)),
                        CAST(RIGHT('00000' + CONVERT(VARCHAR(5), m.ORDEM_MENU), 5) + '.' + RIGHT('0000000000' + CONVERT(VARCHAR(10), m.ID_MODULO), 10)
                             + '|' + ar.ORDEM_CAMINHO AS VARCHAR(500))
                 FROM #Vis v
@@ -11309,6 +12983,7 @@ GO
                   PRECISA_DE, USADO_POR: módulos de que este precisa e que
                                    precisam dele (SIS.Modulo_Dependencia)
                   ARQUIVO        : página da tela (a API confere se existe)
+                  CODIGO_CURTO   : código da tela para o usuário (P34, ex.: FIN-0008)
                 Permissão: SIS_MODULO / VER.
                 Padrão "Listar": THROW 50001 com mensagem amigável.
 
@@ -11322,6 +12997,7 @@ GO
 
   Homologação (LOCAL):
     -- EXEC SIS.SIS_Modulo_Listar @IdUsuario = 2;
+    v1.3 (07/12/2026) - P34b: CODIGO_CURTO (última coluna).
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -11385,7 +13061,8 @@ BEGIN
                                             WHERE r.CODIGO = x.CODIGO AND d.ATIVO = 1 ORDER BY mm.ORDEM_MENU
                                             FOR XML PATH(''), TYPE).value('.', 'NVARCHAR(400)'), 1, 2, N''), N'')
                          ELSE N'' END AS NVARCHAR(400)) AS USADO_POR,
-               x.ARQUIVO
+               x.ARQUIVO,
+               x.CODIGO_CURTO
         FROM (
                 SELECT CAST('MODULO' AS VARCHAR(10))                                   AS TIPO,
                        CAST('M' + CONVERT(VARCHAR(10), m.ID_MODULO) AS VARCHAR(12))    AS CHAVE,
@@ -11406,6 +13083,7 @@ BEGIN
                        m.DT_HABILITACAO,
                        m.USUARIO_HABILITACAO,
                        CAST('' AS VARCHAR(200))                                        AS ARQUIVO,
+                       CAST('' AS VARCHAR(10))                                         AS CODIGO_CURTO,
                        CAST(RIGHT('00000' + CONVERT(VARCHAR(5), m.ORDEM_MENU), 5) + '.' + RIGHT('0000000000' + CONVERT(VARCHAR(10), m.ID_MODULO), 10) AS VARCHAR(500)) AS ORDEM_GERAL
                 FROM SIS.Modulo m WITH (NOLOCK)
                 WHERE m.ATIVO = 1
@@ -11433,6 +13111,7 @@ BEGIN
                        CASE WHEN i.TIPO = 'TELA' THEN i.DT_HABILITACAO END,
                        CAST(CASE WHEN i.TIPO = 'TELA' THEN i.USUARIO_HABILITACAO ELSE N'' END AS NVARCHAR(100)),
                        CAST(i.CAMINHO AS VARCHAR(200)),
+                       CAST(i.CODIGO_CURTO AS VARCHAR(10)),
                        CAST(RIGHT('00000' + CONVERT(VARCHAR(5), m.ORDEM_MENU), 5) + '.' + RIGHT('0000000000' + CONVERT(VARCHAR(10), m.ID_MODULO), 10)
                             + '|' + ar.ORDEM_CAMINHO AS VARCHAR(500))
                 FROM Arvore ar
@@ -11501,6 +13180,8 @@ GO
                         módulos (com cascata), só para teste, motivo
                         obrigatório, prévia (@Conferir), revisão de tela nova
                         ("manter desligada") e usuários afetados.
+    v1.2 (06/12/2026) - DROP das #temp no CATCH só com XACT_STATE() <> -1 (regra
+                        19; a transação condenada não aceita escrita).
 
   Homologação (LOCAL): ver sql/testes/SIS/P30_Homologacao_Modulos.sql.
     -- EXEC SIS.SIS_Habilitacao_Gravar @IdUsuario = 2, @Tipo = 'MODULO', @Codigo = 'BANCO', @Habilitado = 0, @Conferir = 1;
@@ -11768,7 +13449,10 @@ BEGIN
             INSERT INTO SIS.Log_Erro (ROTINA, ETAPA, NUMERO_ERRO, MENSAGEM, LINHA, DT_ERRO)
             VALUES (@NomeProc, @EtapaAtual, ERROR_NUMBER(), ERROR_MESSAGE(), ERROR_LINE(), SYSDATETIME());
 
-        DROP TABLE IF EXISTS #Mudanca;
+        IF XACT_STATE() <> -1
+        BEGIN
+            DROP TABLE IF EXISTS #Mudanca;
+        END;
 
         SELECT CAST(0 AS BIT) AS SUCESSO, CAST(N'Não foi possível gravar a habilitação. O erro foi registrado para análise.' AS NVARCHAR(400)) AS MENSAGEM,
                CAST(0 AS BIT) AS PRECISA_CONFIRMAR, CAST(0 AS INT) AS QTD_USUARIOS, CAST(N'[]' AS NVARCHAR(MAX)) AS AFETADOS;
@@ -21637,6 +23321,12 @@ GO
     v1.2 (27/11/2026) - Etapa 04g4: só a baixa viva (não estornada) trava
                         parceiro, valor total e parcela (fn_FIN_Parcela_Baixa_Viva);
                         parcela só com baixa estornada muda, mas não sai.
+    v1.3 (05/12/2026) - P02b2: lançamento gerado pelas ocorrências mensais
+                        (ORIGEM = RECORRENTE) pode ser alterado na ficha; valor ou
+                        vencimento mudado à mão marca o mês (ALTERADO_MANUAL em
+                        FIN.Ocorrencia_Geracao) para o "Atualiza valor" não mexer.
+    v1.4 (06/12/2026) - DROP das #temp no CATCH só com XACT_STATE() <> -1 (regra
+                        19; a transação condenada não aceita escrita).
   Homologação (LOCAL):
     -- EXEC FIN.FIN_Lancamento_Gravar @IdUsuario = 2, @Tipo = 'P', @IdCentroCusto = 1, @IdPessoa = 1, @IdPlanoConta = 1,
     --      @DtEmissao = '2026-11-25', @ValorTotal = 100, @Parcelas = N'[{"vencimento":"2026-12-10","valor":100}]', @SomenteConferir = 1;
@@ -21749,7 +23439,7 @@ BEGIN
             SET @Recusa = N'O lançamento está na lixeira: recupere-o antes de alterar (Sistema › Lixeira).';
         IF @Recusa = N'' AND @Novo = 0 AND @aSituacao = 'CANCELADO'
             SET @Recusa = N'O lançamento está cancelado e não pode ser alterado.';
-        IF @Recusa = N'' AND @Novo = 0 AND @aOrigem NOT IN ('MANUAL', 'MIGRACAO')
+        IF @Recusa = N'' AND @Novo = 0 AND @aOrigem NOT IN ('MANUAL', 'MIGRACAO', 'RECORRENTE')
             SET @Recusa = N'Este lançamento foi gerado por outra rotina (' + CONVERT(NVARCHAR(15), @aOrigem) + N'): altere pela tela de origem.';
 
         ---------------------------------------------------------------------
@@ -22174,6 +23864,20 @@ BEGIN
         FROM #Regra r
         WHERE r.NIVEL IN ('AVISO', 'MOTIVO');
 
+        -- P02b2: mês gerado por ocorrência mensal com valor ou vencimento mudado à mão
+        -- deixa de ser atualizado pelo "Atualiza valor" (decisão do Celso, 05/12/2026)
+        IF @Novo = 0
+            UPDATE g
+               SET g.ALTERADO_MANUAL = 1, g.DT_ALTERACAO = SYSDATETIME(), g.USUARIO_ALTERACAO = ISNULL(@Usuario, N'sistema')
+            FROM FIN.Ocorrencia_Geracao g
+            WHERE g.ID_LANCAMENTO = @IdLancamento
+              AND g.SITUACAO = 'ATIVA'
+              AND g.ALTERADO_MANUAL = 0
+              AND (   (SELECT COUNT(*) FROM FIN.Parcela p WHERE p.ID_LANCAMENTO = g.ID_LANCAMENTO AND p.SITUACAO <> 'CANCELADA') <> 1
+                   OR EXISTS (SELECT 1 FROM FIN.Parcela p
+                              WHERE p.ID_LANCAMENTO = g.ID_LANCAMENTO AND p.SITUACAO <> 'CANCELADA'
+                                AND (p.VALOR <> g.VALOR_GERADO OR p.DT_VENCIMENTO <> g.DT_VENCIMENTO_GERADO)));
+
         COMMIT TRANSACTION;
 
         SELECT CAST(1 AS BIT) AS SUCESSO, CAST(N'Lançamento gravado.' AS NVARCHAR(400)) AS MENSAGEM, @IdLancamento AS ID,
@@ -22189,8 +23893,11 @@ BEGIN
             INSERT INTO SIS.Log_Erro (ROTINA, ETAPA, NUMERO_ERRO, MENSAGEM, LINHA, DT_ERRO)
             VALUES (@NomeProc, @EtapaAtual, ERROR_NUMBER(), ERROR_MESSAGE(), ERROR_LINE(), SYSDATETIME());
 
-        DROP TABLE IF EXISTS #P;
-        DROP TABLE IF EXISTS #Regra;
+        IF XACT_STATE() <> -1
+        BEGIN
+            DROP TABLE IF EXISTS #P;
+            DROP TABLE IF EXISTS #Regra;
+        END;
 
         SELECT CAST(0 AS BIT) AS SUCESSO, CAST(N'Não foi possível gravar o lançamento. O erro foi registrado para análise.' AS NVARCHAR(400)) AS MENSAGEM,
                @IdLancamento AS ID, CAST(0 AS BIT) AS PENDENTE, CAST(N'[]' AS NVARCHAR(MAX)) AS AVISOS;
@@ -22293,6 +24000,8 @@ GO
                         colunas QTD_PENDENCIAS, PENDENCIAS (texto), PENDENCIA_
                         BLOQUEIA e PENDENCIA_ATRASADA, calculadas só para as
                         linhas da página (FIN.fn_FIN_Lancamento_Pendencias).
+    v1.3 (06/12/2026) - DROP das #temp no CATCH só com XACT_STATE() <> -1 (regra
+                        19; a transação condenada não aceita escrita).
 
   Homologação (LOCAL):
     -- EXEC FIN.FIN_Lancamento_Listar @IdUsuario = 2, @Tipo = 'R', @Situacao = 'EM_ABERTO';
@@ -22540,11 +24249,14 @@ BEGIN
         DROP TABLE IF EXISTS #PendL;
     END TRY
     BEGIN CATCH
-        DROP TABLE IF EXISTS #F;
-        DROP TABLE IF EXISTS #G;
-        DROP TABLE IF EXISTS #T;
-        DROP TABLE IF EXISTS #Pg;
-        DROP TABLE IF EXISTS #PendL;
+        IF XACT_STATE() <> -1
+        BEGIN
+            DROP TABLE IF EXISTS #F;
+            DROP TABLE IF EXISTS #G;
+            DROP TABLE IF EXISTS #T;
+            DROP TABLE IF EXISTS #Pg;
+            DROP TABLE IF EXISTS #PendL;
+        END;
         IF ERROR_NUMBER() = 50001 THROW;
 
         IF XACT_STATE() <> -1
@@ -22738,6 +24450,10 @@ GO
 
     v1.1 (27/11/2026) - Etapa 04g4: só a baixa viva (não estornada) impede o
                         cancelamento (fn_FIN_Parcela_Baixa_Viva).
+    v1.2 (05/12/2026) - P02b: lançamento gerado pelas ocorrências mensais
+                        (ORIGEM = RECORRENTE) também pode ser cancelado (o mês
+                        continua contado como gerado; desfazer o lote usa esta
+                        procedure).
   Homologação (LOCAL):
     -- EXEC FIN.FIN_Lancamento_Cancelar @IdUsuario = 2, @IdLancamento = 1, @Motivo = N'Lançado em dobro';
 *******************************************************************************/
@@ -22777,7 +24493,7 @@ BEGIN
             SET @Recusa = N'O lançamento está na lixeira.';
         IF @Recusa = N'' AND @Situacao = 'CANCELADO'
             SET @Recusa = N'O lançamento já está cancelado.';
-        IF @Recusa = N'' AND @Origem NOT IN ('MANUAL', 'MIGRACAO')
+        IF @Recusa = N'' AND @Origem NOT IN ('MANUAL', 'MIGRACAO', 'RECORRENTE')
             SET @Recusa = N'Este lançamento foi gerado por outra rotina (' + CONVERT(NVARCHAR(15), @Origem) + N'): cancele pela tela de origem.';
         IF @Recusa = N'' AND EXISTS (SELECT 1 FROM FIN.Parcela p WHERE p.ID_LANCAMENTO = @IdLancamento AND EXISTS (SELECT 1 FROM FIN.fn_FIN_Parcela_Baixa_Viva(p.ID_PARCELA)))
             SET @Recusa = N'O lançamento tem pagamento ou recebimento: estorne as baixas antes de cancelar.';
@@ -24316,6 +26032,8 @@ GO
                 idReferencia = ID_PARCELA, campo).
   Changelog:
     v1.0 (26/11/2026) - Criação (etapa 04g).
+    v1.1 (06/12/2026) - DROP das #temp no CATCH só com XACT_STATE() <> -1 (regra
+                        19; a transação condenada não aceita escrita).
 
   Homologação (LOCAL):
     -- EXEC FIN.FIN_Baixa_Gravar @IdUsuario = 2, @DtPagamento = '2026-11-26', @IdConta = 1, @Forma = 'PIX',
@@ -24647,8 +26365,11 @@ BEGIN
             INSERT INTO SIS.Log_Erro (ROTINA, ETAPA, NUMERO_ERRO, MENSAGEM, LINHA, DT_ERRO)
             VALUES (@NomeProc, @EtapaAtual, ERROR_NUMBER(), ERROR_MESSAGE(), ERROR_LINE(), SYSDATETIME());
 
-        DROP TABLE IF EXISTS #I;
-        DROP TABLE IF EXISTS #Regra;
+        IF XACT_STATE() <> -1
+        BEGIN
+            DROP TABLE IF EXISTS #I;
+            DROP TABLE IF EXISTS #Regra;
+        END;
 
         SELECT CAST(0 AS BIT) AS SUCESSO, CAST(N'Não foi possível gravar a baixa. O erro foi registrado para análise.' AS NVARCHAR(400)) AS MENSAGEM,
                CAST(NULL AS BIGINT) AS ID, CAST(NULL AS BIGINT) AS ID_MOVIMENTO, CAST(NULL AS BIGINT) AS ID_LOTE, CAST(0 AS BIT) AS PENDENTE, CAST(N'[]' AS NVARCHAR(MAX)) AS AVISOS;
@@ -24688,6 +26409,8 @@ GO
                         da baixa (ou a tarifa do mesmo lote) já foi
                         conciliado com o extrato do banco: desfazer a
                         conciliação antes (sugestão aprovada na 04i).
+    v1.2 (06/12/2026) - DROP das #temp no CATCH só com XACT_STATE() <> -1 (regra
+                        19; a transação condenada não aceita escrita).
 
   Homologação (LOCAL):
     -- EXEC FIN.FIN_Baixa_Estornar @IdUsuario = 2, @IdBaixa = 1, @Motivo = N'Baixa em dobro', @SomenteConferir = 1;
@@ -24895,7 +26618,10 @@ BEGIN
             INSERT INTO SIS.Log_Erro (ROTINA, ETAPA, NUMERO_ERRO, MENSAGEM, LINHA, DT_ERRO)
             VALUES (@NomeProc, @EtapaAtual, ERROR_NUMBER(), ERROR_MESSAGE(), ERROR_LINE(), SYSDATETIME());
 
-        DROP TABLE IF EXISTS #B; DROP TABLE IF EXISTS #M; DROP TABLE IF EXISTS #Regra;
+        IF XACT_STATE() <> -1
+        BEGIN
+            DROP TABLE IF EXISTS #B; DROP TABLE IF EXISTS #M; DROP TABLE IF EXISTS #Regra;
+        END;
 
         SELECT CAST(0 AS BIT) AS SUCESSO, CAST(N'Não foi possível estornar a baixa. O erro foi registrado para análise.' AS NVARCHAR(400)) AS MENSAGEM,
                @IdBaixa AS ID, 0 AS QTD_BAIXAS, CAST(0 AS DECIMAL(18,2)) AS VALOR, CAST(0 AS BIT) AS PENDENTE, CAST(N'[]' AS NVARCHAR(MAX)) AS AVISOS;
@@ -25008,6 +26734,8 @@ GO
                 AVISOS (JSON: codigo, nivel, mensagem, idReferencia, campo).
   Changelog:
     v1.0 (27/11/2026) - Criação (etapa 04g2).
+    v1.1 (06/12/2026) - DROP das #temp no CATCH só com XACT_STATE() <> -1 (regra
+                        19; a transação condenada não aceita escrita).
 
   Homologação (LOCAL):
     -- EXEC FIN.FIN_Transferencia_Gravar @IdUsuario = 2, @DtTransferencia = '2026-11-27', @IdContaOrigem = 1,
@@ -25218,7 +26946,10 @@ BEGIN
             INSERT INTO SIS.Log_Erro (ROTINA, ETAPA, NUMERO_ERRO, MENSAGEM, LINHA, DT_ERRO)
             VALUES (@NomeProc, @EtapaAtual, ERROR_NUMBER(), ERROR_MESSAGE(), ERROR_LINE(), SYSDATETIME());
 
-        DROP TABLE IF EXISTS #C; DROP TABLE IF EXISTS #Regra;
+        IF XACT_STATE() <> -1
+        BEGIN
+            DROP TABLE IF EXISTS #C; DROP TABLE IF EXISTS #Regra;
+        END;
 
         SELECT CAST(0 AS BIT) AS SUCESSO, CAST(N'Não foi possível gravar a transferência. O erro foi registrado para análise.' AS NVARCHAR(400)) AS MENSAGEM,
                CAST(NULL AS BIGINT) AS ID, CAST(NULL AS BIGINT) AS ID_LOTE, CAST(0 AS BIT) AS PENDENTE, CAST(N'[]' AS NVARCHAR(MAX)) AS AVISOS;
@@ -25249,6 +26980,8 @@ GO
                 Devolve SUCESSO, MENSAGEM, ID, VALOR, PENDENTE, AVISOS.
   Changelog:
     v1.0 (27/11/2026) - Criação (etapa 04g2).
+    v1.1 (06/12/2026) - DROP das #temp no CATCH só com XACT_STATE() <> -1 (regra
+                        19; a transação condenada não aceita escrita).
 
   Homologação (LOCAL):
     -- EXEC FIN.FIN_Transferencia_Estornar @IdUsuario = 2, @IdTransferencia = 1, @Motivo = N'Conta errada', @SomenteConferir = 1;
@@ -25425,7 +27158,10 @@ BEGIN
             INSERT INTO SIS.Log_Erro (ROTINA, ETAPA, NUMERO_ERRO, MENSAGEM, LINHA, DT_ERRO)
             VALUES (@NomeProc, @EtapaAtual, ERROR_NUMBER(), ERROR_MESSAGE(), ERROR_LINE(), SYSDATETIME());
 
-        DROP TABLE IF EXISTS #M; DROP TABLE IF EXISTS #Regra;
+        IF XACT_STATE() <> -1
+        BEGIN
+            DROP TABLE IF EXISTS #M; DROP TABLE IF EXISTS #Regra;
+        END;
 
         SELECT CAST(0 AS BIT) AS SUCESSO, CAST(N'Não foi possível estornar a transferência. O erro foi registrado para análise.' AS NVARCHAR(400)) AS MENSAGEM,
                @IdTransferencia AS ID, CAST(0 AS DECIMAL(18,2)) AS VALOR, CAST(0 AS BIT) AS PENDENTE, CAST(N'[]' AS NVARCHAR(MAX)) AS AVISOS;
@@ -25578,6 +27314,8 @@ GO
                 Permissão: VER em BANCO_EXTRATO (recusa por THROW 50001).
   Changelog:
     v1.0 (27/11/2026) - Criação (etapa 04g2).
+    v1.1 (06/12/2026) - DROP das #temp no CATCH só com XACT_STATE() <> -1 (regra
+                        19; a transação condenada não aceita escrita).
 
   Homologação (LOCAL):
     -- EXEC BANCO.BANCO_Extrato_Listar @IdUsuario = 2, @IdConta = 1, @DtDe = '2026-11-01', @DtAte = '2026-11-30';
@@ -25702,7 +27440,10 @@ BEGIN
         DROP TABLE IF EXISTS #L;
     END TRY
     BEGIN CATCH
-        DROP TABLE IF EXISTS #L;
+        IF XACT_STATE() <> -1
+        BEGIN
+            DROP TABLE IF EXISTS #L;
+        END;
         IF ERROR_NUMBER() = 50001 THROW;
 
         IF XACT_STATE() <> -1
@@ -25869,6 +27610,8 @@ GO
                 ID_MOVIMENTO_AJUSTE, PENDENTE, AVISOS.
   Changelog:
     v1.0 (27/11/2026) - Criação (etapa 04g2).
+    v1.1 (06/12/2026) - DROP das #temp no CATCH só com XACT_STATE() <> -1 (regra
+                        19; a transação condenada não aceita escrita).
 
   Homologação (LOCAL):
     -- EXEC BANCO.BANCO_Caixa_Fechar @IdUsuario = 2, @IdConta = 1, @DtFechamento = '2026-11-26', @SomenteConferir = 1;
@@ -26084,7 +27827,10 @@ BEGIN
             INSERT INTO SIS.Log_Erro (ROTINA, ETAPA, NUMERO_ERRO, MENSAGEM, LINHA, DT_ERRO)
             VALUES (@NomeProc, @EtapaAtual, ERROR_NUMBER(), ERROR_MESSAGE(), ERROR_LINE(), SYSDATETIME());
 
-        DROP TABLE IF EXISTS #Regra;
+        IF XACT_STATE() <> -1
+        BEGIN
+            DROP TABLE IF EXISTS #Regra;
+        END;
 
         SELECT CAST(0 AS BIT) AS SUCESSO, CAST(N'Não foi possível fechar o caixa. O erro foi registrado para análise.' AS NVARCHAR(400)) AS MENSAGEM,
                CAST(NULL AS BIGINT) AS ID, CAST(0 AS DECIMAL(18,2)) AS SALDO_SISTEMA, CAST(0 AS DECIMAL(18,2)) AS SALDO_CONTADO,
@@ -26601,6 +28347,10 @@ GO
     v1.0 (27/11/2026) - Criação (etapa 04h1).
     v1.1 (27/11/2026) - PERIODO_MAX_DIAS e ATUALIZAR_MINUTOS (parâmetro
                         AGENDA_ATUALIZAR_MIN), para a tela (etapa 04h2).
+    v1.2 (06/12/2026) - P02e2: meses não gerados das ocorrências mensais entram
+                        nos totais e no saldo previsto como projeção
+                        (@IncluiProjecao, NULL = preferência; colunas
+                        INCLUI_PROJECAO, QTD_PROJECAO, PROJECAO_D e PROJECAO_C).
 
   Homologação (LOCAL):
     -- EXEC FIN.FIN_Agenda_Resumo @IdUsuario = 2, @De = '2026-11-01', @Ate = '2026-11-30';
@@ -26615,7 +28365,8 @@ CREATE OR ALTER PROCEDURE [FIN].[FIN_Agenda_Resumo]
     @Ate              DATE,
     @IdEmpresa        INT = NULL,
     @IncluiRealizado  BIT = NULL,
-    @SaldoAcumulado   BIT = NULL
+    @SaldoAcumulado   BIT = NULL,
+    @IncluiProjecao   BIT = NULL
 AS
 BEGIN
     SET NOCOUNT ON;
@@ -26658,6 +28409,8 @@ BEGIN
         SET @VerTotais  = SIS.fn_SIS_Tem_Permissao(@IdUsuario, 'FIN_AGENDA', 'VER_TOTAIS');
         IF @IncluiRealizado IS NULL
             SET @IncluiRealizado = CASE WHEN SIS.fn_SIS_Preferencia_Valor(@IdUsuario, 'INICIO_INCLUI_REALIZADO') = N'S' THEN 1 ELSE 0 END;
+        IF @IncluiProjecao IS NULL
+            SET @IncluiProjecao = CASE WHEN SIS.fn_SIS_Preferencia_Valor(@IdUsuario, 'INICIO_INCLUI_PROJECAO') = N'S' THEN 1 ELSE 0 END;
         IF @SaldoAcumulado IS NULL
             SET @SaldoAcumulado = CASE WHEN SIS.fn_SIS_Preferencia_Valor(@IdUsuario, 'INICIO_SALDO_ACUMULADO') = N'S' THEN 1 ELSE 0 END;
         IF @VerTotais = 0 SET @SaldoAcumulado = 0;
@@ -26668,7 +28421,7 @@ BEGIN
                @AtrasoQtdR = ISNULL(SUM(CASE WHEN b.TIPO = 'R' THEN 1 ELSE 0 END), 0),
                @AtrasoD    = ISNULL(SUM(b.ABERTO_D), 0),
                @AtrasoC    = ISNULL(SUM(b.ABERTO_C), 0)
-        FROM FIN.fn_FIN_Agenda_Base('19000101', @Ontem, @VerPagar, @VerReceber, 0, @IdEmpresa) b
+        FROM FIN.fn_FIN_Agenda_Base('19000101', @Ontem, @VerPagar, @VerReceber, 0, @IdEmpresa, 0) b
         OPTION (RECOMPILE);
 
         IF @SaldoAcumulado = 1
@@ -26686,7 +28439,7 @@ BEGIN
             -- saldo previsto no fim do período: o que está em aberto de hoje até @Ate
             IF @Ate >= @Hoje
                 SELECT @AbertoFuturo = ISNULL(SUM(b.ABERTO_C - b.ABERTO_D), 0)
-                FROM FIN.fn_FIN_Agenda_Base(@Hoje, @Ate, @VerPagar, @VerReceber, 0, @IdEmpresa) b
+                FROM FIN.fn_FIN_Agenda_Base(@Hoje, @Ate, @VerPagar, @VerReceber, 0, @IdEmpresa, @IncluiProjecao) b
                 OPTION (RECOMPILE);
         END;
 
@@ -26707,9 +28460,13 @@ BEGIN
                SIS.fn_SIS_Tem_Permissao(@IdUsuario, 'BANCO_TRANSFERENCIA', 'INCLUIR')       AS PODE_TRANSFERIR,
                CAST(ISNULL(@IncluiRealizado, 0) AS BIT)                                     AS INCLUI_REALIZADO,
                CAST(ISNULL(@SaldoAcumulado, 0) AS BIT)                                      AS SALDO_ACUMULADO,
+               CAST(ISNULL(@IncluiProjecao, 0) AS BIT)                                      AS INCLUI_PROJECAO,
                CAST(ISNULL(SUM(CASE WHEN b.TIPO = 'P' THEN 1 ELSE 0 END), 0) AS INT)        AS QTD_PAGAR,
                CAST(ISNULL(SUM(CASE WHEN b.TIPO = 'R' THEN 1 ELSE 0 END), 0) AS INT)        AS QTD_RECEBER,
                CAST(ISNULL(SUM(CASE WHEN b.PREVISAO = 1 THEN 1 ELSE 0 END), 0) AS INT)      AS QTD_PREVISAO,
+               CAST(ISNULL(SUM(CASE WHEN b.PROJECAO = 1 THEN 1 ELSE 0 END), 0) AS INT)      AS QTD_PROJECAO,
+               CAST(CASE WHEN @VerTotais = 1 THEN ISNULL(SUM(CASE WHEN b.PROJECAO = 1 THEN b.VALOR_D ELSE 0 END), 0) END AS DECIMAL(18,2)) AS PROJECAO_D,
+               CAST(CASE WHEN @VerTotais = 1 THEN ISNULL(SUM(CASE WHEN b.PROJECAO = 1 THEN b.VALOR_C ELSE 0 END), 0) END AS DECIMAL(18,2)) AS PROJECAO_C,
                CAST(CASE WHEN @VerTotais = 1 THEN ISNULL(SUM(b.VALOR_D), 0) END AS DECIMAL(18,2))                 AS TOTAL_D,
                CAST(CASE WHEN @VerTotais = 1 THEN ISNULL(SUM(b.VALOR_C), 0) END AS DECIMAL(18,2))                 AS TOTAL_C,
                CAST(CASE WHEN @VerTotais = 1 THEN ISNULL(SUM(b.VALOR_C - b.VALOR_D), 0) END AS DECIMAL(18,2))     AS SALDO,
@@ -26721,7 +28478,7 @@ BEGIN
                CAST(CASE WHEN @VerTotais = 1 THEN ISNULL(@AtrasoC, 0) END AS DECIMAL(18,2)) AS ATRASO_C,
                CAST(CASE WHEN @SaldoAcumulado = 1 THEN ISNULL(@SaldoContas, 0) END AS DECIMAL(18,2))                       AS SALDO_CONTAS_HOJE,
                CAST(CASE WHEN @SaldoAcumulado = 1 AND @Ate >= @Hoje THEN ISNULL(@SaldoContas, 0) + ISNULL(@AbertoFuturo, 0) END AS DECIMAL(18,2)) AS SALDO_PREVISTO_FIM
-        FROM FIN.fn_FIN_Agenda_Base(@De, @Ate, @VerPagar, @VerReceber, @IncluiRealizado, @IdEmpresa) b
+        FROM FIN.fn_FIN_Agenda_Base(@De, @Ate, @VerPagar, @VerReceber, @IncluiRealizado, @IdEmpresa, @IncluiProjecao) b
         OPTION (RECOMPILE);
     END TRY
     BEGIN CATCH
@@ -26769,6 +28526,10 @@ GO
                 THROW 50001.
   Changelog:
     v1.0 (27/11/2026) - Criação (etapa 04h1).
+    v1.1 (06/12/2026) - P02e2: meses não gerados das ocorrências mensais entram
+                        nos totais e no saldo previsto como projeção
+                        (@IncluiProjecao, NULL = preferência; coluna
+                        QTD_PROJECAO).
 
   Homologação (LOCAL):
     -- EXEC FIN.FIN_Agenda_Periodos @IdUsuario = 2, @De = '2026-11-01', @Ate = '2026-11-30', @Agrupamento = 'DIA';
@@ -26786,7 +28547,8 @@ CREATE OR ALTER PROCEDURE [FIN].[FIN_Agenda_Periodos]
     @MesesGrupo       INT  = NULL,
     @IdEmpresa        INT  = NULL,
     @IncluiRealizado  BIT  = NULL,
-    @SaldoAcumulado   BIT  = NULL
+    @SaldoAcumulado   BIT  = NULL,
+    @IncluiProjecao   BIT  = NULL
 AS
 BEGIN
     SET NOCOUNT ON;
@@ -26835,6 +28597,8 @@ BEGIN
         SET @VerTotais  = SIS.fn_SIS_Tem_Permissao(@IdUsuario, 'FIN_AGENDA', 'VER_TOTAIS');
         IF @IncluiRealizado IS NULL
             SET @IncluiRealizado = CASE WHEN SIS.fn_SIS_Preferencia_Valor(@IdUsuario, 'INICIO_INCLUI_REALIZADO') = N'S' THEN 1 ELSE 0 END;
+        IF @IncluiProjecao IS NULL
+            SET @IncluiProjecao = CASE WHEN SIS.fn_SIS_Preferencia_Valor(@IdUsuario, 'INICIO_INCLUI_PROJECAO') = N'S' THEN 1 ELSE 0 END;
         IF @SaldoAcumulado IS NULL
             SET @SaldoAcumulado = CASE WHEN SIS.fn_SIS_Preferencia_Valor(@IdUsuario, 'INICIO_SALDO_ACUMULADO') = N'S' THEN 1 ELSE 0 END;
         IF @VerTotais = 0 SET @SaldoAcumulado = 0;
@@ -26879,7 +28643,7 @@ BEGIN
             BEGIN
                 DECLARE @AteAntes DATE = DATEADD(DAY, -1, @De);
                 SELECT @SaldoContas = @SaldoContas + ISNULL(SUM(b.ABERTO_C - b.ABERTO_D), 0)
-                FROM FIN.fn_FIN_Agenda_Base(@Hoje, @AteAntes, @VerPagar, @VerReceber, 0, @IdEmpresa) b
+                FROM FIN.fn_FIN_Agenda_Base(@Hoje, @AteAntes, @VerPagar, @VerReceber, 0, @IdEmpresa, @IncluiProjecao) b
                 OPTION (RECOMPILE);
             END;
         END;
@@ -26892,6 +28656,7 @@ BEGIN
                    ISNULL(SUM(CASE WHEN b.TIPO = 'R' THEN 1 ELSE 0 END), 0)                                     AS QTD_RECEBER,
                    ISNULL(SUM(CASE WHEN b.ABERTO > 0 AND b.DT_VENCIMENTO < @Hoje THEN 1 ELSE 0 END), 0)         AS QTD_VENCIDAS,
                    ISNULL(SUM(CASE WHEN b.PREVISAO = 1 THEN 1 ELSE 0 END), 0)                                   AS QTD_PREVISAO,
+                   ISNULL(SUM(CASE WHEN b.PROJECAO = 1 THEN 1 ELSE 0 END), 0)                                   AS QTD_PROJECAO,
                    ISNULL(SUM(b.VALOR_D), 0)                                                    AS TOTAL_D,
                    ISNULL(SUM(b.VALOR_C), 0)                                                    AS TOTAL_C,
                    ISNULL(SUM(CASE WHEN b.DT_VENCIMENTO >= @Hoje THEN b.ABERTO_C - b.ABERTO_D ELSE 0 END), 0) AS LIQUIDO_FUTURO
@@ -26900,7 +28665,7 @@ BEGIN
                               CASE @Agrupamento WHEN 'DIA' THEN DATEDIFF(DAY, @De, x.DT_VENCIMENTO)
                                                 WHEN 'MES' THEN DATEDIFF(MONTH, @De, x.DT_VENCIMENTO)
                                                 ELSE DATEDIFF(MONTH, @De, x.DT_VENCIMENTO) / @MesesGrupo END + 1 AS ORDEM_QUADRO
-                       FROM FIN.fn_FIN_Agenda_Base(@De, @Ate, @VerPagar, @VerReceber, @IncluiRealizado, @IdEmpresa) x) b
+                       FROM FIN.fn_FIN_Agenda_Base(@De, @Ate, @VerPagar, @VerReceber, @IncluiRealizado, @IdEmpresa, @IncluiProjecao) x) b
                    ON b.ORDEM_QUADRO = q.ORDEM
             GROUP BY q.ORDEM
         )
@@ -26912,6 +28677,7 @@ BEGIN
                CAST(s.QTD_RECEBER AS INT)                                                 AS QTD_RECEBER,
                CAST(s.QTD_VENCIDAS AS INT)                                                AS QTD_VENCIDAS,
                CAST(s.QTD_PREVISAO AS INT)                                                AS QTD_PREVISAO,
+               CAST(s.QTD_PROJECAO AS INT)                                                AS QTD_PROJECAO,
                CAST(CASE WHEN @VerTotais = 1 THEN s.TOTAL_D END AS DECIMAL(18,2))                 AS TOTAL_D,
                CAST(CASE WHEN @VerTotais = 1 THEN s.TOTAL_C END AS DECIMAL(18,2))                 AS TOTAL_C,
                CAST(CASE WHEN @VerTotais = 1 THEN s.TOTAL_C - s.TOTAL_D END AS DECIMAL(18,2))     AS SALDO,
@@ -26952,8 +28718,11 @@ GO
                 @Texto procura no parceiro, histórico, documento e número do
                 lançamento. Paginada (FIN_LISTA_POR_PAGINA); TOTAL_LINHAS em
                 todas as linhas. A linha abre o lançamento (ID_LANCAMENTO).
-                PROJECAO fica 0 até as ocorrências mensais (P02): as linhas
-                projetadas virão marcadas, só leitura, calculadas na hora.
+                PROJECAO = 1 (P02e2): mês de ocorrência mensal ainda não
+                gerado, calculado na hora (só leitura; ID_PARCELA e
+                ID_LANCAMENTO nulos, a linha abre a ocorrência pelo
+                ID_OCORRENCIA). @IncluiProjecao NULL = preferência do usuário
+                (INICIO_INCLUI_PROJECAO); no "Em atraso" nunca entra.
                 Os valores de cada parcela aparecem para quem vê a tela (são
                 os mesmos das listas de contas a pagar e a receber); os
                 totais somados ficam no FIN_Agenda_Resumo (P04).
@@ -26961,6 +28730,8 @@ GO
                 Permissão: VER em FIN_AGENDA. Padrão "Listar": THROW 50001.
   Changelog:
     v1.0 (27/11/2026) - Criação (etapa 04h1).
+    v1.1 (06/12/2026) - P02e2: linhas projetadas das ocorrências mensais
+                        (@IncluiProjecao, colunas ID_OCORRENCIA e COMPETENCIA).
 
   Homologação (LOCAL):
     -- EXEC FIN.FIN_Agenda_Listar @IdUsuario = 2, @De = '2026-11-27', @Ate = '2026-11-27';
@@ -26978,6 +28749,7 @@ CREATE OR ALTER PROCEDURE [FIN].[FIN_Agenda_Listar]
     @Tipo             CHAR(1)       = NULL,
     @IdEmpresa        INT           = NULL,
     @IncluiRealizado  BIT           = NULL,
+    @IncluiProjecao   BIT           = NULL,
     @Texto            NVARCHAR(100) = NULL,
     @Pagina           INT           = 1,
     @PorPagina        INT           = NULL
@@ -27006,6 +28778,7 @@ BEGIN
             SET @De  = '19000101';
             SET @Ate = DATEADD(DAY, -1, @Hoje);
             SET @IncluiRealizado = 0;
+            SET @IncluiProjecao  = 0;
         END
         ELSE
         BEGIN
@@ -27027,6 +28800,8 @@ BEGIN
         IF @Tipo = 'R' SET @VerPagar = 0;
         IF @IncluiRealizado IS NULL
             SET @IncluiRealizado = CASE WHEN SIS.fn_SIS_Preferencia_Valor(@IdUsuario, 'INICIO_INCLUI_REALIZADO') = N'S' THEN 1 ELSE 0 END;
+        IF @IncluiProjecao IS NULL
+            SET @IncluiProjecao = CASE WHEN SIS.fn_SIS_Preferencia_Valor(@IdUsuario, 'INICIO_INCLUI_PROJECAO') = N'S' THEN 1 ELSE 0 END;
         SET @Texto     = NULLIF(LTRIM(RTRIM(ISNULL(@Texto, N''))), N'');
         SET @Termo     = N'%' + REPLACE(REPLACE(REPLACE(ISNULL(@Texto, N''), N'[', N'[[]'), N'%', N'[%]'), N'_', N'[_]') + N'%';
         SET @Digitos   = NULLIF(CONVERT(VARCHAR(100), CAD.fn_CAD_Somente_Digitos(ISNULL(@Texto, N''))), '');
@@ -27039,11 +28814,13 @@ BEGIN
                b.ID_LANCAMENTO,
                b.TIPO,
                b.DT_VENCIMENTO,
-               p.NUMERO,
-               p.QTD_PARCELAS,
+               ISNULL(p.NUMERO, 1)                                                            AS NUMERO,
+               ISNULL(p.QTD_PARCELAS, 1)                                                      AS QTD_PARCELAS,
                b.SITUACAO,
                b.PREVISAO,
-               CAST(0 AS BIT)                                                                 AS PROJECAO,
+               b.PROJECAO,
+               b.ID_OCORRENCIA,
+               b.COMPETENCIA,
                CAST(CASE WHEN b.ABERTO > 0 AND b.DT_VENCIMENTO < @Hoje THEN 1 ELSE 0 END AS BIT) AS VENCIDA,
                CAST(CASE WHEN b.ABERTO > 0 AND b.DT_VENCIMENTO < @Hoje THEN DATEDIFF(DAY, b.DT_VENCIMENTO, @Hoje) ELSE 0 END AS INT) AS DIAS_ATRASO,
                b.VALOR,
@@ -27052,29 +28829,35 @@ BEGIN
                b.VALOR_AGENDA,
                b.ID_EMPRESA,
                ISNULL(NULLIF(e.NOME_FANTASIA, N''), e.RAZAO_SOCIAL)                           AS EMPRESA_NOME,
-               ISNULL(l.ID_PESSOA, 0)                                                         AS ID_PESSOA,
+               ISNULL(ISNULL(l.ID_PESSOA, o.ID_PESSOA), 0)                                    AS ID_PESSOA,
                ISNULL(NULLIF(pe.NOME_FANTASIA, N''), ISNULL(pe.NOME, N''))                    AS PESSOA_NOME,
-               l.HISTORICO,
-               l.DOCUMENTO,
+               CASE WHEN b.PROJECAO = 1
+                    THEN LEFT(ISNULL(NULLIF(o.HISTORICO, N''), o.DESCRICAO), 190) + N' ' + RIGHT(CONVERT(NVARCHAR(10), b.COMPETENCIA, 103), 7)
+                    ELSE l.HISTORICO END                                                      AS HISTORICO,
+               CASE WHEN b.PROJECAO = 1 THEN o.DOCUMENTO ELSE l.DOCUMENTO END                 AS DOCUMENTO,
                ISNULL(CONVERT(NVARCHAR(20), cc.CODIGO), N'')                                  AS CENTRO_CODIGO,
                ISNULL(cc.DESCRICAO, N'')                                                      AS CENTRO_DESCRICAO,
                CAST(COUNT(*) OVER () AS INT)                                                  AS TOTAL_LINHAS,
                @Pagina                                                                        AS PAGINA,
                @PorPagina                                                                     AS POR_PAGINA
-        FROM FIN.fn_FIN_Agenda_Base(@De, @Ate, @VerPagar, @VerReceber, @IncluiRealizado, @IdEmpresa) b
-        INNER JOIN FIN.Parcela p           WITH (NOLOCK) ON p.ID_PARCELA = b.ID_PARCELA
-        INNER JOIN FIN.Lancamento l        WITH (NOLOCK) ON l.ID_LANCAMENTO = b.ID_LANCAMENTO
+        FROM FIN.fn_FIN_Agenda_Base(@De, @Ate, @VerPagar, @VerReceber, @IncluiRealizado, @IdEmpresa, @IncluiProjecao) b
+        LEFT  JOIN FIN.Parcela p           WITH (NOLOCK) ON p.ID_PARCELA = b.ID_PARCELA
+        LEFT  JOIN FIN.Lancamento l        WITH (NOLOCK) ON l.ID_LANCAMENTO = b.ID_LANCAMENTO
+        LEFT  JOIN FIN.Ocorrencia o        WITH (NOLOCK) ON o.ID_OCORRENCIA = b.ID_OCORRENCIA
         INNER JOIN CAD.Empresa e           WITH (NOLOCK) ON e.ID_EMPRESA = b.ID_EMPRESA
-        LEFT  JOIN CAD.Pessoa pe           WITH (NOLOCK) ON pe.ID_PESSOA = l.ID_PESSOA
-        LEFT  JOIN CAD.Centro_Custo cc     WITH (NOLOCK) ON cc.ID_CENTRO_CUSTO = l.ID_CENTRO_CUSTO
+        LEFT  JOIN CAD.Pessoa pe           WITH (NOLOCK) ON pe.ID_PESSOA = ISNULL(l.ID_PESSOA, o.ID_PESSOA)
+        LEFT  JOIN CAD.Centro_Custo cc     WITH (NOLOCK) ON cc.ID_CENTRO_CUSTO = ISNULL(l.ID_CENTRO_CUSTO, o.ID_CENTRO_CUSTO)
         WHERE (@Texto IS NULL
                OR l.HISTORICO  COLLATE Latin1_General_CI_AI LIKE @Termo
                OR l.DOCUMENTO  COLLATE Latin1_General_CI_AI LIKE @Termo
+               OR o.DESCRICAO  COLLATE Latin1_General_CI_AI LIKE @Termo
+               OR o.HISTORICO  COLLATE Latin1_General_CI_AI LIKE @Termo
+               OR o.DOCUMENTO  COLLATE Latin1_General_CI_AI LIKE @Termo
                OR pe.NOME      COLLATE Latin1_General_CI_AI LIKE @Termo
                OR pe.NOME_FANTASIA COLLATE Latin1_General_CI_AI LIKE @Termo
                OR (@Digitos IS NOT NULL AND LEN(@Digitos) >= 5 AND pe.CPF_CNPJ LIKE @Digitos + '%')
                OR CONVERT(NVARCHAR(20), l.ID_LANCAMENTO) = @Texto)
-        ORDER BY b.DT_VENCIMENTO, b.TIPO, ISNULL(NULLIF(pe.NOME_FANTASIA, N''), ISNULL(pe.NOME, N'')), b.ID_LANCAMENTO, p.NUMERO
+        ORDER BY b.DT_VENCIMENTO, b.TIPO, b.PROJECAO, ISNULL(NULLIF(pe.NOME_FANTASIA, N''), ISNULL(pe.NOME, N'')), b.ID_LANCAMENTO, p.NUMERO, b.ID_OCORRENCIA
         OFFSET (@Pagina - 1) * @PorPagina ROWS FETCH NEXT @PorPagina ROWS ONLY
         OPTION (RECOMPILE);
     END TRY
@@ -27394,6 +29177,8 @@ GO
                         só o par único dos dois lados); trava por conta
                         (sp_getapplock); devolve também QTD_CONCILIADAS,
                         QTD_SUGESTOES e QTD_SEM_PAR.
+    v1.2 (06/12/2026) - DROP das #temp no CATCH só com XACT_STATE() <> -1 (regra
+                        19; a transação condenada não aceita escrita).
 
   Homologação (LOCAL): ver sql/testes/BANCO/04i1_Homologacao_Importar_OFX.sql.
 *******************************************************************************/
@@ -27700,7 +29485,10 @@ Fim:
             INSERT INTO SIS.Log_Erro (ROTINA, ETAPA, NUMERO_ERRO, MENSAGEM, LINHA, DT_ERRO)
             VALUES (@NomeProc, @EtapaAtual, ERROR_NUMBER(), ERROR_MESSAGE(), ERROR_LINE(), SYSDATETIME());
 
-        DROP TABLE IF EXISTS #L; DROP TABLE IF EXISTS #Cand; DROP TABLE IF EXISTS #Regra;
+        IF XACT_STATE() <> -1
+        BEGIN
+            DROP TABLE IF EXISTS #L; DROP TABLE IF EXISTS #Cand; DROP TABLE IF EXISTS #Regra;
+        END;
 
         SELECT CAST(0 AS BIT) AS SUCESSO, CAST(N'Não foi possível importar o extrato. O erro foi registrado para análise.' AS NVARCHAR(400)) AS MENSAGEM,
                CAST(NULL AS BIGINT) AS ID, CAST(NULL AS INT) AS ID_CONTA, CAST(N'' AS NVARCHAR(60)) AS CONTA_DESCRICAO,
@@ -27745,6 +29533,8 @@ GO
                 mensagem, idReferencia, campo).
   Changelog:
     v1.0 (30/11/2026) - Criação (etapa 04i2b).
+    v1.1 (06/12/2026) - DROP das #temp no CATCH só com XACT_STATE() <> -1 (regra
+                        19; a transação condenada não aceita escrita).
 
   Homologação (LOCAL): ver sql/testes/BANCO/04i2_Homologacao_Conciliacao.sql.
 *******************************************************************************/
@@ -27935,7 +29725,10 @@ Fim:
             INSERT INTO SIS.Log_Erro (ROTINA, ETAPA, NUMERO_ERRO, MENSAGEM, LINHA, DT_ERRO)
             VALUES (@NomeProc, @EtapaAtual, ERROR_NUMBER(), ERROR_MESSAGE(), ERROR_LINE(), SYSDATETIME());
 
-        DROP TABLE IF EXISTS #CM; DROP TABLE IF EXISTS #Regra;
+        IF XACT_STATE() <> -1
+        BEGIN
+            DROP TABLE IF EXISTS #CM; DROP TABLE IF EXISTS #Regra;
+        END;
 
         SELECT CAST(0 AS BIT) AS SUCESSO, CAST(N'Não foi possível conciliar. O erro foi registrado para análise.' AS NVARCHAR(400)) AS MENSAGEM,
                CAST(@IdExtratoLinha AS BIGINT) AS ID, CAST(0 AS INT) AS QTD_MOVIMENTOS, CAST(NULL AS DECIMAL(18,2)) AS SOMA,
@@ -27976,6 +29769,8 @@ GO
                 QTD_MOVIMENTOS (liberados no DESFAZER).
   Changelog:
     v1.0 (30/11/2026) - Criação (etapa 04i2b).
+    v1.1 (06/12/2026) - DROP das #temp no CATCH só com XACT_STATE() <> -1 (regra
+                        19; a transação condenada não aceita escrita).
 
   Homologação (LOCAL): ver sql/testes/BANCO/04i2_Homologacao_Conciliacao.sql.
 *******************************************************************************/
@@ -28107,7 +29902,10 @@ Fim:
             INSERT INTO SIS.Log_Erro (ROTINA, ETAPA, NUMERO_ERRO, MENSAGEM, LINHA, DT_ERRO)
             VALUES (@NomeProc, @EtapaAtual, ERROR_NUMBER(), ERROR_MESSAGE(), ERROR_LINE(), SYSDATETIME());
 
-        DROP TABLE IF EXISTS #SL;
+        IF XACT_STATE() <> -1
+        BEGIN
+            DROP TABLE IF EXISTS #SL;
+        END;
 
         SELECT CAST(0 AS BIT) AS SUCESSO, CAST(N'Não foi possível gravar. O erro foi registrado para análise.' AS NVARCHAR(400)) AS MENSAGEM,
                CAST(0 AS INT) AS QTD_LINHAS, CAST(0 AS INT) AS QTD_MOVIMENTOS;
@@ -28142,6 +29940,8 @@ GO
                 documento, dtMovimento, historicoMovimento, dias, docIgual).
   Changelog:
     v1.0 (30/11/2026) - Criação (etapa 04i2b).
+    v1.1 (06/12/2026) - DROP das #temp no CATCH só com XACT_STATE() <> -1 (regra
+                        19; a transação condenada não aceita escrita).
 
   Homologação (LOCAL): ver sql/testes/BANCO/04i2_Homologacao_Conciliacao.sql.
 *******************************************************************************/
@@ -28292,7 +30092,10 @@ Fim:
             INSERT INTO SIS.Log_Erro (ROTINA, ETAPA, NUMERO_ERRO, MENSAGEM, LINHA, DT_ERRO)
             VALUES (@NomeProc, @EtapaAtual, ERROR_NUMBER(), ERROR_MESSAGE(), ERROR_LINE(), SYSDATETIME());
 
-        DROP TABLE IF EXISTS #AA_Cand; DROP TABLE IF EXISTS #AA_Par; DROP TABLE IF EXISTS #AA_Esc; DROP TABLE IF EXISTS #AA_Feito;
+        IF XACT_STATE() <> -1
+        BEGIN
+            DROP TABLE IF EXISTS #AA_Cand; DROP TABLE IF EXISTS #AA_Par; DROP TABLE IF EXISTS #AA_Esc; DROP TABLE IF EXISTS #AA_Feito;
+        END;
 
         SELECT CAST(0 AS BIT) AS SUCESSO, CAST(N'Não foi possível conciliar. O erro foi registrado para análise.' AS NVARCHAR(400)) AS MENSAGEM,
                CAST(@IdConta AS INT) AS ID_CONTA, CAST(0 AS INT) AS QTD, CAST(N'[]' AS NVARCHAR(MAX)) AS PARES;
@@ -28619,6 +30422,8 @@ GO
                         DUPLIC_VALOR do lançamento (mesmo parceiro e valor em
                         poucos dias) vale como confirmado: a linha do extrato
                         prova que houve as duas saídas (ex.: tarifas de saque).
+    v1.2 (06/12/2026) - DROP das #temp no CATCH só com XACT_STATE() <> -1 (regra
+                        19; a transação condenada não aceita escrita).
   Homologação (LOCAL): ver sql/testes/BANCO/04i4_Homologacao_Lancar_Regras.sql.
 *******************************************************************************/
 SET ANSI_NULLS ON;
@@ -28948,7 +30753,10 @@ Fim:
             INSERT INTO SIS.Log_Erro (ROTINA, ETAPA, NUMERO_ERRO, MENSAGEM, LINHA, DT_ERRO)
             VALUES (@NomeProc, @EtapaAtual, ERROR_NUMBER(), ERROR_MESSAGE(), ERROR_LINE(), SYSDATETIME());
 
-        DROP TABLE IF EXISTS #LcRegra; DROP TABLE IF EXISTS #LcLanc; DROP TABLE IF EXISTS #LcBaixa;
+        IF XACT_STATE() <> -1
+        BEGIN
+            DROP TABLE IF EXISTS #LcRegra; DROP TABLE IF EXISTS #LcLanc; DROP TABLE IF EXISTS #LcBaixa;
+        END;
 
         IF @SemResultado = 0
         SELECT CAST(0 AS BIT) AS SUCESSO, CAST(N'Não foi possível lançar a linha. O erro foi registrado para análise.' AS NVARCHAR(400)) AS MENSAGEM,
@@ -29239,6 +31047,8 @@ GO
                 idLancamento).
   Changelog:
     v1.0 (02/12/2026) - Criação (etapa 04i4b).
+    v1.1 (06/12/2026) - DROP das #temp no CATCH só com XACT_STATE() <> -1 (regra
+                        19; a transação condenada não aceita escrita).
   Homologação (LOCAL): ver sql/testes/BANCO/04i4_Homologacao_Lancar_Regras.sql.
 *******************************************************************************/
 SET ANSI_NULLS ON;
@@ -29356,7 +31166,10 @@ Fim:
             INSERT INTO SIS.Log_Erro (ROTINA, ETAPA, NUMERO_ERRO, MENSAGEM, LINHA, DT_ERRO)
             VALUES (@NomeProc, @EtapaAtual, ERROR_NUMBER(), ERROR_MESSAGE(), ERROR_LINE(), SYSDATETIME());
 
-        DROP TABLE IF EXISTS #RaLinha;
+        IF XACT_STATE() <> -1
+        BEGIN
+            DROP TABLE IF EXISTS #RaLinha;
+        END;
         SELECT @QtdSaida = @Qtd, @QtdOkSaida = @QtdOk;
         IF @SemResultado = 0
         SELECT CAST(0 AS BIT) AS SUCESSO, CAST(N'Não foi possível lançar pelas regras. O erro foi registrado para análise.' AS NVARCHAR(400)) AS MENSAGEM,
@@ -29963,6 +31776,3839 @@ END;
 GO
 GO
 
+-- -----------------------------------------------------------------------------
+-- Arquivo: sql/objetos/SIS/SIS.SIS_Calendario_Gerar.sql
+-- -----------------------------------------------------------------------------
+/*******************************************************************************
+  Objeto      : [SIS].[SIS_Calendario_Gerar]
+  Autor       : Celso de Freitas
+  Refatorado  : Claude
+  Criação     : 05/12/2026
+  Descrição   : Refaz o SIS.Calendario (P01): um dia por linha, de 1º/jan de
+                CALENDARIO_ANO_INICIAL até 31/dez do ano atual +
+                CALENDARIO_ANOS_FRENTE, com os feriados de
+                SIS.fn_SIS_Feriado_Datas (fonte única). Só grava o que mudou
+                (linhas já certas ficam como estão) e tira os dias fora da
+                faixa. Chamada pela trigger tg_SIS_Feriado_Calendario (toda
+                mudança de feriado), pela carga dos feriados e, a partir da
+                P01b, pela tela e ao mudar um parâmetro CALENDARIO_*.
+                Automação: em erro registra em SIS.Log_Erro e relança
+                (PADRAO_SQL regra 18). Pode ser chamada dentro de outra
+                transação (regra 17). Sem resultado em tela (é chamada por
+                trigger); devolve @QtdAlterados.
+
+  Changelog:
+    v1.0 (05/12/2026) - Criação (P01a).
+
+  Homologação:
+    -- DECLARE @q INT; EXEC SIS.SIS_Calendario_Gerar @QtdAlterados = @q OUTPUT; SELECT @q;
+*******************************************************************************/
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
+CREATE OR ALTER PROCEDURE [SIS].[SIS_Calendario_Gerar]
+    @QtdAlterados INT = NULL OUTPUT
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET XACT_ABORT ON;
+
+    DECLARE @NomeProc         NVARCHAR(128) = N'[SIS].[SIS_Calendario_Gerar]';
+    DECLARE @EtapaAtual       VARCHAR(100)  = 'Faixa';
+    DECLARE @TranCountEntrada INT           = @@TRANCOUNT;
+    DECLARE @AnoIni           INT           = SIS.fn_SIS_Parametro_Inteiro('CALENDARIO_ANO_INICIAL');
+    DECLARE @AnosFrente       INT           = SIS.fn_SIS_Parametro_Inteiro('CALENDARIO_ANOS_FRENTE');
+    DECLARE @SabadoEmpresa    BIT           = SIS.fn_SIS_Parametro_SN('CALENDARIO_SABADO_EMPRESA');
+    DECLARE @AnoFim           INT;
+    DECLARE @DtIni            DATE;
+    DECLARE @DtFim            DATE;
+    DECLARE @Agora            DATETIME2(0)  = SYSDATETIME();
+
+    SET @QtdAlterados = 0;
+    DROP TABLE IF EXISTS #Cal;
+
+    BEGIN TRY
+        IF @AnoIni < 1900 OR @AnoIni > YEAR(@Agora) SET @AnoIni = 2000;
+        IF @AnosFrente < 1 OR @AnosFrente > 100     SET @AnosFrente = 15;
+        SET @AnoFim = YEAR(@Agora) + @AnosFrente;
+        SET @DtIni  = DATEFROMPARTS(@AnoIni, 1, 1);
+        SET @DtFim  = DATEFROMPARTS(@AnoFim, 12, 31);
+
+        SET @EtapaAtual = 'Cálculo dos dias';
+        WITH Digito AS (SELECT n FROM (VALUES (0), (1), (2), (3), (4), (5), (6), (7), (8), (9)) v (n)),
+        Num AS (
+            SELECT a.n * 10000 + b.n * 1000 + c.n * 100 + d.n * 10 + e.n AS n
+            FROM Digito a CROSS JOIN Digito b CROSS JOIN Digito c CROSS JOIN Digito d CROSS JOIN Digito e
+            WHERE a.n * 10000 + b.n * 1000 + c.n * 100 + d.n * 10 + e.n <= DATEDIFF(DAY, @DtIni, @DtFim)
+        ),
+        Fer AS (
+            SELECT f.DT,
+                   STRING_AGG(CAST(f.DESCRICAO AS NVARCHAR(MAX)), N' / ') WITHIN GROUP (ORDER BY f.DESCRICAO) AS FERIADO,
+                   MAX(CAST(f.BANCO_FECHA AS INT))   AS FB,
+                   MAX(CAST(f.EMPRESA_FECHA AS INT)) AS FE
+            FROM SIS.fn_SIS_Feriado_Datas(@AnoIni, @AnoFim) f
+            GROUP BY f.DT
+        )
+        SELECT d.DT,
+               CAST(YEAR(d.DT) AS SMALLINT)                                 AS ANO,
+               CAST(MONTH(d.DT) AS TINYINT)                                 AS MES,
+               w.DIA_SEMANA,
+               CAST(LEFT(ISNULL(fe.FERIADO, N''), 200) AS NVARCHAR(200))    AS FERIADO,
+               CAST(ISNULL(fe.FB, 0) AS BIT)                                AS FECHA_BANCO,
+               CAST(ISNULL(fe.FE, 0) AS BIT)                                AS FECHA_EMPRESA,
+               CAST(CASE WHEN w.DIA_SEMANA IN (1, 7) OR ISNULL(fe.FB, 0) = 1 THEN 0 ELSE 1 END AS BIT) AS UTIL_BANCO,
+               CAST(CASE WHEN w.DIA_SEMANA = 1
+                           OR (w.DIA_SEMANA = 7 AND @SabadoEmpresa = 0)
+                           OR ISNULL(fe.FE, 0) = 1 THEN 0 ELSE 1 END AS BIT)       AS UTIL_EMPRESA
+        INTO #Cal
+        FROM Num
+        CROSS APPLY (SELECT DATEADD(DAY, Num.n, @DtIni) AS DT) d
+        CROSS APPLY (SELECT CAST(DATEDIFF(DAY, '19000107', d.DT) % 7 + 1 AS TINYINT) AS DIA_SEMANA) w
+        LEFT JOIN Fer fe ON fe.DT = d.DT;
+
+        SET @EtapaAtual = 'Gravação';
+        IF @TranCountEntrada = 0 BEGIN TRANSACTION; ELSE SAVE TRANSACTION CalendarioGerar;
+
+            DELETE c
+            FROM SIS.Calendario c
+            WHERE c.DT < @DtIni OR c.DT > @DtFim;
+            SET @QtdAlterados += @@ROWCOUNT;
+
+            UPDATE c
+               SET c.ANO           = n.ANO,
+                   c.MES           = n.MES,
+                   c.DIA_SEMANA    = n.DIA_SEMANA,
+                   c.FERIADO       = n.FERIADO,
+                   c.FECHA_BANCO   = n.FECHA_BANCO,
+                   c.FECHA_EMPRESA = n.FECHA_EMPRESA,
+                   c.UTIL_BANCO    = n.UTIL_BANCO,
+                   c.UTIL_EMPRESA  = n.UTIL_EMPRESA,
+                   c.DT_GERACAO    = @Agora
+            FROM SIS.Calendario c
+            INNER JOIN #Cal n ON n.DT = c.DT
+            WHERE c.FERIADO COLLATE Latin1_General_BIN2 <> n.FERIADO COLLATE Latin1_General_BIN2
+               OR c.FECHA_BANCO <> n.FECHA_BANCO OR c.FECHA_EMPRESA <> n.FECHA_EMPRESA
+               OR c.UTIL_BANCO <> n.UTIL_BANCO OR c.UTIL_EMPRESA <> n.UTIL_EMPRESA
+               OR c.DIA_SEMANA <> n.DIA_SEMANA;
+            SET @QtdAlterados += @@ROWCOUNT;
+
+            INSERT INTO SIS.Calendario (DT, ANO, MES, DIA_SEMANA, FERIADO, FECHA_BANCO, FECHA_EMPRESA, UTIL_BANCO, UTIL_EMPRESA, DT_GERACAO)
+            SELECT n.DT, n.ANO, n.MES, n.DIA_SEMANA, n.FERIADO, n.FECHA_BANCO, n.FECHA_EMPRESA, n.UTIL_BANCO, n.UTIL_EMPRESA, @Agora
+            FROM #Cal n
+            WHERE NOT EXISTS (SELECT 1 FROM SIS.Calendario c WHERE c.DT = n.DT);
+            SET @QtdAlterados += @@ROWCOUNT;
+
+        IF @TranCountEntrada = 0 COMMIT TRANSACTION;
+
+        DROP TABLE IF EXISTS #Cal;
+    END TRY
+    BEGIN CATCH
+        IF XACT_STATE() = -1 OR (@TranCountEntrada = 0 AND @@TRANCOUNT > 0)
+            ROLLBACK TRANSACTION;
+        ELSE IF XACT_STATE() = 1 AND @TranCountEntrada > 0
+            ROLLBACK TRANSACTION CalendarioGerar;
+
+        IF XACT_STATE() <> -1
+        BEGIN
+            DROP TABLE IF EXISTS #Cal;
+            INSERT INTO SIS.Log_Erro (ROTINA, ETAPA, NUMERO_ERRO, MENSAGEM, LINHA, DT_ERRO)
+            VALUES (@NomeProc, @EtapaAtual, ERROR_NUMBER(), ERROR_MESSAGE(), ERROR_LINE(), SYSDATETIME());
+        END;
+        THROW;
+    END CATCH;
+END;
+GO
+GO
+
+-- -----------------------------------------------------------------------------
+-- Arquivo: sql/objetos/SIS/SIS.SIS_Feriado_Listar.sql
+-- -----------------------------------------------------------------------------
+/*******************************************************************************
+  Objeto      : [SIS].[SIS_Feriado_Listar]
+  Autor       : Celso de Freitas
+  Refatorado  : Claude
+  Criação     : 05/12/2026
+  Descrição   : Lista da tela Cadastros › Feriados (CAD_FERIADO, P01b), olhando
+                um ano: cada feriado com a REGRA em texto ("Todo ano em 25/12",
+                "48 dias antes da Páscoa", "Só em 23/12/2026"), a data que cai
+                no ano escolhido e o dia da semana. Data única de outro ano não
+                aparece; feriado fora de ANO_INICIO/ANO_FIM aparece com
+                VALE_NO_ANO = 0 (sem data). Inativos só com @SomenteAtivos = 0
+                (data calculada do mesmo jeito, para conferir antes de
+                reativar). Padrão "Listar": THROW 50001 sem permissão.
+
+  Changelog:
+    v1.0 (05/12/2026) - Criação (P01b).
+
+  Homologação:
+    -- EXEC SIS.SIS_Feriado_Listar @IdUsuario = 1, @Ano = 2026;
+*******************************************************************************/
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
+CREATE OR ALTER PROCEDURE [SIS].[SIS_Feriado_Listar]
+    @IdUsuario      INT,
+    @Ano            SMALLINT     = NULL,
+    @Busca          NVARCHAR(60) = NULL,
+    @SomenteAtivos  BIT          = 1
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    DECLARE @NomeProc   NVARCHAR(128) = N'[SIS].[SIS_Feriado_Listar]';
+    DECLARE @EtapaAtual VARCHAR(100)  = 'Permissão';
+
+    BEGIN TRY
+        IF SIS.fn_SIS_Tem_Permissao(@IdUsuario, 'CAD_FERIADO', 'VER') = 0
+            THROW 50001, N'Você não tem permissão para ver os feriados.', 1;
+
+        SET @Ano           = CASE WHEN @Ano BETWEEN 1900 AND 2200 THEN @Ano ELSE YEAR(SYSDATETIME()) END;
+        SET @Busca         = NULLIF(LTRIM(RTRIM(ISNULL(@Busca, N''))), N'');
+        SET @SomenteAtivos = ISNULL(@SomenteAtivos, 1);
+
+        SET @EtapaAtual = 'Consulta';
+        SELECT f.ID_FERIADO,
+               f.CODIGO,
+               f.DESCRICAO,
+               f.TIPO,
+               f.DIA,
+               f.MES,
+               f.DIAS_PASCOA,
+               f.DT_FERIADO,
+               CAST(CASE f.TIPO
+                        WHEN 'FIXO'   THEN N'Todo ano em ' + RIGHT(N'0' + CAST(f.DIA AS NVARCHAR(2)), 2) + N'/' + RIGHT(N'0' + CAST(f.MES AS NVARCHAR(2)), 2)
+                        WHEN 'PASCOA' THEN CASE WHEN f.DIAS_PASCOA = 0 THEN N'No domingo de Páscoa'
+                                                ELSE CAST(ABS(f.DIAS_PASCOA) AS NVARCHAR(4)) + CASE WHEN ABS(f.DIAS_PASCOA) = 1 THEN N' dia ' ELSE N' dias ' END
+                                                   + CASE WHEN f.DIAS_PASCOA < 0 THEN N'antes' ELSE N'depois' END + N' da Páscoa' END
+                        ELSE N'Só em ' + CONVERT(NVARCHAR(10), f.DT_FERIADO, 103)
+                    END
+                    + CASE WHEN f.ANO_INICIO IS NOT NULL AND f.ANO_FIM IS NOT NULL THEN N' (de ' + CAST(f.ANO_INICIO AS NVARCHAR(4)) + N' a ' + CAST(f.ANO_FIM AS NVARCHAR(4)) + N')'
+                           WHEN f.ANO_INICIO IS NOT NULL THEN N' (desde ' + CAST(f.ANO_INICIO AS NVARCHAR(4)) + N')'
+                           WHEN f.ANO_FIM IS NOT NULL THEN N' (até ' + CAST(f.ANO_FIM AS NVARCHAR(4)) + N')'
+                           ELSE N'' END AS NVARCHAR(120))                                   AS REGRA,
+               x.DT_NO_ANO,
+               CAST(CASE WHEN x.DT_NO_ANO IS NULL THEN 0 ELSE 1 END AS BIT)                 AS VALE_NO_ANO,
+               CAST(CASE WHEN x.DT_NO_ANO IS NULL THEN N''
+                         ELSE CASE DATEDIFF(DAY, '19000107', x.DT_NO_ANO) % 7 + 1
+                                  WHEN 1 THEN N'domingo' WHEN 2 THEN N'segunda-feira' WHEN 3 THEN N'terça-feira'
+                                  WHEN 4 THEN N'quarta-feira' WHEN 5 THEN N'quinta-feira' WHEN 6 THEN N'sexta-feira'
+                                  ELSE N'sábado' END END AS NVARCHAR(15))                   AS DIA_SEMANA,
+               f.ABRANGENCIA,
+               f.UF,
+               f.MUNICIPIO,
+               f.BANCO_FECHA,
+               f.EMPRESA_FECHA,
+               f.ANO_INICIO,
+               f.ANO_FIM,
+               f.OBSERVACAO,
+               f.SISTEMA,
+               f.ATIVO,
+               ISNULL(f.USUARIO_ALTERACAO, f.USUARIO_CRIACAO)                                AS ULTIMO_USUARIO,
+               ISNULL(f.DT_ALTERACAO, f.DT_CRIACAO)                                         AS DT_ULTIMA_ALTERACAO
+        FROM SIS.Feriado f WITH (NOLOCK)
+        CROSS APPLY (SELECT CASE WHEN @Ano NOT BETWEEN ISNULL(f.ANO_INICIO, 1583) AND ISNULL(f.ANO_FIM, 9999) THEN NULL
+                                 WHEN f.TIPO = 'FIXO'   THEN DATEFROMPARTS(@Ano, f.MES, f.DIA)
+                                 WHEN f.TIPO = 'PASCOA' THEN DATEADD(DAY, f.DIAS_PASCOA, SIS.fn_SIS_Pascoa(@Ano))
+                                 WHEN YEAR(f.DT_FERIADO) = @Ano THEN f.DT_FERIADO
+                            END AS DT_NO_ANO) x
+        WHERE (f.TIPO <> 'DATA' OR YEAR(f.DT_FERIADO) = @Ano)
+          AND (@SomenteAtivos = 0 OR f.ATIVO = 1)
+          AND (@Busca IS NULL OR f.DESCRICAO LIKE N'%' + @Busca + N'%' OR f.MUNICIPIO LIKE N'%' + @Busca + N'%')
+        ORDER BY CASE WHEN x.DT_NO_ANO IS NULL THEN 1 ELSE 0 END, x.DT_NO_ANO, f.DESCRICAO;
+    END TRY
+    BEGIN CATCH
+        IF ERROR_NUMBER() = 50001 THROW;
+        INSERT INTO SIS.Log_Erro (ROTINA, ETAPA, NUMERO_ERRO, MENSAGEM, LINHA, DT_ERRO)
+        VALUES (@NomeProc, @EtapaAtual, ERROR_NUMBER(), ERROR_MESSAGE(), ERROR_LINE(), SYSDATETIME());
+        THROW 50001, N'Não foi possível listar os feriados. O erro foi registrado para análise.', 1;
+    END CATCH;
+END;
+GO
+GO
+
+-- -----------------------------------------------------------------------------
+-- Arquivo: sql/objetos/SIS/SIS.SIS_Feriado_Gravar.sql
+-- -----------------------------------------------------------------------------
+/*******************************************************************************
+  Objeto      : [SIS].[SIS_Feriado_Gravar]
+  Autor       : Celso de Freitas
+  Refatorado  : Claude
+  Criação     : 05/12/2026
+  Descrição   : Inclui ou altera um feriado (tela Cadastros › Feriados,
+                CAD_FERIADO, P01b). A trigger tg_SIS_Feriado_Calendario refaz o
+                calendário na mesma transação. Regras:
+                  - feriado de fábrica (SISTEMA = 1): a data e os anos não
+                    mudam; pode trocar descrição, observação, "banco fecha",
+                    "empresa fecha" e desativar (decisão do Celso, 05/12/2026);
+                  - ativar/desativar exige DESATIVAR;
+                  - campos conforme o tipo (o que não é do tipo fica vazio);
+                    29/02 não existe todo ano: usar Data única;
+                  - pelo menos uma marca (banco fecha ou empresa fecha);
+                  - ESTADUAL pede UF; MUNICIPAL pede UF e município;
+                  - não deixa dois feriados ativos com a mesma regra de data.
+                Devolve 1 linha: SUCESSO, MENSAGEM, ID.
+
+  Changelog:
+    v1.0 (05/12/2026) - Criação (P01b).
+*******************************************************************************/
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
+CREATE OR ALTER PROCEDURE [SIS].[SIS_Feriado_Gravar]
+    @IdUsuario     INT,
+    @IdFeriado     INT           = NULL,
+    @Descricao     NVARCHAR(80),
+    @Tipo          VARCHAR(6),
+    @Dia           TINYINT       = NULL,
+    @Mes           TINYINT       = NULL,
+    @DiasPascoa    SMALLINT      = NULL,
+    @DtFeriado     DATE          = NULL,
+    @Abrangencia   VARCHAR(10)   = 'NACIONAL',
+    @Uf            CHAR(2)       = '',
+    @Municipio     NVARCHAR(60)  = N'',
+    @BancoFecha    BIT           = 1,
+    @EmpresaFecha  BIT           = 1,
+    @AnoInicio     SMALLINT      = NULL,
+    @AnoFim        SMALLINT      = NULL,
+    @Observacao    NVARCHAR(400) = N'',
+    @Ativo         BIT           = 1
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET XACT_ABORT ON;
+
+    DECLARE @NomeProc   NVARCHAR(128) = N'[SIS].[SIS_Feriado_Gravar]';
+    DECLARE @EtapaAtual VARCHAR(100)  = 'Validação';
+    DECLARE @Recusa     NVARCHAR(400) = N'';
+    DECLARE @Usuario    NVARCHAR(100) = SIS.fn_SIS_Usuario_Login(@IdUsuario);
+    DECLARE @Existe     BIT           = 0;
+    DECLARE @Sistema    BIT           = 0;
+    DECLARE @AtivoAtual BIT;
+    DECLARE @Repetido   NVARCHAR(80);
+    DECLARE @Atual TABLE (TIPO VARCHAR(6), DIA TINYINT, MES TINYINT, DIAS_PASCOA SMALLINT, DT_FERIADO DATE,
+                          ABRANGENCIA VARCHAR(10), UF CHAR(2), MUNICIPIO NVARCHAR(60), ANO_INICIO SMALLINT, ANO_FIM SMALLINT);
+
+    BEGIN TRY
+        SET @Descricao    = LTRIM(RTRIM(ISNULL(@Descricao, N'')));
+        SET @Tipo         = UPPER(LTRIM(RTRIM(ISNULL(@Tipo, ''))));
+        SET @Abrangencia  = UPPER(LTRIM(RTRIM(ISNULL(@Abrangencia, 'NACIONAL'))));
+        SET @Uf           = UPPER(LTRIM(RTRIM(ISNULL(@Uf, ''))));
+        SET @Municipio    = LTRIM(RTRIM(ISNULL(@Municipio, N'')));
+        SET @Observacao   = LTRIM(RTRIM(ISNULL(@Observacao, N'')));
+        SET @BancoFecha   = ISNULL(@BancoFecha, 0);
+        SET @EmpresaFecha = ISNULL(@EmpresaFecha, 0);
+        SET @Ativo        = ISNULL(@Ativo, 1);
+
+        -- O que não é do tipo fica vazio
+        IF @Tipo <> 'FIXO'   SELECT @Dia = NULL, @Mes = NULL;
+        IF @Tipo <> 'PASCOA' SET @DiasPascoa = NULL;
+        IF @Tipo <> 'DATA'   SET @DtFeriado = NULL;
+        IF @Abrangencia IN ('NACIONAL', 'EMPRESA') SELECT @Uf = '', @Municipio = N'';
+        IF @Abrangencia = 'ESTADUAL' SET @Municipio = N'';
+
+        IF @IdFeriado IS NOT NULL
+        BEGIN
+            SELECT @Existe = 1, @Sistema = f.SISTEMA, @AtivoAtual = f.ATIVO
+            FROM SIS.Feriado f WHERE f.ID_FERIADO = @IdFeriado;
+            INSERT INTO @Atual
+            SELECT f.TIPO, f.DIA, f.MES, f.DIAS_PASCOA, f.DT_FERIADO, f.ABRANGENCIA, f.UF, f.MUNICIPIO, f.ANO_INICIO, f.ANO_FIM
+            FROM SIS.Feriado f WHERE f.ID_FERIADO = @IdFeriado;
+        END;
+
+        IF SIS.fn_SIS_Tem_Permissao(@IdUsuario, 'CAD_FERIADO', CASE WHEN @IdFeriado IS NULL THEN 'INCLUIR' ELSE 'ALTERAR' END) = 0
+            SET @Recusa = N'Você não tem permissão para gravar feriados.';
+        IF @Recusa = N'' AND @IdFeriado IS NOT NULL AND @Existe = 0
+            SET @Recusa = N'Feriado não encontrado.';
+        IF @Recusa = N'' AND @IdFeriado IS NOT NULL AND @Ativo <> @AtivoAtual
+           AND SIS.fn_SIS_Tem_Permissao(@IdUsuario, 'CAD_FERIADO', 'DESATIVAR') = 0
+            SET @Recusa = N'Você não tem permissão para desativar ou reativar feriados.';
+        IF @Recusa = N'' AND @Sistema = 1
+           AND EXISTS (SELECT 1 FROM @Atual a
+                       WHERE a.TIPO <> @Tipo OR ISNULL(a.DIA, 0) <> ISNULL(@Dia, 0) OR ISNULL(a.MES, 0) <> ISNULL(@Mes, 0)
+                          OR ISNULL(a.DIAS_PASCOA, -999) <> ISNULL(@DiasPascoa, -999) OR ISNULL(a.DT_FERIADO, '19000101') <> ISNULL(@DtFeriado, '19000101')
+                          OR a.ABRANGENCIA <> @Abrangencia OR a.UF <> @Uf OR a.MUNICIPIO <> @Municipio
+                          OR ISNULL(a.ANO_INICIO, 0) <> ISNULL(@AnoInicio, 0) OR ISNULL(a.ANO_FIM, 0) <> ISNULL(@AnoFim, 0))
+            SET @Recusa = N'Feriado do sistema: a data, a abrangência e os anos não mudam. Pode trocar a descrição, a observação, se o banco ou a empresa fecham, ou desativar.';
+        IF @Recusa = N'' AND @Descricao = N''
+            SET @Recusa = N'Informe a descrição do feriado.';
+        IF @Recusa = N'' AND @Tipo NOT IN ('FIXO', 'PASCOA', 'DATA')
+            SET @Recusa = N'Escolha como a data se repete: todo ano no mesmo dia, pela Páscoa ou data única.';
+        IF @Recusa = N'' AND @Tipo = 'FIXO' AND (@Mes NOT BETWEEN 1 AND 12 OR @Mes IS NULL OR @Dia IS NULL OR @Dia < 1
+                                                 OR @Dia > CASE WHEN @Mes = 2 THEN 29 WHEN @Mes IN (4, 6, 9, 11) THEN 30 ELSE 31 END)
+            SET @Recusa = N'Informe um dia e mês válidos (ex.: 25/12).';
+        IF @Recusa = N'' AND @Tipo = 'FIXO' AND @Mes = 2 AND @Dia = 29
+            SET @Recusa = N'29/02 não existe todo ano: use "Data única" para cada ano.';
+        IF @Recusa = N'' AND @Tipo = 'PASCOA' AND (@DiasPascoa IS NULL OR @DiasPascoa NOT BETWEEN -100 AND 100)
+            SET @Recusa = N'Informe quantos dias antes (negativo) ou depois da Páscoa, entre -100 e 100 (ex.: Corpus Christi = 60).';
+        IF @Recusa = N'' AND @Tipo = 'DATA' AND (@DtFeriado IS NULL OR YEAR(@DtFeriado) NOT BETWEEN 1900 AND 2200)
+            SET @Recusa = N'Informe a data do feriado.';
+        IF @Recusa = N'' AND @Abrangencia NOT IN ('NACIONAL', 'ESTADUAL', 'MUNICIPAL', 'EMPRESA')
+            SET @Recusa = N'Escolha a abrangência: nacional, estadual, municipal ou só da empresa.';
+        IF @Recusa = N'' AND @Abrangencia IN ('ESTADUAL', 'MUNICIPAL') AND (@Uf = '' OR @Uf LIKE '%[^A-Z]%' COLLATE Latin1_General_BIN2 OR LEN(@Uf) <> 2)
+            SET @Recusa = N'Informe a UF (duas letras, ex.: MG).';
+        IF @Recusa = N'' AND @Abrangencia = 'MUNICIPAL' AND @Municipio = N''
+            SET @Recusa = N'Informe o município.';
+        IF @Recusa = N'' AND @BancoFecha = 0 AND @EmpresaFecha = 0
+            SET @Recusa = N'Marque se o banco fecha, se a empresa fecha, ou os dois (senão a data não muda nada).';
+        IF @Recusa = N'' AND ((@AnoInicio IS NOT NULL AND @AnoInicio NOT BETWEEN 1900 AND 2200) OR (@AnoFim IS NOT NULL AND @AnoFim NOT BETWEEN 1900 AND 2200))
+            SET @Recusa = N'Os anos de início e de fim devem ficar entre 1900 e 2200.';
+        IF @Recusa = N'' AND @AnoInicio IS NOT NULL AND @AnoFim IS NOT NULL AND @AnoFim < @AnoInicio
+            SET @Recusa = N'O ano final não pode ser antes do ano inicial.';
+
+        IF @Recusa = N'' AND @Ativo = 1
+            SELECT TOP 1 @Repetido = f.DESCRICAO
+            FROM SIS.Feriado f
+            WHERE f.ATIVO = 1
+              AND f.ID_FERIADO <> ISNULL(@IdFeriado, 0)
+              AND f.TIPO = @Tipo
+              AND ((@Tipo = 'FIXO' AND f.DIA = @Dia AND f.MES = @Mes)
+                OR (@Tipo = 'PASCOA' AND f.DIAS_PASCOA = @DiasPascoa)
+                OR (@Tipo = 'DATA' AND f.DT_FERIADO = @DtFeriado))
+              AND ISNULL(f.ANO_INICIO, 1583) <= ISNULL(@AnoFim, 9999)
+              AND ISNULL(f.ANO_FIM, 9999) >= ISNULL(@AnoInicio, 1583)
+            ORDER BY f.ID_FERIADO;
+        IF @Recusa = N'' AND @Repetido IS NOT NULL
+            SET @Recusa = N'Já existe um feriado ativo nesta data: "' + @Repetido + N'". Altere esse em vez de criar outro.';
+
+        IF @Recusa <> N''
+        BEGIN
+            SELECT CAST(0 AS BIT) AS SUCESSO, CAST(@Recusa AS NVARCHAR(400)) AS MENSAGEM, @IdFeriado AS ID;
+            RETURN;
+        END;
+
+        SET @EtapaAtual = 'Gravação';
+        BEGIN TRANSACTION;
+
+        IF @IdFeriado IS NULL
+        BEGIN
+            INSERT INTO SIS.Feriado (DESCRICAO, TIPO, DIA, MES, DIAS_PASCOA, DT_FERIADO, ABRANGENCIA, UF, MUNICIPIO,
+                                     BANCO_FECHA, EMPRESA_FECHA, ANO_INICIO, ANO_FIM, OBSERVACAO, SISTEMA, ATIVO, USUARIO_CRIACAO)
+            VALUES (@Descricao, @Tipo, @Dia, @Mes, @DiasPascoa, @DtFeriado, @Abrangencia, ISNULL(@Uf, ''), ISNULL(@Municipio, N''),
+                    @BancoFecha, @EmpresaFecha, @AnoInicio, @AnoFim, ISNULL(@Observacao, N''), 0, @Ativo, ISNULL(@Usuario, N''));
+            SET @IdFeriado = SCOPE_IDENTITY();
+        END
+        ELSE
+            UPDATE SIS.Feriado
+               SET DESCRICAO = @Descricao, TIPO = @Tipo, DIA = @Dia, MES = @Mes, DIAS_PASCOA = @DiasPascoa, DT_FERIADO = @DtFeriado,
+                   ABRANGENCIA = @Abrangencia, UF = ISNULL(@Uf, ''), MUNICIPIO = ISNULL(@Municipio, N''),
+                   BANCO_FECHA = @BancoFecha, EMPRESA_FECHA = @EmpresaFecha, ANO_INICIO = @AnoInicio, ANO_FIM = @AnoFim,
+                   OBSERVACAO = ISNULL(@Observacao, N''), ATIVO = @Ativo,
+                   DT_ALTERACAO = SYSDATETIME(), USUARIO_ALTERACAO = @Usuario
+             WHERE ID_FERIADO = @IdFeriado;
+
+        COMMIT TRANSACTION;
+
+        SELECT CAST(1 AS BIT) AS SUCESSO, CAST(N'Feriado gravado. O calendário de dias úteis já foi atualizado.' AS NVARCHAR(400)) AS MENSAGEM, @IdFeriado AS ID;
+    END TRY
+    BEGIN CATCH
+        IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;
+
+        IF XACT_STATE() <> -1
+            INSERT INTO SIS.Log_Erro (ROTINA, ETAPA, NUMERO_ERRO, MENSAGEM, LINHA, DT_ERRO)
+            VALUES (@NomeProc, @EtapaAtual, ERROR_NUMBER(), ERROR_MESSAGE(), ERROR_LINE(), SYSDATETIME());
+
+        SELECT CAST(0 AS BIT) AS SUCESSO, CAST(N'Não foi possível gravar o feriado. O erro foi registrado para análise.' AS NVARCHAR(400)) AS MENSAGEM, @IdFeriado AS ID;
+    END CATCH;
+END;
+GO
+GO
+
+-- -----------------------------------------------------------------------------
+-- Arquivo: sql/objetos/SIS/SIS.SIS_Calendario_Situacao_Obter.sql
+-- -----------------------------------------------------------------------------
+/*******************************************************************************
+  Objeto      : [SIS].[SIS_Calendario_Situacao_Obter]
+  Autor       : Celso de Freitas
+  Refatorado  : Claude
+  Criação     : 05/12/2026
+  Descrição   : Quadro "Calendário de dias úteis" da tela de Feriados (P01b):
+                faixa guardada pronta (DT_INICIO..DT_FIM), quantos anos à
+                frente do atual, aviso quando estiver abaixo de
+                CALENDARIO_AVISO_ANOS (a rotina mensal deveria ter estendido),
+                última geração e a rotina CALENDARIO_ESTENDER (ativa e próxima
+                execução). PODE_REFAZER: administradores (nível 1 ou 2).
+                Padrão "Listar": THROW 50001 sem permissão.
+
+  Changelog:
+    v1.0 (05/12/2026) - Criação (P01b; aviso aprovado pelo Celso).
+*******************************************************************************/
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
+CREATE OR ALTER PROCEDURE [SIS].[SIS_Calendario_Situacao_Obter]
+    @IdUsuario  INT
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    DECLARE @Inicio   DATE, @Fim DATE, @Geracao DATETIME2(0);
+    DECLARE @AnoAtual INT = YEAR(SYSDATETIME());
+    DECLARE @Minimo   INT = SIS.fn_SIS_Parametro_Inteiro('CALENDARIO_AVISO_ANOS');
+
+    IF SIS.fn_SIS_Tem_Permissao(@IdUsuario, 'CAD_FERIADO', 'VER') = 0
+        THROW 50001, N'Você não tem permissão para ver os feriados.', 1;
+
+    SELECT @Inicio = MIN(c.DT), @Fim = MAX(c.DT), @Geracao = MAX(c.DT_GERACAO)
+    FROM SIS.Calendario c WITH (NOLOCK);
+
+    SELECT @Inicio                                                                         AS DT_INICIO,
+           @Fim                                                                            AS DT_FIM,
+           CAST(ISNULL(YEAR(@Fim) - @AnoAtual, 0) AS INT)                                  AS ANOS_FRENTE,
+           @Minimo                                                                         AS ANOS_MINIMO,
+           CAST(CASE WHEN @Fim IS NULL OR (@Minimo > 0 AND YEAR(@Fim) - @AnoAtual < @Minimo) THEN 1 ELSE 0 END AS BIT) AS AVISO,
+           CAST(CASE WHEN @Fim IS NULL THEN N'O calendário de dias úteis está vazio. As datas são calculadas na hora (mais devagar): clique em "Refazer calendário".'
+                     WHEN @Minimo > 0 AND YEAR(@Fim) - @AnoAtual < @Minimo
+                          THEN N'O calendário pronto vai só até ' + CONVERT(NVARCHAR(10), @Fim, 103) + N' (menos de ' + CAST(@Minimo AS NVARCHAR(5))
+                             + N' anos à frente). Confira a rotina "Calendário: estender" e clique em "Refazer calendário". As datas depois disso continuam certas, só calculadas na hora.'
+                     ELSE N'' END AS NVARCHAR(400))                                        AS MENSAGEM_AVISO,
+           @Geracao                                                                        AS DT_GERACAO,
+           CAST(CASE WHEN SIS.fn_SIS_Usuario_Nivel_Admin(@IdUsuario) >= 1 THEN 1 ELSE 0 END AS BIT) AS PODE_REFAZER,
+           CAST(ISNULL(r.ATIVA, 0) AS BIT)                                                 AS ROTINA_ATIVA,
+           r.PROXIMA_EXECUCAO                                                              AS ROTINA_PROXIMA,
+           r.ULTIMA_EXECUCAO                                                               AS ROTINA_ULTIMA,
+           CAST(ISNULL(r.ULTIMO_RESULTADO, '') AS VARCHAR(10))                             AS ROTINA_RESULTADO
+    FROM (SELECT 1 AS UM) u
+    LEFT JOIN SIS.Rotina r WITH (NOLOCK) ON r.CODIGO = 'CALENDARIO_ESTENDER';
+END;
+GO
+GO
+
+-- -----------------------------------------------------------------------------
+-- Arquivo: sql/objetos/SIS/SIS.SIS_Calendario_Refazer.sql
+-- -----------------------------------------------------------------------------
+/*******************************************************************************
+  Objeto      : [SIS].[SIS_Calendario_Refazer]
+  Autor       : Celso de Freitas
+  Refatorado  : Claude
+  Criação     : 05/12/2026
+  Descrição   : Botão "Refazer calendário" da tela de Feriados (P01b, aprovado
+                pelo Celso): só administradores (nível 1 ou 2). Chama
+                SIS.SIS_Calendario_Gerar (só grava o que mudou).
+                Devolve 1 linha: SUCESSO, MENSAGEM, QTD_ALTERADOS.
+
+  Changelog:
+    v1.0 (05/12/2026) - Criação (P01b).
+*******************************************************************************/
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
+CREATE OR ALTER PROCEDURE [SIS].[SIS_Calendario_Refazer]
+    @IdUsuario  INT
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET XACT_ABORT ON;
+
+    DECLARE @NomeProc   NVARCHAR(128) = N'[SIS].[SIS_Calendario_Refazer]';
+    DECLARE @EtapaAtual VARCHAR(100)  = 'Permissão';
+    DECLARE @Qtd        INT           = 0;
+
+    BEGIN TRY
+        IF SIS.fn_SIS_Tem_Permissao(@IdUsuario, 'CAD_FERIADO', 'VER') = 0 OR SIS.fn_SIS_Usuario_Nivel_Admin(@IdUsuario) < 1
+        BEGIN
+            SELECT CAST(0 AS BIT) AS SUCESSO, CAST(N'Só os administradores do sistema refazem o calendário.' AS NVARCHAR(400)) AS MENSAGEM, CAST(0 AS INT) AS QTD_ALTERADOS;
+            RETURN;
+        END;
+
+        SET @EtapaAtual = 'Geração';
+        EXEC SIS.SIS_Calendario_Gerar @QtdAlterados = @Qtd OUTPUT;
+
+        SELECT CAST(1 AS BIT) AS SUCESSO,
+               CAST(CASE WHEN @Qtd = 0 THEN N'Calendário conferido: já estava em dia, nada precisou mudar.'
+                         ELSE N'Calendário refeito: ' + CAST(@Qtd AS NVARCHAR(10)) + N' dia(s) atualizado(s).' END AS NVARCHAR(400)) AS MENSAGEM,
+               @Qtd AS QTD_ALTERADOS;
+    END TRY
+    BEGIN CATCH
+        IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;
+
+        IF XACT_STATE() <> -1
+            INSERT INTO SIS.Log_Erro (ROTINA, ETAPA, NUMERO_ERRO, MENSAGEM, LINHA, DT_ERRO)
+            VALUES (@NomeProc, @EtapaAtual, ERROR_NUMBER(), ERROR_MESSAGE(), ERROR_LINE(), SYSDATETIME());
+
+        SELECT CAST(0 AS BIT) AS SUCESSO, CAST(N'Não foi possível refazer o calendário. O erro foi registrado para análise.' AS NVARCHAR(400)) AS MENSAGEM, CAST(0 AS INT) AS QTD_ALTERADOS;
+    END CATCH;
+END;
+GO
+GO
+
+-- -----------------------------------------------------------------------------
+-- Arquivo: sql/objetos/SIS/SIS.SIS_Calendario_Processar.sql
+-- -----------------------------------------------------------------------------
+/*******************************************************************************
+  Objeto      : [SIS].[SIS_Calendario_Processar]
+  Autor       : Celso de Freitas
+  Refatorado  : Claude
+  Criação     : 05/12/2026
+  Descrição   : Rotina agendada CALENDARIO_ESTENDER (todo dia 1º do mês; P01b,
+                aprovado pelo Celso em 05/12/2026): (1) refaz o SIS.Calendario,
+                que assim anda sozinho um ano a cada virada de ano (faixa = ano
+                atual + CALENDARIO_ANOS_FRENTE); (2) se a geração falhar ou a
+                faixa ficar com menos de CALENDARIO_AVISO_ANOS anos à frente,
+                manda um e-mail de ALERTA para o grupo do parâmetro
+                CALENDARIO_AVISO_GRUPO (fábrica: SISTEMA_AVISO = administração
+                da CMJ e o Celso), no máximo um por mês. Blocos independentes
+                (regra 13): o aviso sai mesmo se a geração falhar; no fim
+                relança erro agregado para o agendador marcar a rotina com erro.
+
+  Changelog:
+    v1.0 (05/12/2026) - Criação (P01b).
+
+  Homologação:
+    -- EXEC SIS.SIS_Calendario_Processar @bRunLocal = 1;
+*******************************************************************************/
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
+CREATE OR ALTER PROCEDURE [SIS].[SIS_Calendario_Processar]
+    @bRunLocal  BIT = NULL
+AS
+BEGIN
+    SET NOCOUNT ON;
+    -- Sem XACT_ABORT: blocos independentes (regras 2 e 13).
+    SET @bRunLocal = ISNULL(@bRunLocal, CASE WHEN DB_NAME() LIKE '%[_]LOCAL' THEN 1 ELSE 0 END);
+
+    DECLARE @NomeProc   NVARCHAR(128) = N'[SIS].[SIS_Calendario_Processar]';
+    DECLARE @EtapaAtual VARCHAR(100)  = 'Geração';
+    DECLARE @Falhou     BIT           = 0;
+    DECLARE @Qtd        INT           = 0;
+    DECLARE @Fim        DATE;
+    DECLARE @Minimo     INT, @Frente INT;
+    DECLARE @Grupo      VARCHAR(30), @Para NVARCHAR(MAX), @Corpo NVARCHAR(MAX), @Assunto NVARCHAR(400), @Chave NVARCHAR(200), @IdEmail BIGINT;
+    DECLARE @Texto      NVARCHAR(MAX);
+    DECLARE @Sistema    NVARCHAR(100) = ISNULL(SIS.fn_SIS_Parametro('SISTEMA_NOME'), N'SisCMJ');
+
+    -- 1) Geração (estende a faixa)
+    BEGIN TRY
+        EXEC SIS.SIS_Calendario_Gerar @QtdAlterados = @Qtd OUTPUT;
+    END TRY
+    BEGIN CATCH
+        SET @Falhou = 1;   -- o erro já foi registrado em SIS.Log_Erro pela geração
+        IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;
+    END CATCH;
+
+    -- 2) Aviso
+    BEGIN TRY
+        SET @EtapaAtual = 'Aviso';
+        SET @Minimo = SIS.fn_SIS_Parametro_Inteiro('CALENDARIO_AVISO_ANOS');
+        SELECT @Fim = MAX(c.DT) FROM SIS.Calendario c;
+        SET @Frente = ISNULL(YEAR(@Fim) - YEAR(SYSDATETIME()), 0);
+
+        IF @Falhou = 1 OR @Fim IS NULL OR (@Minimo > 0 AND @Frente < @Minimo)
+        BEGIN
+            SET @Grupo = CONVERT(VARCHAR(30), LTRIM(RTRIM(ISNULL(SIS.fn_SIS_Parametro('CALENDARIO_AVISO_GRUPO'), N''))));
+            SET @Para  = CASE WHEN @Grupo = '' THEN N'' ELSE SIS.fn_SIS_Emails_Do_Grupo(@Grupo) END;
+
+            IF @Para = N''
+                INSERT INTO SIS.Log_Erro (ROTINA, ETAPA, NUMERO_ERRO, MENSAGEM, LINHA, DT_ERRO)
+                VALUES (@NomeProc, @EtapaAtual, 0, N'Aviso do calendário não enviado: o grupo de e-mail do parâmetro CALENDARIO_AVISO_GRUPO está vazio ou sem destinatário.', 0, SYSDATETIME());
+
+            IF @Para <> N''
+            BEGIN
+                SET @Texto = CASE WHEN @Falhou = 1
+                                  THEN N'<p>A rotina mensal <b>Calendário: estender</b> <b>falhou</b> ao refazer o calendário de dias úteis. O erro está em <b>Sistema › Log de erros</b>.</p>'
+                                  ELSE N'' END
+                           + N'<p>O calendário de dias úteis pronto vai '
+                           + CASE WHEN @Fim IS NULL THEN N'<b>vazio</b>' ELSE N'só até <b>' + CONVERT(NVARCHAR(10), @Fim, 103) + N'</b> (' + CAST(@Frente AS NVARCHAR(5)) + N' ano(s) à frente)' END
+                           + N'. O mínimo combinado é de ' + CAST(@Minimo AS NVARCHAR(5)) + N' anos (parâmetro CALENDARIO_AVISO_ANOS).</p>'
+                           + N'<p><b>Nada parou:</b> as datas fora do calendário pronto continuam certas, só são calculadas na hora (um pouco mais devagar).</p>'
+                           + N'<p>O que fazer: abra <b>Cadastros › Feriados</b> e clique em <b>Refazer calendário</b>. Se o aviso voltar, confira a rotina '
+                           + N'<b>Calendário: estender</b> (agenda das rotinas) e o log de erros.</p>';
+                SET @Corpo = SIS.fn_SIS_Email_HTML(N'Calendário de dias úteis precisa de atenção', 'ALERTA', @Texto, @NomeProc, @Grupo, 0);
+                SET @Assunto = LEFT(@Sistema + N' - Calendário de dias úteis precisa de atenção', 400);
+                SET @Chave = N'CALENDARIO_AVISO_' + CONVERT(NVARCHAR(6), SYSDATETIME(), 112)
+                           + CASE WHEN @bRunLocal = 1 THEN N'_' + CONVERT(NVARCHAR(30), SYSDATETIME(), 126) ELSE N'' END;
+
+                EXEC SIS.SIS_Email_Enfileirar @Para = @Para, @Assunto = @Assunto, @CorpoHTML = @Corpo, @Tipo = 'CALENDARIO_AVISO',
+                     @Origem = @NomeProc, @ChaveOrigem = @Chave, @Grupo = @Grupo, @IdEmail = @IdEmail OUTPUT;
+            END;
+        END;
+    END TRY
+    BEGIN CATCH
+        INSERT INTO SIS.Log_Erro (ROTINA, ETAPA, NUMERO_ERRO, MENSAGEM, LINHA, DT_ERRO)
+        VALUES (@NomeProc, @EtapaAtual, ERROR_NUMBER(), ERROR_MESSAGE(), ERROR_LINE(), SYSDATETIME());
+        SET @Falhou = 1;
+    END CATCH;
+
+    IF @Falhou = 1
+        THROW 50002, N'Rotina do calendário terminou com falha (ver o log de erros).', 1;
+END;
+GO
+GO
+
+-- -----------------------------------------------------------------------------
+-- Arquivo: sql/objetos/FIN/FIN.FIN_Ocorrencia_Listar.sql
+-- -----------------------------------------------------------------------------
+/*******************************************************************************
+  Objeto      : [FIN].[FIN_Ocorrencia_Listar]
+  Autor       : Celso de Freitas
+  Refatorado  : Claude
+  Criação     : 05/12/2026
+  Descrição   : Lista da tela Financeiro › Ocorrências mensais (FIN_OCORRENCIA,
+                P02): só os tipos que o usuário vê (VER em Contas a pagar /
+                Contas a receber, como a agenda), com os nomes, a próxima
+                competência ainda não gerada e o vencimento dela (fonte única
+                FIN.fn_FIN_Ocorrencia_Datas). @Situacao vazia = ativas e
+                pausadas; 'TODAS' inclui encerradas. Padrão "Listar": THROW 50001.
+
+  Changelog:
+    v1.0 (05/12/2026) - Criação (P02a).
+    v1.1 (05/12/2026) - P02d: próximo vencimento mais rápido (acha o mês sem
+                        ajustar dia útil e ajusta só ele; a lista levava ~10 s
+                        com as 135 ocorrências).
+
+  Homologação:
+    -- EXEC FIN.FIN_Ocorrencia_Listar @IdUsuario = 1;
+*******************************************************************************/
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
+CREATE OR ALTER PROCEDURE [FIN].[FIN_Ocorrencia_Listar]
+    @IdUsuario   INT,
+    @Tipo        CHAR(1)      = NULL,
+    @Situacao    VARCHAR(10)  = NULL,
+    @IdEmpresa   INT          = NULL,
+    @Busca       NVARCHAR(60) = NULL
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    DECLARE @NomeProc   NVARCHAR(128) = N'[FIN].[FIN_Ocorrencia_Listar]';
+    DECLARE @EtapaAtual VARCHAR(100)  = 'Permissão';
+    DECLARE @VeP BIT, @VeR BIT;
+    DECLARE @MesAtual DATE = DATEFROMPARTS(YEAR(SYSDATETIME()), MONTH(SYSDATETIME()), 1);
+
+    BEGIN TRY
+        IF SIS.fn_SIS_Tem_Permissao(@IdUsuario, 'FIN_OCORRENCIA', 'VER') = 0
+            THROW 50001, N'Você não tem permissão para ver as ocorrências mensais.', 1;
+
+        SET @VeP      = SIS.fn_SIS_Tem_Permissao(@IdUsuario, 'FIN_PAGAR', 'VER');
+        SET @VeR      = SIS.fn_SIS_Tem_Permissao(@IdUsuario, 'FIN_RECEBER', 'VER');
+        SET @Tipo     = NULLIF(UPPER(LTRIM(RTRIM(ISNULL(@Tipo, '')))), '');
+        SET @Situacao = UPPER(LTRIM(RTRIM(ISNULL(@Situacao, ''))));
+        SET @Busca    = NULLIF(LTRIM(RTRIM(ISNULL(@Busca, N''))), N'');
+
+        SET @EtapaAtual = 'Consulta';
+        SELECT o.ID_OCORRENCIA,
+               o.DESCRICAO,
+               o.TIPO,
+               o.ID_EMPRESA,
+               ISNULL(NULLIF(e.NOME_FANTASIA, N''), e.RAZAO_SOCIAL)               AS EMPRESA,
+               o.ID_CENTRO_CUSTO,
+               ISNULL(CONVERT(NVARCHAR(30), c.CODIGO) + N' - ' + c.DESCRICAO, N'') AS CENTRO_CUSTO,
+               o.ID_PESSOA,
+               ISNULL(p.NOME, N'')                                                 AS PARCEIRO,
+               o.ID_PLANO_CONTA,
+               ISNULL(CONVERT(NVARCHAR(12), v.CODIGO) + N' - ' + v.DESCRICAO, N'') AS PLANO_CONTA,
+               o.VALOR,
+               o.VALOR_ESTIMADO,
+               o.FREQUENCIA,
+               o.DIA_VENCIMENTO,
+               o.SITUACAO,
+               o.PAUSADA_ATE,
+               o.GERACAO_AUTOMATICA,
+               o.ATUALIZA_VALOR,
+               o.ULTIMA_COMPETENCIA,
+               o.QTD_GERADAS,
+               x.COMPETENCIA                                                       AS PROXIMA_COMPETENCIA,
+               x.DT_VENCIMENTO                                                     AS PROXIMO_VENCIMENTO
+        FROM FIN.Ocorrencia o WITH (NOLOCK)
+        INNER JOIN CAD.Empresa e WITH (NOLOCK) ON e.ID_EMPRESA = o.ID_EMPRESA
+        LEFT  JOIN CAD.Centro_Custo c WITH (NOLOCK) ON c.ID_CENTRO_CUSTO = o.ID_CENTRO_CUSTO
+        LEFT  JOIN CAD.Pessoa p WITH (NOLOCK) ON p.ID_PESSOA = o.ID_PESSOA
+        LEFT  JOIN CAD.vw_CAD_Plano_Conta v ON v.ID_PLANO_CONTA = o.ID_PLANO_CONTA
+        -- próximo mês ainda não gerado: primeiro acha o mês (sem ajustar dia útil), depois ajusta só ele
+        OUTER APPLY (SELECT TOP 1 s.COMPETENCIA
+                     FROM FIN.fn_FIN_Ocorrencia_Serie(o.TIPO, o.FREQUENCIA, o.DIA_VENCIMENTO, o.MESES_VENCIMENTO, 'MANTER',
+                                                      o.COMPETENCIA_INICIO, o.COMPETENCIA_FIM, o.QTD_VEZES, @MesAtual, DATEADD(MONTH, 13, @MesAtual)) s
+                     WHERE NOT (o.COMPETENCIA_ACCESS_ATE IS NOT NULL AND s.COMPETENCIA <= o.COMPETENCIA_ACCESS_ATE)
+                       AND NOT (o.SITUACAO = 'PAUSADA' AND (o.PAUSADA_ATE IS NULL OR s.COMPETENCIA < o.PAUSADA_ATE))
+                       AND NOT EXISTS (SELECT 1 FROM FIN.Ocorrencia_Geracao g WITH (NOLOCK)
+                                       WHERE g.ID_OCORRENCIA = o.ID_OCORRENCIA AND g.COMPETENCIA = s.COMPETENCIA AND g.SITUACAO = 'ATIVA')
+                     ORDER BY s.COMPETENCIA) xc
+        OUTER APPLY (SELECT TOP 1 xc.COMPETENCIA, s.DT_VENCIMENTO
+                     FROM FIN.fn_FIN_Ocorrencia_Serie(o.TIPO, o.FREQUENCIA, o.DIA_VENCIMENTO, o.MESES_VENCIMENTO, o.AJUSTE_DIA_UTIL,
+                                                      o.COMPETENCIA_INICIO, o.COMPETENCIA_FIM, o.QTD_VEZES, xc.COMPETENCIA, xc.COMPETENCIA) s
+                     WHERE xc.COMPETENCIA IS NOT NULL) x
+        WHERE ((o.TIPO = 'P' AND @VeP = 1) OR (o.TIPO = 'R' AND @VeR = 1))
+          AND (@Tipo IS NULL OR o.TIPO = @Tipo)
+          AND (   (@Situacao = '' AND o.SITUACAO IN ('ATIVA', 'PAUSADA'))
+               OR @Situacao = 'TODAS'
+               OR o.SITUACAO = @Situacao)
+          AND (@IdEmpresa IS NULL OR o.ID_EMPRESA = @IdEmpresa)
+          AND (@Busca IS NULL OR o.DESCRICAO LIKE N'%' + @Busca + N'%' OR p.NOME LIKE N'%' + @Busca + N'%' OR o.HISTORICO LIKE N'%' + @Busca + N'%')
+        ORDER BY o.TIPO, o.DESCRICAO;
+    END TRY
+    BEGIN CATCH
+        IF ERROR_NUMBER() = 50001 THROW;
+        INSERT INTO SIS.Log_Erro (ROTINA, ETAPA, NUMERO_ERRO, MENSAGEM, LINHA, DT_ERRO)
+        VALUES (@NomeProc, @EtapaAtual, ERROR_NUMBER(), ERROR_MESSAGE(), ERROR_LINE(), SYSDATETIME());
+        THROW 50001, N'Não foi possível listar as ocorrências mensais. O erro foi registrado para análise.', 1;
+    END CATCH;
+END;
+GO
+GO
+
+-- -----------------------------------------------------------------------------
+-- Arquivo: sql/objetos/FIN/FIN.FIN_Ocorrencia_Obter.sql
+-- -----------------------------------------------------------------------------
+/*******************************************************************************
+  Objeto      : [FIN].[FIN_Ocorrencia_Obter]
+  Autor       : Celso de Freitas
+  Refatorado  : Claude
+  Criação     : 05/12/2026
+  Descrição   : Ficha de uma ocorrência mensal (P02): todos os campos e os
+                nomes para mostrar. Sem permissão no tipo (pagar/receber) ou
+                inexistente: THROW 50001.
+
+  Changelog:
+    v1.0 (05/12/2026) - Criação (P02a).
+*******************************************************************************/
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
+CREATE OR ALTER PROCEDURE [FIN].[FIN_Ocorrencia_Obter]
+    @IdUsuario      INT,
+    @IdOcorrencia   INT
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    DECLARE @Tipo CHAR(1) = (SELECT o.TIPO FROM FIN.Ocorrencia o WHERE o.ID_OCORRENCIA = @IdOcorrencia);
+
+    IF SIS.fn_SIS_Tem_Permissao(@IdUsuario, 'FIN_OCORRENCIA', 'VER') = 0
+        THROW 50001, N'Você não tem permissão para ver as ocorrências mensais.', 1;
+    IF @Tipo IS NULL
+        THROW 50001, N'Ocorrência mensal não encontrada.', 1;
+    IF SIS.fn_SIS_Tem_Permissao(@IdUsuario, CASE @Tipo WHEN 'P' THEN 'FIN_PAGAR' ELSE 'FIN_RECEBER' END, 'VER') = 0
+        THROW 50001, N'Você não tem permissão para ver esta ocorrência mensal.', 1;
+
+    SELECT o.ID_OCORRENCIA, o.DESCRICAO, o.TIPO, o.ID_EMPRESA,
+           ISNULL(NULLIF(e.NOME_FANTASIA, N''), e.RAZAO_SOCIAL)               AS EMPRESA,
+           o.ID_CENTRO_CUSTO, ISNULL(CONVERT(NVARCHAR(30), c.CODIGO) + N' - ' + c.DESCRICAO, N'') AS CENTRO_CUSTO,
+           o.ID_PESSOA, ISNULL(p.NOME, N'')                                    AS PARCEIRO,
+           o.ID_PLANO_CONTA, ISNULL(CONVERT(NVARCHAR(12), v.CODIGO) + N' - ' + v.DESCRICAO, N'') AS PLANO_CONTA,
+           o.ID_HISTORICO_PADRAO, ISNULL(h.DESCRICAO, N'')                     AS HISTORICO_PADRAO,
+           o.ID_CONTA_PREVISTA, ISNULL(b.DESCRICAO, N'')                       AS CONTA_PREVISTA,
+           o.DOCUMENTO, o.HISTORICO, o.OBSERVACAO, o.INTEGRACAO,
+           o.VALOR, o.VALOR_ESTIMADO, o.FREQUENCIA, o.DIA_VENCIMENTO, o.MESES_VENCIMENTO, o.AJUSTE_DIA_UTIL,
+           o.COMPETENCIA_INICIO, o.COMPETENCIA_FIM, o.QTD_VEZES, o.ATUALIZA_VALOR, o.GERACAO_AUTOMATICA,
+           o.SITUACAO, o.PAUSADA_ATE, o.MOTIVO_SITUACAO, o.ULTIMA_COMPETENCIA, o.QTD_GERADAS, o.CODIGO_ACCESS,
+           o.DT_CRIACAO, o.USUARIO_CRIACAO, o.DT_ALTERACAO, o.USUARIO_ALTERACAO
+    FROM FIN.Ocorrencia o WITH (NOLOCK)
+    INNER JOIN CAD.Empresa e WITH (NOLOCK) ON e.ID_EMPRESA = o.ID_EMPRESA
+    LEFT  JOIN CAD.Centro_Custo c WITH (NOLOCK) ON c.ID_CENTRO_CUSTO = o.ID_CENTRO_CUSTO
+    LEFT  JOIN CAD.Pessoa p WITH (NOLOCK) ON p.ID_PESSOA = o.ID_PESSOA
+    LEFT  JOIN CAD.vw_CAD_Plano_Conta v ON v.ID_PLANO_CONTA = o.ID_PLANO_CONTA
+    LEFT  JOIN FIN.Historico_Padrao h WITH (NOLOCK) ON h.ID_HISTORICO_PADRAO = o.ID_HISTORICO_PADRAO
+    LEFT  JOIN BANCO.Conta b WITH (NOLOCK) ON b.ID_CONTA = o.ID_CONTA_PREVISTA
+    WHERE o.ID_OCORRENCIA = @IdOcorrencia;
+END;
+GO
+GO
+
+-- -----------------------------------------------------------------------------
+-- Arquivo: sql/objetos/FIN/FIN.FIN_Ocorrencia_Previa_Listar.sql
+-- -----------------------------------------------------------------------------
+/*******************************************************************************
+  Objeto      : [FIN].[FIN_Ocorrencia_Previa_Listar]
+  Autor       : Celso de Freitas
+  Refatorado  : Claude
+  Criação     : 05/12/2026
+  Descrição   : "Próximos vencimentos" da ficha (P02): as próximas @Qtd
+                competências da ocorrência a partir do mês atual (ou de
+                COMPETENCIA_INICIO, se for depois), com o vencimento já
+                ajustado ao dia útil, marcando as já geradas e as pausadas.
+                Fonte única FIN.fn_FIN_Ocorrencia_Datas. Também serve para a
+                ficha ainda não gravada: com @IdOcorrencia nulo, calcula pela
+                regra informada (FIN.fn_FIN_Ocorrencia_Serie), sem gravar nada.
+                Padrão "Listar": THROW 50001.
+
+  Changelog:
+    v1.0 (05/12/2026) - Criação (P02a).
+*******************************************************************************/
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
+CREATE OR ALTER PROCEDURE [FIN].[FIN_Ocorrencia_Previa_Listar]
+    @IdUsuario          INT,
+    @IdOcorrencia       INT          = NULL,
+    @Qtd                INT          = 12,
+    -- Simulação (ficha ainda não gravada ou regra sendo mudada)
+    @Tipo               CHAR(1)      = NULL,
+    @Frequencia         VARCHAR(10)  = NULL,
+    @DiaVencimento      TINYINT      = NULL,
+    @MesesVencimento    TINYINT      = NULL,
+    @AjusteDiaUtil      VARCHAR(9)   = NULL,
+    @CompetenciaInicio  DATE         = NULL,
+    @CompetenciaFim     DATE         = NULL,
+    @QtdVezes           SMALLINT     = NULL,
+    @Valor              DECIMAL(18,2)= NULL
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    DECLARE @MesAtual DATE = DATEFROMPARTS(YEAR(SYSDATETIME()), MONTH(SYSDATETIME()), 1);
+    DECLARE @De DATE;
+    DECLARE @r TABLE (COMPETENCIA DATE, NUMERO INT, DT_VENCIMENTO_BASE DATE, DT_VENCIMENTO DATE, VALOR DECIMAL(18,2), PAUSADA BIT, GERADA BIT);
+
+    IF SIS.fn_SIS_Tem_Permissao(@IdUsuario, 'FIN_OCORRENCIA', 'VER') = 0
+        THROW 50001, N'Você não tem permissão para ver as ocorrências mensais.', 1;
+
+    SET @Qtd = CASE WHEN @Qtd BETWEEN 1 AND 120 THEN @Qtd ELSE 12 END;
+
+    IF @IdOcorrencia IS NOT NULL
+    BEGIN
+        SELECT @De = CASE WHEN o.COMPETENCIA_INICIO > @MesAtual THEN o.COMPETENCIA_INICIO ELSE @MesAtual END
+        FROM FIN.Ocorrencia o WHERE o.ID_OCORRENCIA = @IdOcorrencia;
+        IF @De IS NULL THROW 50001, N'Ocorrência mensal não encontrada.', 1;
+
+        SELECT TOP (@Qtd) d.COMPETENCIA, d.NUMERO, d.DT_VENCIMENTO_BASE, d.DT_VENCIMENTO, d.VALOR, d.PAUSADA, d.GERADA
+        FROM FIN.fn_FIN_Ocorrencia_Datas(@De, DATEADD(MONTH, @Qtd * 12, @De)) d
+        WHERE d.ID_OCORRENCIA = @IdOcorrencia
+        ORDER BY d.COMPETENCIA;
+        RETURN;
+    END;
+
+    -- Simulação (ficha ainda não gravada): calcula pela regra informada, sem gravar nada
+    IF @Tipo NOT IN ('P', 'R') OR @CompetenciaInicio IS NULL OR @DiaVencimento NOT BETWEEN 1 AND 31
+    BEGIN
+        SELECT * FROM @r;
+        RETURN;
+    END;
+    SET @CompetenciaInicio = DATEADD(DAY, 1 - DAY(@CompetenciaInicio), @CompetenciaInicio);
+    SET @CompetenciaFim    = CASE WHEN @CompetenciaFim IS NULL THEN NULL ELSE DATEADD(DAY, 1 - DAY(@CompetenciaFim), @CompetenciaFim) END;
+    SET @De = CASE WHEN @CompetenciaInicio > @MesAtual THEN @CompetenciaInicio ELSE @MesAtual END;
+
+    SELECT TOP (@Qtd) s.COMPETENCIA, s.NUMERO, s.DT_VENCIMENTO_BASE, s.DT_VENCIMENTO,
+           CAST(ISNULL(@Valor, 0) AS DECIMAL(18,2)) AS VALOR, CAST(0 AS BIT) AS PAUSADA, CAST(0 AS BIT) AS GERADA
+    FROM FIN.fn_FIN_Ocorrencia_Serie(@Tipo, @Frequencia, @DiaVencimento, @MesesVencimento, @AjusteDiaUtil,
+                                     @CompetenciaInicio, @CompetenciaFim, @QtdVezes, @De, DATEADD(MONTH, @Qtd * 12, @De)) s
+    ORDER BY s.COMPETENCIA;
+END;
+GO
+GO
+
+-- -----------------------------------------------------------------------------
+-- Arquivo: sql/objetos/FIN/FIN.FIN_Ocorrencia_Gravar.sql
+-- -----------------------------------------------------------------------------
+/*******************************************************************************
+  Objeto      : [FIN].[FIN_Ocorrencia_Gravar]
+  Autor       : Celso de Freitas
+  Refatorado  : Claude
+  Criação     : 05/12/2026
+  Descrição   : Inclui ou altera uma ocorrência mensal (tela Financeiro ›
+                Ocorrências mensais, FIN_OCORRENCIA, P02). Regras:
+                  - INCLUIR/ALTERAR na tela e VER em Contas a pagar ou a
+                    receber (conforme o tipo); mudar a situação pede DESATIVAR;
+                  - centro de custo, parceiro e conta do plano obrigatórios e
+                    ativos (a empresa vem do centro de custo, como no
+                    lançamento); histórico padrão e conta prevista ativos;
+                  - competências sempre no dia 1º; fim não antes do início;
+                  - depois de gerada (QTD_GERADAS > 0): tipo, frequência e
+                    início não mudam (encerre e crie outra), o fim não pode
+                    ficar antes da última competência gerada nem a quantidade
+                    de vezes abaixo das já geradas;
+                  - pausar ou encerrar pede o motivo; "pausada até" só na
+                    pausa;
+                  - mudar o valor não mexe nos lançamentos já gerados (a
+                    atualização dos meses em aberto é da geração, P02b).
+                ULTIMA_COMPETENCIA e QTD_GERADAS só a geração grava.
+                Devolve 1 linha: SUCESSO, MENSAGEM, ID.
+
+  Changelog:
+    v1.0 (05/12/2026) - Criação (P02a).
+*******************************************************************************/
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
+CREATE OR ALTER PROCEDURE [FIN].[FIN_Ocorrencia_Gravar]
+    @IdUsuario           INT,
+    @IdOcorrencia        INT            = NULL,
+    @Descricao           NVARCHAR(80),
+    @Tipo                CHAR(1),
+    @IdCentroCusto       INT            = NULL,
+    @IdPessoa            INT            = NULL,
+    @IdPlanoConta        INT            = NULL,
+    @IdHistoricoPadrao   INT            = NULL,
+    @IdContaPrevista     INT            = NULL,
+    @Documento           NVARCHAR(40)   = N'',
+    @Historico           NVARCHAR(200)  = N'',
+    @Observacao          NVARCHAR(2000) = N'',
+    @Integracao          VARCHAR(12)    = 'COMPLETA',
+    @Valor               DECIMAL(18,2)  = NULL,
+    @ValorEstimado       BIT            = 0,
+    @Frequencia          VARCHAR(10)    = 'MENSAL',
+    @DiaVencimento       TINYINT        = NULL,
+    @MesesVencimento     TINYINT        = 0,
+    @AjusteDiaUtil       VARCHAR(9)     = 'PARAMETRO',
+    @CompetenciaInicio   DATE           = NULL,
+    @CompetenciaFim      DATE           = NULL,
+    @QtdVezes            SMALLINT       = NULL,
+    @AtualizaValor       BIT            = 1,
+    @GeracaoAutomatica   BIT            = 1,
+    @Situacao            VARCHAR(10)    = 'ATIVA',
+    @PausadaAte          DATE           = NULL,
+    @MotivoSituacao      NVARCHAR(400)  = N''
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET XACT_ABORT ON;
+
+    DECLARE @NomeProc   NVARCHAR(128) = N'[FIN].[FIN_Ocorrencia_Gravar]';
+    DECLARE @EtapaAtual VARCHAR(100)  = 'Validação';
+    DECLARE @Recusa     NVARCHAR(400) = N'';
+    DECLARE @Usuario    NVARCHAR(100) = SIS.fn_SIS_Usuario_Login(@IdUsuario);
+    DECLARE @Novo       BIT           = CASE WHEN @IdOcorrencia IS NULL THEN 1 ELSE 0 END;
+    DECLARE @IdEmpresa  INT;
+    DECLARE @aTipo CHAR(1), @aFrequencia VARCHAR(10), @aInicio DATE, @aSituacao VARCHAR(10), @aValor DECIMAL(18,2),
+            @aUltima DATE, @aGeradas SMALLINT;
+
+    BEGIN TRY
+        SET @Descricao        = LTRIM(RTRIM(ISNULL(@Descricao, N'')));
+        SET @Tipo             = UPPER(LTRIM(RTRIM(ISNULL(@Tipo, ''))));
+        SET @Documento        = LTRIM(RTRIM(ISNULL(@Documento, N'')));
+        SET @Historico        = LTRIM(RTRIM(ISNULL(@Historico, N'')));
+        SET @Observacao       = LTRIM(RTRIM(ISNULL(@Observacao, N'')));
+        SET @Integracao       = UPPER(LTRIM(RTRIM(ISNULL(@Integracao, 'COMPLETA'))));
+        SET @Frequencia       = UPPER(LTRIM(RTRIM(ISNULL(@Frequencia, 'MENSAL'))));
+        SET @AjusteDiaUtil    = UPPER(LTRIM(RTRIM(ISNULL(@AjusteDiaUtil, 'PARAMETRO'))));
+        SET @Situacao         = UPPER(LTRIM(RTRIM(ISNULL(@Situacao, 'ATIVA'))));
+        SET @MotivoSituacao   = LTRIM(RTRIM(ISNULL(@MotivoSituacao, N'')));
+        SET @MesesVencimento  = ISNULL(@MesesVencimento, 0);
+        SET @ValorEstimado    = ISNULL(@ValorEstimado, 0);
+        SET @AtualizaValor    = ISNULL(@AtualizaValor, 1);
+        SET @GeracaoAutomatica = ISNULL(@GeracaoAutomatica, 1);
+        SET @CompetenciaInicio = CASE WHEN @CompetenciaInicio IS NULL THEN NULL ELSE DATEADD(DAY, 1 - DAY(@CompetenciaInicio), @CompetenciaInicio) END;
+        SET @CompetenciaFim    = CASE WHEN @CompetenciaFim IS NULL THEN NULL ELSE DATEADD(DAY, 1 - DAY(@CompetenciaFim), @CompetenciaFim) END;
+        SET @PausadaAte        = CASE WHEN @Situacao <> 'PAUSADA' OR @PausadaAte IS NULL THEN NULL ELSE DATEADD(DAY, 1 - DAY(@PausadaAte), @PausadaAte) END;
+        IF @QtdVezes <= 0 SET @QtdVezes = NULL;
+
+        IF @Novo = 0
+            SELECT @aTipo = o.TIPO, @aFrequencia = o.FREQUENCIA, @aInicio = o.COMPETENCIA_INICIO, @aSituacao = o.SITUACAO,
+                   @aValor = o.VALOR, @aUltima = o.ULTIMA_COMPETENCIA, @aGeradas = o.QTD_GERADAS
+            FROM FIN.Ocorrencia o WHERE o.ID_OCORRENCIA = @IdOcorrencia;
+
+        -- 1) Permissão e registro
+        IF SIS.fn_SIS_Tem_Permissao(@IdUsuario, 'FIN_OCORRENCIA', CASE WHEN @Novo = 1 THEN 'INCLUIR' ELSE 'ALTERAR' END) = 0
+            SET @Recusa = N'Você não tem permissão para ' + CASE WHEN @Novo = 1 THEN N'incluir' ELSE N'alterar' END + N' ocorrências mensais.';
+        IF @Recusa = N'' AND @Novo = 0 AND @aTipo IS NULL
+            SET @Recusa = N'Ocorrência mensal não encontrada.';
+        IF @Recusa = N'' AND @Tipo NOT IN ('P', 'R')
+            SET @Recusa = N'Informe se a ocorrência é a pagar ou a receber.';
+        IF @Recusa = N'' AND SIS.fn_SIS_Tem_Permissao(@IdUsuario, CASE @Tipo WHEN 'P' THEN 'FIN_PAGAR' ELSE 'FIN_RECEBER' END, 'VER') = 0
+            SET @Recusa = N'Você não tem permissão em Contas a ' + CASE @Tipo WHEN 'P' THEN N'pagar' ELSE N'receber' END + N'.';
+        IF @Recusa = N'' AND @Novo = 0 AND @Situacao <> @aSituacao AND SIS.fn_SIS_Tem_Permissao(@IdUsuario, 'FIN_OCORRENCIA', 'DESATIVAR') = 0
+            SET @Recusa = N'Você não tem permissão para pausar, encerrar ou reativar ocorrências mensais.';
+
+        -- 2) Campos do lançamento
+        IF @Recusa = N'' AND @Descricao = N''
+            SET @Recusa = N'Informe a descrição da ocorrência (ex.: Energia do escritório).';
+        IF @Recusa = N'' AND @IdCentroCusto IS NULL
+            SET @Recusa = N'Escolha o centro de custo (obra ou setor).';
+        IF @Recusa = N'' AND NOT EXISTS (SELECT 1 FROM CAD.Centro_Custo c WHERE c.ID_CENTRO_CUSTO = @IdCentroCusto AND c.ATIVO = 1)
+            SET @Recusa = N'O centro de custo escolhido não existe ou está desativado.';
+        IF @Recusa = N'' AND @IdPessoa IS NULL
+            SET @Recusa = N'Escolha o parceiro (' + CASE @Tipo WHEN 'P' THEN N'fornecedor' ELSE N'cliente' END + N').';
+        IF @Recusa = N'' AND NOT EXISTS (SELECT 1 FROM CAD.Pessoa p WHERE p.ID_PESSOA = @IdPessoa AND p.ATIVO = 1)
+            SET @Recusa = N'O parceiro escolhido não existe ou está desativado.';
+        IF @Recusa = N'' AND @IdPlanoConta IS NULL
+            SET @Recusa = N'Escolha a conta do plano de contas.';
+        IF @Recusa = N'' AND NOT EXISTS (SELECT 1 FROM CAD.Plano_Conta c WHERE c.ID_PLANO_CONTA = @IdPlanoConta AND c.ATIVO = 1)
+            SET @Recusa = N'A conta do plano escolhida não existe ou está desativada.';
+        IF @Recusa = N'' AND @IdHistoricoPadrao IS NOT NULL
+           AND NOT EXISTS (SELECT 1 FROM FIN.Historico_Padrao h WHERE h.ID_HISTORICO_PADRAO = @IdHistoricoPadrao AND h.ATIVO = 1)
+            SET @Recusa = N'O histórico padrão escolhido não existe ou está desativado.';
+        IF @Recusa = N'' AND @IdContaPrevista IS NOT NULL
+           AND NOT EXISTS (SELECT 1 FROM BANCO.Conta b WHERE b.ID_CONTA = @IdContaPrevista AND b.ATIVO = 1)
+            SET @Recusa = N'A conta bancária prevista não existe ou está desativada.';
+        IF @Recusa = N'' AND ISNULL(@Valor, 0) <= 0
+            SET @Recusa = N'Informe o valor (maior que zero). Se ele muda todo mês, marque "Valor estimado".';
+        IF @Recusa = N'' AND @Integracao NOT IN ('COMPLETA', 'SO_CONTABIL', 'NENHUMA')
+            SET @Recusa = N'Integração inválida.';
+
+        -- 3) Regra de repetição
+        IF @Recusa = N'' AND @Frequencia NOT IN ('MENSAL', 'BIMESTRAL', 'TRIMESTRAL', 'SEMESTRAL', 'ANUAL')
+            SET @Recusa = N'Escolha a frequência: mensal, bimestral, trimestral, semestral ou anual.';
+        IF @Recusa = N'' AND (@DiaVencimento IS NULL OR @DiaVencimento NOT BETWEEN 1 AND 31)
+            SET @Recusa = N'Informe o dia do vencimento (1 a 31; em mês mais curto vale o último dia).';
+        IF @Recusa = N'' AND @MesesVencimento NOT BETWEEN 0 AND 12
+            SET @Recusa = N'O vencimento pode cair de 0 a 12 meses depois da competência.';
+        IF @Recusa = N'' AND @AjusteDiaUtil NOT IN ('PARAMETRO', 'PROXIMO', 'ANTERIOR', 'MANTER')
+            SET @Recusa = N'Escolha o que fazer quando o vencimento cair em dia não útil.';
+        IF @Recusa = N'' AND (@CompetenciaInicio IS NULL OR YEAR(@CompetenciaInicio) NOT BETWEEN 1990 AND 2099)
+            SET @Recusa = N'Informe o mês da primeira competência.';
+        IF @Recusa = N'' AND @CompetenciaFim IS NOT NULL AND @CompetenciaFim < @CompetenciaInicio
+            SET @Recusa = N'O mês final não pode ser antes do mês inicial.';
+        IF @Recusa = N'' AND @QtdVezes IS NOT NULL AND @QtdVezes > 1200
+            SET @Recusa = N'No máximo 1.200 vezes.';
+
+        -- 4) Série já gerada
+        IF @Recusa = N'' AND @Novo = 0 AND @aGeradas > 0 AND (@Tipo <> @aTipo OR @Frequencia <> @aFrequencia OR @CompetenciaInicio <> @aInicio)
+            SET @Recusa = N'Esta ocorrência já gerou lançamentos: o tipo, a frequência e o mês inicial não mudam. Encerre esta e crie outra.';
+        IF @Recusa = N'' AND @Novo = 0 AND @aUltima IS NOT NULL AND @CompetenciaFim IS NOT NULL AND @CompetenciaFim < @aUltima
+            SET @Recusa = N'O mês final não pode ficar antes do último mês já gerado (' + RIGHT(CONVERT(NVARCHAR(10), @aUltima, 103), 7) + N').';
+        IF @Recusa = N'' AND @Novo = 0 AND @QtdVezes IS NOT NULL AND @QtdVezes < @aGeradas
+            SET @Recusa = N'Já foram geradas ' + CAST(@aGeradas AS NVARCHAR(5)) + N' vezes: a quantidade não pode ser menor.';
+
+        -- 5) Situação
+        IF @Recusa = N'' AND @Situacao NOT IN ('ATIVA', 'PAUSADA', 'ENCERRADA')
+            SET @Recusa = N'Situação inválida.';
+        IF @Recusa = N'' AND @Novo = 1 AND @Situacao <> 'ATIVA'
+            SET @Recusa = N'Uma ocorrência nova começa ativa.';
+        IF @Recusa = N'' AND @Situacao IN ('PAUSADA', 'ENCERRADA') AND @Situacao <> ISNULL(@aSituacao, '') AND LEN(@MotivoSituacao) < 5
+            SET @Recusa = N'Informe o motivo de ' + CASE @Situacao WHEN 'PAUSADA' THEN N'pausar' ELSE N'encerrar' END + N' a ocorrência (pelo menos 5 letras).';
+
+        IF @Recusa <> N''
+        BEGIN
+            SELECT CAST(0 AS BIT) AS SUCESSO, CAST(@Recusa AS NVARCHAR(400)) AS MENSAGEM, @IdOcorrencia AS ID;
+            RETURN;
+        END;
+
+        SELECT @IdEmpresa = c.ID_EMPRESA FROM CAD.Centro_Custo c WHERE c.ID_CENTRO_CUSTO = @IdCentroCusto;
+        IF @Situacao = 'ATIVA' SET @MotivoSituacao = N'';
+
+        SET @EtapaAtual = 'Gravação';
+        BEGIN TRANSACTION;
+
+        IF @Novo = 1
+        BEGIN
+            INSERT INTO FIN.Ocorrencia (DESCRICAO, TIPO, ID_EMPRESA, ID_CENTRO_CUSTO, ID_PESSOA, ID_PLANO_CONTA, ID_HISTORICO_PADRAO, ID_CONTA_PREVISTA,
+                                        DOCUMENTO, HISTORICO, OBSERVACAO, INTEGRACAO, VALOR, VALOR_ESTIMADO, FREQUENCIA, DIA_VENCIMENTO,
+                                        MESES_VENCIMENTO, AJUSTE_DIA_UTIL, COMPETENCIA_INICIO, COMPETENCIA_FIM, QTD_VEZES, ATUALIZA_VALOR,
+                                        GERACAO_AUTOMATICA, SITUACAO, PAUSADA_ATE, MOTIVO_SITUACAO, USUARIO_CRIACAO)
+            VALUES (@Descricao, @Tipo, @IdEmpresa, @IdCentroCusto, @IdPessoa, @IdPlanoConta, @IdHistoricoPadrao, @IdContaPrevista,
+                    ISNULL(@Documento, N''), ISNULL(@Historico, N''), ISNULL(@Observacao, N''), @Integracao, @Valor, @ValorEstimado, @Frequencia,
+                    @DiaVencimento, @MesesVencimento, @AjusteDiaUtil, @CompetenciaInicio, @CompetenciaFim, @QtdVezes, @AtualizaValor,
+                    @GeracaoAutomatica, @Situacao, @PausadaAte, ISNULL(@MotivoSituacao, N''), ISNULL(@Usuario, N''));
+            SET @IdOcorrencia = SCOPE_IDENTITY();
+        END
+        ELSE
+            UPDATE FIN.Ocorrencia
+               SET DESCRICAO = @Descricao, TIPO = @Tipo, ID_EMPRESA = @IdEmpresa, ID_CENTRO_CUSTO = @IdCentroCusto, ID_PESSOA = @IdPessoa,
+                   ID_PLANO_CONTA = @IdPlanoConta, ID_HISTORICO_PADRAO = @IdHistoricoPadrao, ID_CONTA_PREVISTA = @IdContaPrevista,
+                   DOCUMENTO = ISNULL(@Documento, N''), HISTORICO = ISNULL(@Historico, N''), OBSERVACAO = ISNULL(@Observacao, N''),
+                   INTEGRACAO = @Integracao, VALOR = @Valor, VALOR_ESTIMADO = @ValorEstimado, FREQUENCIA = @Frequencia,
+                   DIA_VENCIMENTO = @DiaVencimento, MESES_VENCIMENTO = @MesesVencimento, AJUSTE_DIA_UTIL = @AjusteDiaUtil,
+                   COMPETENCIA_INICIO = @CompetenciaInicio, COMPETENCIA_FIM = @CompetenciaFim, QTD_VEZES = @QtdVezes,
+                   ATUALIZA_VALOR = @AtualizaValor, GERACAO_AUTOMATICA = @GeracaoAutomatica, SITUACAO = @Situacao,
+                   PAUSADA_ATE = @PausadaAte, MOTIVO_SITUACAO = ISNULL(@MotivoSituacao, N''),
+                   DT_ALTERACAO = SYSDATETIME(), USUARIO_ALTERACAO = @Usuario
+             WHERE ID_OCORRENCIA = @IdOcorrencia;
+
+        COMMIT TRANSACTION;
+
+        SELECT CAST(1 AS BIT) AS SUCESSO,
+               CAST(N'Ocorrência mensal gravada.'
+                    + CASE WHEN @Novo = 0 AND @aGeradas > 0 AND @Valor <> @aValor
+                           THEN N' O valor novo vale para os próximos meses gerados; os lançamentos já gerados não mudaram.' ELSE N'' END
+                    AS NVARCHAR(400)) AS MENSAGEM,
+               @IdOcorrencia AS ID;
+    END TRY
+    BEGIN CATCH
+        IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;
+
+        IF XACT_STATE() <> -1
+            INSERT INTO SIS.Log_Erro (ROTINA, ETAPA, NUMERO_ERRO, MENSAGEM, LINHA, DT_ERRO)
+            VALUES (@NomeProc, @EtapaAtual, ERROR_NUMBER(), ERROR_MESSAGE(), ERROR_LINE(), SYSDATETIME());
+
+        SELECT CAST(0 AS BIT) AS SUCESSO, CAST(N'Não foi possível gravar a ocorrência mensal. O erro foi registrado para análise.' AS NVARCHAR(400)) AS MENSAGEM, @IdOcorrencia AS ID;
+    END CATCH;
+END;
+GO
+GO
+
+-- -----------------------------------------------------------------------------
+-- Arquivo: sql/objetos/FIN/FIN.FIN_Ocorrencia_Gerar.sql
+-- -----------------------------------------------------------------------------
+/*******************************************************************************
+  Objeto      : [FIN].[FIN_Ocorrencia_Gerar]
+  Autor       : Celso de Freitas
+  Refatorado  : Claude
+  Criação     : 05/12/2026
+  Descrição   : Gera os lançamentos das ocorrências mensais (P02b; decisões do
+                Celso de 05/12/2026) de @CompetenciaDe a @CompetenciaAte (padrão:
+                o mês atual), só o que ainda não foi gerado, de ocorrências não
+                encerradas e não pausadas no mês (@IdOcorrencia = só uma;
+                @Automatica = 1 só as marcadas "geração automática").
+                  - Cada lançamento passa pela FIN.FIN_Lancamento_Gravar (as
+                    mesmas regras da ficha: trava de datas, mês fechado,
+                    centro encerrado, duplicidade...). Avisos são confirmados
+                    pela própria geração; bloqueio ou trava de datas recusam.
+                  - Emissão = dia da geração (a trava não aceita emissão no
+                    futuro); competência = mês da ocorrência; 1 parcela no
+                    vencimento calculado (dia útil, P01), conta prevista da
+                    ocorrência; documento e histórico com "MM/AAAA" no fim.
+                  - ORIGEM = RECORRENTE, ID_ORIGEM = ocorrência; um LOTE por
+                    mês gerado ("lote do mês"); FIN.Ocorrencia_Geracao liga
+                    ocorrência + mês + lançamento.
+                  - @SomenteConferir = 1 (padrão): só a prévia, nada é gravado.
+                  - Gravação TUDO-OU-NADA (regra 16): um item recusado =
+                    nada é gerado; a lista mostra qual e por quê.
+                Permissão: GERAR na tela FIN_OCORRENCIA e INCLUIR em Contas a
+                pagar / a receber conforme o tipo.
+                Devolve a lista (uma linha por ocorrência e mês) com
+                SITUACAO: OK, AVISO (avisos que a geração confirma), RECUSADO,
+                GERADO; sem nada na lista, uma linha de resumo (ID_OCORRENCIA
+                nulo, SITUACAO NADA ou RECUSADO) com a mensagem; e @Sucesso, @Mensagem, @QtdGerados em OUTPUT.
+                @SemResultado = 1: sem a lista (rotina automática).
+                @IgnorarRecusados = 1 (só a geração automática, decisão do
+                Celso de 06/12/2026, P02e): gera as que passaram e deixa de
+                fora as recusadas (a mensagem diz quantas). Quem chama pode
+                criar #Ocorrencia_Gerar_Excluir (ID_OCORRENCIA, COMPETENCIA,
+                MENSAGEM) para recusar itens de antemão e
+                #Ocorrencia_Gerar_Resultado (mesmas colunas da lista) para
+                receber a lista sem INSERT...EXEC.
+
+  Changelog:
+    v1.0 (05/12/2026) - Criação (P02b).
+    v1.1 (06/12/2026) - P02e1: @IgnorarRecusados, #Ocorrencia_Gerar_Excluir
+                        e #Ocorrencia_Gerar_Resultado (geração automática);
+                        o item recusado na gravação continua marcado na lista
+                        depois do ROLLBACK (antes a marca se perdia).
+    v1.2 (06/12/2026) - DROP das #temp no CATCH só com XACT_STATE() <> -1 (regra
+                        19; a transação condenada não aceita escrita).
+
+  Homologação (LOCAL):
+    -- EXEC FIN.FIN_Ocorrencia_Gerar @IdUsuario = 1, @SomenteConferir = 1;
+*******************************************************************************/
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
+CREATE OR ALTER PROCEDURE [FIN].[FIN_Ocorrencia_Gerar]
+    @IdUsuario         INT,
+    @CompetenciaDe     DATE          = NULL,
+    @CompetenciaAte    DATE          = NULL,
+    @IdOcorrencia      INT           = NULL,
+    @SomenteConferir   BIT           = 1,
+    @Automatica        BIT           = 0,
+    @SemResultado      BIT           = 0,
+    @IgnorarRecusados  BIT           = 0,
+    @Sucesso           BIT           = NULL OUTPUT,
+    @Mensagem          NVARCHAR(400) = NULL OUTPUT,
+    @QtdGerados        INT           = NULL OUTPUT
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET XACT_ABORT ON;
+
+    DECLARE @NomeProc   NVARCHAR(128) = N'[FIN].[FIN_Ocorrencia_Gerar]';
+    DECLARE @EtapaAtual VARCHAR(100)  = 'Validação';
+    DECLARE @MesAtual   DATE          = DATEFROMPARTS(YEAR(SYSDATETIME()), MONTH(SYSDATETIME()), 1);
+    DECLARE @Hoje       DATE          = CAST(SYSDATETIME() AS DATE);
+    DECLARE @i INT, @Total INT, @Trava INT, @IdLote BIGINT, @Comp DATE, @CompAnterior DATE, @IdLanc BIGINT, @QtdLote INT;
+    DECLARE @pIdOc INT, @pTipo CHAR(1), @pCentro INT, @pPessoa INT, @pPlano INT, @pHist INT, @pDoc NVARCHAR(40), @pHistorico NVARCHAR(200),
+            @pObs NVARCHAR(2000), @pValor DECIMAL(18,2), @pIntegracao VARCHAR(12), @pParcelas NVARCHAR(400), @pAvisos NVARCHAR(1000), @pVenc DATE;
+    DECLARE @DescLote NVARCHAR(400), @Nulo BIGINT, @MsgRecusa NVARCHAR(400);
+    DECLARE @R TABLE (SUCESSO BIT, MENSAGEM NVARCHAR(400), ID BIGINT, PENDENTE BIT, AVISOS NVARCHAR(MAX));
+
+    SET @Sucesso = 0; SET @Mensagem = N''; SET @QtdGerados = 0;
+    DROP TABLE IF EXISTS #Item;
+    CREATE TABLE #Item (ORDEM INT IDENTITY(1,1) PRIMARY KEY, ID_OCORRENCIA INT, DESCRICAO NVARCHAR(80), TIPO CHAR(1), COMPETENCIA DATE, NUMERO INT,
+                        DT_VENCIMENTO DATE, VALOR DECIMAL(18,2), ID_CONTA_PREVISTA INT, SITUACAO VARCHAR(10) NOT NULL DEFAULT (''),
+                        MENSAGEM NVARCHAR(400) NOT NULL DEFAULT (N''), CONFIRMAR NVARCHAR(1000) NOT NULL DEFAULT (N''),
+                        ID_LANCAMENTO BIGINT NULL, ID_LOTE BIGINT NULL);
+
+    BEGIN TRY
+        SET @CompetenciaDe  = ISNULL(DATEADD(DAY, 1 - DAY(@CompetenciaDe), @CompetenciaDe), @MesAtual);
+        SET @CompetenciaAte = ISNULL(DATEADD(DAY, 1 - DAY(@CompetenciaAte), @CompetenciaAte), @CompetenciaDe);
+        SET @SomenteConferir = ISNULL(@SomenteConferir, 1);
+
+        IF SIS.fn_SIS_Tem_Permissao(@IdUsuario, 'FIN_OCORRENCIA', 'GERAR') = 0
+            SET @Mensagem = N'Você não tem permissão para gerar as ocorrências mensais.';
+        ELSE IF @CompetenciaAte < @CompetenciaDe
+            SET @Mensagem = N'O mês final não pode ser antes do mês inicial.';
+        ELSE IF DATEDIFF(MONTH, @CompetenciaDe, @CompetenciaAte) > 24
+            SET @Mensagem = N'Gere no máximo 25 meses de uma vez.';
+
+        IF @Mensagem = N''
+        BEGIN
+            SET @EtapaAtual = 'Seleção';
+            INSERT INTO #Item (ID_OCORRENCIA, DESCRICAO, TIPO, COMPETENCIA, NUMERO, DT_VENCIMENTO, VALOR, ID_CONTA_PREVISTA)
+            SELECT o.ID_OCORRENCIA, o.DESCRICAO, o.TIPO, d.COMPETENCIA, d.NUMERO, d.DT_VENCIMENTO, o.VALOR, o.ID_CONTA_PREVISTA
+            FROM FIN.fn_FIN_Ocorrencia_Datas(@CompetenciaDe, @CompetenciaAte) d
+            INNER JOIN FIN.Ocorrencia o ON o.ID_OCORRENCIA = d.ID_OCORRENCIA
+            WHERE d.GERADA = 0
+              AND d.PAUSADA = 0
+              AND o.SITUACAO <> 'ENCERRADA'
+              AND (@IdOcorrencia IS NULL OR o.ID_OCORRENCIA = @IdOcorrencia)
+              AND (ISNULL(@Automatica, 0) = 0 OR o.GERACAO_AUTOMATICA = 1)
+            ORDER BY d.COMPETENCIA, o.TIPO, o.DESCRICAO, o.ID_OCORRENCIA;
+            SET @Total = @@ROWCOUNT;
+
+            UPDATE #Item
+               SET SITUACAO = 'RECUSADO',
+                   MENSAGEM = N'Sem permissão para incluir em Contas a ' + CASE TIPO WHEN 'P' THEN N'pagar' ELSE N'receber' END + N'.'
+            WHERE SIS.fn_SIS_Tem_Permissao(@IdUsuario, CASE TIPO WHEN 'P' THEN 'FIN_PAGAR' ELSE 'FIN_RECEBER' END, 'INCLUIR') = 0;
+
+            -- Itens que quem chamou já sabe que serão recusados (geração automática, nova tentativa)
+            IF OBJECT_ID('tempdb..#Ocorrencia_Gerar_Excluir') IS NOT NULL
+                EXEC sys.sp_executesql N'UPDATE it SET SITUACAO = ''RECUSADO'', MENSAGEM = LEFT(ISNULL(e.MENSAGEM, N''Recusado.''), 400)
+                                         FROM #Item it INNER JOIN #Ocorrencia_Gerar_Excluir e
+                                           ON e.ID_OCORRENCIA = it.ID_OCORRENCIA AND e.COMPETENCIA = it.COMPETENCIA
+                                         WHERE it.SITUACAO = '''';';
+
+            -- 1) Prévia de cada lançamento pelas regras da ficha
+            SET @EtapaAtual = 'Prévia';
+            SET @i = 1;
+            WHILE @i <= @Total
+            BEGIN
+                IF EXISTS (SELECT 1 FROM #Item WHERE ORDEM = @i AND SITUACAO = '')
+                BEGIN
+                    SELECT @pIdOc = o.ID_OCORRENCIA, @pTipo = o.TIPO, @pCentro = o.ID_CENTRO_CUSTO, @pPessoa = o.ID_PESSOA, @pPlano = o.ID_PLANO_CONTA,
+                           @pHist = o.ID_HISTORICO_PADRAO, @pObs = o.OBSERVACAO, @pValor = o.VALOR, @pIntegracao = o.INTEGRACAO,
+                           @pDoc = CASE WHEN o.DOCUMENTO = N'' THEN N'' ELSE LEFT(o.DOCUMENTO, 32) + N' ' + RIGHT(CONVERT(NVARCHAR(10), it.COMPETENCIA, 103), 7) END,
+                           @pHistorico = LEFT(ISNULL(NULLIF(o.HISTORICO, N''), o.DESCRICAO), 190) + N' ' + RIGHT(CONVERT(NVARCHAR(10), it.COMPETENCIA, 103), 7),
+                           @Comp = it.COMPETENCIA, @pVenc = it.DT_VENCIMENTO,
+                           @pParcelas = N'[{"vencimento":"' + CONVERT(NVARCHAR(10), it.DT_VENCIMENTO, 23) + N'","valor":' + CONVERT(NVARCHAR(30), o.VALOR)
+                                      + CASE WHEN o.ID_CONTA_PREVISTA IS NULL THEN N'' ELSE N',"idContaPrevista":' + CONVERT(NVARCHAR(12), o.ID_CONTA_PREVISTA) END + N'}]'
+                    FROM #Item it INNER JOIN FIN.Ocorrencia o ON o.ID_OCORRENCIA = it.ID_OCORRENCIA
+                    WHERE it.ORDEM = @i;
+
+                    DELETE FROM @R;
+                    INSERT INTO @R (SUCESSO, MENSAGEM, ID, PENDENTE, AVISOS)
+                    EXEC FIN.FIN_Lancamento_Gravar @IdUsuario = @IdUsuario, @Tipo = @pTipo, @IdCentroCusto = @pCentro, @IdPessoa = @pPessoa,
+                         @IdPlanoConta = @pPlano, @IdHistoricoPadrao = @pHist, @Documento = @pDoc, @DtEmissao = @Hoje, @DtCompetencia = @Comp,
+                         @Historico = @pHistorico, @Observacao = @pObs, @ValorTotal = @pValor, @Integracao = @pIntegracao,
+                         @Parcelas = @pParcelas, @SomenteConferir = 1;
+
+                    UPDATE it
+                       SET SITUACAO  = CASE WHEN r.SUCESSO = 0 THEN 'RECUSADO'
+                                            WHEN EXISTS (SELECT 1 FROM OPENJSON(ISNULL(r.AVISOS, N'[]')) WITH (nivel VARCHAR(12) '$.nivel') j WHERE j.nivel = 'MOTIVO') THEN 'RECUSADO'
+                                            WHEN EXISTS (SELECT 1 FROM OPENJSON(ISNULL(r.AVISOS, N'[]')) WITH (nivel VARCHAR(12) '$.nivel') j WHERE j.nivel = 'AVISO') THEN 'AVISO'
+                                            ELSE 'OK' END,
+                           MENSAGEM  = LEFT(CASE WHEN r.SUCESSO = 0 THEN ISNULL(r.MENSAGEM, N'Recusado.')
+                                                 ELSE ISNULL((SELECT STRING_AGG(CAST(j.mensagem AS NVARCHAR(MAX)), N' ') FROM OPENJSON(ISNULL(r.AVISOS, N'[]'))
+                                                              WITH (nivel VARCHAR(12) '$.nivel', mensagem NVARCHAR(400) '$.mensagem') j
+                                                              WHERE j.nivel IN ('MOTIVO', 'AVISO')), N'') END, 400),
+                           CONFIRMAR = ISNULL((SELECT STRING_AGG(CAST(j.codigo AS NVARCHAR(MAX)), N',') FROM OPENJSON(ISNULL(r.AVISOS, N'[]'))
+                                               WITH (codigo VARCHAR(40) '$.codigo', nivel VARCHAR(12) '$.nivel') j WHERE j.nivel = 'AVISO'), N'')
+                    FROM #Item it CROSS JOIN (SELECT TOP 1 * FROM @R) r
+                    WHERE it.ORDEM = @i;
+
+                    UPDATE #Item SET SITUACAO = 'RECUSADO', MENSAGEM = N'A prévia do lançamento não respondeu.' WHERE ORDEM = @i AND SITUACAO = '';
+                    UPDATE #Item SET MENSAGEM = N'Data fora da trava de datas: a geração não lança fora da trava. ' + MENSAGEM
+                    WHERE ORDEM = @i AND SITUACAO = 'RECUSADO' AND MENSAGEM NOT LIKE N'Sem permissão%'
+                      AND EXISTS (SELECT 1 FROM @R r CROSS APPLY OPENJSON(ISNULL(r.AVISOS, N'[]')) WITH (nivel VARCHAR(12) '$.nivel') j WHERE r.SUCESSO = 1 AND j.nivel = 'MOTIVO');
+                END;
+                SET @i += 1;
+            END;
+
+            IF @Total = 0
+                SELECT @Sucesso = 1, @Mensagem = N'Nada a gerar: todas as ocorrências do período já foram geradas (ou estão pausadas ou encerradas).';
+            ELSE IF EXISTS (SELECT 1 FROM #Item WHERE SITUACAO = 'RECUSADO')
+                    AND (ISNULL(@IgnorarRecusados, 0) = 0 OR NOT EXISTS (SELECT 1 FROM #Item WHERE SITUACAO <> 'RECUSADO'))
+                SELECT @Sucesso = 0,
+                       @Mensagem = CAST((SELECT COUNT(*) FROM #Item WHERE SITUACAO = 'RECUSADO') AS NVARCHAR(10))
+                                 + N' lançamento(s) recusado(s): ' + CASE WHEN @SomenteConferir = 1 THEN N'corrija antes de gerar' ELSE N'nada foi gerado' END
+                                 + CASE WHEN ISNULL(@IgnorarRecusados, 0) = 1 THEN N'.' ELSE N' (a geração é tudo ou nada).' END;
+            ELSE IF @SomenteConferir = 1
+                SELECT @Sucesso = 1,
+                       @Mensagem = CAST((SELECT COUNT(*) FROM #Item WHERE SITUACAO <> 'RECUSADO') AS NVARCHAR(10)) + N' lançamento(s) prontos para gerar'
+                                 + CASE WHEN EXISTS (SELECT 1 FROM #Item WHERE SITUACAO = 'AVISO') THEN N' (alguns com aviso, que a geração confirma)' ELSE N'' END
+                                 + CASE WHEN EXISTS (SELECT 1 FROM #Item WHERE SITUACAO = 'RECUSADO')
+                                        THEN N'; ' + CAST((SELECT COUNT(*) FROM #Item WHERE SITUACAO = 'RECUSADO') AS NVARCHAR(10)) + N' recusado(s) ficam de fora'
+                                        ELSE N'' END + N'.';
+        END;
+
+        -- 2) Gravação (tudo-ou-nada)
+        IF @Mensagem = N''
+        BEGIN
+            SET @EtapaAtual = 'Gravação';
+            BEGIN TRANSACTION;
+
+            EXEC @Trava = sys.sp_getapplock @Resource = N'FIN_OCORRENCIA_GERAR', @LockMode = 'Exclusive', @LockOwner = 'Transaction', @LockTimeout = 15000;
+            IF @Trava < 0
+            BEGIN
+                ROLLBACK TRANSACTION;
+                SELECT @Sucesso = 0, @Mensagem = N'Outra geração das ocorrências mensais está em andamento. Tente de novo em alguns segundos.';
+            END;
+
+            IF @Mensagem = N''
+               AND EXISTS (SELECT 1 FROM #Item it INNER JOIN FIN.Ocorrencia_Geracao g WITH (UPDLOCK, HOLDLOCK)
+                           ON g.ID_OCORRENCIA = it.ID_OCORRENCIA AND g.COMPETENCIA = it.COMPETENCIA AND g.SITUACAO = 'ATIVA')
+            BEGIN
+                ROLLBACK TRANSACTION;
+                SELECT @Sucesso = 0, @Mensagem = N'Algum mês acabou de ser gerado por outra pessoa. Abra a prévia de novo.';
+            END;
+
+            SET @i = 1; SET @CompAnterior = NULL; SET @QtdLote = 0;
+            WHILE @Mensagem = N'' AND @i <= @Total
+            BEGIN
+                IF EXISTS (SELECT 1 FROM #Item WHERE ORDEM = @i AND SITUACAO = 'RECUSADO')
+                BEGIN
+                    SET @i += 1;   -- só chega aqui com @IgnorarRecusados = 1
+                    CONTINUE;
+                END;
+
+                SELECT @Comp = COMPETENCIA FROM #Item WHERE ORDEM = @i;
+                IF @CompAnterior IS NULL OR @Comp <> @CompAnterior
+                BEGIN
+                    IF @IdLote IS NOT NULL EXEC SIS.SIS_Lote_Concluir @IdLote = @IdLote, @QtdRegistros = @QtdLote;
+                    SET @DescLote = N'Ocorrências mensais ' + RIGHT(CONVERT(NVARCHAR(10), @Comp, 103), 7)
+                                                    + CASE WHEN ISNULL(@Automatica, 0) = 1 THEN N' (geração automática)' ELSE N'' END;
+                    EXEC SIS.SIS_Lote_Gerar @IdUsuario = @IdUsuario, @Origem = 'RECORRENTE', @Descricao = @DescLote,
+                         @TabelaReferencia = N'FIN.Ocorrencia', @DefinirContexto = 1, @IdLote = @IdLote OUTPUT;
+                    SET @CompAnterior = @Comp; SET @QtdLote = 0;
+                END;
+
+                SELECT @pIdOc = o.ID_OCORRENCIA, @pTipo = o.TIPO, @pCentro = o.ID_CENTRO_CUSTO, @pPessoa = o.ID_PESSOA, @pPlano = o.ID_PLANO_CONTA,
+                       @pHist = o.ID_HISTORICO_PADRAO, @pObs = o.OBSERVACAO, @pValor = o.VALOR, @pIntegracao = o.INTEGRACAO, @pVenc = it.DT_VENCIMENTO,
+                       @pDoc = CASE WHEN o.DOCUMENTO = N'' THEN N'' ELSE LEFT(o.DOCUMENTO, 32) + N' ' + RIGHT(CONVERT(NVARCHAR(10), it.COMPETENCIA, 103), 7) END,
+                       @pHistorico = LEFT(ISNULL(NULLIF(o.HISTORICO, N''), o.DESCRICAO), 190) + N' ' + RIGHT(CONVERT(NVARCHAR(10), it.COMPETENCIA, 103), 7),
+                       @pAvisos = it.CONFIRMAR,
+                       @pParcelas = N'[{"vencimento":"' + CONVERT(NVARCHAR(10), it.DT_VENCIMENTO, 23) + N'","valor":' + CONVERT(NVARCHAR(30), o.VALOR)
+                                  + CASE WHEN o.ID_CONTA_PREVISTA IS NULL THEN N'' ELSE N',"idContaPrevista":' + CONVERT(NVARCHAR(12), o.ID_CONTA_PREVISTA) END + N'}]'
+                FROM #Item it INNER JOIN FIN.Ocorrencia o ON o.ID_OCORRENCIA = it.ID_OCORRENCIA
+                WHERE it.ORDEM = @i;
+
+                DELETE FROM @R;
+                INSERT INTO @R (SUCESSO, MENSAGEM, ID, PENDENTE, AVISOS)
+                EXEC FIN.FIN_Lancamento_Gravar @IdUsuario = @IdUsuario, @Tipo = @pTipo, @IdCentroCusto = @pCentro, @IdPessoa = @pPessoa,
+                     @IdPlanoConta = @pPlano, @IdHistoricoPadrao = @pHist, @Documento = @pDoc, @DtEmissao = @Hoje, @DtCompetencia = @Comp,
+                     @Historico = @pHistorico, @Observacao = @pObs, @ValorTotal = @pValor, @Integracao = @pIntegracao,
+                     @Parcelas = @pParcelas, @AvisosConfirmados = @pAvisos, @SomenteConferir = 0;
+
+                SET @IdLanc = (SELECT TOP 1 r.ID FROM @R r WHERE r.SUCESSO = 1);
+                IF @@TRANCOUNT = 0 OR XACT_STATE() <> 1 OR @IdLanc IS NULL
+                BEGIN
+                    SET @MsgRecusa = LEFT(ISNULL((SELECT TOP 1 r.MENSAGEM FROM @R r), N'O lançamento foi recusado.'), 400);
+                    IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;
+                    UPDATE #Item SET SITUACAO = 'RECUSADO', MENSAGEM = @MsgRecusa WHERE ORDEM = @i;   -- depois do ROLLBACK, senão a marca se perde
+                    EXEC sys.sp_set_session_context @key = N'ID_LOTE', @value = @Nulo;
+                    SELECT @Sucesso = 0, @Mensagem = N'Um lançamento foi recusado na gravação: nada foi gerado (a geração é tudo ou nada).';
+                    BREAK;
+                END;
+
+                UPDATE l SET l.ORIGEM = 'RECORRENTE', l.ID_ORIGEM = @pIdOc, l.ID_LOTE = @IdLote
+                FROM FIN.Lancamento l WHERE l.ID_LANCAMENTO = @IdLanc;
+                UPDATE p SET p.ID_LOTE = @IdLote
+                FROM FIN.Parcela p WHERE p.ID_LANCAMENTO = @IdLanc AND ISNULL(p.ID_LOTE, 0) <> @IdLote;
+
+                INSERT INTO FIN.Ocorrencia_Geracao (ID_OCORRENCIA, COMPETENCIA, NUMERO, ID_LANCAMENTO, ID_LOTE, VALOR_GERADO, DT_VENCIMENTO_GERADO, USUARIO_CRIACAO)
+                SELECT it.ID_OCORRENCIA, it.COMPETENCIA, it.NUMERO, @IdLanc, @IdLote, @pValor, @pVenc, ISNULL(SIS.fn_SIS_Usuario_Login(@IdUsuario), N'sistema')
+                FROM #Item it WHERE it.ORDEM = @i;
+
+                UPDATE #Item SET SITUACAO = 'GERADO', ID_LANCAMENTO = @IdLanc, ID_LOTE = @IdLote WHERE ORDEM = @i;
+                SET @QtdLote += 1; SET @QtdGerados += 1;
+                SET @i += 1;
+            END;
+
+            IF @Mensagem = N''
+            BEGIN
+                EXEC SIS.SIS_Lote_Concluir @IdLote = @IdLote, @QtdRegistros = @QtdLote;
+
+                UPDATE o
+                   SET o.ULTIMA_COMPETENCIA = CASE WHEN o.COMPETENCIA_ACCESS_ATE > x.ULTIMA THEN o.COMPETENCIA_ACCESS_ATE ELSE x.ULTIMA END,
+                       o.QTD_GERADAS        = x.QTD
+                FROM FIN.Ocorrencia o
+                INNER JOIN (SELECT g.ID_OCORRENCIA, MAX(g.COMPETENCIA) AS ULTIMA, COUNT(*) AS QTD
+                            FROM FIN.Ocorrencia_Geracao g
+                            WHERE g.SITUACAO = 'ATIVA' AND g.ID_OCORRENCIA IN (SELECT ID_OCORRENCIA FROM #Item)
+                            GROUP BY g.ID_OCORRENCIA) x ON x.ID_OCORRENCIA = o.ID_OCORRENCIA;
+
+                COMMIT TRANSACTION;
+                SELECT @Sucesso = 1,
+                       @Mensagem = CAST(@QtdGerados AS NVARCHAR(10)) + N' lançamento(s) gerado(s) em '
+                                 + CAST((SELECT COUNT(DISTINCT COMPETENCIA) FROM #Item WHERE SITUACAO = 'GERADO') AS NVARCHAR(5)) + N' lote(s) do mês'
+                                 + CASE WHEN EXISTS (SELECT 1 FROM #Item WHERE SITUACAO = 'RECUSADO')
+                                        THEN N'; ' + CAST((SELECT COUNT(*) FROM #Item WHERE SITUACAO = 'RECUSADO') AS NVARCHAR(10)) + N' recusado(s) ficaram de fora'
+                                        ELSE N'' END + N'.';
+            END
+            ELSE
+                SET @QtdGerados = 0;
+        END;
+
+        -- Lista para quem chamou (geração automática), sem INSERT...EXEC
+        IF OBJECT_ID('tempdb..#Ocorrencia_Gerar_Resultado') IS NOT NULL
+            EXEC sys.sp_executesql N'INSERT INTO #Ocorrencia_Gerar_Resultado (ID_OCORRENCIA, DESCRICAO, TIPO, COMPETENCIA, DT_VENCIMENTO, VALOR, SITUACAO, MENSAGEM, ID_LANCAMENTO, ID_LOTE)
+                                     SELECT it.ID_OCORRENCIA, it.DESCRICAO, it.TIPO, it.COMPETENCIA, it.DT_VENCIMENTO, it.VALOR,
+                                            CASE WHEN it.SITUACAO = '''' THEN ''OK'' ELSE it.SITUACAO END, it.MENSAGEM, it.ID_LANCAMENTO, it.ID_LOTE
+                                     FROM #Item it ORDER BY it.ORDEM;';
+
+        IF ISNULL(@SemResultado, 0) = 0 AND NOT EXISTS (SELECT 1 FROM #Item)
+            INSERT INTO #Item (ID_OCORRENCIA, DESCRICAO, SITUACAO, MENSAGEM)
+            VALUES (NULL, N'', CASE WHEN @Sucesso = 1 THEN 'NADA' ELSE 'RECUSADO' END, @Mensagem);
+
+        IF ISNULL(@SemResultado, 0) = 0
+            SELECT it.ID_OCORRENCIA, it.DESCRICAO, it.TIPO, it.COMPETENCIA, it.NUMERO, it.DT_VENCIMENTO, it.VALOR,
+                   CAST(CASE WHEN it.SITUACAO = '' THEN 'OK' ELSE it.SITUACAO END AS VARCHAR(10)) AS SITUACAO,
+                   it.MENSAGEM, it.ID_LANCAMENTO, it.ID_LOTE,
+                   @Sucesso AS SUCESSO_GERAL, CAST(@Mensagem AS NVARCHAR(400)) AS MENSAGEM_GERAL
+            FROM #Item it
+            ORDER BY it.ORDEM;
+
+        DROP TABLE IF EXISTS #Item;
+    END TRY
+    BEGIN CATCH
+        IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;
+        EXEC sys.sp_set_session_context @key = N'ID_LOTE', @value = @Nulo;
+        IF XACT_STATE() <> -1
+        BEGIN
+            INSERT INTO SIS.Log_Erro (ROTINA, ETAPA, NUMERO_ERRO, MENSAGEM, LINHA, DT_ERRO)
+            VALUES (@NomeProc, @EtapaAtual, ERROR_NUMBER(), ERROR_MESSAGE(), ERROR_LINE(), SYSDATETIME());
+        END;
+        SELECT @Sucesso = 0, @Mensagem = N'Não foi possível gerar as ocorrências mensais. O erro foi registrado para análise.', @QtdGerados = 0;
+        IF ISNULL(@SemResultado, 0) = 0
+            SELECT CAST(NULL AS INT) AS ID_OCORRENCIA, CAST(N'' AS NVARCHAR(80)) AS DESCRICAO, CAST('' AS CHAR(1)) AS TIPO, CAST(NULL AS DATE) AS COMPETENCIA,
+                   CAST(NULL AS INT) AS NUMERO, CAST(NULL AS DATE) AS DT_VENCIMENTO, CAST(NULL AS DECIMAL(18,2)) AS VALOR,
+                   CAST('ERRO' AS VARCHAR(10)) AS SITUACAO, CAST(@Mensagem AS NVARCHAR(400)) AS MENSAGEM, CAST(NULL AS BIGINT) AS ID_LANCAMENTO,
+                   CAST(NULL AS BIGINT) AS ID_LOTE, @Sucesso AS SUCESSO_GERAL, CAST(@Mensagem AS NVARCHAR(400)) AS MENSAGEM_GERAL;
+        IF XACT_STATE() <> -1
+        BEGIN
+            DROP TABLE IF EXISTS #Item;
+        END;
+    END CATCH;
+END;
+GO
+GO
+
+-- -----------------------------------------------------------------------------
+-- Arquivo: sql/objetos/FIN/FIN.FIN_Ocorrencia_Lote_Listar.sql
+-- -----------------------------------------------------------------------------
+/*******************************************************************************
+  Objeto      : [FIN].[FIN_Ocorrencia_Lote_Listar]
+  Autor       : Celso de Freitas
+  Refatorado  : Claude
+  Criação     : 05/12/2026
+  Descrição   : "Lotes do mês" da tela de Ocorrências mensais (P02b): cada
+                geração (um lote por mês gerado), com quantos lançamentos ainda
+                valem, quantos já foram desfeitos, quantos já têm pagamento ou
+                recebimento e os totais a pagar e a receber. Os lançamentos do
+                lote abrem na lista de Contas a pagar/receber pelo número do
+                lote. @Meses: lotes criados nos últimos N meses (padrão 12).
+                Padrão "Listar": THROW 50001.
+
+  Changelog:
+    v1.0 (05/12/2026) - Criação (P02b).
+*******************************************************************************/
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
+CREATE OR ALTER PROCEDURE [FIN].[FIN_Ocorrencia_Lote_Listar]
+    @IdUsuario  INT,
+    @Meses      INT = 12
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    IF SIS.fn_SIS_Tem_Permissao(@IdUsuario, 'FIN_OCORRENCIA', 'VER') = 0
+        THROW 50001, N'Você não tem permissão para ver as ocorrências mensais.', 1;
+
+    SET @Meses = CASE WHEN @Meses BETWEEN 1 AND 120 THEN @Meses ELSE 12 END;
+
+    SELECT lt.ID_LOTE,
+           lt.DESCRICAO,
+           MIN(g.COMPETENCIA)                                                                   AS COMPETENCIA,
+           lt.DT_CRIACAO,
+           lt.USUARIO_CRIACAO,
+           lt.SITUACAO,
+           SUM(CASE WHEN g.SITUACAO = 'ATIVA' THEN 1 ELSE 0 END)                                AS QTD_ATIVOS,
+           SUM(CASE WHEN g.SITUACAO = 'DESFEITA' THEN 1 ELSE 0 END)                             AS QTD_DESFEITOS,
+           SUM(CASE WHEN g.SITUACAO = 'ATIVA' AND p.VALOR_BAIXADO > 0 THEN 1 ELSE 0 END)        AS QTD_COM_BAIXA,
+           CAST(SUM(CASE WHEN g.SITUACAO = 'ATIVA' AND l.SITUACAO = 'ATIVO' AND l.TIPO = 'P' THEN l.VALOR_TOTAL ELSE 0 END) AS DECIMAL(18,2)) AS VALOR_PAGAR,
+           CAST(SUM(CASE WHEN g.SITUACAO = 'ATIVA' AND l.SITUACAO = 'ATIVO' AND l.TIPO = 'R' THEN l.VALOR_TOTAL ELSE 0 END) AS DECIMAL(18,2)) AS VALOR_RECEBER
+    FROM SIS.Lote lt WITH (NOLOCK)
+    INNER JOIN FIN.Ocorrencia_Geracao g WITH (NOLOCK) ON g.ID_LOTE = lt.ID_LOTE
+    INNER JOIN FIN.Lancamento l WITH (NOLOCK) ON l.ID_LANCAMENTO = g.ID_LANCAMENTO
+    OUTER APPLY (SELECT SUM(x.VALOR_BAIXADO) AS VALOR_BAIXADO FROM FIN.Parcela x WITH (NOLOCK) WHERE x.ID_LANCAMENTO = l.ID_LANCAMENTO) p
+    WHERE lt.ORIGEM = 'RECORRENTE'
+      AND lt.DT_CRIACAO >= DATEADD(MONTH, -@Meses, SYSDATETIME())
+    GROUP BY lt.ID_LOTE, lt.DESCRICAO, lt.DT_CRIACAO, lt.USUARIO_CRIACAO, lt.SITUACAO
+    ORDER BY lt.ID_LOTE DESC;
+END;
+GO
+GO
+
+-- -----------------------------------------------------------------------------
+-- Arquivo: sql/objetos/FIN/FIN.FIN_Ocorrencia_Lote_Desfazer.sql
+-- -----------------------------------------------------------------------------
+/*******************************************************************************
+  Objeto      : [FIN].[FIN_Ocorrencia_Lote_Desfazer]
+  Autor       : Celso de Freitas
+  Refatorado  : Claude
+  Criação     : 05/12/2026
+  Descrição   : Desfaz um lote do mês das ocorrências mensais (P02b): cancela
+                (FIN.FIN_Lancamento_Cancelar, com o motivo) os lançamentos do
+                lote que ainda não têm pagamento/recebimento; os que já têm
+                ficam (e continuam valendo). Os meses desfeitos voltam a poder
+                ser gerados. Lote sem nenhum lançamento valendo fica CANCELADO.
+                @SomenteConferir = 1: só diz quantos sairiam e quantos ficam.
+                Tudo-ou-nada (regra 16). Permissão: GERAR em FIN_OCORRENCIA e
+                CANCELAR em Contas a pagar/receber (conferido no cancelamento).
+                Devolve 1 linha: SUCESSO, MENSAGEM, QTD_DESFAZER, QTD_FICAM.
+
+  Changelog:
+    v1.0 (05/12/2026) - Criação (P02b).
+*******************************************************************************/
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
+CREATE OR ALTER PROCEDURE [FIN].[FIN_Ocorrencia_Lote_Desfazer]
+    @IdUsuario        INT,
+    @IdLote           BIGINT,
+    @Motivo           NVARCHAR(400) = N'',
+    @SomenteConferir  BIT           = 1
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET XACT_ABORT ON;
+
+    DECLARE @NomeProc   NVARCHAR(128) = N'[FIN].[FIN_Ocorrencia_Lote_Desfazer]';
+    DECLARE @EtapaAtual VARCHAR(100)  = 'Validação';
+    DECLARE @Recusa     NVARCHAR(400) = N'';
+    DECLARE @QtdSai INT = 0, @QtdFica INT = 0, @i INT = 1, @IdLanc BIGINT, @Falha NVARCHAR(400);
+    DECLARE @Sai TABLE (ORDEM INT IDENTITY(1,1), ID_OCORRENCIA_GERACAO BIGINT, ID_LANCAMENTO BIGINT, CANCELADO BIT);
+    DECLARE @R TABLE (SUCESSO BIT, MENSAGEM NVARCHAR(400), ID BIGINT);
+
+    BEGIN TRY
+        SET @Motivo = LTRIM(RTRIM(ISNULL(@Motivo, N'')));
+        SET @SomenteConferir = ISNULL(@SomenteConferir, 1);
+
+        IF SIS.fn_SIS_Tem_Permissao(@IdUsuario, 'FIN_OCORRENCIA', 'GERAR') = 0
+            SET @Recusa = N'Você não tem permissão para desfazer a geração das ocorrências mensais.';
+        IF @Recusa = N'' AND NOT EXISTS (SELECT 1 FROM SIS.Lote lt WHERE lt.ID_LOTE = @IdLote AND lt.ORIGEM = 'RECORRENTE')
+            SET @Recusa = N'Lote das ocorrências mensais não encontrado.';
+        IF @Recusa = N'' AND EXISTS (SELECT 1 FROM SIS.Lote lt WHERE lt.ID_LOTE = @IdLote AND lt.SITUACAO = 'CANCELADO')
+            SET @Recusa = N'Este lote já foi desfeito.';
+        IF @Recusa = N'' AND @SomenteConferir = 0 AND LEN(@Motivo) < 5
+            SET @Recusa = N'Informe o motivo para desfazer o lote (pelo menos 5 letras).';
+        IF @Recusa <> N''
+        BEGIN
+            SELECT CAST(0 AS BIT) AS SUCESSO, CAST(@Recusa AS NVARCHAR(400)) AS MENSAGEM, 0 AS QTD_DESFAZER, 0 AS QTD_FICAM;
+            RETURN;
+        END;
+
+        INSERT INTO @Sai (ID_OCORRENCIA_GERACAO, ID_LANCAMENTO, CANCELADO)
+        SELECT g.ID_OCORRENCIA_GERACAO, g.ID_LANCAMENTO, CAST(CASE WHEN l.SITUACAO = 'CANCELADO' THEN 1 ELSE 0 END AS BIT)
+        FROM FIN.Ocorrencia_Geracao g
+        INNER JOIN FIN.Lancamento l ON l.ID_LANCAMENTO = g.ID_LANCAMENTO
+        WHERE g.ID_LOTE = @IdLote AND g.SITUACAO = 'ATIVA'
+          AND NOT EXISTS (SELECT 1 FROM FIN.Parcela p CROSS APPLY FIN.fn_FIN_Parcela_Baixa_Viva(p.ID_PARCELA) b WHERE p.ID_LANCAMENTO = g.ID_LANCAMENTO)
+        ORDER BY g.ID_OCORRENCIA_GERACAO;
+        SET @QtdSai = @@ROWCOUNT;
+        SELECT @QtdFica = COUNT(*) FROM FIN.Ocorrencia_Geracao g WHERE g.ID_LOTE = @IdLote AND g.SITUACAO = 'ATIVA';
+        SET @QtdFica = @QtdFica - @QtdSai;
+
+        IF @SomenteConferir = 1 OR @QtdSai = 0
+        BEGIN
+            SELECT CAST(CASE WHEN @QtdSai > 0 THEN 1 ELSE 0 END AS BIT) AS SUCESSO,
+                   CAST(CASE WHEN @QtdSai = 0 THEN N'Nada a desfazer: todos os lançamentos deste lote já têm pagamento ou recebimento.'
+                             ELSE CAST(@QtdSai AS NVARCHAR(10)) + N' lançamento(s) serão cancelados'
+                                + CASE WHEN @QtdFica > 0 THEN N'; ' + CAST(@QtdFica AS NVARCHAR(10)) + N' já têm pagamento ou recebimento e ficam.' ELSE N'.' END END
+                        AS NVARCHAR(400)) AS MENSAGEM,
+                   @QtdSai AS QTD_DESFAZER, @QtdFica AS QTD_FICAM;
+            RETURN;
+        END;
+
+        SET @EtapaAtual = 'Gravação';
+        BEGIN TRANSACTION;
+
+        WHILE @i <= @QtdSai
+        BEGIN
+            SELECT @IdLanc = s.ID_LANCAMENTO FROM @Sai s WHERE s.ORDEM = @i AND s.CANCELADO = 0;
+            IF @@ROWCOUNT = 1
+            BEGIN
+                DELETE FROM @R;
+                INSERT INTO @R (SUCESSO, MENSAGEM, ID)
+                EXEC FIN.FIN_Lancamento_Cancelar @IdUsuario = @IdUsuario, @IdLancamento = @IdLanc, @Motivo = @Motivo;
+                IF @@TRANCOUNT = 0 OR XACT_STATE() <> 1 OR NOT EXISTS (SELECT 1 FROM @R WHERE SUCESSO = 1)
+                BEGIN
+                    SET @Falha = ISNULL((SELECT TOP 1 MENSAGEM FROM @R), N'O cancelamento foi recusado.');
+                    IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;
+                    SELECT CAST(0 AS BIT) AS SUCESSO, CAST(N'Nada foi desfeito: ' + @Falha AS NVARCHAR(400)) AS MENSAGEM, 0 AS QTD_DESFAZER, @QtdFica AS QTD_FICAM;
+                    RETURN;
+                END;
+            END;
+            SET @i += 1;
+        END;
+
+        UPDATE g SET g.SITUACAO = 'DESFEITA', g.DT_ALTERACAO = SYSDATETIME(), g.USUARIO_ALTERACAO = SIS.fn_SIS_Usuario_Login(@IdUsuario)
+        FROM FIN.Ocorrencia_Geracao g INNER JOIN @Sai s ON s.ID_OCORRENCIA_GERACAO = g.ID_OCORRENCIA_GERACAO
+        WHERE g.SITUACAO = 'ATIVA';
+
+        UPDATE o
+           SET o.ULTIMA_COMPETENCIA = CASE WHEN x.ULTIMA IS NULL THEN o.COMPETENCIA_ACCESS_ATE
+                                           WHEN o.COMPETENCIA_ACCESS_ATE > x.ULTIMA THEN o.COMPETENCIA_ACCESS_ATE ELSE x.ULTIMA END,
+               o.QTD_GERADAS        = ISNULL(x.QTD, 0)
+        FROM FIN.Ocorrencia o
+        OUTER APPLY (SELECT MAX(g.COMPETENCIA) AS ULTIMA, COUNT(g.ID_OCORRENCIA_GERACAO) AS QTD
+                     FROM FIN.Ocorrencia_Geracao g WHERE g.ID_OCORRENCIA = o.ID_OCORRENCIA AND g.SITUACAO = 'ATIVA') x
+        WHERE o.ID_OCORRENCIA IN (SELECT g.ID_OCORRENCIA FROM FIN.Ocorrencia_Geracao g WHERE g.ID_LOTE = @IdLote);
+
+        IF @QtdFica = 0
+            UPDATE SIS.Lote SET SITUACAO = 'CANCELADO', DT_ALTERACAO = SYSDATETIME(), USUARIO_ALTERACAO = SIS.fn_SIS_Usuario_Login(@IdUsuario)
+            WHERE ID_LOTE = @IdLote AND SITUACAO <> 'CANCELADO';
+
+        COMMIT TRANSACTION;
+
+        SELECT CAST(1 AS BIT) AS SUCESSO,
+               CAST(CAST(@QtdSai AS NVARCHAR(10)) + N' lançamento(s) cancelado(s); os meses podem ser gerados de novo.'
+                    + CASE WHEN @QtdFica > 0 THEN N' ' + CAST(@QtdFica AS NVARCHAR(10)) + N' com pagamento ou recebimento ficaram.' ELSE N'' END AS NVARCHAR(400)) AS MENSAGEM,
+               @QtdSai AS QTD_DESFAZER, @QtdFica AS QTD_FICAM;
+    END TRY
+    BEGIN CATCH
+        IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;
+        IF XACT_STATE() <> -1
+            INSERT INTO SIS.Log_Erro (ROTINA, ETAPA, NUMERO_ERRO, MENSAGEM, LINHA, DT_ERRO)
+            VALUES (@NomeProc, @EtapaAtual, ERROR_NUMBER(), ERROR_MESSAGE(), ERROR_LINE(), SYSDATETIME());
+        SELECT CAST(0 AS BIT) AS SUCESSO, CAST(N'Não foi possível desfazer o lote. O erro foi registrado para análise.' AS NVARCHAR(400)) AS MENSAGEM, 0 AS QTD_DESFAZER, 0 AS QTD_FICAM;
+    END CATCH;
+END;
+GO
+GO
+
+-- -----------------------------------------------------------------------------
+-- Arquivo: sql/objetos/FIN/FIN.FIN_Ocorrencia_Automatica_Processar.sql
+-- -----------------------------------------------------------------------------
+/*******************************************************************************
+  Objeto      : [FIN].[FIN_Ocorrencia_Automatica_Processar]
+  Autor       : Celso de Freitas
+  Refatorado  : Claude
+  Criação     : 06/12/2026
+  Descrição   : Rotina agendada OCORRENCIA_GERAR (todo dia; P02e1, decisões
+                do Celso de 06/12/2026). Gera sozinha os lançamentos das
+                ocorrências mensais marcadas "geração automática":
+                  - só com o parâmetro FIN_OCORRENCIA_AUTO_ATIVA = S (nasce N:
+                    liga na virada do Access para não gerar em dobro);
+                  - gera do mês atual até FIN_OCORRENCIA_AUTO_MESES_FRENTE
+                    mês(es) à frente quando faltam FIN_OCORRENCIA_AUTO_DIAS_ANTES
+                    dias ou menos para a virada do mês (fora dessa janela,
+                    só o que faltou do mês atual);
+                  - decisão (a): gera as que passaram e deixa de fora as
+                    recusadas (FIN_Ocorrencia_Gerar @IgnorarRecusados = 1). Se
+                    um lançamento for recusado já na gravação, tenta de novo
+                    sem ele (até 3 vezes);
+                  - e-mail para o grupo FIN_OCORRENCIA_AUTO_GRUPO (fábrica
+                    SISTEMA_AVISO): resumo do que foi gerado (INFO) ou ALERTA
+                    com as recusadas e o motivo. No máximo um por dia; sem
+                    nada a gerar, não manda nada.
+                Usuário: o interno "sistema" (o mesmo do agendador).
+                @Hoje só para os testes (padrão: hoje).
+
+  Changelog:
+    v1.0 (06/12/2026) - Criação (P02e1).
+
+  Homologação (LOCAL):
+    -- EXEC FIN.FIN_Ocorrencia_Automatica_Processar @bRunLocal = 1;
+*******************************************************************************/
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
+CREATE OR ALTER PROCEDURE [FIN].[FIN_Ocorrencia_Automatica_Processar]
+    @bRunLocal  BIT  = NULL,
+    @Hoje       DATE = NULL
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET @bRunLocal = ISNULL(@bRunLocal, CASE WHEN DB_NAME() LIKE '%[_]LOCAL' THEN 1 ELSE 0 END);
+    SET @Hoje      = ISNULL(@Hoje, CAST(SYSDATETIME() AS DATE));
+
+    DECLARE @NomeProc   NVARCHAR(128) = N'[FIN].[FIN_Ocorrencia_Automatica_Processar]';
+    DECLARE @EtapaAtual VARCHAR(100)  = 'Parâmetros';
+    DECLARE @Sistema    NVARCHAR(100) = ISNULL(SIS.fn_SIS_Parametro('SISTEMA_NOME'), N'SisCMJ');
+    DECLARE @IdSistema  INT           = (SELECT u.ID_USUARIO FROM SIS.Usuario u WHERE u.LOGIN = 'sistema');
+    DECLARE @MesAtual   DATE          = DATEFROMPARTS(YEAR(@Hoje), MONTH(@Hoje), 1);
+    DECLARE @Dias INT, @Frente INT, @Janela INT, @Ate DATE;
+    DECLARE @Tentativa INT = 0, @Sucesso BIT, @Mensagem NVARCHAR(400), @Qtd INT, @QtdTotal INT = 0, @QtdRecusa INT = 0, @Falhou BIT = 0;
+    DECLARE @Grupo VARCHAR(30), @Para NVARCHAR(MAX), @Texto NVARCHAR(MAX), @Corpo NVARCHAR(MAX), @Assunto NVARCHAR(400), @Chave NVARCHAR(200), @IdEmail BIGINT;
+
+    IF UPPER(LTRIM(RTRIM(ISNULL(SIS.fn_SIS_Parametro('FIN_OCORRENCIA_AUTO_ATIVA'), N'N')))) <> N'S'
+        RETURN;   -- desligada: não faz nada e não avisa
+
+    DROP TABLE IF EXISTS #Ocorrencia_Gerar_Excluir;
+    DROP TABLE IF EXISTS #Ocorrencia_Gerar_Resultado;
+    DROP TABLE IF EXISTS #Gerado;
+    CREATE TABLE #Ocorrencia_Gerar_Excluir (ID_OCORRENCIA INT NOT NULL, COMPETENCIA DATE NOT NULL, MENSAGEM NVARCHAR(400) NULL,
+                                            PRIMARY KEY (ID_OCORRENCIA, COMPETENCIA));
+    CREATE TABLE #Ocorrencia_Gerar_Resultado (ID_OCORRENCIA INT NULL, DESCRICAO NVARCHAR(80) NULL, TIPO CHAR(1) NULL, COMPETENCIA DATE NULL,
+                                              DT_VENCIMENTO DATE NULL, VALOR DECIMAL(18,2) NULL, SITUACAO VARCHAR(10) NULL,
+                                              MENSAGEM NVARCHAR(400) NULL, ID_LANCAMENTO BIGINT NULL, ID_LOTE BIGINT NULL);
+    CREATE TABLE #Gerado (ID_OCORRENCIA INT, DESCRICAO NVARCHAR(80), TIPO CHAR(1), COMPETENCIA DATE, VALOR DECIMAL(18,2),
+                          SITUACAO VARCHAR(10), MENSAGEM NVARCHAR(400), ID_LOTE BIGINT);
+
+    -- 1) Geração
+    BEGIN TRY
+        SET @Dias   = ISNULL(SIS.fn_SIS_Parametro_Inteiro('FIN_OCORRENCIA_AUTO_DIAS_ANTES'), 5);
+        SET @Frente = ISNULL(SIS.fn_SIS_Parametro_Inteiro('FIN_OCORRENCIA_AUTO_MESES_FRENTE'), 1);
+        IF @Dias < 0 SET @Dias = 0;
+        IF @Frente < 0 SET @Frente = 0;
+        IF @Frente > 12 SET @Frente = 12;
+        SET @Janela = CASE WHEN @Hoje >= DATEADD(DAY, -@Dias, DATEADD(MONTH, 1, @MesAtual)) THEN 1 ELSE 0 END;
+        SET @Ate    = DATEADD(MONTH, CASE WHEN @Frente - 1 + @Janela > 0 THEN @Frente - 1 + @Janela ELSE 0 END, @MesAtual);
+
+        IF @IdSistema IS NULL
+            THROW 50002, N'Usuário interno "sistema" não encontrado.', 1;
+
+        SET @EtapaAtual = 'Geração';
+        WHILE @Tentativa < 3
+        BEGIN
+            SET @Tentativa += 1;
+            TRUNCATE TABLE #Ocorrencia_Gerar_Resultado;
+            SELECT @Sucesso = NULL, @Mensagem = NULL, @Qtd = 0;
+
+            EXEC FIN.FIN_Ocorrencia_Gerar @IdUsuario = @IdSistema, @CompetenciaDe = @MesAtual, @CompetenciaAte = @Ate,
+                 @SomenteConferir = 0, @Automatica = 1, @SemResultado = 1, @IgnorarRecusados = 1,
+                 @Sucesso = @Sucesso OUTPUT, @Mensagem = @Mensagem OUTPUT, @QtdGerados = @Qtd OUTPUT;
+
+            SET @QtdTotal += ISNULL(@Qtd, 0);
+            INSERT INTO #Gerado (ID_OCORRENCIA, DESCRICAO, TIPO, COMPETENCIA, VALOR, SITUACAO, MENSAGEM, ID_LOTE)
+            SELECT r.ID_OCORRENCIA, r.DESCRICAO, r.TIPO, r.COMPETENCIA, r.VALOR, r.SITUACAO, r.MENSAGEM, r.ID_LOTE
+            FROM #Ocorrencia_Gerar_Resultado r WHERE r.SITUACAO = 'GERADO';
+
+            IF @Sucesso = 1 BREAK;
+
+            -- Recusa na gravação (rara: a prévia passou): tenta de novo sem o item recusado
+            IF NOT EXISTS (SELECT 1 FROM #Ocorrencia_Gerar_Resultado r
+                           WHERE r.SITUACAO = 'RECUSADO' AND r.ID_OCORRENCIA IS NOT NULL
+                             AND NOT EXISTS (SELECT 1 FROM #Ocorrencia_Gerar_Excluir e WHERE e.ID_OCORRENCIA = r.ID_OCORRENCIA AND e.COMPETENCIA = r.COMPETENCIA))
+               OR NOT EXISTS (SELECT 1 FROM #Ocorrencia_Gerar_Resultado r WHERE r.SITUACAO <> 'RECUSADO')
+                BREAK;
+
+            INSERT INTO #Ocorrencia_Gerar_Excluir (ID_OCORRENCIA, COMPETENCIA, MENSAGEM)
+            SELECT DISTINCT r.ID_OCORRENCIA, r.COMPETENCIA, r.MENSAGEM
+            FROM #Ocorrencia_Gerar_Resultado r
+            WHERE r.SITUACAO = 'RECUSADO' AND r.ID_OCORRENCIA IS NOT NULL
+              AND NOT EXISTS (SELECT 1 FROM #Ocorrencia_Gerar_Excluir e WHERE e.ID_OCORRENCIA = r.ID_OCORRENCIA AND e.COMPETENCIA = r.COMPETENCIA);
+        END;
+
+        -- As recusadas da última tentativa (inclui as excluídas de antemão)
+        INSERT INTO #Gerado (ID_OCORRENCIA, DESCRICAO, TIPO, COMPETENCIA, VALOR, SITUACAO, MENSAGEM, ID_LOTE)
+        SELECT r.ID_OCORRENCIA, r.DESCRICAO, r.TIPO, r.COMPETENCIA, r.VALOR, r.SITUACAO, r.MENSAGEM, NULL
+        FROM #Ocorrencia_Gerar_Resultado r WHERE r.SITUACAO = 'RECUSADO' AND r.ID_OCORRENCIA IS NOT NULL;
+        SET @QtdRecusa = @@ROWCOUNT;
+
+        -- Falha técnica (erro registrado, outra geração em andamento...): nada recusado a mostrar e nada gerado
+        IF ISNULL(@Sucesso, 0) = 0 AND @QtdRecusa = 0 AND @QtdTotal = 0
+            SET @Falhou = 1;
+    END TRY
+    BEGIN CATCH
+        IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;
+        INSERT INTO SIS.Log_Erro (ROTINA, ETAPA, NUMERO_ERRO, MENSAGEM, LINHA, DT_ERRO)
+        VALUES (@NomeProc, @EtapaAtual, ERROR_NUMBER(), ERROR_MESSAGE(), ERROR_LINE(), SYSDATETIME());
+        SELECT @Falhou = 1, @Mensagem = LEFT(ERROR_MESSAGE(), 400);
+    END CATCH;
+
+    -- 2) Aviso por e-mail (bloco independente: sai mesmo se a geração falhar)
+    BEGIN TRY
+        SET @EtapaAtual = 'Aviso';
+        IF @QtdTotal > 0 OR @QtdRecusa > 0 OR @Falhou = 1
+        BEGIN
+            SET @Grupo = CONVERT(VARCHAR(30), LTRIM(RTRIM(ISNULL(SIS.fn_SIS_Parametro('FIN_OCORRENCIA_AUTO_GRUPO'), N''))));
+            SET @Para  = CASE WHEN @Grupo = '' THEN N'' ELSE SIS.fn_SIS_Emails_Do_Grupo(@Grupo) END;
+
+            IF @Para = N''
+                INSERT INTO SIS.Log_Erro (ROTINA, ETAPA, NUMERO_ERRO, MENSAGEM, LINHA, DT_ERRO)
+                VALUES (@NomeProc, @EtapaAtual, 0, N'Aviso da geração automática não enviado: o grupo de e-mail do parâmetro FIN_OCORRENCIA_AUTO_GRUPO está vazio ou sem destinatário.', 0, SYSDATETIME());
+            ELSE
+            BEGIN
+                SET @Texto = N'';
+                IF @Falhou = 1
+                    SET @Texto += N'<p>A geração automática das ocorrências mensais <b>não conseguiu gerar</b>: '
+                               + SIS.fn_SIS_Texto_HTML(ISNULL(@Mensagem, N'erro sem mensagem')) + N' O detalhe está em <b>Sistema › Log de erros</b>. '
+                               + N'Ela tenta de novo amanhã; se preferir, gere à mão em <b>Financeiro › Ocorrências mensais › Gerar</b>.</p>';
+
+                IF @QtdTotal > 0
+                    SET @Texto += N'<p>A geração automática lançou <b>' + CAST(@QtdTotal AS NVARCHAR(10)) + N'</b> conta(s) das ocorrências mensais:</p>'
+                               + N'<table cellpadding="6" cellspacing="0" border="1" style="border-collapse:collapse"><tr><th>Mês</th><th>Lote</th><th>A pagar</th><th>Valor a pagar</th><th>A receber</th><th>Valor a receber</th></tr>'
+                               + (SELECT STRING_AGG(CAST(N'<tr><td>' + RIGHT(CONVERT(NVARCHAR(10), x.COMPETENCIA, 103), 7) + N'</td><td>' + CAST(x.ID_LOTE AS NVARCHAR(20))
+                                                    + N'</td><td align="right">' + CAST(x.QP AS NVARCHAR(10)) + N'</td><td align="right">' + FORMAT(x.VP, 'N2', 'pt-BR')
+                                                    + N'</td><td align="right">' + CAST(x.QR AS NVARCHAR(10)) + N'</td><td align="right">' + FORMAT(x.VR, 'N2', 'pt-BR') + N'</td></tr>' AS NVARCHAR(MAX)), N'')
+                                         WITHIN GROUP (ORDER BY x.COMPETENCIA)
+                                  FROM (SELECT g.COMPETENCIA, MAX(g.ID_LOTE) AS ID_LOTE,
+                                               SUM(CASE WHEN g.TIPO = 'P' THEN 1 ELSE 0 END) AS QP, SUM(CASE WHEN g.TIPO = 'P' THEN g.VALOR ELSE 0 END) AS VP,
+                                               SUM(CASE WHEN g.TIPO = 'R' THEN 1 ELSE 0 END) AS QR, SUM(CASE WHEN g.TIPO = 'R' THEN g.VALOR ELSE 0 END) AS VR
+                                        FROM #Gerado g WHERE g.SITUACAO = 'GERADO' GROUP BY g.COMPETENCIA) x)
+                               + N'</table><p>Para conferir ou desfazer: <b>Financeiro › Ocorrências mensais › Lotes</b>.</p>';
+
+                IF @QtdRecusa > 0
+                    SET @Texto += N'<p><b>' + CAST(@QtdRecusa AS NVARCHAR(10)) + N' ocorrência(s) ficaram de fora</b> (recusadas pelas regras do lançamento). '
+                               + N'Corrija o motivo e gere à mão em <b>Financeiro › Ocorrências mensais › Gerar</b>; enquanto não for gerada, este aviso se repete a cada dia.</p>'
+                               + N'<table cellpadding="6" cellspacing="0" border="1" style="border-collapse:collapse"><tr><th>Ocorrência</th><th>Tipo</th><th>Mês</th><th>Valor</th><th>Motivo</th></tr>'
+                               + (SELECT STRING_AGG(CAST(N'<tr><td>' + SIS.fn_SIS_Texto_HTML(g.DESCRICAO) + N' (nº ' + CAST(g.ID_OCORRENCIA AS NVARCHAR(10)) + N')</td><td>'
+                                                    + CASE g.TIPO WHEN 'P' THEN N'A pagar' ELSE N'A receber' END + N'</td><td>' + RIGHT(CONVERT(NVARCHAR(10), g.COMPETENCIA, 103), 7)
+                                                    + N'</td><td align="right">' + FORMAT(ISNULL(g.VALOR, 0), 'N2', 'pt-BR') + N'</td><td>' + SIS.fn_SIS_Texto_HTML(g.MENSAGEM) + N'</td></tr>' AS NVARCHAR(MAX)), N'')
+                                         WITHIN GROUP (ORDER BY g.COMPETENCIA, g.DESCRICAO)
+                                  FROM #Gerado g WHERE g.SITUACAO = 'RECUSADO')
+                               + N'</table>';
+
+                SET @Corpo = SIS.fn_SIS_Email_HTML(CASE WHEN @Falhou = 1 OR @QtdRecusa > 0 THEN N'Geração automática das ocorrências mensais precisa de atenção'
+                                                        ELSE N'Ocorrências mensais geradas' END,
+                                                   CASE WHEN @Falhou = 1 OR @QtdRecusa > 0 THEN 'ALERTA' ELSE 'INFO' END,
+                                                   @Texto, @NomeProc, @Grupo, 0);
+                SET @Assunto = LEFT(@Sistema + CASE WHEN @Falhou = 1 OR @QtdRecusa > 0 THEN N' - Geração automática das ocorrências mensais precisa de atenção'
+                                                    ELSE N' - Ocorrências mensais geradas (' + CAST(@QtdTotal AS NVARCHAR(10)) + N')' END, 400);
+                SET @Chave = N'OCORRENCIA_AUTO_' + CONVERT(NVARCHAR(8), @Hoje, 112)
+                           + CASE WHEN @bRunLocal = 1 THEN N'_' + CONVERT(NVARCHAR(30), SYSDATETIME(), 126) ELSE N'' END;
+
+                EXEC SIS.SIS_Email_Enfileirar @Para = @Para, @Assunto = @Assunto, @CorpoHTML = @Corpo, @Tipo = 'OCORRENCIA_AUTOMATICA',
+                     @Origem = @NomeProc, @ChaveOrigem = @Chave, @Grupo = @Grupo, @IdEmail = @IdEmail OUTPUT;
+            END;
+        END;
+    END TRY
+    BEGIN CATCH
+        INSERT INTO SIS.Log_Erro (ROTINA, ETAPA, NUMERO_ERRO, MENSAGEM, LINHA, DT_ERRO)
+        VALUES (@NomeProc, @EtapaAtual, ERROR_NUMBER(), ERROR_MESSAGE(), ERROR_LINE(), SYSDATETIME());
+        SET @Falhou = 1;
+    END CATCH;
+
+    DROP TABLE IF EXISTS #Ocorrencia_Gerar_Excluir;
+    DROP TABLE IF EXISTS #Ocorrencia_Gerar_Resultado;
+    DROP TABLE IF EXISTS #Gerado;
+
+    IF @Falhou = 1
+        THROW 50002, N'Geração automática das ocorrências mensais terminou com falha (ver o log de erros).', 1;
+END;
+GO
+GO
+
+-- -----------------------------------------------------------------------------
+-- Arquivo: sql/objetos/CAD/CAD.CAD_Indice_Valor_Gravar.sql
+-- -----------------------------------------------------------------------------
+/*******************************************************************************
+  Objeto      : [CAD].[CAD_Indice_Valor_Gravar]
+  Autor       : Celso de Freitas
+  Refatorado  : Claude
+  Criação     : 06/12/2026
+  Descrição   : Grava o índice de um mês (P33a1, pedido da Renata de 06/12/2026):
+                  - com @NumeroIndice: número publicado pela FGV (OFICIAL);
+                  - só com @VariacaoPerc: o sistema calcula, como a Renata faz
+                    no dia da publicação: (variação ÷ 100 + 1) × número-índice
+                    do mês anterior, arredondado em CAD.Indice.CASAS_CALCULO
+                    (CALCULADO). Precisa do mês anterior cadastrado.
+                Depois de gravar, refaz em cadeia os meses seguintes que foram
+                CALCULADOS (o número deles depende deste). Mês já usado num
+                reajuste gravado não muda (P33a2: a regra entra junto com o
+                reajuste). @SomenteConferir = 1: só mostra o número, nada é
+                gravado. Permissão: INCLUIR ou ALTERAR em CAD_INDICE.
+                Devolve 1 linha: SUCESSO, MENSAGEM, ID, NUMERO_INDICE, ORIGEM,
+                QTD_REFEITOS (meses seguintes recalculados).
+  Changelog:
+    v1.0 (06/12/2026) - Criação (P33a1).
+  Homologação (LOCAL):
+    -- EXEC CAD.CAD_Indice_Valor_Gravar @IdUsuario = 2, @IdIndice = 1, @Mes = '2026-12-01', @VariacaoPerc = 0.25, @SomenteConferir = 1;
+*******************************************************************************/
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
+CREATE OR ALTER PROCEDURE [CAD].[CAD_Indice_Valor_Gravar]
+    @IdUsuario        INT,
+    @IdIndice         INT,
+    @Mes              DATE,
+    @VariacaoPerc     DECIMAL(9,4)  = NULL,
+    @NumeroIndice     DECIMAL(18,6) = NULL,
+    @Observacao       NVARCHAR(400) = N'',
+    @SomenteConferir  BIT           = 0
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET XACT_ABORT ON;
+
+    DECLARE @NomeProc   NVARCHAR(128) = N'[CAD].[CAD_Indice_Valor_Gravar]';
+    DECLARE @EtapaAtual VARCHAR(100)  = 'Validação';
+    DECLARE @Recusa     NVARCHAR(400) = N'';
+    DECLARE @Usuario    NVARCHAR(100) = ISNULL(SIS.fn_SIS_Usuario_Login(@IdUsuario), N'sistema');
+    DECLARE @Casas      TINYINT, @Anterior DECIMAL(18,6), @Origem VARCHAR(10), @Id INT, @Existe BIT = 0, @Refeitos INT = 0;
+    DECLARE @MesSeg DATE, @Var DECIMAL(9,4), @Num DECIMAL(18,6);
+
+    BEGIN TRY
+        SET @Mes          = DATEFROMPARTS(YEAR(@Mes), MONTH(@Mes), 1);
+        SET @Observacao   = LTRIM(RTRIM(ISNULL(@Observacao, N'')));
+        SET @SomenteConferir = ISNULL(@SomenteConferir, 0);
+        SELECT @Casas = i.CASAS_CALCULO FROM CAD.Indice i WHERE i.ID_INDICE = @IdIndice AND i.ATIVO = 1;
+        SELECT @Id = v.ID_INDICE_VALOR, @Existe = 1 FROM CAD.Indice_Valor v WHERE v.ID_INDICE = @IdIndice AND v.MES = @Mes;
+        SELECT @Anterior = v.NUMERO_INDICE FROM CAD.Indice_Valor v WHERE v.ID_INDICE = @IdIndice AND v.MES = DATEADD(MONTH, -1, @Mes);
+
+        IF SIS.fn_SIS_Tem_Permissao(@IdUsuario, 'CAD_INDICE', CASE WHEN @Existe = 1 THEN 'ALTERAR' ELSE 'INCLUIR' END) = 0
+            SET @Recusa = N'Você não tem permissão para gravar os índices.';
+        ELSE IF @Casas IS NULL
+            SET @Recusa = N'Índice não encontrado ou desativado.';
+        ELSE IF @Mes IS NULL
+            SET @Recusa = N'Informe o mês.';
+        ELSE IF @Mes > DATEFROMPARTS(YEAR(SYSDATETIME()), MONTH(SYSDATETIME()), 1)
+            SET @Recusa = N'O mês ainda não chegou: o índice só sai depois do mês.';
+        ELSE IF @NumeroIndice IS NULL AND @VariacaoPerc IS NULL
+            SET @Recusa = N'Informe a variação do mês (%) ou o número-índice publicado.';
+        ELSE IF @NumeroIndice IS NOT NULL AND @NumeroIndice <= 0
+            SET @Recusa = N'O número-índice precisa ser maior que zero.';
+        ELSE IF @VariacaoPerc IS NOT NULL AND (@VariacaoPerc <= -100 OR @VariacaoPerc > 100)
+            SET @Recusa = N'Variação fora do esperado: confira (é em %, ex.: 0,30).';
+        ELSE IF @NumeroIndice IS NULL AND @Anterior IS NULL
+            SET @Recusa = N'Para calcular pela variação, o mês anterior (' + RIGHT(CONVERT(NVARCHAR(10), DATEADD(MONTH, -1, @Mes), 103), 7)
+                        + N') precisa estar cadastrado. Cadastre-o antes ou informe o número-índice publicado.';
+
+        IF @Recusa <> N''
+        BEGIN
+            SELECT CAST(0 AS BIT) AS SUCESSO, @Recusa AS MENSAGEM, CAST(NULL AS INT) AS ID, CAST(NULL AS DECIMAL(18,6)) AS NUMERO_INDICE,
+                   CAST(NULL AS VARCHAR(10)) AS ORIGEM, 0 AS QTD_REFEITOS;
+            RETURN;
+        END;
+
+        SET @Origem = CASE WHEN @NumeroIndice IS NOT NULL THEN 'OFICIAL' ELSE 'CALCULADO' END;
+        IF @NumeroIndice IS NULL
+            SET @NumeroIndice = ROUND(@Anterior * (@VariacaoPerc / 100 + 1), @Casas);
+
+        IF @SomenteConferir = 1
+        BEGIN
+            SELECT CAST(1 AS BIT) AS SUCESSO,
+                   CAST(N'Número-índice de ' + RIGHT(CONVERT(NVARCHAR(10), @Mes, 103), 7) + N': ' + FORMAT(@NumeroIndice, 'N' + CAST(@Casas AS VARCHAR(1)), 'pt-BR')
+                        + CASE WHEN @Origem = 'CALCULADO' THEN N' (calculado pela variação; nada foi gravado).' ELSE N' (publicado; nada foi gravado).' END AS NVARCHAR(400)) AS MENSAGEM,
+                   @Id AS ID, @NumeroIndice AS NUMERO_INDICE, @Origem AS ORIGEM, 0 AS QTD_REFEITOS;
+            RETURN;
+        END;
+
+        SET @EtapaAtual = 'Gravação';
+        EXEC SIS.SIS_Contexto_Gravar @IdUsuario = @IdUsuario;
+        BEGIN TRANSACTION;
+
+        IF @Existe = 1
+            UPDATE CAD.Indice_Valor
+               SET VARIACAO_PERC = @VariacaoPerc, NUMERO_INDICE = @NumeroIndice, ORIGEM = @Origem, OBSERVACAO = @Observacao,
+                   DT_ALTERACAO = SYSDATETIME(), USUARIO_ALTERACAO = @Usuario
+            WHERE ID_INDICE_VALOR = @Id;
+        ELSE
+        BEGIN
+            INSERT INTO CAD.Indice_Valor (ID_INDICE, MES, VARIACAO_PERC, NUMERO_INDICE, ORIGEM, OBSERVACAO, USUARIO_CRIACAO)
+            VALUES (@IdIndice, @Mes, @VariacaoPerc, @NumeroIndice, @Origem, @Observacao, @Usuario);
+            SET @Id = SCOPE_IDENTITY();
+        END;
+
+        -- Meses seguintes calculados: refaz em cadeia enquanto forem consecutivos e CALCULADOS
+        SET @EtapaAtual = 'Meses seguintes';
+        SET @MesSeg = DATEADD(MONTH, 1, @Mes); SET @Num = @NumeroIndice;
+        WHILE EXISTS (SELECT 1 FROM CAD.Indice_Valor v WHERE v.ID_INDICE = @IdIndice AND v.MES = @MesSeg AND v.ORIGEM = 'CALCULADO' AND v.VARIACAO_PERC IS NOT NULL)
+        BEGIN
+            SELECT @Var = v.VARIACAO_PERC FROM CAD.Indice_Valor v WHERE v.ID_INDICE = @IdIndice AND v.MES = @MesSeg;
+            SET @Num = ROUND(@Num * (@Var / 100 + 1), @Casas);
+            UPDATE CAD.Indice_Valor SET NUMERO_INDICE = @Num, DT_ALTERACAO = SYSDATETIME(), USUARIO_ALTERACAO = @Usuario
+            WHERE ID_INDICE = @IdIndice AND MES = @MesSeg AND NUMERO_INDICE <> @Num;
+            SET @Refeitos += @@ROWCOUNT;
+            SET @MesSeg = DATEADD(MONTH, 1, @MesSeg);
+        END;
+
+        COMMIT TRANSACTION;
+
+        SELECT CAST(1 AS BIT) AS SUCESSO,
+               CAST(N'Índice de ' + RIGHT(CONVERT(NVARCHAR(10), @Mes, 103), 7) + N' gravado: ' + FORMAT(@NumeroIndice, 'N' + CAST(@Casas AS VARCHAR(1)), 'pt-BR')
+                    + CASE WHEN @Origem = 'CALCULADO' THEN N' (calculado pela variação)' ELSE N' (publicado)' END
+                    + CASE WHEN @Refeitos > 0 THEN N'; ' + CAST(@Refeitos AS NVARCHAR(5)) + N' mês(es) seguinte(s) recalculado(s)' ELSE N'' END + N'.' AS NVARCHAR(400)) AS MENSAGEM,
+               @Id AS ID, @NumeroIndice AS NUMERO_INDICE, @Origem AS ORIGEM, @Refeitos AS QTD_REFEITOS;
+    END TRY
+    BEGIN CATCH
+        IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;
+        IF XACT_STATE() <> -1
+            INSERT INTO SIS.Log_Erro (ROTINA, ETAPA, NUMERO_ERRO, MENSAGEM, LINHA, DT_ERRO)
+            VALUES (@NomeProc, @EtapaAtual, ERROR_NUMBER(), ERROR_MESSAGE(), ERROR_LINE(), SYSDATETIME());
+        SELECT CAST(0 AS BIT) AS SUCESSO, N'Não foi possível gravar o índice. O erro foi registrado para análise.' AS MENSAGEM,
+               CAST(NULL AS INT) AS ID, CAST(NULL AS DECIMAL(18,6)) AS NUMERO_INDICE, CAST(NULL AS VARCHAR(10)) AS ORIGEM, 0 AS QTD_REFEITOS;
+    END CATCH;
+END;
+GO
+GO
+
+-- -----------------------------------------------------------------------------
+-- Arquivo: sql/objetos/CAD/CAD.CAD_Indice_Valor_Listar.sql
+-- -----------------------------------------------------------------------------
+/*******************************************************************************
+  Objeto      : [CAD].[CAD_Indice_Valor_Listar]
+  Autor       : Celso de Freitas
+  Refatorado  : Claude
+  Criação     : 06/12/2026
+  Descrição   : Meses de um índice (P33a1), do mais novo para o mais antigo,
+                com a variação, o número-índice, a origem, o acumulado em 12
+                meses e no ano (calculados pelo número-índice) e o próximo mês
+                que falta (PROXIMO_MES, na primeira linha). @IdIndice NULL = o
+                primeiro índice ativo (INCC-M). @Meses = quantos meses (padrão
+                36). Permissão: VER em CAD_INDICE. Padrão "Listar": THROW 50001.
+  Changelog:
+    v1.0 (06/12/2026) - Criação (P33a1).
+  Homologação (LOCAL):
+    -- EXEC CAD.CAD_Indice_Valor_Listar @IdUsuario = 2;
+*******************************************************************************/
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
+CREATE OR ALTER PROCEDURE [CAD].[CAD_Indice_Valor_Listar]
+    @IdUsuario  INT,
+    @IdIndice   INT = NULL,
+    @Meses      INT = 36
+AS
+BEGIN
+    SET NOCOUNT ON;
+    DECLARE @NomeProc NVARCHAR(128) = N'[CAD].[CAD_Indice_Valor_Listar]';
+
+    BEGIN TRY
+        IF SIS.fn_SIS_Tem_Permissao(@IdUsuario, 'CAD_INDICE', 'VER') = 0
+            THROW 50001, N'Você não tem permissão para ver os índices.', 1;
+
+        SET @IdIndice = ISNULL(@IdIndice, (SELECT TOP (1) i.ID_INDICE FROM CAD.Indice i WITH (NOLOCK) WHERE i.ATIVO = 1 ORDER BY i.ID_INDICE));
+        SET @Meses = CASE WHEN ISNULL(@Meses, 36) BETWEEN 1 AND 1200 THEN @Meses ELSE 36 END;
+
+        SELECT TOP (@Meses)
+               i.ID_INDICE, i.CODIGO, i.NOME, i.CASAS_CALCULO,
+               v.ID_INDICE_VALOR, v.MES, v.VARIACAO_PERC, v.NUMERO_INDICE, v.ORIGEM, v.OBSERVACAO,
+               CAST(CASE WHEN a12.NUMERO_INDICE > 0 THEN (v.NUMERO_INDICE / a12.NUMERO_INDICE - 1) * 100 END AS DECIMAL(9,2)) AS ACUMULADO_12M,
+               CAST(CASE WHEN dez.NUMERO_INDICE > 0 THEN (v.NUMERO_INDICE / dez.NUMERO_INDICE - 1) * 100 END AS DECIMAL(9,2)) AS ACUMULADO_ANO,
+               ISNULL(v.USUARIO_ALTERACAO, v.USUARIO_CRIACAO) AS USUARIO, ISNULL(v.DT_ALTERACAO, v.DT_CRIACAO) AS DT_GRAVACAO,
+               CASE WHEN ROW_NUMBER() OVER (ORDER BY v.MES DESC) = 1 THEN DATEADD(MONTH, 1, v.MES) END AS PROXIMO_MES
+        FROM CAD.Indice i WITH (NOLOCK)
+        INNER JOIN CAD.Indice_Valor v WITH (NOLOCK) ON v.ID_INDICE = i.ID_INDICE
+        LEFT JOIN CAD.Indice_Valor a12 WITH (NOLOCK) ON a12.ID_INDICE = v.ID_INDICE AND a12.MES = DATEADD(MONTH, -12, v.MES)
+        LEFT JOIN CAD.Indice_Valor dez WITH (NOLOCK) ON dez.ID_INDICE = v.ID_INDICE AND dez.MES = DATEFROMPARTS(YEAR(v.MES) - 1, 12, 1)
+        WHERE i.ID_INDICE = @IdIndice
+        ORDER BY v.MES DESC;
+    END TRY
+    BEGIN CATCH
+        IF ERROR_NUMBER() = 50001 THROW;
+        INSERT INTO SIS.Log_Erro (ROTINA, ETAPA, NUMERO_ERRO, MENSAGEM, LINHA, DT_ERRO)
+        VALUES (@NomeProc, 'Consulta', ERROR_NUMBER(), ERROR_MESSAGE(), ERROR_LINE(), SYSDATETIME());
+        THROW 50001, N'Não foi possível carregar os índices. O erro foi registrado para análise.', 1;
+    END CATCH;
+END;
+GO
+GO
+
+-- -----------------------------------------------------------------------------
+-- Arquivo: sql/objetos/FIN/FIN.FIN_Reajuste_Aplicar.sql
+-- -----------------------------------------------------------------------------
+/*******************************************************************************
+  Objeto      : [FIN].[FIN_Reajuste_Aplicar]
+  Autor       : Celso de Freitas
+  Refatorado  : Claude
+  Criação     : 06/12/2026
+  Descrição   : Reajuste das parcelas de venda pelo índice de um mês (P33a2,
+                pedido da Renata de 06/12/2026; contrato, cláusula 7ª):
+                  valor novo = VALOR_BASE × fator, fator = número-índice do mês
+                  (CAD.Indice_Valor) ÷ número-índice da data-base da parcela
+                  (FIN.Parcela_Reajuste), com FIN_REAJUSTE_CASAS_FATOR casas
+                  (fábrica 8) e o valor em 2 casas.
+                Quais parcelas: as de FIN.Parcela_Reajuste do índice, que
+                sofrem reajuste, ABERTAS, de lançamento ativo, que vencem a
+                partir de VENCIMENTO_DE = 1º dia do mês do índice +
+                FIN_REAJUSTE_MESES_APOS_INDICE meses (fábrica 2: o INCC-M de
+                novembro, aplicado em dezembro, reajusta a partir de janeiro);
+                com FIN_REAJUSTE_VENCIDAS = S também as vencidas antes disso
+                (como o Access faz; pergunta 4 do questionário). @IdEmpresa
+                limita a uma empresa.
+                Ficam de fora, com o motivo (SITUACAO FORA): parcela com baixa
+                parcial, mês do lançamento fechado (conta contábil), data-base
+                depois do mês do índice. IGUAL: o valor não muda.
+                Recusa: mês do índice sem número cadastrado; o mesmo índice e
+                mês já aplicado (desfaça antes); índice de um mês anterior a
+                outro já aplicado; nada a reajustar.
+                @SomenteConferir = 1 (padrão): só a prévia. Gravação: as OK de
+                uma vez (tudo ou nada), num lote REAJUSTE; grava FIN.Reajuste e
+                os itens, muda o valor da parcela e do lançamento e o último mês
+                e fator da FIN.Parcela_Reajuste.
+                Permissão: GERAR na tela FIN_REAJUSTE.
+                Devolve a lista (uma linha por parcela; sem @SemResultado) e
+                @Sucesso, @Mensagem, @IdReajuste, @QtdReajustadas em OUTPUT.
+  Changelog:
+    v1.0 (06/12/2026) - Criação (P33a2).
+    v1.1 (06/12/2026) - DROP das #temp no CATCH só com XACT_STATE() <> -1 (regra
+                        19; a transação condenada não aceita escrita).
+  Homologação (LOCAL):
+    -- EXEC FIN.FIN_Reajuste_Aplicar @IdUsuario = 2, @MesIndice = '2026-11-01';
+*******************************************************************************/
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
+CREATE OR ALTER PROCEDURE [FIN].[FIN_Reajuste_Aplicar]
+    @IdUsuario        INT,
+    @MesIndice        DATE,
+    @IdIndice         INT           = NULL,
+    @IdEmpresa        INT           = NULL,
+    @SomenteConferir  BIT           = 1,
+    @SemResultado     BIT           = 0,
+    @Sucesso          BIT           = NULL OUTPUT,
+    @Mensagem         NVARCHAR(400) = NULL OUTPUT,
+    @IdReajuste       INT           = NULL OUTPUT,
+    @QtdReajustadas   INT           = NULL OUTPUT
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET XACT_ABORT ON;
+
+    DECLARE @NomeProc   NVARCHAR(128) = N'[FIN].[FIN_Reajuste_Aplicar]';
+    DECLARE @EtapaAtual VARCHAR(100)  = 'Validação';
+    DECLARE @Usuario    NVARCHAR(100) = ISNULL(SIS.fn_SIS_Usuario_Login(@IdUsuario), N'sistema');
+    DECLARE @Numero DECIMAL(18,6), @CodIndice VARCHAR(20), @VencDe DATE, @Vencidas BIT, @Casas INT, @MesesApos INT, @IdLote BIGINT, @Nulo BIGINT, @Trava INT;
+    DECLARE @DescLote NVARCHAR(400);
+
+    SELECT @Sucesso = 0, @Mensagem = N'', @IdReajuste = NULL, @QtdReajustadas = 0;
+    DROP TABLE IF EXISTS #P;
+    CREATE TABLE #P (ID_PARCELA BIGINT PRIMARY KEY, ID_LANCAMENTO BIGINT, ID_EMPRESA INT, EMPRESA NVARCHAR(200), OBRA NVARCHAR(200), UNIDADE NVARCHAR(200),
+                     CLIENTE NVARCHAR(200), TIPO_PARCELA NVARCHAR(30), NUMERO SMALLINT, QTD SMALLINT, DT_VENCIMENTO DATE, VALOR_BASE DECIMAL(18,2),
+                     MES_BASE DATE, NUMERO_BASE DECIMAL(18,6), FATOR DECIMAL(18,8), VALOR_ANTES DECIMAL(18,2), VALOR_DEPOIS DECIMAL(18,2),
+                     SITUACAO VARCHAR(6) NOT NULL DEFAULT ('OK'), MENSAGEM NVARCHAR(400) NOT NULL DEFAULT (N''), SIT_PARCELA VARCHAR(10),
+                     ULTIMO_MES DATE, ULTIMO_FATOR DECIMAL(18,8), DT_ULTIMO DATETIME2(0));
+
+    BEGIN TRY
+        SET @MesIndice = DATEFROMPARTS(YEAR(@MesIndice), MONTH(@MesIndice), 1);
+        SET @SomenteConferir = ISNULL(@SomenteConferir, 1);
+        SET @IdIndice = ISNULL(@IdIndice, (SELECT i.ID_INDICE FROM CAD.Indice i WHERE i.CODIGO = 'INCC-M'));
+        SELECT @CodIndice = i.CODIGO FROM CAD.Indice i WHERE i.ID_INDICE = @IdIndice;
+        SELECT @Numero = v.NUMERO_INDICE FROM CAD.Indice_Valor v WHERE v.ID_INDICE = @IdIndice AND v.MES = @MesIndice;
+        SET @Casas     = ISNULL(SIS.fn_SIS_Parametro_Inteiro('FIN_REAJUSTE_CASAS_FATOR'), 8);
+        SET @MesesApos = ISNULL(SIS.fn_SIS_Parametro_Inteiro('FIN_REAJUSTE_MESES_APOS_INDICE'), 2);
+        SET @Vencidas  = CASE WHEN UPPER(LTRIM(RTRIM(ISNULL(SIS.fn_SIS_Parametro('FIN_REAJUSTE_VENCIDAS'), N'N')))) = N'S' THEN 1 ELSE 0 END;
+        IF @Casas NOT BETWEEN 4 AND 10 SET @Casas = 8;
+        IF @MesesApos NOT BETWEEN 0 AND 6 SET @MesesApos = 2;
+        SET @VencDe = DATEADD(MONTH, @MesesApos, @MesIndice);
+
+        IF SIS.fn_SIS_Tem_Permissao(@IdUsuario, 'FIN_REAJUSTE', 'GERAR') = 0
+            SET @Mensagem = N'Você não tem permissão para reajustar as parcelas.';
+        ELSE IF @CodIndice IS NULL
+            SET @Mensagem = N'Índice não encontrado.';
+        ELSE IF @Numero IS NULL
+            SET @Mensagem = N'O ' + @CodIndice + N' de ' + RIGHT(CONVERT(NVARCHAR(10), @MesIndice, 103), 7) + N' ainda não foi cadastrado (Cadastros › Índices de reajuste).';
+        ELSE IF EXISTS (SELECT 1 FROM FIN.Reajuste r WHERE r.ID_INDICE = @IdIndice AND r.MES_INDICE = @MesIndice AND r.SITUACAO = 'APLICADO'
+                          AND (r.ID_EMPRESA IS NULL OR @IdEmpresa IS NULL OR r.ID_EMPRESA = @IdEmpresa))
+            SET @Mensagem = N'O ' + @CodIndice + N' de ' + RIGHT(CONVERT(NVARCHAR(10), @MesIndice, 103), 7) + N' já foi aplicado. Para refazer, desfaça o reajuste antes.';
+        ELSE IF EXISTS (SELECT 1 FROM FIN.Reajuste r WHERE r.ID_INDICE = @IdIndice AND r.MES_INDICE > @MesIndice AND r.SITUACAO = 'APLICADO'
+                          AND (r.ID_EMPRESA IS NULL OR @IdEmpresa IS NULL OR r.ID_EMPRESA = @IdEmpresa))
+            SET @Mensagem = N'Já existe reajuste com um mês mais novo do ' + @CodIndice + N'. Não dá para aplicar um índice mais antigo por cima.';
+
+        IF @Mensagem = N''
+        BEGIN
+            SET @EtapaAtual = 'Seleção';
+            INSERT INTO #P (ID_PARCELA, ID_LANCAMENTO, ID_EMPRESA, EMPRESA, OBRA, UNIDADE, CLIENTE, TIPO_PARCELA, NUMERO, QTD, DT_VENCIMENTO,
+                            VALOR_BASE, MES_BASE, NUMERO_BASE, VALOR_ANTES, SIT_PARCELA, ULTIMO_MES, ULTIMO_FATOR, DT_ULTIMO)
+            SELECT p.ID_PARCELA, l.ID_LANCAMENTO, l.ID_EMPRESA, ISNULL(NULLIF(e.NOME_FANTASIA, N''), e.RAZAO_SOCIAL),
+                   ISNULL(NULLIF(va.OBRA, N''), ISNULL(CONVERT(NVARCHAR(20), c.CODIGO) + N' - ' + c.DESCRICAO, N'')),
+                   ISNULL(va.IMOVEL, N''), ISNULL(NULLIF(va.CLIENTE, N''), ISNULL(pe.NOME, N'')),
+                   r.TIPO_PARCELA, ISNULL(r.NUMERO_PARCELA, p.NUMERO), ISNULL(r.QTD_PARCELAS, p.QTD_PARCELAS), p.DT_VENCIMENTO,
+                   r.VALOR_BASE, r.MES_BASE, r.NUMERO_INDICE_BASE, p.VALOR, p.SITUACAO, r.ULTIMO_MES_INDICE, r.ULTIMO_FATOR, r.DT_ULTIMO_REAJUSTE
+            FROM FIN.Parcela_Reajuste r
+            INNER JOIN FIN.Parcela p    ON p.ID_PARCELA = r.ID_PARCELA
+            INNER JOIN FIN.Lancamento l ON l.ID_LANCAMENTO = p.ID_LANCAMENTO
+            INNER JOIN CAD.Empresa e    ON e.ID_EMPRESA = l.ID_EMPRESA
+            LEFT JOIN CAD.Centro_Custo c ON c.ID_CENTRO_CUSTO = l.ID_CENTRO_CUSTO
+            LEFT JOIN CAD.Pessoa pe     ON pe.ID_PESSOA = l.ID_PESSOA
+            LEFT JOIN FIN.Lancamento_Venda_Access va ON va.ID_LANCAMENTO = l.ID_LANCAMENTO
+            WHERE r.SOFRE_REAJUSTE = 1
+              AND r.ID_INDICE = @IdIndice
+              AND p.SITUACAO IN ('ABERTA', 'PARCIAL')
+              AND l.SITUACAO = 'ATIVO' AND l.DT_EXCLUSAO IS NULL
+              AND (p.DT_VENCIMENTO >= @VencDe OR @Vencidas = 1)
+              AND (@IdEmpresa IS NULL OR l.ID_EMPRESA = @IdEmpresa);
+
+            UPDATE #P
+               SET FATOR = CAST(ROUND(@Numero / NUMERO_BASE, @Casas) AS DECIMAL(18,8));
+            UPDATE #P
+               SET VALOR_DEPOIS = CAST(ROUND(VALOR_BASE * FATOR, 2) AS DECIMAL(18,2));
+
+            UPDATE #P SET SITUACAO = 'FORA', MENSAGEM = N'Parcela com baixa parcial: o valor não muda.' WHERE SIT_PARCELA = 'PARCIAL';
+            UPDATE #P SET SITUACAO = 'FORA', MENSAGEM = N'Data-base (' + RIGHT(CONVERT(NVARCHAR(10), MES_BASE, 103), 7) + N') depois do mês do índice.'
+            WHERE SITUACAO = 'OK' AND MES_BASE > @MesIndice;
+            UPDATE x SET x.SITUACAO = 'FORA', x.MENSAGEM = N'Mês ' + RIGHT(CONVERT(NVARCHAR(10), l.DT_COMPETENCIA, 103), 7) + N' fechado para a empresa (conta contábil).'
+            FROM #P x
+            INNER JOIN FIN.Lancamento l ON l.ID_LANCAMENTO = x.ID_LANCAMENTO
+            INNER JOIN FIN.Mes_Fechado m ON m.ID_EMPRESA = l.ID_EMPRESA AND m.MES = l.DT_COMPETENCIA AND m.FECHADO = 1
+            INNER JOIN CAD.Plano_Conta pc ON pc.ID_PLANO_CONTA = l.ID_PLANO_CONTA AND pc.CONTABIL = 1
+            WHERE x.SITUACAO = 'OK';
+            UPDATE #P SET SITUACAO = 'IGUAL', MENSAGEM = N'O valor não muda.' WHERE SITUACAO = 'OK' AND VALOR_DEPOIS = VALOR_ANTES;
+
+            IF NOT EXISTS (SELECT 1 FROM #P WHERE SITUACAO = 'OK')
+                SELECT @Sucesso = CASE WHEN EXISTS (SELECT 1 FROM #P) THEN 1 ELSE 0 END,
+                       @Mensagem = CASE WHEN EXISTS (SELECT 1 FROM #P) THEN N'Nenhuma parcela muda de valor com este índice.'
+                                        ELSE N'Nenhuma parcela de venda em aberto para reajustar a partir de ' + CONVERT(NVARCHAR(10), @VencDe, 103) + N'.' END;
+            ELSE IF @SomenteConferir = 1
+                SELECT @Sucesso = 1,
+                       @Mensagem = CAST((SELECT COUNT(*) FROM #P WHERE SITUACAO = 'OK') AS NVARCHAR(10)) + N' parcela(s) prontas para reajustar ('
+                                 + FORMAT((SELECT SUM(VALOR_ANTES) FROM #P WHERE SITUACAO = 'OK'), 'N2', 'pt-BR') + N' passam a '
+                                 + FORMAT((SELECT SUM(VALOR_DEPOIS) FROM #P WHERE SITUACAO = 'OK'), 'N2', 'pt-BR') + N')'
+                                 + CASE WHEN EXISTS (SELECT 1 FROM #P WHERE SITUACAO = 'FORA')
+                                        THEN N'; ' + CAST((SELECT COUNT(*) FROM #P WHERE SITUACAO = 'FORA') AS NVARCHAR(10)) + N' ficam de fora' ELSE N'' END + N'.';
+        END;
+
+        -- Gravação
+        IF @Mensagem = N'' AND @SomenteConferir = 0
+        BEGIN
+            SET @EtapaAtual = 'Gravação';
+            BEGIN TRANSACTION;
+            EXEC @Trava = sys.sp_getapplock @Resource = N'FIN_REAJUSTE', @LockMode = 'Exclusive', @LockOwner = 'Transaction', @LockTimeout = 15000;
+            IF @Trava < 0
+            BEGIN
+                ROLLBACK TRANSACTION;
+                SELECT @Sucesso = 0, @Mensagem = N'Outro reajuste está em andamento. Tente de novo em alguns segundos.';
+            END
+            ELSE IF EXISTS (SELECT 1 FROM #P x INNER JOIN FIN.Parcela p WITH (UPDLOCK, HOLDLOCK) ON p.ID_PARCELA = x.ID_PARCELA
+                            WHERE x.SITUACAO = 'OK' AND (p.VALOR <> x.VALOR_ANTES OR p.SITUACAO <> 'ABERTA'))
+            BEGIN
+                ROLLBACK TRANSACTION;
+                SELECT @Sucesso = 0, @Mensagem = N'Alguma parcela mudou enquanto a prévia estava aberta. Abra a prévia de novo.';
+            END
+            ELSE
+            BEGIN
+                SET @DescLote = N'Reajuste ' + @CodIndice + N' ' + RIGHT(CONVERT(NVARCHAR(10), @MesIndice, 103), 7)
+                              + N' (vencimentos a partir de ' + CONVERT(NVARCHAR(10), @VencDe, 103) + N')';
+                EXEC SIS.SIS_Lote_Gerar @IdUsuario = @IdUsuario, @Origem = 'REAJUSTE', @Descricao = @DescLote,
+                     @TabelaReferencia = N'FIN.Reajuste', @DefinirContexto = 1, @IdLote = @IdLote OUTPUT;
+
+                INSERT INTO FIN.Reajuste (ID_INDICE, MES_INDICE, NUMERO_INDICE, VENCIMENTO_DE, INCLUI_VENCIDAS, ID_EMPRESA, QTD_PARCELAS, VALOR_ANTES, VALOR_DEPOIS, ID_LOTE, USUARIO_CRIACAO)
+                SELECT @IdIndice, @MesIndice, @Numero, @VencDe, @Vencidas, @IdEmpresa, COUNT(*), SUM(VALOR_ANTES), SUM(VALOR_DEPOIS), @IdLote, @Usuario
+                FROM #P WHERE SITUACAO = 'OK';
+                SET @IdReajuste = SCOPE_IDENTITY();
+
+                INSERT INTO FIN.Reajuste_Item (ID_REAJUSTE, ID_PARCELA, ID_LANCAMENTO, NUMERO_INDICE_BASE, FATOR, VALOR_ANTES, VALOR_DEPOIS, ULTIMO_MES_ANTES, ULTIMO_FATOR_ANTES, DT_ULTIMO_ANTES)
+                SELECT @IdReajuste, ID_PARCELA, ID_LANCAMENTO, NUMERO_BASE, FATOR, VALOR_ANTES, VALOR_DEPOIS, ULTIMO_MES, ULTIMO_FATOR, DT_ULTIMO
+                FROM #P WHERE SITUACAO = 'OK';
+
+                UPDATE p SET p.VALOR = x.VALOR_DEPOIS, p.DT_ALTERACAO = SYSDATETIME(), p.USUARIO_ALTERACAO = @Usuario
+                FROM FIN.Parcela p INNER JOIN #P x ON x.ID_PARCELA = p.ID_PARCELA WHERE x.SITUACAO = 'OK';
+
+                UPDATE l SET l.VALOR_TOTAL = s.TOTAL, l.DT_ALTERACAO = SYSDATETIME(), l.USUARIO_ALTERACAO = @Usuario
+                FROM FIN.Lancamento l
+                INNER JOIN (SELECT p.ID_LANCAMENTO, SUM(p.VALOR) AS TOTAL FROM FIN.Parcela p
+                            WHERE p.ID_LANCAMENTO IN (SELECT ID_LANCAMENTO FROM #P WHERE SITUACAO = 'OK') AND p.SITUACAO <> 'CANCELADA'
+                            GROUP BY p.ID_LANCAMENTO) s ON s.ID_LANCAMENTO = l.ID_LANCAMENTO
+                WHERE l.VALOR_TOTAL <> s.TOTAL;
+
+                UPDATE r SET r.ULTIMO_MES_INDICE = @MesIndice, r.ULTIMO_FATOR = x.FATOR, r.DT_ULTIMO_REAJUSTE = SYSDATETIME(),
+                             r.DT_ALTERACAO = SYSDATETIME(), r.USUARIO_ALTERACAO = @Usuario
+                FROM FIN.Parcela_Reajuste r INNER JOIN #P x ON x.ID_PARCELA = r.ID_PARCELA WHERE x.SITUACAO = 'OK';
+
+                SET @QtdReajustadas = (SELECT COUNT(*) FROM #P WHERE SITUACAO = 'OK');
+                EXEC SIS.SIS_Lote_Concluir @IdLote = @IdLote, @QtdRegistros = @QtdReajustadas;
+                COMMIT TRANSACTION;
+
+                SELECT @Sucesso = 1,
+                       @Mensagem = CAST(@QtdReajustadas AS NVARCHAR(10)) + N' parcela(s) reajustada(s) com o ' + @CodIndice + N' de '
+                                 + RIGHT(CONVERT(NVARCHAR(10), @MesIndice, 103), 7) + N' (reajuste nº ' + CAST(@IdReajuste AS NVARCHAR(10)) + N')'
+                                 + CASE WHEN EXISTS (SELECT 1 FROM #P WHERE SITUACAO = 'FORA')
+                                        THEN N'; ' + CAST((SELECT COUNT(*) FROM #P WHERE SITUACAO = 'FORA') AS NVARCHAR(10)) + N' ficaram de fora' ELSE N'' END + N'.';
+            END;
+        END;
+
+        IF ISNULL(@SemResultado, 0) = 0
+            SELECT x.ID_PARCELA, x.ID_LANCAMENTO, x.ID_EMPRESA, x.EMPRESA, x.OBRA, x.UNIDADE, x.CLIENTE, x.TIPO_PARCELA, x.NUMERO, x.QTD, x.DT_VENCIMENTO,
+                   x.VALOR_BASE, x.MES_BASE, x.NUMERO_BASE, x.FATOR, x.VALOR_ANTES, x.VALOR_DEPOIS, CAST(x.VALOR_DEPOIS - x.VALOR_ANTES AS DECIMAL(18,2)) AS DIFERENCA,
+                   x.SITUACAO, x.MENSAGEM, @Numero AS NUMERO_INDICE, @VencDe AS VENCIMENTO_DE, @Sucesso AS SUCESSO_GERAL, @Mensagem AS MENSAGEM_GERAL, @IdReajuste AS ID_REAJUSTE
+            FROM #P x
+            ORDER BY CASE x.SITUACAO WHEN 'FORA' THEN 0 WHEN 'OK' THEN 1 ELSE 2 END, x.EMPRESA, x.OBRA, x.CLIENTE, x.DT_VENCIMENTO;
+        DROP TABLE IF EXISTS #P;
+    END TRY
+    BEGIN CATCH
+        IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;
+        EXEC sys.sp_set_session_context @key = N'ID_LOTE', @value = @Nulo;
+        IF XACT_STATE() <> -1
+            INSERT INTO SIS.Log_Erro (ROTINA, ETAPA, NUMERO_ERRO, MENSAGEM, LINHA, DT_ERRO)
+            VALUES (@NomeProc, @EtapaAtual, ERROR_NUMBER(), ERROR_MESSAGE(), ERROR_LINE(), SYSDATETIME());
+        SELECT @Sucesso = 0, @Mensagem = N'Não foi possível reajustar as parcelas. O erro foi registrado para análise.', @IdReajuste = NULL, @QtdReajustadas = 0;
+        IF ISNULL(@SemResultado, 0) = 0
+            SELECT CAST(NULL AS BIGINT) AS ID_PARCELA, @Sucesso AS SUCESSO_GERAL, @Mensagem AS MENSAGEM_GERAL;
+        IF XACT_STATE() <> -1
+        BEGIN
+            DROP TABLE IF EXISTS #P;
+        END;
+    END CATCH;
+END;
+GO
+GO
+
+-- -----------------------------------------------------------------------------
+-- Arquivo: sql/objetos/FIN/FIN.FIN_Reajuste_Desfazer.sql
+-- -----------------------------------------------------------------------------
+/*******************************************************************************
+  Objeto      : [FIN].[FIN_Reajuste_Desfazer]
+  Autor       : Celso de Freitas
+  Refatorado  : Claude
+  Criação     : 06/12/2026
+  Descrição   : Desfaz um reajuste das parcelas de venda (P33a2): volta o valor
+                de antes em cada parcela e no lançamento e o último mês e fator
+                da FIN.Parcela_Reajuste. Tudo ou nada: só o reajuste mais novo
+                do índice (os de cima dependem dele) e só se nenhuma parcela
+                mudou depois (baixa, alteração na ficha ou outro reajuste);
+                a recusa lista quantas mudaram. Motivo obrigatório.
+                @SomenteConferir = 1: só diz se dá para desfazer.
+                Permissão: DESFAZER na tela FIN_REAJUSTE.
+                Devolve 1 linha: SUCESSO, MENSAGEM, QTD_PARCELAS, QTD_MUDARAM.
+  Changelog:
+    v1.0 (06/12/2026) - Criação (P33a2).
+*******************************************************************************/
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
+CREATE OR ALTER PROCEDURE [FIN].[FIN_Reajuste_Desfazer]
+    @IdUsuario        INT,
+    @IdReajuste       INT,
+    @Motivo           NVARCHAR(400) = N'',
+    @SomenteConferir  BIT           = 0
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET XACT_ABORT ON;
+
+    DECLARE @NomeProc   NVARCHAR(128) = N'[FIN].[FIN_Reajuste_Desfazer]';
+    DECLARE @EtapaAtual VARCHAR(100)  = 'Validação';
+    DECLARE @Usuario    NVARCHAR(100) = ISNULL(SIS.fn_SIS_Usuario_Login(@IdUsuario), N'sistema');
+    DECLARE @Recusa NVARCHAR(400) = N'', @Situacao VARCHAR(10), @IdIndice INT, @Mes DATE, @Qtd INT = 0, @Mudaram INT = 0, @IdLote BIGINT, @Nulo BIGINT;
+
+    BEGIN TRY
+        SET @Motivo = LTRIM(RTRIM(ISNULL(@Motivo, N'')));
+        SELECT @Situacao = r.SITUACAO, @IdIndice = r.ID_INDICE, @Mes = r.MES_INDICE FROM FIN.Reajuste r WHERE r.ID_REAJUSTE = @IdReajuste;
+        SELECT @Qtd = COUNT(*),
+               @Mudaram = SUM(CASE WHEN p.VALOR <> i.VALOR_DEPOIS OR p.SITUACAO <> 'ABERTA' OR p.VALOR_BAIXADO <> 0 THEN 1 ELSE 0 END)
+        FROM FIN.Reajuste_Item i INNER JOIN FIN.Parcela p ON p.ID_PARCELA = i.ID_PARCELA
+        WHERE i.ID_REAJUSTE = @IdReajuste;
+
+        IF SIS.fn_SIS_Tem_Permissao(@IdUsuario, 'FIN_REAJUSTE', 'DESFAZER') = 0
+            SET @Recusa = N'Você não tem permissão para desfazer reajustes.';
+        ELSE IF @Situacao IS NULL
+            SET @Recusa = N'Reajuste não encontrado.';
+        ELSE IF @Situacao <> 'APLICADO'
+            SET @Recusa = N'Este reajuste já foi desfeito.';
+        ELSE IF EXISTS (SELECT 1 FROM FIN.Reajuste r WHERE r.ID_INDICE = @IdIndice AND r.SITUACAO = 'APLICADO' AND r.ID_REAJUSTE <> @IdReajuste
+                          AND (r.MES_INDICE > @Mes OR (r.MES_INDICE = @Mes AND r.ID_REAJUSTE > @IdReajuste)))
+            SET @Recusa = N'Há um reajuste mais novo deste índice: desfaça o mais novo primeiro.';
+        ELSE IF @Mudaram > 0
+            SET @Recusa = CAST(@Mudaram AS NVARCHAR(10)) + N' parcela(s) mudaram depois do reajuste (baixa ou alteração): não dá para desfazer.';
+        ELSE IF @SomenteConferir = 0 AND @Motivo = N''
+            SET @Recusa = N'Informe o motivo para desfazer o reajuste.';
+
+        IF @Recusa <> N'' OR ISNULL(@SomenteConferir, 0) = 1
+        BEGIN
+            SELECT CAST(CASE WHEN @Recusa = N'' THEN 1 ELSE 0 END AS BIT) AS SUCESSO,
+                   CASE WHEN @Recusa <> N'' THEN @Recusa ELSE CAST(@Qtd AS NVARCHAR(10)) + N' parcela(s) voltam ao valor de antes.' END AS MENSAGEM,
+                   @Qtd AS QTD_PARCELAS, ISNULL(@Mudaram, 0) AS QTD_MUDARAM;
+            RETURN;
+        END;
+
+        SET @EtapaAtual = 'Gravação';
+        SET @IdLote = (SELECT r.ID_LOTE FROM FIN.Reajuste r WHERE r.ID_REAJUSTE = @IdReajuste);
+        EXEC SIS.SIS_Contexto_Gravar @IdUsuario = @IdUsuario;
+        BEGIN TRANSACTION;
+
+        UPDATE p SET p.VALOR = i.VALOR_ANTES, p.DT_ALTERACAO = SYSDATETIME(), p.USUARIO_ALTERACAO = @Usuario
+        FROM FIN.Parcela p INNER JOIN FIN.Reajuste_Item i ON i.ID_PARCELA = p.ID_PARCELA
+        WHERE i.ID_REAJUSTE = @IdReajuste;
+
+        UPDATE l SET l.VALOR_TOTAL = s.TOTAL, l.DT_ALTERACAO = SYSDATETIME(), l.USUARIO_ALTERACAO = @Usuario
+        FROM FIN.Lancamento l
+        INNER JOIN (SELECT p.ID_LANCAMENTO, SUM(p.VALOR) AS TOTAL FROM FIN.Parcela p
+                    WHERE p.ID_LANCAMENTO IN (SELECT i.ID_LANCAMENTO FROM FIN.Reajuste_Item i WHERE i.ID_REAJUSTE = @IdReajuste) AND p.SITUACAO <> 'CANCELADA'
+                    GROUP BY p.ID_LANCAMENTO) s ON s.ID_LANCAMENTO = l.ID_LANCAMENTO
+        WHERE l.VALOR_TOTAL <> s.TOTAL;
+
+        UPDATE r SET r.ULTIMO_MES_INDICE = i.ULTIMO_MES_ANTES, r.ULTIMO_FATOR = i.ULTIMO_FATOR_ANTES, r.DT_ULTIMO_REAJUSTE = i.DT_ULTIMO_ANTES,
+                     r.DT_ALTERACAO = SYSDATETIME(), r.USUARIO_ALTERACAO = @Usuario
+        FROM FIN.Parcela_Reajuste r INNER JOIN FIN.Reajuste_Item i ON i.ID_PARCELA = r.ID_PARCELA
+        WHERE i.ID_REAJUSTE = @IdReajuste;
+
+        UPDATE FIN.Reajuste
+           SET SITUACAO = 'DESFEITO', MOTIVO_DESFEITO = @Motivo, DT_DESFEITO = SYSDATETIME(), USUARIO_DESFEITO = @Usuario,
+               DT_ALTERACAO = SYSDATETIME(), USUARIO_ALTERACAO = @Usuario
+        WHERE ID_REAJUSTE = @IdReajuste;
+
+        COMMIT TRANSACTION;
+        SELECT CAST(1 AS BIT) AS SUCESSO, CAST(@Qtd AS NVARCHAR(10)) + N' parcela(s) voltaram ao valor de antes do reajuste.' AS MENSAGEM,
+               @Qtd AS QTD_PARCELAS, 0 AS QTD_MUDARAM;
+    END TRY
+    BEGIN CATCH
+        IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;
+        EXEC sys.sp_set_session_context @key = N'ID_LOTE', @value = @Nulo;
+        IF XACT_STATE() <> -1
+            INSERT INTO SIS.Log_Erro (ROTINA, ETAPA, NUMERO_ERRO, MENSAGEM, LINHA, DT_ERRO)
+            VALUES (@NomeProc, @EtapaAtual, ERROR_NUMBER(), ERROR_MESSAGE(), ERROR_LINE(), SYSDATETIME());
+        SELECT CAST(0 AS BIT) AS SUCESSO, N'Não foi possível desfazer o reajuste. O erro foi registrado para análise.' AS MENSAGEM, 0 AS QTD_PARCELAS, 0 AS QTD_MUDARAM;
+    END CATCH;
+END;
+GO
+GO
+
+-- -----------------------------------------------------------------------------
+-- Arquivo: sql/objetos/FIN/FIN.FIN_Reajuste_Listar.sql
+-- -----------------------------------------------------------------------------
+/*******************************************************************************
+  Objeto      : [FIN].[FIN_Reajuste_Listar]
+  Autor       : Celso de Freitas
+  Refatorado  : Claude
+  Criação     : 06/12/2026
+  Descrição   : Histórico dos reajustes das parcelas de venda (P33a2), do mais
+                novo para o mais antigo: índice e mês, número-índice, a partir
+                de qual vencimento, empresa, quantidade, total antes e depois,
+                situação, quem fez e quando, e se ainda dá para desfazer
+                (PODE_DESFAZER: o mais novo do índice, aplicado, sem parcela que
+                mudou depois). @Meses = quantos meses para trás (padrão 24).
+                Permissão: VER em FIN_REAJUSTE. Padrão "Listar": THROW 50001.
+  Changelog:
+    v1.0 (06/12/2026) - Criação (P33a2).
+*******************************************************************************/
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
+CREATE OR ALTER PROCEDURE [FIN].[FIN_Reajuste_Listar]
+    @IdUsuario  INT,
+    @Meses      INT = 24
+AS
+BEGIN
+    SET NOCOUNT ON;
+    DECLARE @NomeProc NVARCHAR(128) = N'[FIN].[FIN_Reajuste_Listar]';
+
+    BEGIN TRY
+        IF SIS.fn_SIS_Tem_Permissao(@IdUsuario, 'FIN_REAJUSTE', 'VER') = 0
+            THROW 50001, N'Você não tem permissão para ver os reajustes.', 1;
+        SET @Meses = CASE WHEN ISNULL(@Meses, 24) BETWEEN 1 AND 600 THEN @Meses ELSE 24 END;
+
+        SELECT r.ID_REAJUSTE, i.CODIGO AS INDICE, r.MES_INDICE, r.NUMERO_INDICE, r.VENCIMENTO_DE, r.INCLUI_VENCIDAS, r.ID_EMPRESA,
+               ISNULL(NULLIF(e.NOME_FANTASIA, N''), ISNULL(e.RAZAO_SOCIAL, N'Todas')) AS EMPRESA,
+               r.QTD_PARCELAS, r.VALOR_ANTES, r.VALOR_DEPOIS, CAST(r.VALOR_DEPOIS - r.VALOR_ANTES AS DECIMAL(18,2)) AS DIFERENCA,
+               r.SITUACAO, r.MOTIVO_DESFEITO, r.DT_DESFEITO, r.USUARIO_DESFEITO, r.ID_LOTE, r.DT_CRIACAO, r.USUARIO_CRIACAO,
+               CAST(CASE WHEN r.SITUACAO = 'APLICADO'
+                          AND NOT EXISTS (SELECT 1 FROM FIN.Reajuste x WHERE x.ID_INDICE = r.ID_INDICE AND x.SITUACAO = 'APLICADO' AND x.ID_REAJUSTE <> r.ID_REAJUSTE
+                                            AND (x.MES_INDICE > r.MES_INDICE OR (x.MES_INDICE = r.MES_INDICE AND x.ID_REAJUSTE > r.ID_REAJUSTE)))
+                          AND NOT EXISTS (SELECT 1 FROM FIN.Reajuste_Item it INNER JOIN FIN.Parcela p ON p.ID_PARCELA = it.ID_PARCELA
+                                          WHERE it.ID_REAJUSTE = r.ID_REAJUSTE AND (p.VALOR <> it.VALOR_DEPOIS OR p.SITUACAO <> 'ABERTA' OR p.VALOR_BAIXADO <> 0))
+                         THEN 1 ELSE 0 END AS BIT) AS PODE_DESFAZER
+        FROM FIN.Reajuste r WITH (NOLOCK)
+        INNER JOIN CAD.Indice i WITH (NOLOCK) ON i.ID_INDICE = r.ID_INDICE
+        LEFT JOIN CAD.Empresa e WITH (NOLOCK) ON e.ID_EMPRESA = r.ID_EMPRESA
+        WHERE r.DT_CRIACAO >= DATEADD(MONTH, -@Meses, SYSDATETIME())
+        ORDER BY r.MES_INDICE DESC, r.ID_REAJUSTE DESC;
+    END TRY
+    BEGIN CATCH
+        IF ERROR_NUMBER() = 50001 THROW;
+        INSERT INTO SIS.Log_Erro (ROTINA, ETAPA, NUMERO_ERRO, MENSAGEM, LINHA, DT_ERRO)
+        VALUES (@NomeProc, 'Consulta', ERROR_NUMBER(), ERROR_MESSAGE(), ERROR_LINE(), SYSDATETIME());
+        THROW 50001, N'Não foi possível carregar os reajustes. O erro foi registrado para análise.', 1;
+    END CATCH;
+END;
+GO
+GO
+
+-- -----------------------------------------------------------------------------
+-- Arquivo: sql/objetos/FIN/FIN.FIN_Reajuste_Planilha_Listar.sql
+-- -----------------------------------------------------------------------------
+/*******************************************************************************
+  Objeto      : [FIN].[FIN_Reajuste_Planilha_Listar]
+  Autor       : Celso de Freitas
+  Refatorado  : Claude
+  Criação     : 06/12/2026
+  Descrição   : Linhas da planilha das parcelas de venda de um mês (P33a2,
+                pedido da Renata: "data de vencimento, tipo de parcela, nº da
+                parcela, nome do cliente e valor da parcela a vencer, para o
+                mês seguinte ao reajuste"): todas as parcelas de venda
+                (FIN.Parcela_Reajuste) ABERTAS ou PARCIAIS que vencem no mês
+                @MesVencimento (padrão: o mês seguinte ao atual), as que sofrem
+                reajuste e as de valor fixo, com a empresa, a obra e a unidade
+                (para a planilha por empresa) e o saldo. Tipo pelo parâmetro
+                FIN_REAJUSTE_TIPO_PARCELA (ACCESS ou ARRUMADO). @IdEmpresa
+                limita a uma empresa. Permissão: EXPORTAR em FIN_REAJUSTE.
+                Padrão "Listar": THROW 50001.
+  Changelog:
+    v1.0 (06/12/2026) - Criação (P33a2).
+*******************************************************************************/
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
+CREATE OR ALTER PROCEDURE [FIN].[FIN_Reajuste_Planilha_Listar]
+    @IdUsuario      INT,
+    @MesVencimento  DATE = NULL,
+    @IdEmpresa      INT  = NULL
+AS
+BEGIN
+    SET NOCOUNT ON;
+    DECLARE @NomeProc NVARCHAR(128) = N'[FIN].[FIN_Reajuste_Planilha_Listar]';
+    DECLARE @De DATE, @Ate DATE, @Modo VARCHAR(10);
+
+    BEGIN TRY
+        IF SIS.fn_SIS_Tem_Permissao(@IdUsuario, 'FIN_REAJUSTE', 'EXPORTAR') = 0
+            THROW 50001, N'Você não tem permissão para gerar a planilha das parcelas.', 1;
+
+        SET @De  = DATEFROMPARTS(YEAR(ISNULL(@MesVencimento, DATEADD(MONTH, 1, SYSDATETIME()))), MONTH(ISNULL(@MesVencimento, DATEADD(MONTH, 1, SYSDATETIME()))), 1);
+        SET @Ate = EOMONTH(@De);
+        SET @Modo = CASE WHEN UPPER(LTRIM(RTRIM(ISNULL(SIS.fn_SIS_Parametro('FIN_REAJUSTE_TIPO_PARCELA'), N'ACCESS')))) = N'ARRUMADO' THEN 'ARRUMADO' ELSE 'ACCESS' END;
+
+        SELECT ISNULL(NULLIF(e.NOME_FANTASIA, N''), e.RAZAO_SOCIAL)                                    AS EMPRESA,
+               ISNULL(NULLIF(va.OBRA, N''), ISNULL(CONVERT(NVARCHAR(20), c.CODIGO) + N' - ' + c.DESCRICAO, N'')) AS OBRA,
+               ISNULL(va.IMOVEL, N'')                                                                 AS UNIDADE,
+               p.DT_VENCIMENTO,
+               FIN.fn_FIN_Tipo_Parcela_Nome(r.TIPO_PARCELA, @Modo)                                     AS TIPO_PARCELA,
+               CONVERT(NVARCHAR(5), ISNULL(r.NUMERO_PARCELA, p.NUMERO)) + N'/' + CONVERT(NVARCHAR(5), ISNULL(r.QTD_PARCELAS, p.QTD_PARCELAS)) AS NUMERO_PARCELA,
+               ISNULL(NULLIF(va.CLIENTE, N''), ISNULL(pe.NOME, N''))                                    AS CLIENTE,
+               p.VALOR,
+               p.SALDO,
+               r.SOFRE_REAJUSTE,
+               r.ULTIMO_MES_INDICE,
+               r.ULTIMO_FATOR,
+               p.ID_PARCELA, l.ID_LANCAMENTO, l.ID_EMPRESA, @De AS MES_VENCIMENTO
+        FROM FIN.Parcela_Reajuste r WITH (NOLOCK)
+        INNER JOIN FIN.Parcela p    WITH (NOLOCK) ON p.ID_PARCELA = r.ID_PARCELA
+        INNER JOIN FIN.Lancamento l WITH (NOLOCK) ON l.ID_LANCAMENTO = p.ID_LANCAMENTO
+        INNER JOIN CAD.Empresa e    WITH (NOLOCK) ON e.ID_EMPRESA = l.ID_EMPRESA
+        LEFT JOIN CAD.Centro_Custo c WITH (NOLOCK) ON c.ID_CENTRO_CUSTO = l.ID_CENTRO_CUSTO
+        LEFT JOIN CAD.Pessoa pe     WITH (NOLOCK) ON pe.ID_PESSOA = l.ID_PESSOA
+        LEFT JOIN FIN.Lancamento_Venda_Access va WITH (NOLOCK) ON va.ID_LANCAMENTO = l.ID_LANCAMENTO
+        WHERE p.DT_VENCIMENTO BETWEEN @De AND @Ate
+          AND p.SITUACAO IN ('ABERTA', 'PARCIAL')
+          AND l.SITUACAO = 'ATIVO' AND l.DT_EXCLUSAO IS NULL
+          AND (@IdEmpresa IS NULL OR l.ID_EMPRESA = @IdEmpresa)
+        ORDER BY ISNULL(NULLIF(e.NOME_FANTASIA, N''), e.RAZAO_SOCIAL), p.DT_VENCIMENTO, ISNULL(NULLIF(va.CLIENTE, N''), ISNULL(pe.NOME, N'')), p.ID_PARCELA;
+    END TRY
+    BEGIN CATCH
+        IF ERROR_NUMBER() = 50001 THROW;
+        INSERT INTO SIS.Log_Erro (ROTINA, ETAPA, NUMERO_ERRO, MENSAGEM, LINHA, DT_ERRO)
+        VALUES (@NomeProc, 'Consulta', ERROR_NUMBER(), ERROR_MESSAGE(), ERROR_LINE(), SYSDATETIME());
+        THROW 50001, N'Não foi possível montar a planilha das parcelas. O erro foi registrado para análise.', 1;
+    END CATCH;
+END;
+GO
+GO
+
+-- -----------------------------------------------------------------------------
+-- Arquivo: sql/objetos/CAD/CAD.CAD_Indice_Listar.sql
+-- -----------------------------------------------------------------------------
+/*******************************************************************************
+  Objeto      : [CAD].[CAD_Indice_Listar]
+  Autor       : Celso de Freitas
+  Refatorado  : Claude
+  Criação     : 06/12/2026
+  Descrição   : Índices de reajuste ativos (P33a3, telas Índices e Reajuste):
+                código, nome, fonte, casas do cálculo, o último mês cadastrado e
+                o número-índice dele, e o próximo mês que falta.
+                Permissão: VER em CAD_INDICE ou em FIN_REAJUSTE.
+                Padrão "Listar": THROW 50001.
+  Changelog:
+    v1.0 (06/12/2026) - Criação (P33a3).
+*******************************************************************************/
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
+CREATE OR ALTER PROCEDURE [CAD].[CAD_Indice_Listar]
+    @IdUsuario  INT
+AS
+BEGIN
+    SET NOCOUNT ON;
+    DECLARE @NomeProc NVARCHAR(128) = N'[CAD].[CAD_Indice_Listar]';
+    BEGIN TRY
+        IF SIS.fn_SIS_Tem_Permissao(@IdUsuario, 'CAD_INDICE', 'VER') = 0 AND SIS.fn_SIS_Tem_Permissao(@IdUsuario, 'FIN_REAJUSTE', 'VER') = 0
+            THROW 50001, N'Você não tem permissão para ver os índices.', 1;
+
+        SELECT i.ID_INDICE, i.CODIGO, i.NOME, i.FONTE, i.CASAS_CALCULO, i.OBSERVACAO,
+               u.MES AS ULTIMO_MES, u.NUMERO_INDICE AS ULTIMO_NUMERO, u.ORIGEM AS ULTIMA_ORIGEM,
+               CASE WHEN u.MES IS NULL THEN NULL ELSE DATEADD(MONTH, 1, u.MES) END AS PROXIMO_MES,
+               (SELECT COUNT(*) FROM FIN.Parcela_Reajuste r WITH (NOLOCK) WHERE r.ID_INDICE = i.ID_INDICE AND r.SOFRE_REAJUSTE = 1) AS QTD_PARCELAS
+        FROM CAD.Indice i WITH (NOLOCK)
+        OUTER APPLY (SELECT TOP (1) v.MES, v.NUMERO_INDICE, v.ORIGEM FROM CAD.Indice_Valor v WITH (NOLOCK)
+                     WHERE v.ID_INDICE = i.ID_INDICE ORDER BY v.MES DESC) u
+        WHERE i.ATIVO = 1
+        ORDER BY i.ID_INDICE;
+    END TRY
+    BEGIN CATCH
+        IF ERROR_NUMBER() = 50001 THROW;
+        INSERT INTO SIS.Log_Erro (ROTINA, ETAPA, NUMERO_ERRO, MENSAGEM, LINHA, DT_ERRO)
+        VALUES (@NomeProc, 'Consulta', ERROR_NUMBER(), ERROR_MESSAGE(), ERROR_LINE(), SYSDATETIME());
+        THROW 50001, N'Não foi possível carregar os índices. O erro foi registrado para análise.', 1;
+    END CATCH;
+END;
+GO
+GO
+
+-- -----------------------------------------------------------------------------
+-- Arquivo: sql/objetos/FIN/FIN.FIN_Livro_Caixa_Listar.sql
+-- -----------------------------------------------------------------------------
+/*******************************************************************************
+  Objeto      : [FIN].[FIN_Livro_Caixa_Listar]
+  Autor       : Celso de Freitas
+  Refatorado  : Claude
+  Criação     : 06/12/2026
+  Descrição   : Linhas do livro caixa contábil no período (P33b, pedido da
+                Renata): por empresa (@IdEmpresa vazio = todas), em ordem de
+                data, com conta, documento, parceiro, plano de contas, centro,
+                histórico, ENTRADA, SAIDA, SALDO_CONTA e SALDO_EMPRESA
+                acumulados (a partir do saldo anterior). Linhas pela fonte
+                única FIN.fn_FIN_Livro_Linhas + aberturas
+                (FIN.fn_FIN_Livro_Aberturas); modo pelo parâmetro
+                FIN_LIVRO_MODO (INTEGRADOS = como o Access; REAL = movimento
+                real das contas), @Modo só para conferência.
+                ORIGEM: BAIXA, TRANSFERENCIA, TARIFA, AJUSTE ou ABERTURA (saldo
+                de abertura dentro do período: não é entrada nem saída).
+                CONTA_SALDO = 0: histórico antes da abertura (não mexe no
+                saldo). @OcultarEstornados e @Texto só escondem linhas (os
+                saldos contam tudo). Todas as linhas trazem o MODO.
+                Período padrão: mês anterior; no máximo FIN_LIVRO_MAX_DIAS.
+                Permissão: VER em FIN_LIVRO_CAIXA (recusa por THROW 50001).
+  Changelog:
+    v1.0 (06/12/2026) - Criação (P33b1); regras pela FIN.fn_FIN_Livro_Regras (P33b2).
+
+  Homologação (LOCAL):
+    -- EXEC FIN.FIN_Livro_Caixa_Listar @IdUsuario = 2, @IdEmpresa = 29, @DtDe = '2026-10-01', @DtAte = '2026-10-31';
+*******************************************************************************/
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
+CREATE OR ALTER PROCEDURE [FIN].[FIN_Livro_Caixa_Listar]
+    @IdUsuario          INT,
+    @IdEmpresa          INT            = NULL,
+    @DtDe               DATE           = NULL,
+    @DtAte              DATE           = NULL,
+    @IdConta            INT            = NULL,
+    @OcultarEstornados  BIT            = 0,
+    @Texto              NVARCHAR(100)  = NULL,
+    @Modo               VARCHAR(10)    = NULL
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET XACT_ABORT ON;
+
+    DECLARE @NomeProc          NVARCHAR(128) = N'[FIN].[FIN_Livro_Caixa_Listar]';
+    DECLARE @EtapaAtual        VARCHAR(100)  = 'Permissão';
+    DECLARE @MaxDias           INT;
+    DECLARE @CaixaContabil     NVARCHAR(60);
+    DECLARE @SoCentroContabil  BIT;
+    DECLARE @IncluiSoContabil  BIT;
+
+    DROP TABLE IF EXISTS #L;
+    DROP TABLE IF EXISTS #SA;
+
+    BEGIN TRY
+        IF SIS.fn_SIS_Tem_Permissao(@IdUsuario, 'FIN_LIVRO_CAIXA', 'VER') = 0
+            THROW 50001, N'Você não tem permissão para ver o livro caixa contábil.', 1;
+
+        SET @EtapaAtual = 'Período';
+        SET @DtAte   = ISNULL(@DtAte, EOMONTH(SYSDATETIME(), -1));
+        SET @DtDe    = ISNULL(@DtDe, DATEFROMPARTS(YEAR(@DtAte), MONTH(@DtAte), 1));
+        SET @MaxDias = ISNULL(SIS.fn_SIS_Parametro_Inteiro('FIN_LIVRO_MAX_DIAS'), 400);
+        IF @DtDe > @DtAte
+            THROW 50001, N'A data inicial é depois da final.', 1;
+        IF DATEDIFF(DAY, @DtDe, @DtAte) + 1 > @MaxDias
+            THROW 50001, N'Período grande demais para o livro caixa: escolha no máximo o número de dias do parâmetro FIN_LIVRO_MAX_DIAS.', 1;
+        IF @IdEmpresa IS NOT NULL AND NOT EXISTS (SELECT 1 FROM CAD.Empresa e WHERE e.ID_EMPRESA = @IdEmpresa)
+            THROW 50001, N'Empresa não encontrada.', 1;
+
+        SELECT @Modo = r.MODO, @CaixaContabil = r.CAIXA_CONTABIL, @SoCentroContabil = r.SO_CENTRO_CONTABIL, @IncluiSoContabil = r.INCLUI_SO_CONTABIL
+        FROM FIN.fn_FIN_Livro_Regras(@Modo) r;
+        IF @Modo NOT IN ('INTEGRADOS', 'REAL')
+            THROW 50001, N'Modo do livro caixa inválido (use INTEGRADOS ou REAL).', 1;
+
+        SET @EtapaAtual = 'Linhas';
+        CREATE TABLE #L
+        (
+            SEQ               INT IDENTITY(1,1) NOT NULL,
+            ID_EMPRESA        INT            NOT NULL,
+            ID_CONTA          INT            NULL,
+            DATA              DATE           NOT NULL,
+            ORIGEM            VARCHAR(15)    NOT NULL,
+            ID_BAIXA          BIGINT         NULL,
+            ID_LANCAMENTO     BIGINT         NULL,
+            ID_PARCELA        BIGINT         NULL,
+            ID_TRANSFERENCIA  BIGINT         NULL,
+            ID_MOVIMENTO      BIGINT         NULL,
+            TIPO_LANCAMENTO   CHAR(1)        NOT NULL,
+            ID_PESSOA         INT            NULL,
+            ID_PLANO_CONTA    INT            NULL,
+            ID_CENTRO_CUSTO   INT            NULL,
+            DOCUMENTO         NVARCHAR(40)   NOT NULL,
+            HISTORICO         NVARCHAR(400)  NOT NULL,
+            VALOR             DECIMAL(18,2)  NOT NULL,
+            ESTORNADO         BIT            NOT NULL,
+            INTEGRACAO        VARCHAR(12)    NOT NULL,
+            ID_CONTA_OUTRA    INT            NULL,
+            ORDEM             TINYINT        NOT NULL,
+            ID_ORDEM          BIGINT         NOT NULL,
+            CONTA_SALDO       BIT            NOT NULL
+        );
+
+        INSERT INTO #L (ID_EMPRESA, ID_CONTA, DATA, ORIGEM, ID_BAIXA, ID_LANCAMENTO, ID_PARCELA, ID_TRANSFERENCIA, ID_MOVIMENTO, TIPO_LANCAMENTO,
+                        ID_PESSOA, ID_PLANO_CONTA, ID_CENTRO_CUSTO, DOCUMENTO, HISTORICO, VALOR, ESTORNADO, INTEGRACAO, ID_CONTA_OUTRA, ORDEM, ID_ORDEM, CONTA_SALDO)
+        SELECT f.ID_EMPRESA, f.ID_CONTA, f.DATA, f.ORIGEM, f.ID_BAIXA, f.ID_LANCAMENTO, f.ID_PARCELA, f.ID_TRANSFERENCIA, f.ID_MOVIMENTO, ISNULL(f.TIPO_LANCAMENTO, ''),
+               f.ID_PESSOA, f.ID_PLANO_CONTA, f.ID_CENTRO_CUSTO, ISNULL(f.DOCUMENTO, N''), ISNULL(f.HISTORICO, N''), ISNULL(f.VALOR, 0), ISNULL(f.ESTORNADO, 0),
+               ISNULL(f.INTEGRACAO, ''), f.ID_CONTA_OUTRA, f.ORDEM, f.ID_ORDEM, f.CONTA_SALDO
+        FROM FIN.fn_FIN_Livro_Linhas(@IdEmpresa, @DtAte, @Modo, @CaixaContabil, @SoCentroContabil, @IncluiSoContabil) f
+        WHERE (@IdConta IS NULL OR f.ID_CONTA = @IdConta)
+        UNION ALL
+        SELECT a.ID_EMPRESA, a.ID_CONTA, a.DATA, 'ABERTURA', NULL, NULL, NULL, NULL, NULL, '', NULL, NULL, NULL, N'', ISNULL(a.HISTORICO, N''),
+               ISNULL(a.VALOR, 0), 0, '', NULL, 0, 0, 1
+        FROM FIN.fn_FIN_Livro_Aberturas(@IdEmpresa, @DtAte, @Modo) a
+        WHERE (@IdConta IS NULL OR a.ID_CONTA = @IdConta);
+
+        SET @EtapaAtual = 'Saldo anterior';
+        SELECT l.ID_EMPRESA, l.ID_CONTA, CAST(SUM(l.VALOR) AS DECIMAL(18,2)) AS SALDO
+        INTO #SA
+        FROM #L l
+        WHERE l.DATA < @DtDe AND l.CONTA_SALDO = 1
+        GROUP BY l.ID_EMPRESA, l.ID_CONTA;
+
+        SET @Texto = NULLIF(LTRIM(RTRIM(ISNULL(@Texto, N''))), N'');
+
+        SET @EtapaAtual = 'Consulta';
+        ;WITH p AS
+        (
+            SELECT l.*,
+                   CAST(ISNULL((SELECT s.SALDO FROM #SA s WHERE s.ID_EMPRESA = l.ID_EMPRESA AND ISNULL(s.ID_CONTA, -1) = ISNULL(l.ID_CONTA, -1)), 0)
+                        + SUM(CASE WHEN l.CONTA_SALDO = 1 THEN l.VALOR ELSE 0 END)
+                          OVER (PARTITION BY l.ID_EMPRESA, l.ID_CONTA ORDER BY l.DATA, l.ORDEM, l.ID_ORDEM, l.SEQ ROWS UNBOUNDED PRECEDING) AS DECIMAL(18,2)) AS SALDO_CONTA,
+                   CAST(ISNULL((SELECT SUM(s.SALDO) FROM #SA s WHERE s.ID_EMPRESA = l.ID_EMPRESA), 0)
+                        + SUM(CASE WHEN l.CONTA_SALDO = 1 THEN l.VALOR ELSE 0 END)
+                          OVER (PARTITION BY l.ID_EMPRESA ORDER BY l.DATA, l.ORDEM, l.ID_ORDEM, l.SEQ ROWS UNBOUNDED PRECEDING) AS DECIMAL(18,2)) AS SALDO_EMPRESA
+            FROM #L l
+            WHERE l.DATA BETWEEN @DtDe AND @DtAte
+        )
+        SELECT CAST(@Modo AS VARCHAR(10)) AS MODO,
+               p.ID_EMPRESA, CAST(ISNULL(NULLIF(e.NOME_FANTASIA, N''), e.RAZAO_SOCIAL) AS NVARCHAR(120)) AS EMPRESA,
+               ISNULL(p.ID_CONTA, 0) AS ID_CONTA,
+               CAST(CASE WHEN p.ID_CONTA IS NULL THEN N'(saldo da empresa)'
+                         ELSE k.DESCRICAO + CASE WHEN k.ID_EMPRESA <> p.ID_EMPRESA THEN N' (' + ISNULL(NULLIF(ek.NOME_FANTASIA, N''), ek.RAZAO_SOCIAL) + N')' ELSE N'' END
+                    END AS NVARCHAR(200)) AS CONTA,
+               p.DATA, p.ORIGEM,
+               ISNULL(p.ID_LANCAMENTO, 0) AS ID_LANCAMENTO, ISNULL(p.ID_BAIXA, 0) AS ID_BAIXA, ISNULL(p.ID_TRANSFERENCIA, 0) AS ID_TRANSFERENCIA,
+               p.TIPO_LANCAMENTO, p.DOCUMENTO,
+               CAST(ISNULL(CONVERT(NVARCHAR(10), pa.NUMERO) + N'/' + CONVERT(NVARCHAR(10), pa.QTD_PARCELAS), N'') AS NVARCHAR(30)) AS PARCELA,
+               CAST(ISNULL(ISNULL(NULLIF(pe.NOME_FANTASIA, N''), pe.NOME), N'') AS NVARCHAR(200)) AS PARCEIRO,
+               CAST(ISNULL(CONVERT(NVARCHAR(12), pc.CODIGO) + N' ' + pc.DESCRICAO, N'') AS NVARCHAR(200)) AS PLANO,
+               CAST(ISNULL(pc.CONTA_CONTABIL_REF, '') AS VARCHAR(30)) AS CONTA_CONTABIL_REF,
+               CAST(ISNULL(cc.DESCRICAO, N'') AS NVARCHAR(200)) AS CENTRO,
+               CAST(CASE WHEN p.ORIGEM = 'TRANSFERENCIA' AND p.HISTORICO = N'' THEN N'Transferência' ELSE p.HISTORICO END AS NVARCHAR(400)) AS HISTORICO,
+               CAST(ISNULL(ko.DESCRICAO, N'') AS NVARCHAR(60)) AS OUTRA_CONTA,
+               CAST(CASE WHEN p.ORIGEM <> 'ABERTURA' AND p.VALOR > 0 THEN p.VALOR ELSE 0 END AS DECIMAL(18,2)) AS ENTRADA,
+               CAST(CASE WHEN p.ORIGEM <> 'ABERTURA' AND p.VALOR < 0 THEN -p.VALOR ELSE 0 END AS DECIMAL(18,2)) AS SAIDA,
+               p.VALOR, p.SALDO_CONTA, p.SALDO_EMPRESA, p.ESTORNADO, p.CONTA_SALDO, p.INTEGRACAO
+        FROM p
+        INNER JOIN CAD.Empresa e        WITH (NOLOCK) ON e.ID_EMPRESA = p.ID_EMPRESA
+        LEFT  JOIN BANCO.Conta k        WITH (NOLOCK) ON k.ID_CONTA = p.ID_CONTA
+        LEFT  JOIN CAD.Empresa ek       WITH (NOLOCK) ON ek.ID_EMPRESA = k.ID_EMPRESA
+        LEFT  JOIN BANCO.Conta ko       WITH (NOLOCK) ON ko.ID_CONTA = p.ID_CONTA_OUTRA
+        LEFT  JOIN FIN.Parcela pa       WITH (NOLOCK) ON pa.ID_PARCELA = p.ID_PARCELA
+        LEFT  JOIN CAD.Pessoa pe        WITH (NOLOCK) ON pe.ID_PESSOA = p.ID_PESSOA
+        LEFT  JOIN CAD.vw_CAD_Plano_Conta pc WITH (NOLOCK) ON pc.ID_PLANO_CONTA = p.ID_PLANO_CONTA
+        LEFT  JOIN CAD.Centro_Custo cc  WITH (NOLOCK) ON cc.ID_CENTRO_CUSTO = p.ID_CENTRO_CUSTO
+        WHERE (ISNULL(@OcultarEstornados, 0) = 0 OR p.ESTORNADO = 0)
+          AND (@Texto IS NULL OR p.HISTORICO LIKE N'%' + @Texto + N'%' OR p.DOCUMENTO LIKE N'%' + @Texto + N'%'
+               OR ISNULL(pe.NOME, N'') LIKE N'%' + @Texto + N'%' OR ISNULL(pe.NOME_FANTASIA, N'') LIKE N'%' + @Texto + N'%')
+        ORDER BY EMPRESA, p.ID_EMPRESA, p.DATA, p.ORDEM, p.ID_ORDEM, p.SEQ;
+
+        DROP TABLE IF EXISTS #L;
+        DROP TABLE IF EXISTS #SA;
+    END TRY
+    BEGIN CATCH
+        IF XACT_STATE() <> -1
+        BEGIN
+            DROP TABLE IF EXISTS #L;
+            DROP TABLE IF EXISTS #SA;
+        END;
+        IF ERROR_NUMBER() = 50001 THROW;
+
+        IF XACT_STATE() <> -1
+            INSERT INTO SIS.Log_Erro (ROTINA, ETAPA, NUMERO_ERRO, MENSAGEM, LINHA, DT_ERRO)
+            VALUES (@NomeProc, @EtapaAtual, ERROR_NUMBER(), ERROR_MESSAGE(), ERROR_LINE(), SYSDATETIME());
+
+        THROW 50001, N'Não foi possível montar o livro caixa. O erro foi registrado para análise.', 1;
+    END CATCH;
+END;
+GO
+GO
+
+-- -----------------------------------------------------------------------------
+-- Arquivo: sql/objetos/FIN/FIN.FIN_Livro_Caixa_Resumo.sql
+-- -----------------------------------------------------------------------------
+/*******************************************************************************
+  Objeto      : [FIN].[FIN_Livro_Caixa_Resumo]
+  Autor       : Celso de Freitas
+  Refatorado  : Claude
+  Criação     : 06/12/2026
+  Descrição   : Resumo do livro caixa contábil no período (P33b): por empresa e
+                conta (NIVEL CONTA), total da empresa (NIVEL EMPRESA) e total
+                geral (NIVEL GERAL, só com todas as empresas): SALDO_ANTERIOR,
+                ENTRADAS, SAIDAS, ABERTURA (saldo de abertura dentro do
+                período), SALDO_FINAL e QTD_LINHAS. Mesmas linhas do
+                FIN_Livro_Caixa_Listar (fonte única). Conferência com o banco
+                (sugestão aprovada pelo Celso, 06/12/2026), só no nível CONTA:
+                SALDO_SISTEMA (saldo da conta no sistema em @DtAte,
+                BANCO.fn_BANCO_Conta_Saldo), SALDO_EXTRATO e DT_SALDO_EXTRATO
+                (último OFX importado até @DtAte) e DIFERENCA_SISTEMA
+                (SALDO_FINAL - SALDO_SISTEMA; no modo INTEGRADOS a diferença é
+                o que não é integrado, só para conferência interna).
+                Contas aparecem quando têm linha ou abertura até @DtAte (no
+                modo REAL também as contas ativas da empresa).
+                Permissão: @Acao em FIN_LIVRO_CAIXA (VER na tela; EXPORTAR
+                na planilha; ENVIAR na entrega), recusa por THROW 50001.
+  Changelog:
+    v1.0 (06/12/2026) - Criação (P33b1); regras pela FIN.fn_FIN_Livro_Regras (P33b2).
+    v1.1 (06/12/2026) - P33b4: @Acao (VER, EXPORTAR ou ENVIAR) para a API
+                        conferir no banco a permissão da planilha e da entrega
+                        (antes a planilha saía só com VER).
+
+  Homologação (LOCAL):
+    -- EXEC FIN.FIN_Livro_Caixa_Resumo @IdUsuario = 2, @DtDe = '2026-10-01', @DtAte = '2026-10-31';
+*******************************************************************************/
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
+CREATE OR ALTER PROCEDURE [FIN].[FIN_Livro_Caixa_Resumo]
+    @IdUsuario  INT,
+    @IdEmpresa  INT          = NULL,
+    @DtDe       DATE         = NULL,
+    @DtAte      DATE         = NULL,
+    @Modo       VARCHAR(10)  = NULL,
+    @Acao       VARCHAR(20)  = 'VER'
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET XACT_ABORT ON;
+
+    DECLARE @NomeProc          NVARCHAR(128) = N'[FIN].[FIN_Livro_Caixa_Resumo]';
+    DECLARE @EtapaAtual        VARCHAR(100)  = 'Permissão';
+    DECLARE @MaxDias           INT;
+    DECLARE @CaixaContabil     NVARCHAR(60);
+    DECLARE @SoCentroContabil  BIT;
+    DECLARE @IncluiSoContabil  BIT;
+    DECLARE @IdConta           INT = NULL;
+
+    DROP TABLE IF EXISTS #L;
+    DROP TABLE IF EXISTS #C;
+
+    BEGIN TRY
+        SET @Acao = ISNULL(NULLIF(LTRIM(RTRIM(@Acao)), ''), 'VER');
+        IF @Acao NOT IN ('VER', 'EXPORTAR', 'ENVIAR')
+            THROW 50001, N'Ação inválida para o livro caixa contábil.', 1;
+        IF SIS.fn_SIS_Tem_Permissao(@IdUsuario, 'FIN_LIVRO_CAIXA', 'VER') = 0
+            THROW 50001, N'Você não tem permissão para ver o livro caixa contábil.', 1;
+        IF @Acao = 'EXPORTAR' AND SIS.fn_SIS_Tem_Permissao(@IdUsuario, 'FIN_LIVRO_CAIXA', 'EXPORTAR') = 0
+            THROW 50001, N'Você não tem permissão para baixar a planilha do livro caixa contábil.', 1;
+        IF @Acao = 'ENVIAR' AND SIS.fn_SIS_Tem_Permissao(@IdUsuario, 'FIN_LIVRO_CAIXA', 'ENVIAR') = 0
+            THROW 50001, N'Você não tem permissão para registrar ou enviar o livro caixa à contabilidade.', 1;
+
+        SET @EtapaAtual = 'Período';
+        SET @DtAte   = ISNULL(@DtAte, EOMONTH(SYSDATETIME(), -1));
+        SET @DtDe    = ISNULL(@DtDe, DATEFROMPARTS(YEAR(@DtAte), MONTH(@DtAte), 1));
+        SET @MaxDias = ISNULL(SIS.fn_SIS_Parametro_Inteiro('FIN_LIVRO_MAX_DIAS'), 400);
+        IF @DtDe > @DtAte
+            THROW 50001, N'A data inicial é depois da final.', 1;
+        IF DATEDIFF(DAY, @DtDe, @DtAte) + 1 > @MaxDias
+            THROW 50001, N'Período grande demais para o livro caixa: escolha no máximo o número de dias do parâmetro FIN_LIVRO_MAX_DIAS.', 1;
+        IF @IdEmpresa IS NOT NULL AND NOT EXISTS (SELECT 1 FROM CAD.Empresa e WHERE e.ID_EMPRESA = @IdEmpresa)
+            THROW 50001, N'Empresa não encontrada.', 1;
+
+        SELECT @Modo = r.MODO, @CaixaContabil = r.CAIXA_CONTABIL, @SoCentroContabil = r.SO_CENTRO_CONTABIL, @IncluiSoContabil = r.INCLUI_SO_CONTABIL
+        FROM FIN.fn_FIN_Livro_Regras(@Modo) r;
+        IF @Modo NOT IN ('INTEGRADOS', 'REAL')
+            THROW 50001, N'Modo do livro caixa inválido (use INTEGRADOS ou REAL).', 1;
+
+        SET @EtapaAtual = 'Linhas';
+        CREATE TABLE #L
+        (
+            SEQ               INT IDENTITY(1,1) NOT NULL,
+            ID_EMPRESA        INT            NOT NULL,
+            ID_CONTA          INT            NULL,
+            DATA              DATE           NOT NULL,
+            ORIGEM            VARCHAR(15)    NOT NULL,
+            ID_BAIXA          BIGINT         NULL,
+            ID_LANCAMENTO     BIGINT         NULL,
+            ID_PARCELA        BIGINT         NULL,
+            ID_TRANSFERENCIA  BIGINT         NULL,
+            ID_MOVIMENTO      BIGINT         NULL,
+            TIPO_LANCAMENTO   CHAR(1)        NOT NULL,
+            ID_PESSOA         INT            NULL,
+            ID_PLANO_CONTA    INT            NULL,
+            ID_CENTRO_CUSTO   INT            NULL,
+            DOCUMENTO         NVARCHAR(40)   NOT NULL,
+            HISTORICO         NVARCHAR(400)  NOT NULL,
+            VALOR             DECIMAL(18,2)  NOT NULL,
+            ESTORNADO         BIT            NOT NULL,
+            INTEGRACAO        VARCHAR(12)    NOT NULL,
+            ID_CONTA_OUTRA    INT            NULL,
+            ORDEM             TINYINT        NOT NULL,
+            ID_ORDEM          BIGINT         NOT NULL,
+            CONTA_SALDO       BIT            NOT NULL
+        );
+
+        INSERT INTO #L (ID_EMPRESA, ID_CONTA, DATA, ORIGEM, ID_BAIXA, ID_LANCAMENTO, ID_PARCELA, ID_TRANSFERENCIA, ID_MOVIMENTO, TIPO_LANCAMENTO,
+                        ID_PESSOA, ID_PLANO_CONTA, ID_CENTRO_CUSTO, DOCUMENTO, HISTORICO, VALOR, ESTORNADO, INTEGRACAO, ID_CONTA_OUTRA, ORDEM, ID_ORDEM, CONTA_SALDO)
+        SELECT f.ID_EMPRESA, f.ID_CONTA, f.DATA, f.ORIGEM, f.ID_BAIXA, f.ID_LANCAMENTO, f.ID_PARCELA, f.ID_TRANSFERENCIA, f.ID_MOVIMENTO, ISNULL(f.TIPO_LANCAMENTO, ''),
+               f.ID_PESSOA, f.ID_PLANO_CONTA, f.ID_CENTRO_CUSTO, ISNULL(f.DOCUMENTO, N''), ISNULL(f.HISTORICO, N''), ISNULL(f.VALOR, 0), ISNULL(f.ESTORNADO, 0),
+               ISNULL(f.INTEGRACAO, ''), f.ID_CONTA_OUTRA, f.ORDEM, f.ID_ORDEM, f.CONTA_SALDO
+        FROM FIN.fn_FIN_Livro_Linhas(@IdEmpresa, @DtAte, @Modo, @CaixaContabil, @SoCentroContabil, @IncluiSoContabil) f
+        WHERE (@IdConta IS NULL OR f.ID_CONTA = @IdConta)
+        UNION ALL
+        SELECT a.ID_EMPRESA, a.ID_CONTA, a.DATA, 'ABERTURA', NULL, NULL, NULL, NULL, NULL, '', NULL, NULL, NULL, N'', ISNULL(a.HISTORICO, N''),
+               ISNULL(a.VALOR, 0), 0, '', NULL, 0, 0, 1
+        FROM FIN.fn_FIN_Livro_Aberturas(@IdEmpresa, @DtAte, @Modo) a
+        WHERE (@IdConta IS NULL OR a.ID_CONTA = @IdConta);
+
+        SET @EtapaAtual = 'Contas';
+        SELECT l.ID_EMPRESA, l.ID_CONTA,
+               CAST(SUM(CASE WHEN l.CONTA_SALDO = 1 AND l.DATA < @DtDe THEN l.VALOR ELSE 0 END) AS DECIMAL(18,2)) AS SALDO_ANTERIOR,
+               CAST(SUM(CASE WHEN l.CONTA_SALDO = 1 AND l.DATA >= @DtDe AND l.ORIGEM <> 'ABERTURA' AND l.VALOR > 0 THEN l.VALOR ELSE 0 END) AS DECIMAL(18,2)) AS ENTRADAS,
+               CAST(SUM(CASE WHEN l.CONTA_SALDO = 1 AND l.DATA >= @DtDe AND l.ORIGEM <> 'ABERTURA' AND l.VALOR < 0 THEN -l.VALOR ELSE 0 END) AS DECIMAL(18,2)) AS SAIDAS,
+               CAST(SUM(CASE WHEN l.CONTA_SALDO = 1 AND l.DATA >= @DtDe AND l.ORIGEM = 'ABERTURA' THEN l.VALOR ELSE 0 END) AS DECIMAL(18,2)) AS ABERTURA,
+               SUM(CASE WHEN l.DATA >= @DtDe AND l.ORIGEM <> 'ABERTURA' THEN 1 ELSE 0 END) AS QTD_LINHAS
+        INTO #C
+        FROM #L l
+        GROUP BY l.ID_EMPRESA, l.ID_CONTA;
+
+        IF @Modo = 'REAL'
+            INSERT INTO #C (ID_EMPRESA, ID_CONTA, SALDO_ANTERIOR, ENTRADAS, SAIDAS, ABERTURA, QTD_LINHAS)
+            SELECT k.ID_EMPRESA, k.ID_CONTA, 0, 0, 0, 0, 0
+            FROM BANCO.Conta k WITH (NOLOCK)
+            WHERE k.ATIVO = 1 AND (@IdEmpresa IS NULL OR k.ID_EMPRESA = @IdEmpresa)
+              AND NOT EXISTS (SELECT 1 FROM #C c WHERE c.ID_EMPRESA = k.ID_EMPRESA AND c.ID_CONTA = k.ID_CONTA);
+
+        SET @EtapaAtual = 'Consulta';
+        ;WITH g AS
+        (
+            SELECT CAST(CASE WHEN GROUPING(c.ID_EMPRESA) = 1 THEN 'GERAL' WHEN GROUPING(c.ID_CONTA) = 1 THEN 'EMPRESA' ELSE 'CONTA' END AS VARCHAR(10)) AS NIVEL,
+                   c.ID_EMPRESA, c.ID_CONTA,
+                   CAST(SUM(c.SALDO_ANTERIOR) AS DECIMAL(18,2)) AS SALDO_ANTERIOR,
+                   CAST(SUM(c.ENTRADAS) AS DECIMAL(18,2)) AS ENTRADAS,
+                   CAST(SUM(c.SAIDAS) AS DECIMAL(18,2)) AS SAIDAS,
+                   CAST(SUM(c.ABERTURA) AS DECIMAL(18,2)) AS ABERTURA,
+                   SUM(c.QTD_LINHAS) AS QTD_LINHAS
+            FROM #C c
+            GROUP BY GROUPING SETS ((c.ID_EMPRESA, c.ID_CONTA), (c.ID_EMPRESA), ())
+        )
+        SELECT CAST(@Modo AS VARCHAR(10)) AS MODO, g.NIVEL,
+               ISNULL(g.ID_EMPRESA, 0) AS ID_EMPRESA,
+               CAST(CASE WHEN g.NIVEL = 'GERAL' THEN N'Todas as empresas' ELSE ISNULL(NULLIF(e.NOME_FANTASIA, N''), e.RAZAO_SOCIAL) END AS NVARCHAR(120)) AS EMPRESA,
+               ISNULL(g.ID_CONTA, 0) AS ID_CONTA,
+               CAST(CASE WHEN g.NIVEL <> 'CONTA' THEN N''
+                         WHEN g.ID_CONTA IS NULL THEN N'(saldo da empresa)'
+                         ELSE k.DESCRICAO + CASE WHEN k.ID_EMPRESA <> g.ID_EMPRESA THEN N' (' + ISNULL(NULLIF(ek.NOME_FANTASIA, N''), ek.RAZAO_SOCIAL) + N')' ELSE N'' END
+                    END AS NVARCHAR(200)) AS CONTA,
+               CAST(ISNULL(k.TIPO, '') AS VARCHAR(10)) AS TIPO_CONTA,
+               g.SALDO_ANTERIOR, g.ENTRADAS, g.SAIDAS, g.ABERTURA,
+               CAST(g.SALDO_ANTERIOR + g.ENTRADAS - g.SAIDAS + g.ABERTURA AS DECIMAL(18,2)) AS SALDO_FINAL,
+               g.QTD_LINHAS,
+               CAST(s.SALDO AS DECIMAL(18,2)) AS SALDO_SISTEMA,
+               CAST(x.SALDO_FINAL AS DECIMAL(18,2)) AS SALDO_EXTRATO,
+               x.DT_SALDO_FINAL AS DT_SALDO_EXTRATO,
+               CAST(CASE WHEN s.SALDO IS NULL THEN NULL ELSE g.SALDO_ANTERIOR + g.ENTRADAS - g.SAIDAS + g.ABERTURA - s.SALDO END AS DECIMAL(18,2)) AS DIFERENCA_SISTEMA,
+               CAST(@DtDe AS DATE) AS DT_DE, CAST(@DtAte AS DATE) AS DT_ATE
+        FROM g
+        LEFT JOIN CAD.Empresa e  WITH (NOLOCK) ON e.ID_EMPRESA = g.ID_EMPRESA
+        LEFT JOIN BANCO.Conta k  WITH (NOLOCK) ON g.NIVEL = 'CONTA' AND k.ID_CONTA = g.ID_CONTA
+        LEFT JOIN CAD.Empresa ek WITH (NOLOCK) ON ek.ID_EMPRESA = k.ID_EMPRESA
+        OUTER APPLY (SELECT TOP 1 bs.SALDO FROM BANCO.fn_BANCO_Conta_Saldo(k.ID_CONTA, @DtAte) bs WHERE k.ID_CONTA IS NOT NULL AND bs.TEM_SALDO = 1) s
+        OUTER APPLY (SELECT TOP 1 a.SALDO_FINAL, a.DT_SALDO_FINAL
+                     FROM BANCO.Extrato_Arquivo a WITH (NOLOCK)
+                     WHERE k.ID_CONTA IS NOT NULL AND a.ID_CONTA = k.ID_CONTA AND a.DT_SALDO_FINAL IS NOT NULL AND a.DT_SALDO_FINAL <= @DtAte
+                     ORDER BY a.DT_SALDO_FINAL DESC, a.ID_EXTRATO_ARQUIVO DESC) x
+        WHERE g.NIVEL <> 'GERAL' OR @IdEmpresa IS NULL
+        ORDER BY CASE WHEN g.NIVEL = 'GERAL' THEN 1 ELSE 0 END, EMPRESA, g.ID_EMPRESA,
+                 CASE g.NIVEL WHEN 'CONTA' THEN 0 ELSE 1 END, CONTA;
+
+        DROP TABLE IF EXISTS #L;
+        DROP TABLE IF EXISTS #C;
+    END TRY
+    BEGIN CATCH
+        IF XACT_STATE() <> -1
+        BEGIN
+            DROP TABLE IF EXISTS #L;
+            DROP TABLE IF EXISTS #C;
+        END;
+        IF ERROR_NUMBER() = 50001 THROW;
+
+        IF XACT_STATE() <> -1
+            INSERT INTO SIS.Log_Erro (ROTINA, ETAPA, NUMERO_ERRO, MENSAGEM, LINHA, DT_ERRO)
+            VALUES (@NomeProc, @EtapaAtual, ERROR_NUMBER(), ERROR_MESSAGE(), ERROR_LINE(), SYSDATETIME());
+
+        THROW 50001, N'Não foi possível montar o resumo do livro caixa. O erro foi registrado para análise.', 1;
+    END CATCH;
+END;
+GO
+GO
+
+-- -----------------------------------------------------------------------------
+-- Arquivo: sql/objetos/FIN/FIN.FIN_Livro_Entrega_Gravar.sql
+-- -----------------------------------------------------------------------------
+/*******************************************************************************
+  Objeto      : [FIN].[FIN_Livro_Entrega_Gravar]
+  Autor       : Celso de Freitas
+  Refatorado  : Claude
+  Criação     : 06/12/2026
+  Descrição   : Registra a entrega do livro caixa contábil à contabilidade
+                (P33b2, pedido da Renata): empresa (vazio = todas), período,
+                forma (EMAIL = enviado pelo sistema, com @IdEmail da fila;
+                MANUAL = entregue por fora: pendrive, e-mail próprio, papel),
+                destinatário e/ou e-mail(s) separados por ";", data e hora
+                (MANUAL pode informar quando entregou; nunca no futuro),
+                observação e o arquivo entregue (@IdAnexo, SIS.Anexo ativo).
+                Grava as regras do momento (modo, Caixa contábil, centro e
+                "só contábil") e a assinatura/totais da FIN.fn_FIN_Livro_Assinatura,
+                para saber depois se a entrega ficou desatualizada.
+                Entregar de novo o mesmo período é permitido (fica o
+                histórico; a lista mostra todas).
+                Permissão: ENVIAR em FIN_LIVRO_CAIXA. Devolve 1 linha:
+                SUCESSO, MENSAGEM, ID, QTD_LINHAS, SALDO_FINAL.
+                P33b3: @Arquivos = planilha(s) que a API acabou de gravar na
+                pasta dos anexos (JSON [{"nomeOriginal","nomeArquivo","pasta",
+                "caminho","tamanho","hash"}], hash SHA-256 em hexadecimal):
+                viram anexos do tipo LIVRO_CAIXA da entrega (o primeiro fica
+                em ID_ANEXO). Forma EMAIL: o e-mail com os anexos vai para o
+                grupo FIN_LIVRO_ENTREGA_GRUPO (CONTABILIDADE) mais os e-mails
+                de @EmailDestino; sem arquivo ou sem destinatário, recusa.
+                Entrega, anexos e e-mail na fila: tudo ou nada (se recusar ou
+                falhar, a API apaga os arquivos).
+  Changelog:
+    v1.0 (06/12/2026) - Criação (P33b2).
+    v1.1 (06/12/2026) - P33b3: @Arquivos (anexos LIVRO_CAIXA da entrega) e
+                        envio pelo sistema (forma EMAIL: grupo da contabilidade
+                        + e-mails informados, com a planilha anexada), numa
+                        transação só (regra 17: dentro de outra, SAVE TRANSACTION).
+
+  Homologação (LOCAL):
+    -- EXEC FIN.FIN_Livro_Entrega_Gravar @IdUsuario = 2, @IdEmpresa = 29, @DtDe = '2026-10-01', @DtAte = '2026-10-31',
+    --      @Forma = 'MANUAL', @Destinatario = N'Escritório do contador';
+*******************************************************************************/
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
+CREATE OR ALTER PROCEDURE [FIN].[FIN_Livro_Entrega_Gravar]
+    @IdUsuario      INT,
+    @IdEmpresa      INT            = NULL,
+    @DtDe           DATE           = NULL,
+    @DtAte          DATE           = NULL,
+    @Forma          VARCHAR(10)    = 'MANUAL',
+    @Destinatario   NVARCHAR(200)  = N'',
+    @EmailDestino   NVARCHAR(400)  = N'',
+    @Observacao     NVARCHAR(400)  = N'',
+    @IdAnexo        BIGINT         = NULL,
+    @IdEmail        BIGINT         = NULL,
+    @DtHoraEntrega  DATETIME2(0)   = NULL,
+    @Arquivos       NVARCHAR(MAX)  = NULL
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET XACT_ABORT ON;
+
+    DECLARE @NomeProc   NVARCHAR(128) = N'[FIN].[FIN_Livro_Entrega_Gravar]';
+    DECLARE @EtapaAtual VARCHAR(100)  = 'Validação';
+    DECLARE @Usuario    NVARCHAR(100) = ISNULL(SIS.fn_SIS_Usuario_Login(@IdUsuario), N'sistema');
+    DECLARE @Recusa     NVARCHAR(400) = N'';
+    DECLARE @MaxDias INT, @Modo VARCHAR(10), @Caixa NVARCHAR(60), @SoCentro BIT, @InclSo BIT;
+    DECLARE @Assinatura VARBINARY(32), @Qtd INT, @Ent DECIMAL(18,2), @Sai DECIMAL(18,2), @Saldo DECIMAL(18,2), @Id INT;
+    DECLARE @TranCountEntrada INT = @@TRANCOUNT, @QtdArq INT = 0, @IdTipoAnexo INT, @PrimeiroAnexo BIGINT;
+    DECLARE @Grupo VARCHAR(30), @Para NVARCHAR(MAX) = N'', @Sistema NVARCHAR(100), @NomeEmpresa NVARCHAR(120), @Periodo NVARCHAR(40);
+    DECLARE @Assunto NVARCHAR(400), @Texto NVARCHAR(MAX), @Corpo NVARCHAR(MAX), @AnexosEmail NVARCHAR(MAX), @IdEmailNovo BIGINT, @Chave NVARCHAR(200);
+
+    BEGIN TRY
+        SET @Forma        = UPPER(LTRIM(RTRIM(ISNULL(@Forma, ''))));
+        SET @Destinatario = LTRIM(RTRIM(ISNULL(@Destinatario, N'')));
+        SET @EmailDestino = REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(@EmailDestino, N''))), N',', N';'), N' ', N'');
+        SET @Observacao   = LTRIM(RTRIM(ISNULL(@Observacao, N'')));
+        SET @DtAte        = ISNULL(@DtAte, EOMONTH(SYSDATETIME(), -1));
+        SET @DtDe         = ISNULL(@DtDe, DATEFROMPARTS(YEAR(@DtAte), MONTH(@DtAte), 1));
+        SET @DtHoraEntrega = CASE WHEN @Forma = 'EMAIL' OR @DtHoraEntrega IS NULL THEN CAST(SYSDATETIME() AS DATETIME2(0)) ELSE @DtHoraEntrega END;
+        SET @MaxDias      = ISNULL(SIS.fn_SIS_Parametro_Inteiro('FIN_LIVRO_MAX_DIAS'), 400);
+        SELECT @Modo = r.MODO, @Caixa = r.CAIXA_CONTABIL, @SoCentro = r.SO_CENTRO_CONTABIL, @InclSo = r.INCLUI_SO_CONTABIL FROM FIN.fn_FIN_Livro_Regras(NULL) r;
+        SET @IdTipoAnexo = (SELECT t.ID_ANEXO_TIPO FROM SIS.Anexo_Tipo t WHERE t.CODIGO = 'LIVRO_CAIXA');
+
+        DROP TABLE IF EXISTS #Arq;
+        CREATE TABLE #Arq (ORDEM INT IDENTITY(1,1), NOME_ORIGINAL NVARCHAR(260), NOME_ARQUIVO VARCHAR(100), PASTA VARCHAR(50), CAMINHO NVARCHAR(400),
+                           TAMANHO BIGINT, HASH VARBINARY(32));
+        IF ISJSON(@Arquivos) = 1
+            INSERT INTO #Arq (NOME_ORIGINAL, NOME_ARQUIVO, PASTA, CAMINHO, TAMANHO, HASH)
+            SELECT LEFT(LTRIM(RTRIM(ISNULL(j.nomeOriginal, N''))), 260), LEFT(LTRIM(RTRIM(ISNULL(j.nomeArquivo, ''))), 100), LEFT(ISNULL(j.pasta, ''), 50),
+                   LEFT(ISNULL(j.caminho, N''), 400), ISNULL(j.tamanho, 0), TRY_CONVERT(VARBINARY(32), j.hash, 2)
+            FROM OPENJSON(@Arquivos) WITH (nomeOriginal NVARCHAR(260), nomeArquivo VARCHAR(100), pasta VARCHAR(50), caminho NVARCHAR(400),
+                                          tamanho BIGINT, hash VARCHAR(64)) j;
+        SET @QtdArq = (SELECT COUNT(*) FROM #Arq);
+
+        IF @Forma = 'EMAIL'
+        BEGIN
+            SET @Grupo = CONVERT(VARCHAR(30), LTRIM(RTRIM(ISNULL(SIS.fn_SIS_Parametro('FIN_LIVRO_ENTREGA_GRUPO'), N''))));
+            SET @Para  = CASE WHEN @Grupo = '' THEN N'' ELSE ISNULL(SIS.fn_SIS_Emails_Do_Grupo(@Grupo), N'') END;
+            SET @Para  = CASE WHEN @Para = N'' THEN @EmailDestino WHEN @EmailDestino = N'' THEN @Para ELSE @Para + N';' + @EmailDestino END;
+        END;
+
+        IF SIS.fn_SIS_Tem_Permissao(@IdUsuario, 'FIN_LIVRO_CAIXA', 'ENVIAR') = 0
+            SET @Recusa = N'Você não tem permissão para registrar a entrega do livro caixa.';
+        ELSE IF @DtDe > @DtAte
+            SET @Recusa = N'A data inicial é depois da final.';
+        ELSE IF DATEDIFF(DAY, @DtDe, @DtAte) + 1 > @MaxDias
+            SET @Recusa = N'Período grande demais para o livro caixa: escolha no máximo o número de dias do parâmetro FIN_LIVRO_MAX_DIAS.';
+        ELSE IF @IdEmpresa IS NOT NULL AND NOT EXISTS (SELECT 1 FROM CAD.Empresa e WHERE e.ID_EMPRESA = @IdEmpresa)
+            SET @Recusa = N'Empresa não encontrada.';
+        ELSE IF @Modo NOT IN ('INTEGRADOS', 'REAL')
+            SET @Recusa = N'O parâmetro FIN_LIVRO_MODO está com um valor inválido (use INTEGRADOS ou REAL).';
+        ELSE IF @Forma NOT IN ('EMAIL', 'MANUAL')
+            SET @Recusa = N'Forma de entrega inválida (EMAIL ou MANUAL).';
+        ELSE IF @Forma = 'EMAIL' AND @Para = N''
+            SET @Recusa = N'Sem destinatário: cadastre o e-mail do contador no grupo ' + ISNULL(NULLIF(CONVERT(NVARCHAR(30), @Grupo), N''), N'da contabilidade')
+                        + N' (Sistema › E-mails › Grupos de e-mail) ou informe o e-mail.';
+        ELSE IF @Forma = 'MANUAL' AND @Destinatario = N'' AND @EmailDestino = N''
+            SET @Recusa = N'Informe quem recebeu (nome ou e-mail).';
+        ELSE IF EXISTS (SELECT 1 FROM STRING_SPLIT(@EmailDestino, N';') s WHERE s.value <> N'' AND SIS.fn_SIS_Email_Valido(s.value) = 0)
+            SET @Recusa = N'E-mail inválido: ' + LEFT((SELECT TOP 1 s.value FROM STRING_SPLIT(@EmailDestino, N';') s
+                                                      WHERE s.value <> N'' AND SIS.fn_SIS_Email_Valido(s.value) = 0), 200) + N'.';
+        ELSE IF @Forma = 'EMAIL' AND @QtdArq = 0 AND @IdAnexo IS NULL
+            SET @Recusa = N'Para enviar por e-mail, a planilha do livro precisa ir junto.';
+        ELSE IF @DtHoraEntrega > DATEADD(MINUTE, 5, SYSDATETIME())
+            SET @Recusa = N'A data e hora da entrega não pode ser no futuro.';
+        ELSE IF @IdAnexo IS NOT NULL AND NOT EXISTS (SELECT 1 FROM SIS.Anexo a WHERE a.ID_ANEXO = @IdAnexo AND a.SITUACAO = 'ATIVO')
+            SET @Recusa = N'Arquivo da entrega não encontrado.';
+        ELSE IF @QtdArq > 0 AND @IdTipoAnexo IS NULL
+            SET @Recusa = N'O tipo de anexo LIVRO_CAIXA não está cadastrado: rode a atualização do sistema.';
+        ELSE IF EXISTS (SELECT 1 FROM #Arq a WHERE a.NOME_ORIGINAL = N'' OR a.NOME_ARQUIVO NOT LIKE '%_.xlsx' OR a.NOME_ARQUIVO LIKE '%[^a-zA-Z0-9.-]%'
+                                                  OR a.TAMANHO <= 0 OR a.HASH IS NULL OR DATALENGTH(a.HASH) <> 32 OR a.CAMINHO = N'')
+            SET @Recusa = N'Arquivo da planilha inválido.';
+
+        IF @Recusa <> N''
+        BEGIN
+            DROP TABLE IF EXISTS #Arq;
+            SELECT CAST(0 AS BIT) AS SUCESSO, CAST(@Recusa AS NVARCHAR(400)) AS MENSAGEM, CAST(NULL AS INT) AS ID, 0 AS QTD_LINHAS, CAST(0 AS DECIMAL(18,2)) AS SALDO_FINAL;
+            RETURN;
+        END;
+
+        SET @EtapaAtual = 'Assinatura';
+        SELECT @Assinatura = a.ASSINATURA, @Qtd = a.QTD_LINHAS, @Ent = a.ENTRADAS, @Sai = a.SAIDAS, @Saldo = a.SALDO_FINAL
+        FROM FIN.fn_FIN_Livro_Assinatura(@IdEmpresa, @DtDe, @DtAte, @Modo, @Caixa, @SoCentro, @InclSo) a;
+
+        SET @EtapaAtual = 'Gravação';
+        EXEC SIS.SIS_Contexto_Gravar @IdUsuario = @IdUsuario;
+        IF @Forma = 'EMAIL' SET @EmailDestino = LEFT(@Para, 400);
+        IF @TranCountEntrada = 0 BEGIN TRANSACTION; ELSE SAVE TRANSACTION LivroEntregaGravar;
+        INSERT INTO FIN.Livro_Entrega (ID_EMPRESA, DT_DE, DT_ATE, MODO, CAIXA_CONTABIL, SO_CENTRO_CONTABIL, INCLUI_SO_CONTABIL, ASSINATURA, QTD_LINHAS,
+                                       ENTRADAS, SAIDAS, SALDO_FINAL, FORMA, DESTINATARIO, EMAIL_DESTINO, DT_HORA_ENTREGA, ENVIADO_POR, ID_ANEXO, ID_EMAIL,
+                                       OBSERVACAO, USUARIO_CRIACAO)
+        VALUES (@IdEmpresa, @DtDe, @DtAte, @Modo, ISNULL(@Caixa, N''), ISNULL(@SoCentro, 1), ISNULL(@InclSo, 1), @Assinatura, ISNULL(@Qtd, 0),
+                ISNULL(@Ent, 0), ISNULL(@Sai, 0), ISNULL(@Saldo, 0), @Forma, @Destinatario, @EmailDestino, @DtHoraEntrega, @Usuario, @IdAnexo, @IdEmail,
+                @Observacao, @Usuario);
+        SET @Id = SCOPE_IDENTITY();
+
+        IF @QtdArq > 0
+        BEGIN
+            SET @EtapaAtual = 'Anexos';
+            INSERT INTO SIS.Anexo (TABELA_REFERENCIA, ID_REFERENCIA, ID_ANEXO_TIPO, NOME_ORIGINAL, NOME_ARQUIVO, PASTA_RELATIVA, EXTENSAO, TAMANHO_BYTES,
+                                   HASH_SHA256, DESCRICAO, USUARIO_CRIACAO)
+            SELECT N'FIN.Livro_Entrega', @Id, @IdTipoAnexo, a.NOME_ORIGINAL, a.NOME_ARQUIVO, a.PASTA, 'xlsx', a.TAMANHO, a.HASH,
+                   N'Livro caixa contábil entregue à contabilidade', @Usuario
+            FROM #Arq a ORDER BY a.ORDEM;
+
+            SET @PrimeiroAnexo = (SELECT TOP 1 x.ID_ANEXO FROM SIS.Anexo x INNER JOIN #Arq a ON a.NOME_ARQUIVO = x.NOME_ARQUIVO ORDER BY a.ORDEM);
+            UPDATE FIN.Livro_Entrega SET ID_ANEXO = @PrimeiroAnexo WHERE ID_LIVRO_ENTREGA = @Id AND ID_ANEXO IS NULL;
+        END;
+
+        IF @Forma = 'EMAIL'
+        BEGIN
+            SET @EtapaAtual = 'E-mail';
+            SET @Sistema     = ISNULL(NULLIF(LTRIM(RTRIM(SIS.fn_SIS_Parametro('SISTEMA_NOME'))), N''), N'SisCMJ');
+            SET @NomeEmpresa = CASE WHEN @IdEmpresa IS NULL THEN N'todas as empresas'
+                                    ELSE (SELECT ISNULL(NULLIF(e.NOME_FANTASIA, N''), e.RAZAO_SOCIAL) FROM CAD.Empresa e WHERE e.ID_EMPRESA = @IdEmpresa) END;
+            SET @Periodo     = CONVERT(NVARCHAR(10), @DtDe, 103) + N' a ' + CONVERT(NVARCHAR(10), @DtAte, 103);
+            SET @Texto = N'<p>Segue em anexo o <b>livro caixa contábil</b> de <b>' + SIS.fn_SIS_Texto_HTML(ISNULL(@NomeEmpresa, N'')) + N'</b>, período de '
+                       + @Periodo + N'.</p>'
+                       + N'<table cellpadding="6" cellspacing="0" border="1" style="border-collapse:collapse">'
+                       + N'<tr><td>Lançamentos</td><td align="right">' + CAST(ISNULL(@Qtd, 0) AS NVARCHAR(10)) + N'</td></tr>'
+                       + N'<tr><td>Entradas</td><td align="right">' + FORMAT(ISNULL(@Ent, 0), 'N2', 'pt-BR') + N'</td></tr>'
+                       + N'<tr><td>Saídas</td><td align="right">' + FORMAT(ISNULL(@Sai, 0), 'N2', 'pt-BR') + N'</td></tr>'
+                       + N'<tr><td>Saldo final</td><td align="right"><b>' + FORMAT(ISNULL(@Saldo, 0), 'N2', 'pt-BR') + N'</b></td></tr></table>'
+                       + CASE WHEN @Observacao <> N'' THEN N'<p>' + SIS.fn_SIS_Texto_HTML(@Observacao) + N'</p>' ELSE N'' END
+                       + N'<p>Arquivo(s): ' + ISNULL((SELECT STRING_AGG(CAST(SIS.fn_SIS_Texto_HTML(a.NOME_ORIGINAL) AS NVARCHAR(MAX)), N', ') WITHIN GROUP (ORDER BY a.ORDEM) FROM #Arq a), N'')
+                       + N'.</p><p>Qualquer dúvida, é só responder este e-mail.</p>';
+            SET @Corpo   = SIS.fn_SIS_Email_HTML(N'Livro caixa contábil - ' + @Periodo, 'INFO', @Texto, @NomeProc, '', 1);
+            SET @Assunto = LEFT(@Sistema + N' - Livro caixa contábil - ' + ISNULL(@NomeEmpresa, N'') + N' - ' + @Periodo, 400);
+            SET @AnexosEmail = (SELECT a.CAMINHO AS caminho, a.NOME_ORIGINAL AS nome, '' AS cid FROM #Arq a ORDER BY a.ORDEM FOR JSON PATH);
+            SET @Chave = N'LIVRO_ENTREGA_' + CAST(@Id AS NVARCHAR(20));
+            EXEC SIS.SIS_Email_Enfileirar @Para = @Para, @Assunto = @Assunto, @CorpoHTML = @Corpo, @Tipo = 'LIVRO_CAIXA',
+                 @Origem = @NomeProc, @ChaveOrigem = @Chave, @Anexos = @AnexosEmail, @IdEmail = @IdEmailNovo OUTPUT;
+            IF @IdEmailNovo IS NULL
+                THROW 50002, N'Nenhum e-mail válido para enviar o livro caixa.', 1;
+            UPDATE FIN.Livro_Entrega SET ID_EMAIL = @IdEmailNovo WHERE ID_LIVRO_ENTREGA = @Id;
+        END;
+
+        IF @TranCountEntrada = 0 COMMIT TRANSACTION;
+        DROP TABLE IF EXISTS #Arq;
+
+        SELECT CAST(1 AS BIT) AS SUCESSO,
+               CAST(CASE WHEN @Forma = 'EMAIL' THEN N'Livro enviado por e-mail (fila do sistema): ' ELSE N'Entrega registrada: ' END
+                    + CAST(ISNULL(@Qtd, 0) AS NVARCHAR(10)) + N' linha(s), saldo final ' + FORMAT(ISNULL(@Saldo, 0), 'N2', 'pt-BR') + N'.' AS NVARCHAR(400)) AS MENSAGEM,
+               @Id AS ID, ISNULL(@Qtd, 0) AS QTD_LINHAS, ISNULL(@Saldo, 0) AS SALDO_FINAL;
+    END TRY
+    BEGIN CATCH
+        IF XACT_STATE() = -1 OR (@TranCountEntrada = 0 AND @@TRANCOUNT > 0)
+            ROLLBACK TRANSACTION;
+        ELSE IF XACT_STATE() = 1 AND @TranCountEntrada > 0
+            ROLLBACK TRANSACTION LivroEntregaGravar;
+        IF XACT_STATE() <> -1
+            DROP TABLE IF EXISTS #Arq;
+        IF XACT_STATE() <> -1
+            INSERT INTO SIS.Log_Erro (ROTINA, ETAPA, NUMERO_ERRO, MENSAGEM, LINHA, DT_ERRO)
+            VALUES (@NomeProc, @EtapaAtual, ERROR_NUMBER(), ERROR_MESSAGE(), ERROR_LINE(), SYSDATETIME());
+        SELECT CAST(0 AS BIT) AS SUCESSO, CAST(N'Não foi possível registrar a entrega. O erro foi registrado para análise.' AS NVARCHAR(400)) AS MENSAGEM,
+               CAST(NULL AS INT) AS ID, 0 AS QTD_LINHAS, CAST(0 AS DECIMAL(18,2)) AS SALDO_FINAL;
+    END CATCH;
+END;
+GO
+GO
+
+-- -----------------------------------------------------------------------------
+-- Arquivo: sql/objetos/FIN/FIN.FIN_Livro_Entrega_Cancelar.sql
+-- -----------------------------------------------------------------------------
+/*******************************************************************************
+  Objeto      : [FIN].[FIN_Livro_Entrega_Cancelar]
+  Autor       : Celso de Freitas
+  Refatorado  : Claude
+  Criação     : 06/12/2026
+  Descrição   : Cancela um registro de entrega do livro caixa feito por engano
+                (P33b2): situação CANCELADA, com motivo obrigatório, quem e
+                quando. Nada é apagado; o e-mail já enviado não volta.
+                Permissão: CANCELAR em FIN_LIVRO_CAIXA. Devolve SUCESSO, MENSAGEM.
+  Changelog:
+    v1.0 (06/12/2026) - Criação (P33b2).
+*******************************************************************************/
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
+CREATE OR ALTER PROCEDURE [FIN].[FIN_Livro_Entrega_Cancelar]
+    @IdUsuario  INT,
+    @IdEntrega  INT,
+    @Motivo     NVARCHAR(400) = N''
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET XACT_ABORT ON;
+
+    DECLARE @NomeProc   NVARCHAR(128) = N'[FIN].[FIN_Livro_Entrega_Cancelar]';
+    DECLARE @EtapaAtual VARCHAR(100)  = 'Validação';
+    DECLARE @Usuario    NVARCHAR(100) = ISNULL(SIS.fn_SIS_Usuario_Login(@IdUsuario), N'sistema');
+    DECLARE @Recusa     NVARCHAR(400) = N'';
+    DECLARE @Situacao   VARCHAR(10), @Linhas INT;
+
+    BEGIN TRY
+        SET @Motivo = LTRIM(RTRIM(ISNULL(@Motivo, N'')));
+        SELECT @Situacao = e.SITUACAO FROM FIN.Livro_Entrega e WHERE e.ID_LIVRO_ENTREGA = @IdEntrega;
+
+        IF SIS.fn_SIS_Tem_Permissao(@IdUsuario, 'FIN_LIVRO_CAIXA', 'CANCELAR') = 0
+            SET @Recusa = N'Você não tem permissão para cancelar registros de entrega do livro caixa.';
+        ELSE IF @Situacao IS NULL
+            SET @Recusa = N'Entrega não encontrada.';
+        ELSE IF @Situacao = 'CANCELADA'
+            SET @Recusa = N'Esta entrega já está cancelada.';
+        ELSE IF @Motivo = N''
+            SET @Recusa = N'Informe o motivo do cancelamento.';
+
+        IF @Recusa <> N''
+        BEGIN
+            SELECT CAST(0 AS BIT) AS SUCESSO, CAST(@Recusa AS NVARCHAR(400)) AS MENSAGEM;
+            RETURN;
+        END;
+
+        SET @EtapaAtual = 'Gravação';
+        EXEC SIS.SIS_Contexto_Gravar @IdUsuario = @IdUsuario;
+        UPDATE FIN.Livro_Entrega
+           SET SITUACAO = 'CANCELADA', DT_CANCELAMENTO = SYSDATETIME(), USUARIO_CANCELAMENTO = @Usuario, MOTIVO_CANCELAMENTO = @Motivo,
+               DT_ALTERACAO = SYSDATETIME(), USUARIO_ALTERACAO = @Usuario
+        WHERE ID_LIVRO_ENTREGA = @IdEntrega AND SITUACAO = 'ENTREGUE';
+        SET @Linhas = @@ROWCOUNT;
+
+        SELECT CAST(CASE WHEN @Linhas = 1 THEN 1 ELSE 0 END AS BIT) AS SUCESSO,
+               CAST(CASE WHEN @Linhas = 1 THEN N'Registro de entrega cancelado.' ELSE N'Esta entrega já está cancelada.' END AS NVARCHAR(400)) AS MENSAGEM;
+    END TRY
+    BEGIN CATCH
+        IF XACT_STATE() <> -1
+            INSERT INTO SIS.Log_Erro (ROTINA, ETAPA, NUMERO_ERRO, MENSAGEM, LINHA, DT_ERRO)
+            VALUES (@NomeProc, @EtapaAtual, ERROR_NUMBER(), ERROR_MESSAGE(), ERROR_LINE(), SYSDATETIME());
+        SELECT CAST(0 AS BIT) AS SUCESSO, CAST(N'Não foi possível cancelar a entrega. O erro foi registrado para análise.' AS NVARCHAR(400)) AS MENSAGEM;
+    END CATCH;
+END;
+GO
+GO
+
+-- -----------------------------------------------------------------------------
+-- Arquivo: sql/objetos/FIN/FIN.FIN_Livro_Entrega_Listar.sql
+-- -----------------------------------------------------------------------------
+/*******************************************************************************
+  Objeto      : [FIN].[FIN_Livro_Entrega_Listar]
+  Autor       : Celso de Freitas
+  Refatorado  : Claude
+  Criação     : 06/12/2026
+  Descrição   : Entregas do livro caixa contábil (P33b2), da mais nova para a
+                mais antiga, dos últimos @Meses meses (padrão 24), de uma
+                empresa (as de "todas" também aparecem) ou de todas: período,
+                modo, totais, forma, destinatário, e-mail, quando e quem,
+                arquivo, situação do e-mail na fila, cancelamento, e
+                DESATUALIZADA (entrega ativa cuja assinatura refeita hoje, com
+                as mesmas regras gravadas, não bate: algo mudou depois de
+                entregue) com QTD_LINHAS_ATUAL e SALDO_FINAL_ATUAL.
+                Permissão: VER em FIN_LIVRO_CAIXA (recusa por THROW 50001).
+  Changelog:
+    v1.0 (06/12/2026) - Criação (P33b2).
+*******************************************************************************/
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
+CREATE OR ALTER PROCEDURE [FIN].[FIN_Livro_Entrega_Listar]
+    @IdUsuario  INT,
+    @IdEmpresa  INT = NULL,
+    @Meses      INT = 24
+AS
+BEGIN
+    SET NOCOUNT ON;
+    DECLARE @NomeProc NVARCHAR(128) = N'[FIN].[FIN_Livro_Entrega_Listar]';
+
+    BEGIN TRY
+        IF SIS.fn_SIS_Tem_Permissao(@IdUsuario, 'FIN_LIVRO_CAIXA', 'VER') = 0
+            THROW 50001, N'Você não tem permissão para ver as entregas do livro caixa.', 1;
+        SET @Meses = CASE WHEN ISNULL(@Meses, 24) BETWEEN 1 AND 600 THEN @Meses ELSE 24 END;
+
+        SELECT e.ID_LIVRO_ENTREGA, ISNULL(e.ID_EMPRESA, 0) AS ID_EMPRESA,
+               CAST(CASE WHEN e.ID_EMPRESA IS NULL THEN N'Todas as empresas' ELSE ISNULL(NULLIF(em.NOME_FANTASIA, N''), em.RAZAO_SOCIAL) END AS NVARCHAR(120)) AS EMPRESA,
+               e.DT_DE, e.DT_ATE, e.MODO, e.QTD_LINHAS, e.ENTRADAS, e.SAIDAS, e.SALDO_FINAL,
+               e.FORMA, e.DESTINATARIO, e.EMAIL_DESTINO, e.DT_HORA_ENTREGA, e.ENVIADO_POR,
+               ISNULL(e.ID_ANEXO, 0) AS ID_ANEXO, CAST(ISNULL(an.NOME_ORIGINAL, N'') AS NVARCHAR(260)) AS NOME_ARQUIVO,
+               ISNULL(e.ID_EMAIL, 0) AS ID_EMAIL, CAST(ISNULL(f.STATUS, '') AS VARCHAR(12)) AS SITUACAO_EMAIL,
+               e.OBSERVACAO, e.SITUACAO, ISNULL(e.MOTIVO_CANCELAMENTO, N'') AS MOTIVO_CANCELAMENTO, e.DT_CANCELAMENTO,
+               ISNULL(e.USUARIO_CANCELAMENTO, N'') AS USUARIO_CANCELAMENTO,
+               CAST(CASE WHEN e.SITUACAO = 'ENTREGUE' AND a.ASSINATURA <> e.ASSINATURA THEN 1 ELSE 0 END AS BIT) AS DESATUALIZADA,
+               CASE WHEN e.SITUACAO = 'ENTREGUE' THEN a.QTD_LINHAS END AS QTD_LINHAS_ATUAL,
+               CASE WHEN e.SITUACAO = 'ENTREGUE' THEN a.SALDO_FINAL END AS SALDO_FINAL_ATUAL,
+               e.DT_AVISO_DESATUALIZADA
+        FROM FIN.Livro_Entrega e WITH (NOLOCK)
+        LEFT JOIN CAD.Empresa em  WITH (NOLOCK) ON em.ID_EMPRESA = e.ID_EMPRESA
+        LEFT JOIN SIS.Anexo an    WITH (NOLOCK) ON an.ID_ANEXO = e.ID_ANEXO
+        LEFT JOIN SIS.Email_Fila f WITH (NOLOCK) ON f.ID_EMAIL = e.ID_EMAIL
+        OUTER APPLY (SELECT s.ASSINATURA, s.QTD_LINHAS, s.SALDO_FINAL
+                     FROM FIN.fn_FIN_Livro_Assinatura(e.ID_EMPRESA, e.DT_DE, e.DT_ATE, e.MODO, e.CAIXA_CONTABIL, e.SO_CENTRO_CONTABIL, e.INCLUI_SO_CONTABIL) s
+                     WHERE e.SITUACAO = 'ENTREGUE') a
+        WHERE e.DT_HORA_ENTREGA >= DATEADD(MONTH, -@Meses, SYSDATETIME())
+          AND (@IdEmpresa IS NULL OR e.ID_EMPRESA = @IdEmpresa OR e.ID_EMPRESA IS NULL)
+        ORDER BY e.DT_ATE DESC, e.DT_HORA_ENTREGA DESC, e.ID_LIVRO_ENTREGA DESC;
+    END TRY
+    BEGIN CATCH
+        IF ERROR_NUMBER() = 50001 THROW;
+        INSERT INTO SIS.Log_Erro (ROTINA, ETAPA, NUMERO_ERRO, MENSAGEM, LINHA, DT_ERRO)
+        VALUES (@NomeProc, 'Consulta', ERROR_NUMBER(), ERROR_MESSAGE(), ERROR_LINE(), SYSDATETIME());
+        THROW 50001, N'Não foi possível carregar as entregas do livro caixa. O erro foi registrado para análise.', 1;
+    END CATCH;
+END;
+GO
+GO
+
+-- -----------------------------------------------------------------------------
+-- Arquivo: sql/objetos/FIN/FIN.FIN_Livro_Entrega_Conferir_Processar.sql
+-- -----------------------------------------------------------------------------
+/*******************************************************************************
+  Objeto      : [FIN].[FIN_Livro_Entrega_Conferir_Processar]
+  Autor       : Celso de Freitas
+  Refatorado  : Claude
+  Criação     : 06/12/2026
+  Descrição   : Rotina agendada LIVRO_ENTREGA_CONFERIR (todo dia; P33b2,
+                sugestão aprovada pelo Celso em 06/12/2026): refaz a assinatura
+                das entregas ativas do livro caixa dos últimos
+                FIN_LIVRO_CONFERIR_MESES meses (com as regras gravadas em cada
+                uma) que ainda não foram avisadas; as que mudaram depois de
+                entregues vão num e-mail de ALERTA para o grupo
+                FIN_LIVRO_AVISO_GRUPO (fábrica SISTEMA_AVISO: administradora e
+                administrador geral, regra do Celso de 05/12/2026), com o que
+                mudou (linhas e saldo final). Cada entrega é avisada uma vez
+                (DT_AVISO_DESATUALIZADA); em modo teste (@bRunLocal = 1)
+                avisa mas não marca (regra 36). Sem nada mudado, não manda nada.
+  Changelog:
+    v1.0 (06/12/2026) - Criação (P33b2).
+
+  Homologação (LOCAL):
+    -- EXEC FIN.FIN_Livro_Entrega_Conferir_Processar @bRunLocal = 1;
+*******************************************************************************/
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
+CREATE OR ALTER PROCEDURE [FIN].[FIN_Livro_Entrega_Conferir_Processar]
+    @bRunLocal  BIT  = NULL,
+    @Hoje       DATE = NULL
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET @bRunLocal = ISNULL(@bRunLocal, CASE WHEN DB_NAME() LIKE '%[_]LOCAL' THEN 1 ELSE 0 END);
+    SET @Hoje      = ISNULL(@Hoje, CAST(SYSDATETIME() AS DATE));
+
+    DECLARE @NomeProc   NVARCHAR(128) = N'[FIN].[FIN_Livro_Entrega_Conferir_Processar]';
+    DECLARE @EtapaAtual VARCHAR(100)  = 'Conferência';
+    DECLARE @Sistema    NVARCHAR(100) = ISNULL(SIS.fn_SIS_Parametro('SISTEMA_NOME'), N'SisCMJ');
+    DECLARE @Meses      INT           = ISNULL(SIS.fn_SIS_Parametro_Inteiro('FIN_LIVRO_CONFERIR_MESES'), 12);
+    DECLARE @Grupo VARCHAR(30), @Para NVARCHAR(MAX), @Texto NVARCHAR(MAX), @Corpo NVARCHAR(MAX), @Assunto NVARCHAR(400), @Chave NVARCHAR(200), @IdEmail BIGINT;
+    DECLARE @Qtd INT = 0;
+
+    DROP TABLE IF EXISTS #Mudou;
+
+    BEGIN TRY
+        SELECT e.ID_LIVRO_ENTREGA, e.ID_EMPRESA,
+               CAST(CASE WHEN e.ID_EMPRESA IS NULL THEN N'Todas as empresas' ELSE ISNULL(NULLIF(em.NOME_FANTASIA, N''), em.RAZAO_SOCIAL) END AS NVARCHAR(120)) AS EMPRESA,
+               e.DT_DE, e.DT_ATE, e.DT_HORA_ENTREGA, e.DESTINATARIO, e.EMAIL_DESTINO,
+               e.QTD_LINHAS, e.SALDO_FINAL, a.QTD_LINHAS AS QTD_ATUAL, a.SALDO_FINAL AS SALDO_ATUAL
+        INTO #Mudou
+        FROM FIN.Livro_Entrega e
+        LEFT JOIN CAD.Empresa em ON em.ID_EMPRESA = e.ID_EMPRESA
+        CROSS APPLY FIN.fn_FIN_Livro_Assinatura(e.ID_EMPRESA, e.DT_DE, e.DT_ATE, e.MODO, e.CAIXA_CONTABIL, e.SO_CENTRO_CONTABIL, e.INCLUI_SO_CONTABIL) a
+        WHERE e.SITUACAO = 'ENTREGUE'
+          AND e.DT_AVISO_DESATUALIZADA IS NULL
+          AND e.DT_ATE >= DATEADD(MONTH, -@Meses, @Hoje)
+          AND a.ASSINATURA <> e.ASSINATURA;
+        SET @Qtd = @@ROWCOUNT;
+
+        IF @Qtd > 0
+        BEGIN
+            SET @EtapaAtual = 'Aviso';
+            SET @Grupo = CONVERT(VARCHAR(30), LTRIM(RTRIM(ISNULL(SIS.fn_SIS_Parametro('FIN_LIVRO_AVISO_GRUPO'), N''))));
+            SET @Para  = CASE WHEN @Grupo = '' THEN N'' ELSE SIS.fn_SIS_Emails_Do_Grupo(@Grupo) END;
+
+            IF @Para = N''
+                INSERT INTO SIS.Log_Erro (ROTINA, ETAPA, NUMERO_ERRO, MENSAGEM, LINHA, DT_ERRO)
+                VALUES (@NomeProc, @EtapaAtual, 0, N'Aviso de livro caixa desatualizado não enviado: o grupo de e-mail do parâmetro FIN_LIVRO_AVISO_GRUPO está vazio ou sem destinatário.', 0, SYSDATETIME());
+            ELSE
+            BEGIN
+                SET @Texto = N'<p><b>' + CAST(@Qtd AS NVARCHAR(10)) + N' entrega(s) do livro caixa contábil</b> tiveram lançamentos alterados depois de entregues '
+                           + N'(baixa, estorno, valor, data, conta, plano ou histórico do período, ou de antes dele, que muda o saldo anterior). '
+                           + N'A contabilidade está com um livro que não bate mais com o sistema:</p>'
+                           + N'<table cellpadding="6" cellspacing="0" border="1" style="border-collapse:collapse"><tr><th>Empresa</th><th>Período</th><th>Entregue em</th><th>Para</th>'
+                           + N'<th>Linhas (entregue / hoje)</th><th>Saldo final (entregue / hoje)</th></tr>'
+                           + (SELECT STRING_AGG(CAST(N'<tr><td>' + SIS.fn_SIS_Texto_HTML(m.EMPRESA) + N'</td><td>' + CONVERT(NVARCHAR(10), m.DT_DE, 103) + N' a ' + CONVERT(NVARCHAR(10), m.DT_ATE, 103)
+                                                + N'</td><td>' + CONVERT(NVARCHAR(16), m.DT_HORA_ENTREGA, 103) + N' ' + LEFT(CONVERT(NVARCHAR(8), m.DT_HORA_ENTREGA, 108), 5)
+                                                + N'</td><td>' + SIS.fn_SIS_Texto_HTML(ISNULL(NULLIF(m.DESTINATARIO, N''), m.EMAIL_DESTINO))
+                                                + N'</td><td align="right">' + CAST(m.QTD_LINHAS AS NVARCHAR(10)) + N' / ' + CAST(m.QTD_ATUAL AS NVARCHAR(10))
+                                                + N'</td><td align="right">' + FORMAT(m.SALDO_FINAL, 'N2', 'pt-BR') + N' / ' + FORMAT(m.SALDO_ATUAL, 'N2', 'pt-BR') + N'</td></tr>' AS NVARCHAR(MAX)), N'')
+                                     WITHIN GROUP (ORDER BY m.DT_ATE, m.EMPRESA)
+                              FROM #Mudou m)
+                           + N'</table><p>O que fazer: confira em <b>Financeiro › Livro caixa contábil</b> (aba Entregas) e, se for o caso, '
+                           + N'gere de novo e reenvie o livro do período ao contador. Cada entrega é avisada uma vez só.</p>';
+                SET @Corpo   = SIS.fn_SIS_Email_HTML(N'Livro caixa contábil mudou depois de entregue', 'ALERTA', @Texto, @NomeProc, @Grupo, 0);
+                SET @Assunto = LEFT(@Sistema + N' - Livro caixa contábil mudou depois de entregue (' + CAST(@Qtd AS NVARCHAR(10)) + N')', 400);
+                SET @Chave   = N'LIVRO_ENTREGA_' + CONVERT(NVARCHAR(8), @Hoje, 112)
+                             + CASE WHEN @bRunLocal = 1 THEN N'_' + CONVERT(NVARCHAR(30), SYSDATETIME(), 126) ELSE N'' END;
+                EXEC SIS.SIS_Email_Enfileirar @Para = @Para, @Assunto = @Assunto, @CorpoHTML = @Corpo, @Tipo = 'LIVRO_ENTREGA_AVISO',
+                     @Origem = @NomeProc, @ChaveOrigem = @Chave, @Grupo = @Grupo, @IdEmail = @IdEmail OUTPUT;
+
+                IF @bRunLocal = 0
+                    UPDATE e SET e.DT_AVISO_DESATUALIZADA = SYSDATETIME()
+                    FROM FIN.Livro_Entrega e INNER JOIN #Mudou m ON m.ID_LIVRO_ENTREGA = e.ID_LIVRO_ENTREGA
+                    WHERE e.DT_AVISO_DESATUALIZADA IS NULL;
+            END;
+        END;
+
+        DROP TABLE IF EXISTS #Mudou;
+    END TRY
+    BEGIN CATCH
+        IF XACT_STATE() <> -1
+        BEGIN
+            DROP TABLE IF EXISTS #Mudou;
+            INSERT INTO SIS.Log_Erro (ROTINA, ETAPA, NUMERO_ERRO, MENSAGEM, LINHA, DT_ERRO)
+            VALUES (@NomeProc, @EtapaAtual, ERROR_NUMBER(), ERROR_MESSAGE(), ERROR_LINE(), SYSDATETIME());
+        END;
+        THROW;
+    END CATCH;
+END;
+GO
+GO
+
+-- -----------------------------------------------------------------------------
+-- Arquivo: sql/objetos/FIN/FIN.FIN_Livro_Abertura_Listar.sql
+-- -----------------------------------------------------------------------------
+/*******************************************************************************
+  Objeto      : [FIN].[FIN_Livro_Abertura_Listar]
+  Autor       : Celso de Freitas
+  Refatorado  : Claude
+  Criação     : 06/12/2026
+  Descrição   : Saldos de abertura do livro caixa contábil (P33b3; aba Saldos
+                de abertura da tela FIN_LIVRO_CAIXA): um por empresa (conta
+                vazia) e/ou um por conta da empresa (FIN.Livro_Abertura).
+                Valem no modo INTEGRADOS; no modo REAL o livro usa o saldo
+                inicial das contas bancárias (MODO_ATUAL avisa a tela).
+                @IdEmpresa vazio = todas.
+                Permissão: VER em FIN_LIVRO_CAIXA. Padrão "Listar": THROW 50001.
+  Changelog:
+    v1.0 (06/12/2026) - Criação (P33b3).
+
+  Homologação (LOCAL):
+    -- EXEC FIN.FIN_Livro_Abertura_Listar @IdUsuario = 2;
+*******************************************************************************/
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
+CREATE OR ALTER PROCEDURE [FIN].[FIN_Livro_Abertura_Listar]
+    @IdUsuario  INT,
+    @IdEmpresa  INT = NULL
+AS
+BEGIN
+    SET NOCOUNT ON;
+    DECLARE @NomeProc NVARCHAR(128) = N'[FIN].[FIN_Livro_Abertura_Listar]';
+    DECLARE @Modo     VARCHAR(10);
+
+    BEGIN TRY
+        IF SIS.fn_SIS_Tem_Permissao(@IdUsuario, 'FIN_LIVRO_CAIXA', 'VER') = 0
+            THROW 50001, N'Você não tem permissão para ver os saldos de abertura do livro caixa.', 1;
+
+        SELECT @Modo = r.MODO FROM FIN.fn_FIN_Livro_Regras(NULL) r;
+
+        SELECT a.ID_LIVRO_ABERTURA, a.ID_EMPRESA,
+               CAST(ISNULL(NULLIF(em.NOME_FANTASIA, N''), em.RAZAO_SOCIAL) AS NVARCHAR(120)) AS EMPRESA,
+               ISNULL(a.ID_CONTA, 0) AS ID_CONTA,
+               CAST(ISNULL(k.DESCRICAO, N'(empresa toda)') AS NVARCHAR(60)) AS CONTA,
+               a.DT_ABERTURA, a.VALOR, a.ORIGEM, a.OBSERVACAO,
+               a.DT_CRIACAO, a.USUARIO_CRIACAO,
+               ISNULL(a.DT_ALTERACAO, a.DT_CRIACAO) AS DT_ULTIMA_ALTERACAO,
+               ISNULL(a.USUARIO_ALTERACAO, a.USUARIO_CRIACAO) AS USUARIO_ULTIMA_ALTERACAO,
+               CAST(ISNULL(@Modo, 'INTEGRADOS') AS VARCHAR(10)) AS MODO_ATUAL,
+               CAST(SIS.fn_SIS_Tem_Permissao(@IdUsuario, 'FIN_LIVRO_CAIXA', 'ALTERAR') AS BIT) AS PODE_ALTERAR
+        FROM FIN.Livro_Abertura a WITH (NOLOCK)
+        INNER JOIN CAD.Empresa em WITH (NOLOCK) ON em.ID_EMPRESA = a.ID_EMPRESA
+        LEFT JOIN BANCO.Conta k   WITH (NOLOCK) ON k.ID_CONTA = a.ID_CONTA
+        WHERE (@IdEmpresa IS NULL OR a.ID_EMPRESA = @IdEmpresa)
+        ORDER BY EMPRESA, CASE WHEN a.ID_CONTA IS NULL THEN 0 ELSE 1 END, CONTA;
+    END TRY
+    BEGIN CATCH
+        IF ERROR_NUMBER() = 50001 THROW;
+        IF XACT_STATE() <> -1
+            INSERT INTO SIS.Log_Erro (ROTINA, ETAPA, NUMERO_ERRO, MENSAGEM, LINHA, DT_ERRO)
+            VALUES (@NomeProc, 'Listar', ERROR_NUMBER(), ERROR_MESSAGE(), ERROR_LINE(), SYSDATETIME());
+        THROW 50001, N'Não foi possível carregar os saldos de abertura. O erro foi registrado para análise.', 1;
+    END CATCH;
+END;
+GO
+GO
+
+-- -----------------------------------------------------------------------------
+-- Arquivo: sql/objetos/FIN/FIN.FIN_Livro_Abertura_Gravar.sql
+-- -----------------------------------------------------------------------------
+/*******************************************************************************
+  Objeto      : [FIN].[FIN_Livro_Abertura_Gravar]
+  Autor       : Celso de Freitas
+  Refatorado  : Claude
+  Criação     : 06/12/2026
+  Descrição   : Inclui, altera ou exclui (@Excluir = 1) um saldo de abertura do
+                livro caixa contábil (P33b3): empresa, conta (vazia = a
+                empresa toda), data e valor (pode ser negativo) e observação.
+                Um por empresa e um por conta (índices únicos da tabela).
+                A conta tem de ser da empresa. A exclusão é física: o antes
+                fica na auditoria da tabela (aba Histórico, com desfazer),
+                porque é configuração do livro e não movimento.
+                Mudar um saldo de abertura deixa desatualizadas as entregas
+                que o usam: a rotina LIVRO_ENTREGA_CONFERIR avisa; a mensagem
+                diz quantas entregas ativas são afetadas.
+                Permissão: ALTERAR em FIN_LIVRO_CAIXA. Devolve 1 linha:
+                SUCESSO, MENSAGEM, ID.
+  Changelog:
+    v1.0 (06/12/2026) - Criação (P33b3).
+
+  Homologação (LOCAL):
+    -- EXEC FIN.FIN_Livro_Abertura_Gravar @IdUsuario = 2, @IdEmpresa = 29, @DtAbertura = '2021-12-31', @Valor = 1000;
+*******************************************************************************/
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
+CREATE OR ALTER PROCEDURE [FIN].[FIN_Livro_Abertura_Gravar]
+    @IdUsuario   INT,
+    @IdAbertura  INT            = NULL,
+    @IdEmpresa   INT            = NULL,
+    @IdConta     INT            = NULL,
+    @DtAbertura  DATE           = NULL,
+    @Valor       DECIMAL(18,2)  = NULL,
+    @Observacao  NVARCHAR(400)  = N'',
+    @Excluir     BIT            = 0
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET XACT_ABORT ON;
+
+    DECLARE @NomeProc   NVARCHAR(128) = N'[FIN].[FIN_Livro_Abertura_Gravar]';
+    DECLARE @EtapaAtual VARCHAR(100)  = 'Validação';
+    DECLARE @Usuario    NVARCHAR(100) = ISNULL(SIS.fn_SIS_Usuario_Login(@IdUsuario), N'sistema');
+    DECLARE @Recusa     NVARCHAR(400) = N'';
+    DECLARE @Id INT, @Linhas INT, @QtdEntregas INT, @Msg NVARCHAR(400), @Origem VARCHAR(10);
+    DECLARE @EmpresaAtual INT, @ContaAtual INT, @DataAtual DATE;
+
+    BEGIN TRY
+        SET @Observacao = LTRIM(RTRIM(ISNULL(@Observacao, N'')));
+        SET @Excluir    = ISNULL(@Excluir, 0);
+        IF @IdConta = 0 SET @IdConta = NULL;
+        IF @IdAbertura = 0 SET @IdAbertura = NULL;
+
+        IF @IdAbertura IS NOT NULL
+            SELECT @Id = a.ID_LIVRO_ABERTURA, @EmpresaAtual = a.ID_EMPRESA, @ContaAtual = a.ID_CONTA, @DataAtual = a.DT_ABERTURA, @Origem = a.ORIGEM
+            FROM FIN.Livro_Abertura a WHERE a.ID_LIVRO_ABERTURA = @IdAbertura;
+
+        IF SIS.fn_SIS_Tem_Permissao(@IdUsuario, 'FIN_LIVRO_CAIXA', 'ALTERAR') = 0
+            SET @Recusa = N'Você não tem permissão para alterar os saldos de abertura do livro caixa.';
+        ELSE IF @IdAbertura IS NOT NULL AND @Id IS NULL
+            SET @Recusa = N'Saldo de abertura não encontrado (pode ter sido excluído por outro usuário).';
+        ELSE IF @Excluir = 0 AND NOT EXISTS (SELECT 1 FROM CAD.Empresa e WHERE e.ID_EMPRESA = @IdEmpresa)
+            SET @Recusa = N'Escolha a empresa.';
+        ELSE IF @Excluir = 0 AND @IdConta IS NOT NULL AND NOT EXISTS (SELECT 1 FROM BANCO.Conta k WHERE k.ID_CONTA = @IdConta AND k.ID_EMPRESA = @IdEmpresa)
+            SET @Recusa = N'A conta escolhida não é desta empresa.';
+        ELSE IF @Excluir = 0 AND @DtAbertura IS NULL
+            SET @Recusa = N'Informe a data do saldo de abertura.';
+        ELSE IF @Excluir = 0 AND @DtAbertura > CAST(SYSDATETIME() AS DATE)
+            SET @Recusa = N'A data do saldo de abertura não pode ser no futuro.';
+        ELSE IF @Excluir = 0 AND @Valor IS NULL
+            SET @Recusa = N'Informe o valor do saldo de abertura (pode ser zero ou negativo).';
+        ELSE IF @Excluir = 0 AND EXISTS (SELECT 1 FROM FIN.Livro_Abertura a
+                                         WHERE a.ID_EMPRESA = @IdEmpresa
+                                           AND ((@IdConta IS NULL AND a.ID_CONTA IS NULL) OR a.ID_CONTA = @IdConta)
+                                           AND (@Id IS NULL OR a.ID_LIVRO_ABERTURA <> @Id))
+            SET @Recusa = CASE WHEN @IdConta IS NULL THEN N'Esta empresa já tem saldo de abertura: altere o que existe.'
+                               ELSE N'Esta conta já tem saldo de abertura: altere o que existe.' END;
+        ELSE IF @Excluir = 1 AND @Id IS NULL
+            SET @Recusa = N'Escolha o saldo de abertura a excluir.';
+
+        IF @Recusa <> N''
+        BEGIN
+            SELECT CAST(0 AS BIT) AS SUCESSO, CAST(@Recusa AS NVARCHAR(400)) AS MENSAGEM, CAST(NULL AS INT) AS ID;
+            RETURN;
+        END;
+
+        SET @EtapaAtual = 'Gravação';
+        EXEC SIS.SIS_Contexto_Gravar @IdUsuario = @IdUsuario;
+
+        IF @Excluir = 1
+        BEGIN
+            DELETE FROM FIN.Livro_Abertura WHERE ID_LIVRO_ABERTURA = @Id;
+            SET @Linhas = @@ROWCOUNT;
+        END
+        ELSE IF @Id IS NULL
+        BEGIN
+            INSERT INTO FIN.Livro_Abertura (ID_EMPRESA, ID_CONTA, DT_ABERTURA, VALOR, ORIGEM, OBSERVACAO, USUARIO_CRIACAO)
+            VALUES (@IdEmpresa, @IdConta, @DtAbertura, ISNULL(@Valor, 0), 'INFORMADO', ISNULL(@Observacao, N''), @Usuario);
+            SET @Linhas = @@ROWCOUNT;
+            SET @Id = CAST(SCOPE_IDENTITY() AS INT);
+        END
+        ELSE
+        BEGIN
+            UPDATE FIN.Livro_Abertura
+               SET ID_EMPRESA = @IdEmpresa, ID_CONTA = @IdConta, DT_ABERTURA = @DtAbertura, VALOR = ISNULL(@Valor, 0),
+                   OBSERVACAO = ISNULL(@Observacao, N''), DT_ALTERACAO = SYSDATETIME(), USUARIO_ALTERACAO = @Usuario
+            WHERE ID_LIVRO_ABERTURA = @Id;
+            SET @Linhas = @@ROWCOUNT;
+        END;
+
+        SET @EtapaAtual = 'Entregas afetadas';
+        SELECT @QtdEntregas = COUNT(*)
+        FROM FIN.Livro_Entrega e WITH (NOLOCK)
+        WHERE e.SITUACAO = 'ENTREGUE' AND e.MODO = 'INTEGRADOS'
+          AND (e.ID_EMPRESA IS NULL OR e.ID_EMPRESA IN (ISNULL(@IdEmpresa, @EmpresaAtual), @EmpresaAtual))
+          AND e.DT_ATE >= CASE WHEN @DataAtual IS NOT NULL AND (@DtAbertura IS NULL OR @DataAtual < @DtAbertura) THEN @DataAtual ELSE ISNULL(@DtAbertura, @DataAtual) END;
+
+        SET @Msg = CASE WHEN @Excluir = 1 THEN N'Saldo de abertura excluído.'
+                        WHEN @IdAbertura IS NULL THEN N'Saldo de abertura incluído.'
+                        ELSE N'Saldo de abertura alterado.' END
+                 + CASE WHEN ISNULL(@QtdEntregas, 0) > 0
+                        THEN N' Atenção: ' + CAST(@QtdEntregas AS NVARCHAR(10))
+                             + CASE WHEN @QtdEntregas = 1 THEN N' entrega já feita à contabilidade ficou desatualizada.'
+                                    ELSE N' entregas já feitas à contabilidade ficaram desatualizadas.' END
+                        ELSE N'' END;
+
+        SELECT CAST(CASE WHEN @Linhas = 1 THEN 1 ELSE 0 END AS BIT) AS SUCESSO,
+               CAST(CASE WHEN @Linhas = 1 THEN @Msg ELSE N'Nada foi gravado: o saldo de abertura mudou enquanto você editava.' END AS NVARCHAR(400)) AS MENSAGEM,
+               CAST(@Id AS INT) AS ID;
+    END TRY
+    BEGIN CATCH
+        IF XACT_STATE() <> -1
+            INSERT INTO SIS.Log_Erro (ROTINA, ETAPA, NUMERO_ERRO, MENSAGEM, LINHA, DT_ERRO)
+            VALUES (@NomeProc, @EtapaAtual, ERROR_NUMBER(), ERROR_MESSAGE(), ERROR_LINE(), SYSDATETIME());
+        SELECT CAST(0 AS BIT) AS SUCESSO, CAST(N'Não foi possível gravar o saldo de abertura. O erro foi registrado para análise.' AS NVARCHAR(400)) AS MENSAGEM, CAST(NULL AS INT) AS ID;
+    END CATCH;
+END;
+GO
+GO
+
+-- -----------------------------------------------------------------------------
+-- Arquivo: sql/objetos/SIS/SIS.SIS_Ficha_Listar.sql
+-- -----------------------------------------------------------------------------
+/*******************************************************************************
+  Objeto      : [SIS].[SIS_Ficha_Listar]
+  Autor       : Celso de Freitas
+  Refatorado  : Claude
+  Criação     : 07/12/2026
+  Descrição   : Fichas que o usuário logado pode abrir (P34: código curto da
+                tela no caminho, na busca do topo e nos avisos). Vale a ficha
+                cuja lista (SIS.Item_Ficha.ITENS_LISTA) o usuário vê (VER, pela
+                mesma permissão efetiva do menu); lista vazia = todos.
+                Uma linha por ficha:
+                  CODIGO_CURTO, NOME, CAMINHO (página da ficha),
+                  CAMINHO_LISTA (a primeira lista que ele vê, na ordem de
+                  ITENS_LISTA; vazio quando a ficha não tem lista),
+                  CODIGO_LISTA (código curto dessa lista).
+                Sem conferência de permissão: é o próprio menu do usuário.
+                Padrão "Listar": THROW 50001 com mensagem amigável.
+
+  Changelog:
+    v1.0 (07/12/2026) - Criação (P34a).
+
+  Homologação (LOCAL):
+    -- EXEC SIS.SIS_Ficha_Listar @IdUsuario = 2;
+*******************************************************************************/
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
+CREATE OR ALTER PROCEDURE [SIS].[SIS_Ficha_Listar]
+    @IdUsuario INT
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET XACT_ABORT ON;
+
+    DECLARE @NomeProc   NVARCHAR(128) = N'[SIS].[SIS_Ficha_Listar]';
+    DECLARE @EtapaAtual VARCHAR(100)  = 'Listas que o usuário vê';
+
+    DROP TABLE IF EXISTS #Lista;
+
+    BEGIN TRY
+        SELECT f.ID_ITEM_FICHA, i.CODIGO_CURTO AS CODIGO_LISTA, i.CAMINHO AS CAMINHO_LISTA,
+               ROW_NUMBER() OVER (PARTITION BY f.ID_ITEM_FICHA ORDER BY CHARINDEX(',' + i.CODIGO + ',', ',' + f.ITENS_LISTA + ',')) AS POSICAO
+        INTO #Lista
+        FROM SIS.Item_Ficha f WITH (NOLOCK)
+        CROSS APPLY STRING_SPLIT(f.ITENS_LISTA, ',') s
+        INNER JOIN SIS.Item i WITH (NOLOCK) ON i.CODIGO = LTRIM(RTRIM(s.value)) AND i.TIPO = 'TELA' AND i.ATIVO = 1
+        WHERE f.ATIVO = 1
+          AND f.ITENS_LISTA <> ''
+          AND EXISTS (SELECT 1 FROM SIS.vw_SIS_Permissao_Efetiva v
+                      WHERE v.ID_USUARIO = @IdUsuario AND v.ID_ITEM = i.ID_ITEM AND v.ACAO_CODIGO = 'VER');
+
+        SET @EtapaAtual = 'Montagem';
+        SELECT CAST(f.CODIGO_CURTO AS VARCHAR(10))                   AS CODIGO_CURTO,
+               CAST(f.NOME AS NVARCHAR(80))                          AS NOME,
+               CAST(f.CAMINHO AS VARCHAR(200))                       AS CAMINHO,
+               CAST(ISNULL(l.CAMINHO_LISTA, '') AS VARCHAR(200))     AS CAMINHO_LISTA,
+               CAST(ISNULL(l.CODIGO_LISTA, '') AS VARCHAR(10))       AS CODIGO_LISTA
+        FROM SIS.Item_Ficha f WITH (NOLOCK)
+        LEFT JOIN #Lista l ON l.ID_ITEM_FICHA = f.ID_ITEM_FICHA AND l.POSICAO = 1
+        WHERE f.ATIVO = 1
+          AND (f.ITENS_LISTA = '' OR l.ID_ITEM_FICHA IS NOT NULL)
+        ORDER BY f.CODIGO_CURTO;
+
+        DROP TABLE IF EXISTS #Lista;
+    END TRY
+    BEGIN CATCH
+        IF XACT_STATE() <> -1
+        BEGIN
+            DROP TABLE IF EXISTS #Lista;
+            INSERT INTO SIS.Log_Erro (ROTINA, ETAPA, NUMERO_ERRO, MENSAGEM, LINHA, DT_ERRO)
+            VALUES (@NomeProc, @EtapaAtual, ERROR_NUMBER(), ERROR_MESSAGE(), ERROR_LINE(), SYSDATETIME());
+        END;
+
+        THROW 50001, N'Não foi possível listar as fichas. O erro foi registrado para análise.', 1;
+    END CATCH;
+END;
+GO
+GO
+
 -- =============================================================================
 -- 8. TRIGGERS
 -- =============================================================================
@@ -30061,6 +35707,152 @@ BEGIN
       AND p.SITUACAO <> CASE WHEN p.VALOR_BAIXADO <= 0 THEN 'ABERTA'
                              WHEN p.VALOR_BAIXADO >= p.VALOR THEN 'PAGA'
                              ELSE 'PARCIAL' END;
+END;
+GO
+GO
+
+-- -----------------------------------------------------------------------------
+-- Arquivo: sql/objetos/SIS/SIS.tg_SIS_Feriado_Calendario.sql
+-- -----------------------------------------------------------------------------
+/*******************************************************************************
+  Objeto      : [SIS].[tg_SIS_Feriado_Calendario]
+  Autor       : Celso de Freitas
+  Refatorado  : Claude
+  Criação     : 05/12/2026
+  Descrição   : Toda inclusão, alteração ou exclusão em SIS.Feriado refaz o
+                SIS.Calendario na mesma transação (P01): o calendário nunca
+                fica diferente dos feriados. Integridade: se a geração falhar,
+                a mudança do feriado é desfeita (PADRAO_SQL regra 18).
+
+  Changelog:
+    v1.0 (05/12/2026) - Criação (P01a).
+*******************************************************************************/
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
+CREATE OR ALTER TRIGGER [SIS].[tg_SIS_Feriado_Calendario]
+ON [SIS].[Feriado]
+AFTER INSERT, UPDATE, DELETE
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    IF NOT EXISTS (SELECT 1 FROM inserted) AND NOT EXISTS (SELECT 1 FROM deleted) RETURN;
+
+    EXEC SIS.SIS_Calendario_Gerar;
+END;
+GO
+GO
+
+-- -----------------------------------------------------------------------------
+-- Arquivo: sql/objetos/FIN/FIN.tg_FIN_Baixa_Ocorrencia.sql
+-- -----------------------------------------------------------------------------
+/*******************************************************************************
+  Objeto      : [FIN].[tg_FIN_Baixa_Ocorrencia]
+  Autor       : Celso de Freitas
+  Refatorado  : Claude
+  Criação     : 05/12/2026
+  Descrição   : "Atualiza valor" das ocorrências mensais (P02b2; pedido do Celso
+                e decisões de 05/12/2026). Quando o lançamento gerado por uma
+                ocorrência com ATUALIZA_VALOR = 1 recebe uma baixa ("confirmado")
+                e é o mês MAIS RECENTE dela com baixa:
+                  1) o valor da ocorrência passa a ser o VALOR DO DOCUMENTO desse
+                     lançamento (VALOR_TOTAL, sem juros, multa ou desconto);
+                  2) os meses SEGUINTES já gerados dessa ocorrência, ainda em
+                     aberto (sem baixa viva, uma parcela, mês não fechado) e que
+                     ninguém alterou à mão (ALTERADO_MANUAL = 0), recebem o
+                     valor novo (lançamento, parcela e VALOR_GERADO).
+                Vale para qualquer caminho de baixa (tela, conciliação, retorno
+                do banco). Estorno não mexe em nada. Só age em lançamento
+                RECORRENTE (a migração e os manuais não são afetados).
+                Automação de integridade: erro registra e relança (regra 18).
+
+  Changelog:
+    v1.0 (05/12/2026) - Criação (P02b2).
+*******************************************************************************/
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
+CREATE OR ALTER TRIGGER [FIN].[tg_FIN_Baixa_Ocorrencia]
+ON [FIN].[Baixa]
+AFTER INSERT
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    IF NOT EXISTS (SELECT 1 FROM inserted i WHERE i.ID_BAIXA_ESTORNADA IS NULL AND i.VALOR_PRINCIPAL > 0) RETURN;
+
+    DECLARE @Usuario NVARCHAR(100) = ISNULL(CONVERT(NVARCHAR(100), SESSION_CONTEXT(N'USUARIO')), SUSER_SNAME());
+
+    BEGIN TRY
+        DROP TABLE IF EXISTS #Conf;
+
+        -- Confirmações: o mês mais recente de cada ocorrência que recebeu baixa agora
+        SELECT x.ID_OCORRENCIA, x.COMPETENCIA, x.VALOR
+        INTO #Conf
+        FROM (SELECT g.ID_OCORRENCIA, g.COMPETENCIA, l.VALOR_TOTAL AS VALOR,
+                     ROW_NUMBER() OVER (PARTITION BY g.ID_OCORRENCIA ORDER BY g.COMPETENCIA DESC) AS RN
+              FROM (SELECT DISTINCT i.ID_PARCELA FROM inserted i WHERE i.ID_BAIXA_ESTORNADA IS NULL AND i.VALOR_PRINCIPAL > 0) b
+              INNER JOIN FIN.Parcela p            ON p.ID_PARCELA = b.ID_PARCELA
+              INNER JOIN FIN.Lancamento l         ON l.ID_LANCAMENTO = p.ID_LANCAMENTO AND l.ORIGEM = 'RECORRENTE' AND l.SITUACAO = 'ATIVO'
+              INNER JOIN FIN.Ocorrencia_Geracao g ON g.ID_LANCAMENTO = l.ID_LANCAMENTO AND g.SITUACAO = 'ATIVA'
+              INNER JOIN FIN.Ocorrencia o         ON o.ID_OCORRENCIA = g.ID_OCORRENCIA AND o.ATUALIZA_VALOR = 1 AND o.SITUACAO <> 'ENCERRADA'
+              WHERE NOT EXISTS (SELECT 1
+                                FROM FIN.Ocorrencia_Geracao g2
+                                INNER JOIN FIN.Parcela p2 ON p2.ID_LANCAMENTO = g2.ID_LANCAMENTO
+                                WHERE g2.ID_OCORRENCIA = g.ID_OCORRENCIA AND g2.SITUACAO = 'ATIVA'
+                                  AND g2.COMPETENCIA > g.COMPETENCIA AND p2.VALOR_BAIXADO > 0)) x
+        WHERE x.RN = 1;
+
+        IF NOT EXISTS (SELECT 1 FROM #Conf) BEGIN DROP TABLE IF EXISTS #Conf; RETURN; END;
+
+        -- 1) Valor da ocorrência (só o que muda)
+        UPDATE o
+           SET o.VALOR = c.VALOR, o.DT_ALTERACAO = SYSDATETIME(), o.USUARIO_ALTERACAO = @Usuario
+        FROM FIN.Ocorrencia o
+        INNER JOIN #Conf c ON c.ID_OCORRENCIA = o.ID_OCORRENCIA
+        WHERE o.VALOR <> c.VALOR AND c.VALOR > 0;
+
+        -- 2) Meses seguintes ainda em aberto e não alterados à mão
+        DROP TABLE IF EXISTS #Atual;
+        SELECT g.ID_OCORRENCIA_GERACAO, g.ID_LANCAMENTO, c.VALOR
+        INTO #Atual
+        FROM #Conf c
+        INNER JOIN FIN.Ocorrencia_Geracao g ON g.ID_OCORRENCIA = c.ID_OCORRENCIA AND g.SITUACAO = 'ATIVA'
+                                           AND g.COMPETENCIA > c.COMPETENCIA AND g.ALTERADO_MANUAL = 0
+        INNER JOIN FIN.Lancamento l ON l.ID_LANCAMENTO = g.ID_LANCAMENTO AND l.SITUACAO = 'ATIVO'
+        WHERE c.VALOR > 0
+          AND l.VALOR_TOTAL <> c.VALOR
+          AND (SELECT COUNT(*) FROM FIN.Parcela p WHERE p.ID_LANCAMENTO = l.ID_LANCAMENTO AND p.SITUACAO <> 'CANCELADA') = 1
+          AND NOT EXISTS (SELECT 1 FROM FIN.Parcela p CROSS APPLY FIN.fn_FIN_Parcela_Baixa_Viva(p.ID_PARCELA) bv WHERE p.ID_LANCAMENTO = l.ID_LANCAMENTO)
+          AND NOT EXISTS (SELECT 1 FROM FIN.Mes_Fechado m WHERE m.ID_EMPRESA = l.ID_EMPRESA AND m.MES = l.DT_COMPETENCIA AND m.FECHADO = 1);
+
+        IF EXISTS (SELECT 1 FROM #Atual)
+        BEGIN
+            UPDATE l SET l.VALOR_TOTAL = a.VALOR, l.DT_ALTERACAO = SYSDATETIME(), l.USUARIO_ALTERACAO = @Usuario
+            FROM FIN.Lancamento l INNER JOIN #Atual a ON a.ID_LANCAMENTO = l.ID_LANCAMENTO
+            WHERE l.VALOR_TOTAL <> a.VALOR;
+
+            UPDATE p SET p.VALOR = a.VALOR, p.DT_ALTERACAO = SYSDATETIME(), p.USUARIO_ALTERACAO = @Usuario
+            FROM FIN.Parcela p INNER JOIN #Atual a ON a.ID_LANCAMENTO = p.ID_LANCAMENTO
+            WHERE p.SITUACAO <> 'CANCELADA' AND p.VALOR <> a.VALOR;
+
+            UPDATE g SET g.VALOR_GERADO = a.VALOR, g.DT_ALTERACAO = SYSDATETIME(), g.USUARIO_ALTERACAO = @Usuario
+            FROM FIN.Ocorrencia_Geracao g INNER JOIN #Atual a ON a.ID_OCORRENCIA_GERACAO = g.ID_OCORRENCIA_GERACAO
+            WHERE g.VALOR_GERADO <> a.VALOR;
+        END;
+
+        DROP TABLE IF EXISTS #Atual;
+        DROP TABLE IF EXISTS #Conf;
+    END TRY
+    BEGIN CATCH
+        IF XACT_STATE() = 1
+            INSERT INTO SIS.Log_Erro (ROTINA, ETAPA, NUMERO_ERRO, MENSAGEM, LINHA, DT_ERRO)
+            VALUES (N'[FIN].[tg_FIN_Baixa_Ocorrencia]', N'Atualiza valor', ERROR_NUMBER(), ERROR_MESSAGE(), ERROR_LINE(), SYSDATETIME());
+        THROW;
+    END CATCH;
 END;
 GO
 GO
@@ -30252,6 +36044,9 @@ GO
                         configuração nos e-mails do teste).
     v2.6 (05/12/2026) - P30 (Sistema › Módulos e telas): MODULOS_MOTIVO_OBRIGATORIO
                         e MODULOS_AVISO_TELAS_NOVAS.
+    v2.7 (05/12/2026) - P01 (feriados e dias úteis): CALENDARIO_ANO_INICIAL,
+                        CALENDARIO_ANOS_FRENTE e CALENDARIO_SABADO_EMPRESA;
+                        P01b: CALENDARIO_AVISO_ANOS e CALENDARIO_AVISO_GRUPO.
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -30401,7 +36196,17 @@ FROM (VALUES
         ('MODULOS_MOTIVO_OBRIGATORIO', N'S', 'SN',
          N'Tela Sistema › Módulos e telas: S = ligar, desligar ou deixar só para teste exige o motivo (fica no histórico). N = motivo opcional.', 'SIS', 0),
         ('MODULOS_AVISO_TELAS_NOVAS', N'S', 'SN',
-         N'S = o administrador geral vê o aviso "telas novas esperando liberação" (telas que chegaram desligadas numa versão nova). N = sem aviso.', 'SIS', 0)
+         N'S = o administrador geral vê o aviso "telas novas esperando liberação" (telas que chegaram desligadas numa versão nova). N = sem aviso.', 'SIS', 0),
+        ('CALENDARIO_ANO_INICIAL', N'2000', 'INTEIRO',
+         N'Calendário de dias úteis: primeiro ano guardado pronto (datas antes dele são calculadas na hora). Só o instalador muda, por script.', 'SIS', 0),
+        ('CALENDARIO_ANOS_FRENTE', N'15', 'INTEIRO',
+         N'Calendário de dias úteis: quantos anos depois do atual ficam guardados prontos (datas depois são calculadas na hora). Só o instalador muda, por script.', 'SIS', 0),
+        ('CALENDARIO_SABADO_EMPRESA', N'N', 'SN',
+         N'S = a empresa tem expediente no sábado (calendário EMPRESA). N = sábado não é dia útil. O calendário BANCO nunca considera o sábado útil.', 'SIS', 1),
+        ('CALENDARIO_AVISO_ANOS', N'5', 'INTEIRO',
+         N'Calendário de dias úteis: avisa por e-mail (rotina mensal) e na tela de Feriados quando o calendário pronto tiver menos que estes anos à frente. 0 = não avisa.', 'SIS', 1),
+        ('CALENDARIO_AVISO_GRUPO', N'SISTEMA_AVISO', 'TEXTO',
+         N'Grupo de e-mail que recebe o aviso do calendário de dias úteis (falha da rotina ou calendário curto).', 'SIS', 1)
      ) v (CHAVE, VALOR, TIPO, DESCRICAO, MODULO, EDITAVEL_ADMIN)
 INNER JOIN SIS.Modulo m ON m.CODIGO = v.MODULO
 WHERE NOT EXISTS (SELECT 1 FROM SIS.Parametro p WHERE p.CHAVE = v.CHAVE);
@@ -30439,6 +36244,8 @@ GO
                         ajuste da diferença no fechamento de caixa).
     v1.8 (27/11/2026) - Etapa 04h1 (P04): VER_TOTAIS (ver os totais D/C/Saldo
                         e o saldo previsto na tela inicial).
+    v1.9 (05/12/2026) - P02b: GERAR (gerar e desfazer os lotes das ocorrências
+                        mensais).
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -30472,7 +36279,8 @@ FROM (VALUES
         ('LIBERAR_PENDENCIA', N'Baixar com pendência que bloqueia (com justificativa)', 220),
         ('DESCONTO_LIMITE', N'Desconto na baixa acima do limite (com motivo)', 230),
         ('AJUSTE_CAIXA',     N'Ajustar a diferença no fechamento de caixa', 240),
-        ('VER_TOTAIS',       N'Ver totais e saldos (tela inicial)', 250)
+        ('VER_TOTAIS',       N'Ver totais e saldos (tela inicial)', 250),
+        ('GERAR',            N'Gerar (ocorrências mensais, lotes)', 260)
      ) v (CODIGO, NOME, ORDEM)
 WHERE NOT EXISTS (SELECT 1 FROM SIS.Acao a WHERE a.CODIGO = v.CODIGO);
 GO
@@ -30719,6 +36527,8 @@ GO
   Changelog:
     v1.0 (16/11/2026) - Criação (etapa 02c).
     v1.1 (25/11/2026) - Etapa 04e: CERTIDAO (certidões negativas, com validade).
+    v1.2 (06/12/2026) - P33b3: LIVRO_CAIXA (planilha do livro caixa contábil
+                        guardada em cada entrega à contabilidade).
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -30736,6 +36546,7 @@ FROM (VALUES
         ('DOCUMENTO',    N'Documento pessoal / da empresa', 'pdf,jpg,jpeg,png'),
         ('CERTIDAO',     N'Certidão',                   'pdf,jpg,jpeg,png'),
         ('LOGOMARCA',    N'Logomarca',                  'png,jpg,jpeg,svg'),
+        ('LIVRO_CAIXA',  N'Livro caixa contábil',       'xlsx'),
         ('OUTRO',        N'Outro',                      'pdf,doc,docx,xls,xlsx,jpg,jpeg,png,txt,zip')
      ) v (CODIGO, NOME, EXTENSOES)
 WHERE NOT EXISTS (SELECT 1 FROM SIS.Anexo_Tipo t WHERE t.CODIGO = v.CODIGO);
@@ -30770,6 +36581,8 @@ GO
     v1.3 (05/12/2026) - P30: SIS.Modulo_Dependencia; SIS.Modulo, SIS.Item e
                         SIS.Usuario regeradas com as colunas novas
                         (habilitação, só teste, usuário de teste).
+    v1.4 (05/12/2026) - P01: SIS.Feriado (o SIS.Calendario não é auditado:
+                        é refeito a partir dos feriados).
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -30800,6 +36613,8 @@ EXEC SIS.SIS_Auditoria_Trigger_Gerar @Tabela = N'SIS.Tabela_Config',     @Criar 
 GO
 EXEC SIS.SIS_Auditoria_Trigger_Gerar @Tabela = N'SIS.Modulo_Dependencia', @Criar = 1;
 GO
+EXEC SIS.SIS_Auditoria_Trigger_Gerar @Tabela = N'SIS.Feriado',          @Criar = 1;
+GO
 GO
 
 -- -----------------------------------------------------------------------------
@@ -30822,6 +36637,14 @@ GO
                         liberação de e-mails presos.
     v1.1 (22/11/2026) - Etapa 04b (P20): LIXEIRA_LIMPEZA (limpeza e aviso da
                         lixeira, todo dia às 06:40).
+    v1.2 (05/12/2026) - P01b: CALENDARIO_ESTENDER (todo dia 1º às 05:20: estende
+                        o calendário de dias úteis e avisa se ficar curto).
+    v1.3 (06/12/2026) - P02e1: OCORRENCIA_GERAR (todo dia às 05:40: geração
+                        automática das ocorrências mensais; só age com
+                        FIN_OCORRENCIA_AUTO_ATIVA = S).
+    v1.4 (06/12/2026) - P33b2: LIVRO_ENTREGA_CONFERIR (todo dia às 06:15:
+                        avisa se alguma entrega do livro caixa contábil ficou
+                        desatualizada).
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -30841,7 +36664,16 @@ FROM (VALUES
          N'SIS.SIS_Email_Presos_Liberar', 'SIS', 'MINUTOS', 10, '00:00', '', 0, 10),
         ('LIXEIRA_LIMPEZA', N'Lixeira: limpeza e aviso',
          N'Apaga de vez o que passou do prazo da lixeira (LIXEIRA_DIAS_GUARDA ou o prazo da tela) e avisa por e-mail o que será apagado nos próximos LIXEIRA_AVISO_DIAS dia(s).',
-         N'SIS.SIS_Lixeira_Processar', 'SIS', 'DIARIA', 0, '06:40', '', 0, 30)
+         N'SIS.SIS_Lixeira_Processar', 'SIS', 'DIARIA', 0, '06:40', '', 0, 30),
+        ('CALENDARIO_ESTENDER', N'Calendário: estender',
+         N'Refaz o calendário de dias úteis (anda sozinho um ano a cada virada de ano) e avisa por e-mail (CALENDARIO_AVISO_GRUPO) se falhar ou se ficar com menos de CALENDARIO_AVISO_ANOS anos à frente.',
+         N'SIS.SIS_Calendario_Processar', 'SIS', 'MENSAL', 0, '05:20', '', 1, 10),
+        ('OCORRENCIA_GERAR', N'Ocorrências mensais: gerar',
+         N'Lança sozinha as ocorrências mensais marcadas "geração automática" (FIN_OCORRENCIA_AUTO_DIAS_ANTES dias antes da virada, FIN_OCORRENCIA_AUTO_MESES_FRENTE mês à frente) e avisa por e-mail (FIN_OCORRENCIA_AUTO_GRUPO). Só age com FIN_OCORRENCIA_AUTO_ATIVA = S.',
+         N'FIN.FIN_Ocorrencia_Automatica_Processar', 'FIN', 'DIARIA', 0, '05:40', '', 0, 30),
+        ('LIVRO_ENTREGA_CONFERIR', N'Livro caixa: conferir entregas',
+         N'Confere se alguma entrega do livro caixa contábil dos últimos FIN_LIVRO_CONFERIR_MESES meses ficou desatualizada (lançamento alterado depois de entregue) e avisa por e-mail (FIN_LIVRO_AVISO_GRUPO), uma vez por entrega.',
+         N'FIN.FIN_Livro_Entrega_Conferir_Processar', 'FIN', 'DIARIA', 0, '06:15', '', 0, 30)
      ) v (CODIGO, NOME, DESCRICAO, PROCEDIMENTO, MODULO, FREQUENCIA, INTERVALO, HORARIO, DIAS, DIA_MES, LIMITE)
 INNER JOIN SIS.Modulo m ON m.CODIGO = v.MODULO
 WHERE NOT EXISTS (SELECT 1 FROM SIS.Rotina r WHERE r.CODIGO = v.CODIGO);
@@ -30999,6 +36831,10 @@ GO
                         porque até aqui o Excluir só desativava.
     v1.2 (25/11/2026) - Etapa 04d (P12): tela CAD_PARCEIRO_TIPO (Tipos de
                         parceiro) e CAD.Pessoa_Tipo nas tabelas da tela CAD_PESSOA.
+    v1.3 (05/12/2026) - P01b: tela CAD_FERIADO (Feriados, tabela SIS.Feriado;
+                        nasce desligada, liberada em Sistema › Módulos e telas).
+    v1.4 (06/12/2026) - P33a1: tela CAD_INDICE (Índices de reajuste, tabelas
+                        CAD.Indice e CAD.Indice_Valor; nasce desligada).
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -31013,6 +36849,8 @@ FROM (VALUES
          CAST(10 AS SMALLINT), CAST('CAD.Empresa' AS VARCHAR(500))),
         ('CAD',   'CAD_PESSOA',       N'Pessoas',          'cad/pessoas.html',        20, 'CAD.Pessoa,CAD.Pessoa_Contato,CAD.Pessoa_Vinculo,CAD.Pessoa_Dado_Bancario,CAD.Pessoa_Tipo'),
         ('CAD',   'CAD_PARCEIRO_TIPO', N'Tipos de parceiro', 'cad/parceiro-tipos.html', 25, 'CAD.Parceiro_Tipo'),
+        ('CAD',   'CAD_FERIADO',      N'Feriados',         'cad/feriados.html',       50, 'SIS.Feriado'),
+        ('CAD',   'CAD_INDICE',       N'Índices de reajuste', 'cad/indices.html',     55, 'CAD.Indice,CAD.Indice_Valor'),
         ('CAD',   'CAD_CENTRO_CUSTO', N'Centros de custo', 'cad/centros-custo.html',  30, 'CAD.Centro_Custo'),
         ('CAD',   'CAD_PLANO_CONTA',  N'Plano de contas',  'cad/plano-contas.html',   40, 'CAD.Plano_Grupo,CAD.Plano_Subgrupo,CAD.Plano_Conta'),
         ('BANCO', 'BANCO_CONTA',      N'Contas bancárias', 'banco/contas.html',       10, 'BANCO.Conta'),
@@ -31045,7 +36883,10 @@ FROM (VALUES
         ('BANCO_CONTA', 'VER'), ('BANCO_CONTA', 'INCLUIR'), ('BANCO_CONTA', 'ALTERAR'), ('BANCO_CONTA', 'EXCLUIR'), ('BANCO_CONTA', 'EXPORTAR'),
         ('BANCO_BANCO', 'VER'), ('BANCO_BANCO', 'INCLUIR'), ('BANCO_BANCO', 'ALTERAR'), ('BANCO_BANCO', 'EXPORTAR'),
         ('CAD_PARCEIRO_TIPO', 'VER'), ('CAD_PARCEIRO_TIPO', 'INCLUIR'), ('CAD_PARCEIRO_TIPO', 'ALTERAR'), ('CAD_PARCEIRO_TIPO', 'EXCLUIR'),
-        ('CAD_PARCEIRO_TIPO', 'DESATIVAR'), ('CAD_PARCEIRO_TIPO', 'EXPORTAR'), ('CAD_PARCEIRO_TIPO', 'DESFAZER')
+        ('CAD_PARCEIRO_TIPO', 'DESATIVAR'), ('CAD_PARCEIRO_TIPO', 'EXPORTAR'), ('CAD_PARCEIRO_TIPO', 'DESFAZER'),
+        ('CAD_FERIADO', 'VER'), ('CAD_FERIADO', 'INCLUIR'), ('CAD_FERIADO', 'ALTERAR'), ('CAD_FERIADO', 'DESATIVAR'),
+        ('CAD_FERIADO', 'EXPORTAR'), ('CAD_FERIADO', 'DESFAZER'),
+        ('CAD_INDICE', 'VER'), ('CAD_INDICE', 'INCLUIR'), ('CAD_INDICE', 'ALTERAR'), ('CAD_INDICE', 'EXPORTAR'), ('CAD_INDICE', 'DESFAZER')
      ) v (ITEM, ACAO)
 INNER JOIN SIS.Item i ON i.CODIGO = v.ITEM
 INNER JOIN SIS.Acao a ON a.CODIGO = v.ACAO
@@ -31102,6 +36943,7 @@ GO
 
   Changelog:
     v1.0 (16/11/2026) - Criação (etapa 03a).
+    v1.1 (06/12/2026) - P33a1: CAD.Indice e CAD.Indice_Valor.
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -31120,6 +36962,8 @@ EXEC SIS.SIS_Auditoria_Trigger_Gerar @Tabela = N'CAD.Parceiro_Tipo',         @Cr
 EXEC SIS.SIS_Auditoria_Trigger_Gerar @Tabela = N'CAD.Plano_Grupo',           @Criar = 1;
 EXEC SIS.SIS_Auditoria_Trigger_Gerar @Tabela = N'CAD.Plano_Subgrupo',        @Criar = 1;
 EXEC SIS.SIS_Auditoria_Trigger_Gerar @Tabela = N'CAD.Plano_Conta',           @Criar = 1;
+EXEC SIS.SIS_Auditoria_Trigger_Gerar @Tabela = N'CAD.Indice',                @Criar = 1;
+EXEC SIS.SIS_Auditoria_Trigger_Gerar @Tabela = N'CAD.Indice_Valor',          @Criar = 1;
 GO
 GO
 
@@ -31178,6 +37022,19 @@ GO
                         outras telas do Bancos.
     v1.7 (02/12/2026) - Etapa 04i4b: BANCO.Regra_Classificacao entra nas
                         tabelas da tela BANCO_CONCILIACAO (histórico).
+    v1.8 (05/12/2026) - P02a: tela FIN_OCORRENCIA (Ocorrências mensais, tabela
+                        FIN.Ocorrencia; nasce desligada). P02b: ação GERAR.
+    v1.9 (06/12/2026) - P33a2: tela FIN_REAJUSTE (Reajuste das parcelas de
+                        venda; nasce desligada): VER, GERAR (aplicar),
+                        DESFAZER e EXPORTAR (planilha do mês).
+    v2.0 (06/12/2026) - P33b1: tela FIN_LIVRO_CAIXA (Livro caixa contábil;
+                        nasce desligada): VER e EXPORTAR (planilha); a entrega
+                        à contabilidade entra no P33b2.
+    v2.1 (06/12/2026) - P33b2: ações ENVIAR (registrar/enviar a entrega) e
+                        CANCELAR (cancelar registro de entrega) em
+                        FIN_LIVRO_CAIXA; FIN.Livro_Entrega nas tabelas da tela.
+    v2.2 (06/12/2026) - P33b3: ação ALTERAR em FIN_LIVRO_CAIXA (saldos de
+                        abertura do livro).
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -31447,6 +37304,55 @@ UPDATE SIS.Item
 WHERE CODIGO = 'BANCO_CONCILIACAO'
   AND TABELAS_DA_TELA <> 'BANCO.Extrato_Arquivo,BANCO.Extrato_Linha,BANCO.Movimento,BANCO.Regra_Classificacao';
 GO
+
+-- P02a: Ocorrências mensais
+INSERT INTO SIS.Item (ID_MODULO, ID_ITEM_PAI, CODIGO, NOME, TIPO, CAMINHO, ORDEM, EXCLUSIVO_GERAL, HABILITADO, TABELAS_DA_TELA)
+SELECT m.ID_MODULO, NULL, 'FIN_OCORRENCIA', N'Ocorrências mensais', 'TELA', 'fin/ocorrencias.html', 30, 0, 0, 'FIN.Ocorrencia'
+FROM SIS.Modulo m
+WHERE m.CODIGO = 'FIN'
+  AND NOT EXISTS (SELECT 1 FROM SIS.Item i WHERE i.CODIGO = 'FIN_OCORRENCIA');
+
+INSERT INTO SIS.Item_Acao (ID_ITEM, ID_ACAO)
+SELECT i.ID_ITEM, a.ID_ACAO
+FROM (VALUES (CAST('VER' AS VARCHAR(20))), ('INCLUIR'), ('ALTERAR'), ('DESATIVAR'), ('EXPORTAR'), ('DESFAZER'), ('GERAR')) v (ACAO)
+INNER JOIN SIS.Item i ON i.CODIGO = 'FIN_OCORRENCIA'
+INNER JOIN SIS.Acao a ON a.CODIGO = v.ACAO
+WHERE NOT EXISTS (SELECT 1 FROM SIS.Item_Acao ia WHERE ia.ID_ITEM = i.ID_ITEM AND ia.ID_ACAO = a.ID_ACAO);
+GO
+
+-- P33a2: Reajuste das parcelas de venda
+INSERT INTO SIS.Item (ID_MODULO, ID_ITEM_PAI, CODIGO, NOME, TIPO, CAMINHO, ORDEM, EXCLUSIVO_GERAL, HABILITADO, TABELAS_DA_TELA)
+SELECT m.ID_MODULO, NULL, 'FIN_REAJUSTE', N'Reajuste das parcelas de venda', 'TELA', 'fin/reajuste.html', 35, 0, 0, 'FIN.Reajuste,FIN.Parcela_Reajuste'
+FROM SIS.Modulo m
+WHERE m.CODIGO = 'FIN'
+  AND NOT EXISTS (SELECT 1 FROM SIS.Item i WHERE i.CODIGO = 'FIN_REAJUSTE');
+
+INSERT INTO SIS.Item_Acao (ID_ITEM, ID_ACAO)
+SELECT i.ID_ITEM, a.ID_ACAO
+FROM (VALUES (CAST('VER' AS VARCHAR(20))), ('GERAR'), ('DESFAZER'), ('EXPORTAR')) v (ACAO)
+INNER JOIN SIS.Item i ON i.CODIGO = 'FIN_REAJUSTE'
+INNER JOIN SIS.Acao a ON a.CODIGO = v.ACAO
+WHERE NOT EXISTS (SELECT 1 FROM SIS.Item_Acao ia WHERE ia.ID_ITEM = i.ID_ITEM AND ia.ID_ACAO = a.ID_ACAO);
+GO
+
+-- P33b1: Livro caixa contábil
+INSERT INTO SIS.Item (ID_MODULO, ID_ITEM_PAI, CODIGO, NOME, TIPO, CAMINHO, ORDEM, EXCLUSIVO_GERAL, HABILITADO, TABELAS_DA_TELA)
+SELECT m.ID_MODULO, NULL, 'FIN_LIVRO_CAIXA', N'Livro caixa contábil', 'TELA', 'fin/livro-caixa.html', 36, 0, 0, 'FIN.Livro_Abertura,FIN.Livro_Entrega'
+FROM SIS.Modulo m
+WHERE m.CODIGO = 'FIN'
+  AND NOT EXISTS (SELECT 1 FROM SIS.Item i WHERE i.CODIGO = 'FIN_LIVRO_CAIXA');
+
+INSERT INTO SIS.Item_Acao (ID_ITEM, ID_ACAO)
+SELECT i.ID_ITEM, a.ID_ACAO
+FROM (VALUES (CAST('VER' AS VARCHAR(20))), ('EXPORTAR'), ('ENVIAR'), ('CANCELAR'), ('ALTERAR')) v (ACAO)
+INNER JOIN SIS.Item i ON i.CODIGO = 'FIN_LIVRO_CAIXA'
+INNER JOIN SIS.Acao a ON a.CODIGO = v.ACAO
+WHERE NOT EXISTS (SELECT 1 FROM SIS.Item_Acao ia WHERE ia.ID_ITEM = i.ID_ITEM AND ia.ID_ACAO = a.ID_ACAO);
+GO
+
+UPDATE SIS.Item SET TABELAS_DA_TELA = 'FIN.Livro_Abertura,FIN.Livro_Entrega'
+WHERE CODIGO = 'FIN_LIVRO_CAIXA' AND TABELAS_DA_TELA = 'FIN.Livro_Abertura';
+GO
 GO
 
 -- -----------------------------------------------------------------------------
@@ -31573,6 +37479,12 @@ GO
                         FIN.Lancamento_Pendencia.
     v1.2 (26/11/2026) - Etapa 04g: BANCO.Caixa_Fechamento.
     v1.3 (02/12/2026) - Etapa 04i4b: BANCO.Regra_Classificacao.
+    v1.4 (05/12/2026) - P02a: FIN.Ocorrencia (o controle da geração,
+                        ULTIMA_COMPETENCIA e QTD_GERADAS, fica no registro da
+                        própria geração).
+    v1.5 (06/12/2026) - P33a1: FIN.Parcela_Reajuste.
+    v1.6 (06/12/2026) - P33a2: FIN.Reajuste (os itens não mudam depois de gravados).
+    v1.7 (06/12/2026) - P33b1: FIN.Livro_Abertura. P33b2: FIN.Livro_Entrega.
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -31590,6 +37502,14 @@ EXEC SIS.SIS_Auditoria_Trigger_Gerar @Tabela = N'FIN.Pendencia_Tipo',   @Criar =
 EXEC SIS.SIS_Auditoria_Trigger_Gerar @Tabela = N'FIN.Lancamento_Pendencia', @Criar = 1;
 EXEC SIS.SIS_Auditoria_Trigger_Gerar @Tabela = N'BANCO.Caixa_Fechamento', @Criar = 1;
 EXEC SIS.SIS_Auditoria_Trigger_Gerar @Tabela = N'BANCO.Regra_Classificacao', @Criar = 1;
+GO
+EXEC SIS.SIS_Auditoria_Trigger_Gerar @Tabela = N'FIN.Ocorrencia', @Criar = 1, @CamposIgnorados = N'ULTIMA_COMPETENCIA,QTD_GERADAS';
+GO
+EXEC SIS.SIS_Auditoria_Trigger_Gerar @Tabela = N'FIN.Parcela_Reajuste', @Criar = 1;
+GO
+EXEC SIS.SIS_Auditoria_Trigger_Gerar @Tabela = N'FIN.Reajuste', @Criar = 1;
+EXEC SIS.SIS_Auditoria_Trigger_Gerar @Tabela = N'FIN.Livro_Abertura', @Criar = 1;
+EXEC SIS.SIS_Auditoria_Trigger_Gerar @Tabela = N'FIN.Livro_Entrega', @Criar = 1, @CamposIgnorados = N'DT_AVISO_DESATUALIZADA';
 GO
 GO
 
@@ -31800,6 +37720,12 @@ GO
                         PROC_VALIDAR entra também pela carga.
     v1.3 (26/11/2026) - Etapa 04f2c (P27): FIN.Lancamento_Pendencia (filha
                         do lançamento) e FIN.Pendencia_Tipo (lixeira).
+    v1.4 (05/12/2026) - P01b: SIS.Feriado (histórico e desfazer; sem lixeira:
+                        feriado se desativa).
+    v1.5 (05/12/2026) - P02a: FIN.Ocorrencia (histórico e desfazer; sem
+                        lixeira: a ocorrência se encerra).
+    v1.6 (06/12/2026) - P33a1: CAD.Indice, CAD.Indice_Valor e
+                        FIN.Parcela_Reajuste (histórico e desfazer).
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -31837,7 +37763,13 @@ FROM (VALUES
          N'N''Parcela '' + CONVERT(NVARCHAR(5), t.NUMERO) + N''/'' + CONVERT(NVARCHAR(5), t.QTD_PARCELAS) + N'' venc. '' + CONVERT(NVARCHAR(10), t.DT_VENCIMENTO, 103)')
         ,(N'FIN.Lancamento_Pendencia', 1, 0, N'ID_LANCAMENTO,ORIGEM', N'', N'', 'DESATIVAR', 'RECUSAR',
          N'N''Pendência '' + CASE t.SITUACAO WHEN ''RESOLVIDA'' THEN N''resolvida'' ELSE N''aberta'' END + N'' (tipo '' + CAST(t.ID_PENDENCIA_TIPO AS NVARCHAR(10)) + N'')'''),
-        (N'FIN.Pendencia_Tipo',       1, 1, N'SISTEMA', N'CODIGO', N'', 'LIXEIRA', 'RECUSAR', N't.DESCRICAO')
+        (N'FIN.Pendencia_Tipo',       1, 1, N'SISTEMA', N'CODIGO', N'', 'LIXEIRA', 'RECUSAR', N't.DESCRICAO'),
+        (N'SIS.Feriado',              1, 0, N'SISTEMA,CODIGO', N'', N'', 'DESATIVAR', 'RECUSAR', N't.DESCRICAO'),
+        (N'FIN.Ocorrencia',           1, 0, N'TIPO,FREQUENCIA,COMPETENCIA_INICIO,ULTIMA_COMPETENCIA,QTD_GERADAS,CODIGO_ACCESS', N'', N'', 'RECUSAR', 'RECUSAR',
+         N'CASE t.TIPO WHEN ''P'' THEN N''A pagar: '' ELSE N''A receber: '' END + t.DESCRICAO'),
+        (N'CAD.Indice',               1, 0, N'CODIGO,SISTEMA', N'CODIGO', N'', 'RECUSAR', 'RECUSAR', N'CONVERT(NVARCHAR(20), t.CODIGO) + N'' - '' + t.NOME'),
+        (N'CAD.Indice_Valor',         1, 0, N'ID_INDICE,MES', N'', N'', 'RECUSAR', 'RECUSAR', N'N''Índice de '' + RIGHT(CONVERT(NVARCHAR(10), t.MES, 103), 7)'),
+        (N'FIN.Parcela_Reajuste',     1, 0, N'ID_PARCELA,GRUPO_ACCESS', N'', N'', 'RECUSAR', 'RECUSAR', N'N''Reajuste da parcela '' + CONVERT(NVARCHAR(20), t.ID_PARCELA)')
      ) v (TABELA, DESFAZER, LIXEIRA, BLOQUEADOS, UNICOS, FILHAS, INCLUSAO, EXCLUSAO, DESCRICAO);
 
 INSERT INTO SIS.Tabela_Config (TABELA, PERMITE_DESFAZER, PERMITE_LIXEIRA, CAMPOS_BLOQUEADOS, CAMPOS_UNICOS, TABELAS_FILHAS, DESFAZER_INCLUSAO, DESFAZER_EXCLUSAO, DESCRICAO_SQL, USUARIO_CRIACAO)
@@ -31891,7 +37823,7 @@ GO
                 Sincroniza a tabela com o .md (as notas são do sistema, não da
                 CMJ): inclui o que falta, acerta o texto do que mudou e tira o
                 item que saiu do .md. Idempotente.
-                Versões no arquivo: 3.0, 2.9, 2.8, 2.7, 2.6, 2.5, 2.4, 2.3, 2.2, 2.1, 2.0, 1.9, 1.8.
+                Versões no arquivo: 3.1, 3.0, 2.9, 2.8, 2.7, 2.6, 2.5, 2.4, 2.3, 2.2, 2.1, 2.0, 1.9, 1.8.
   Changelog:
     v1.0 (23/11/2026) - Criação (etapa 04c, P22).
 *******************************************************************************/
@@ -31903,8 +37835,26 @@ DROP TABLE IF EXISTS #CargaNota;
 SELECT v.VERSAO, SIS.fn_SIS_Versao_Numero(v.VERSAO) AS VERSAO_NUMERO, v.DT_VERSAO, v.ORDEM, v.TIPO, v.PUBLICO, v.TEXTO, v.TEXTO_HTML
 INTO #CargaNota
 FROM (VALUES
-       (CAST('3.0' AS VARCHAR(20)), CAST('2026-12-05' AS DATE), CAST(1 AS SMALLINT), CAST('NOVO' AS VARCHAR(10)), CAST('TODOS' AS VARCHAR(10)),
-         CAST(N'tela Sistema › Módulos e telas (só o administrador geral): liga e desliga cada módulo e cada tela do menu, sem comando nenhum. Desligar só esconde: nenhum dado é apagado, e ao ligar de novo tudo volta como estava.' AS NVARCHAR(2000)), CAST(N'tela <b>Sistema › Módulos e telas</b> (só o administrador geral): liga e desliga cada módulo e cada tela do menu, sem comando nenhum. Desligar só esconde: nenhum dado é apagado, e ao ligar de novo tudo volta como estava.' AS NVARCHAR(4000)))
+       (CAST('3.1' AS VARCHAR(20)), CAST('2026-12-07' AS DATE), CAST(1 AS SMALLINT), CAST('NOVO' AS VARCHAR(10)), CAST('TODOS' AS VARCHAR(10)),
+         CAST(N'código de cada tela (por exemplo, FIN-0008 = Livro caixa contábil), em cinza ao lado do caminho; clicar copia. Para pedir uma melhoria ou avisar um problema, basta informar o código. Ele aparece também na janela de erro, no rodapé do que for impresso e no título da ajuda.' AS NVARCHAR(2000)), CAST(N'<b>código de cada tela</b> (por exemplo, <b>FIN-0008</b> = Livro caixa contábil), em cinza ao lado do caminho; clicar copia. Para pedir uma melhoria ou avisar um problema, basta informar o código. Ele aparece também na janela de erro, no rodapé do que for impresso e no título da ajuda.' AS NVARCHAR(4000)))
+      ,('3.1', '2026-12-07', 2, 'NOVO', 'TODOS',
+         N'a busca do topo abre a tela pelo código (FIN-0008 ou só fin8) ou por parte do nome (livro caixa), só entre as telas que o usuário pode abrir. A busca de clientes e documentos continua para depois.',
+         N'a <b>busca do topo</b> abre a tela pelo código (<b>FIN-0008</b> ou só <b>fin8</b>) ou por parte do nome (<b>livro caixa</b>), só entre as telas que o usuário pode abrir. A busca de clientes e documentos continua para depois.')
+      ,('3.1', '2026-12-07', 3, 'MELHORIA', 'TODOS',
+         N'a tela Sistema › Módulos e telas mostra e procura pelo código de cada tela.',
+         N'a tela <b>Sistema › Módulos e telas</b> mostra e procura pelo código de cada tela.')
+      ,('3.1', '2026-12-07', 4, 'MELHORIA', 'TODOS',
+         N'na digitação, o Enter passa para o próximo campo (como o Tab) em todas as fichas e janelas; no último campo ele vai ao botão Gravar, sem gravar. Quem preferir o jeito antigo desliga em ⚙ Minhas preferências › Digitação.',
+         N'na digitação, o <b>Enter passa para o próximo campo</b> (como o Tab) em todas as fichas e janelas; no último campo ele vai ao botão Gravar, sem gravar. Quem preferir o jeito antigo desliga em <b>⚙ Minhas preferências › Digitação</b>.')
+      ,('3.1', '2026-12-07', 5, 'NOVO', 'TODOS',
+         N'a tela inicial mostra a projeção das ocorrências mensais: os meses das contas que se repetem e ainda não foram lançados aparecem como Projeção (linha roxa), entram nos totais e no saldo previsto e abrem a ficha da ocorrência. A caixa Incluir projeção liga e desliga, e a escolha fica gravada nas preferências.',
+         N'a <b>tela inicial mostra a projeção das ocorrências mensais</b>: os meses das contas que se repetem e ainda não foram lançados aparecem como <b>Projeção</b> (linha roxa), entram nos totais e no saldo previsto e abrem a ficha da ocorrência. A caixa <b>Incluir projeção</b> liga e desliga, e a escolha fica gravada nas preferências.')
+      ,('3.1', '2026-12-07', 6, 'CORRECAO', 'TODOS',
+         N'ao trocar de período depressa na tela inicial, os totais de um período anterior podiam aparecer no lugar dos certos.',
+         N'ao trocar de período depressa na tela inicial, os totais de um período anterior podiam aparecer no lugar dos certos.')
+      ,('3.0', '2026-12-05', 1, 'NOVO', 'TODOS',
+         N'tela Sistema › Módulos e telas (só o administrador geral): liga e desliga cada módulo e cada tela do menu, sem comando nenhum. Desligar só esconde: nenhum dado é apagado, e ao ligar de novo tudo volta como estava.',
+         N'tela <b>Sistema › Módulos e telas</b> (só o administrador geral): liga e desliga cada módulo e cada tela do menu, sem comando nenhum. Desligar só esconde: nenhum dado é apagado, e ao ligar de novo tudo volta como estava.')
       ,('3.0', '2026-12-05', 2, 'NOVO', 'TODOS',
          N'tela só para teste: uma tela nova pode ficar visível só para os usuários de teste (marcados na própria tela) e para o administrador geral, antes de ser liberada para todos.',
          N'tela <b>só para teste</b>: uma tela nova pode ficar visível só para os <b>usuários de teste</b> (marcados na própria tela) e para o administrador geral, antes de ser liberada para todos.')
@@ -32310,6 +38260,32 @@ GO
                         de liquidação de cobrança ao lançar pela linha) e
                         BANCO_REGRA_LANCAR_AUTOMATICO (regras marcadas lançam
                         sozinhas; nasce N).
+    v1.8 (05/12/2026) - P01 (feriados e dias úteis, aprovado pelo Celso em
+                        05/12/2026): FIN_VENC_NAO_UTIL_PAGAR e
+                        FIN_VENC_NAO_UTIL_RECEBER (vencimento em dia sem
+                        expediente bancário vai para o próximo dia útil).
+    v1.9 (06/12/2026) - P02e1 (geração automática das ocorrências mensais,
+                        decisões do Celso de 06/12/2026):
+                        FIN_OCORRENCIA_AUTO_ATIVA (nasce N), _DIAS_ANTES (5),
+                        _MESES_FRENTE (1) e _GRUPO (SISTEMA_AVISO).
+    v2.0 (06/12/2026) - P33a2 (reajuste das parcelas de venda; padrões até a
+                        Renata responder o questionário P33a):
+                        FIN_REAJUSTE_MESES_APOS_INDICE (2),
+                        FIN_REAJUSTE_VENCIDAS (N), FIN_REAJUSTE_CASAS_FATOR (8)
+                        e FIN_REAJUSTE_TIPO_PARCELA (ACCESS).
+    v2.1 (06/12/2026) - P33b1 (livro caixa contábil; padrões como o Access até
+                        a Renata responder o questionário P33b): FIN_LIVRO_MODO
+                        (INTEGRADOS; REAL = movimento real das contas, escolha
+                        do Celso 06/12/2026), FIN_LIVRO_CAIXA_CONTABIL (Caixa
+                        contábil), FIN_LIVRO_SO_CENTRO_CONTABIL (S),
+                        FIN_LIVRO_INCLUI_SO_CONTABIL (S) e FIN_LIVRO_MAX_DIAS
+                        (400).
+    v2.2 (06/12/2026) - P33b2 (entregas do livro caixa): FIN_LIVRO_ENTREGA_GRUPO
+                        (CONTABILIDADE), FIN_LIVRO_AVISO_GRUPO (SISTEMA_AVISO)
+                        e FIN_LIVRO_CONFERIR_MESES (12).
+    v2.3 (06/12/2026) - P33b3: FIN_LIVRO_PLANILHA_ARQUIVO (UNICO = um arquivo com
+                        o resumo e uma aba por empresa; POR_EMPRESA = um arquivo
+                        por empresa).
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -32412,7 +38388,45 @@ FROM (VALUES
         ('BANCO_LIQUIDACAO_TEXTOS', N'LIQ.COBRANCA,RECEB. COB', 'TEXTO',
          N'Conciliação: trechos do histórico do extrato (separados por vírgula) que indicam liquidação de cobrança (crédito agrupado das parcelas). Ao lançar uma linha assim, o sistema avisa para usar "Procurar outros movimentos" e não duplicar a receita.', 1, N''),
         ('BANCO_REGRA_LANCAR_AUTOMATICO', N'N', 'SN',
-         N'Conciliação: S = as regras de classificação marcadas "lançar sozinho" criam o lançamento já baixado e conciliado na importação (só quando não há aviso). N = as regras só sugerem.', 1, N'')
+         N'Conciliação: S = as regras de classificação marcadas "lançar sozinho" criam o lançamento já baixado e conciliado na importação (só quando não há aviso). N = as regras só sugerem.', 1, N''),
+        ('FIN_VENC_NAO_UTIL_PAGAR', N'PROXIMO', 'TEXTO',
+         N'Contas a pagar: vencimento que cai em sábado, domingo ou feriado bancário. PROXIMO = próximo dia útil; ANTERIOR = dia útil anterior; MANTER = fica na data.', 1, N'PROXIMO;ANTERIOR;MANTER'),
+        ('FIN_VENC_NAO_UTIL_RECEBER', N'PROXIMO', 'TEXTO',
+         N'Contas a receber: vencimento que cai em sábado, domingo ou feriado bancário. PROXIMO = próximo dia útil; ANTERIOR = dia útil anterior; MANTER = fica na data.', 1, N'PROXIMO;ANTERIOR;MANTER'),
+        ('FIN_OCORRENCIA_AUTO_ATIVA', N'N', 'SN',
+         N'Ocorrências mensais: S = a rotina diária "Ocorrências mensais: gerar" lança sozinha as ocorrências marcadas "geração automática". Nasce N: ligue na virada do Access, para não lançar em dobro.', 1, N''),
+        ('FIN_OCORRENCIA_AUTO_DIAS_ANTES', N'5', 'INTEIRO',
+         N'Ocorrências mensais: quantos dias antes da virada do mês a geração automática já lança o(s) mês(es) seguinte(s).', 1, N''),
+        ('FIN_OCORRENCIA_AUTO_MESES_FRENTE', N'1', 'INTEIRO',
+         N'Ocorrências mensais: quantos meses à frente a geração automática lança (1 = só o mês seguinte; máximo 12). Os meses mais distantes aparecem na agenda como previsão.', 1, N''),
+        ('FIN_OCORRENCIA_AUTO_GRUPO', N'SISTEMA_AVISO', 'TEXTO',
+         N'Ocorrências mensais: grupo de e-mail que recebe o resumo da geração automática e o alerta das ocorrências recusadas (Sistema › E-mails › Grupos de e-mail).', 1, N''),
+        ('FIN_REAJUSTE_MESES_APOS_INDICE', N'2', 'INTEIRO',
+         N'Reajuste das parcelas de venda: o índice de um mês reajusta as parcelas que vencem a partir de quantos meses depois (2 = o INCC-M de novembro, aplicado em dezembro, vale para os vencimentos a partir de janeiro).', 1, N''),
+        ('FIN_REAJUSTE_VENCIDAS', N'N', 'SN',
+         N'Reajuste das parcelas de venda: S = reajusta também as parcelas vencidas e não pagas (como o Access fazia); N = vencida fica com o valor do mês do vencimento (contrato, cláusula 7ª).', 1, N''),
+        ('FIN_REAJUSTE_CASAS_FATOR', N'8', 'INTEIRO',
+         N'Reajuste das parcelas de venda: casas decimais do fator (número-índice do mês ÷ número-índice da data-base). O valor da parcela fica sempre com 2 casas.', 1, N''),
+        ('FIN_REAJUSTE_TIPO_PARCELA', N'ACCESS', 'TEXTO',
+         N'Planilha das parcelas: ACCESS = tipo de parcela como veio do Access; ARRUMADO = nome padrão (Mensal, Semestral, Anual, Chaves, Aporte, Entrada, Reserva) com o número.', 1, N'ACCESS;ARRUMADO'),
+        ('FIN_LIVRO_MODO', N'INTEGRADOS', 'TEXTO',
+         N'Livro caixa contábil: INTEGRADOS = como o "Extrato Movimento Contábil" do Access (só lançamentos com integração, empresa do lançamento, transferências só do lado do Caixa contábil); REAL = tudo o que passou nas contas da empresa (bate com o extrato do banco).', 1, N'INTEGRADOS;REAL'),
+        ('FIN_LIVRO_CAIXA_CONTABIL', N'Caixa contábil', 'TEXTO',
+         N'Livro caixa contábil (modo INTEGRADOS): nome das contas que fazem o papel do caixa contábil (os antigos créditos e débitos soltos do Access); as transferências entram só do lado dessas contas.', 1, N''),
+        ('FIN_LIVRO_SO_CENTRO_CONTABIL', N'S', 'SN',
+         N'Livro caixa contábil (modo INTEGRADOS): S = só lançamentos de centros de custo marcados como contábeis (como as obras "Contábil" do Access); N = todos os centros.', 1, N''),
+        ('FIN_LIVRO_INCLUI_SO_CONTABIL', N'S', 'SN',
+         N'Livro caixa contábil (modo INTEGRADOS): S = os lançamentos "só contábil" também entram (como no Access); N = só os de integração completa.', 1, N''),
+        ('FIN_LIVRO_MAX_DIAS', N'400', 'INTEIRO',
+         N'Livro caixa contábil: período máximo de uma consulta, em dias.', 1, N''),
+        ('FIN_LIVRO_ENTREGA_GRUPO', N'CONTABILIDADE', 'TEXTO',
+         N'Livro caixa contábil: grupo de e-mail da contabilidade (Sistema › E-mails › Grupos de e-mail); quem já vem como destinatário no envio do livro pelo sistema.', 1, N''),
+        ('FIN_LIVRO_AVISO_GRUPO', N'SISTEMA_AVISO', 'TEXTO',
+         N'Livro caixa contábil: grupo de e-mail que recebe o aviso de livro alterado depois de entregue à contabilidade.', 1, N''),
+        ('FIN_LIVRO_CONFERIR_MESES', N'12', 'INTEIRO',
+         N'Livro caixa contábil: quantos meses para trás a rotina diária confere se alguma entrega ficou desatualizada.', 1, N''),
+        ('FIN_LIVRO_PLANILHA_ARQUIVO', N'UNICO', 'TEXTO',
+         N'Livro caixa contábil, planilha de todas as empresas: UNICO = um arquivo .xlsx com a aba Resumo e uma aba por empresa; POR_EMPRESA = um arquivo .xlsx por empresa (no download vêm juntos num .zip; no e-mail, um anexo por empresa).', 1, N'UNICO;POR_EMPRESA')
      ) v (CHAVE, VALOR, TIPO, DESCRICAO, NIVEL, OPCOES);
 
 INSERT INTO SIS.Parametro (CHAVE, VALOR, VALOR_PADRAO, TIPO, DESCRICAO, ID_MODULO, EDITAVEL_ADMIN, NIVEL_MINIMO, OPCOES)
@@ -32512,6 +38526,12 @@ GO
     v1.1 (27/11/2026) - AGENDA_ATUALIZAR_MIN (sugestão aprovada na 04h2).
     v1.2 (27/11/2026) - FONTE_TAMANHO e FONTE_TAMANHO_PADRAO (tamanho das letras
                         em todas as telas; pedido do Celso, 04h2e).
+    v1.3 (06/12/2026) - P02e2: INICIO_INCLUI_PROJECAO (mostrar na tela inicial
+                        os meses ainda não gerados das ocorrências mensais
+                        como projeção; padrão S, pedido P03 do Celso).
+    v1.4 (07/12/2026) - P36: ENTER_PROXIMO_CAMPO (Enter passa para o próximo
+                        campo em todas as telas; padrão S, aprovado pelo Celso)
+                        e ENTER_PROXIMO_CAMPO_PADRAO; grupo "Digitação".
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -32540,6 +38560,8 @@ VALUES
      N'Tela inicial: além do que está em aberto, mostra também o que já foi pago ou recebido (pelo vencimento).', 'FIN', N''),
     ('INICIO_SALDO_ACUMULADO_PADRAO', N'S', 'SN',
      N'Tela inicial: mostra o saldo previsto acumulado (saldo de hoje nas contas mais o que vence até cada dia). Só para quem pode ver os totais.', 'FIN', N''),
+    ('INICIO_INCLUI_PROJECAO_PADRAO', N'S', 'SN',
+     N'Tela inicial: os meses das ocorrências mensais ainda não gerados entram como projeção (linha travada, cor própria) nos totais, no saldo previsto e na lista.', 'FIN', N''),
     ('AGENDA_PERIODO_MAX_DIAS', N'3700', 'INTEIRO',
      N'Tela inicial: período mais longo que a agenda aceita, em dias (3700 = cerca de 10 anos).', 'FIN', N''),
     ('AGENDA_ATUALIZAR_MIN', N'5', 'INTEIRO',
@@ -32547,7 +38569,9 @@ VALUES
     ('TEMA_PADRAO', N'SISTEMA', 'TEXTO',
      N'Tema das telas para quem não escolheu nas Preferências: seguir o Windows (claro ou escuro), sempre claro ou sempre escuro.', 'SIS', N'SISTEMA;CLARO;ESCURO'),
     ('FONTE_TAMANHO_PADRAO', N'NORMAL', 'TEXTO',
-     N'Tamanho das letras das telas para quem não escolheu nas Preferências.', 'SIS', N'PEQUENA;NORMAL;GRANDE;MUITO_GRANDE');
+     N'Tamanho das letras das telas para quem não escolheu nas Preferências.', 'SIS', N'PEQUENA;NORMAL;GRANDE;MUITO_GRANDE'),
+    ('ENTER_PROXIMO_CAMPO_PADRAO', N'S', 'SN',
+     N'Digitação: o Enter passa para o próximo campo (como o Tab) nas fichas e janelas de digitação, para quem não escolheu nas Preferências. No último campo vai ao botão Gravar, sem gravar.', 'SIS', N'');
 
 INSERT INTO SIS.Parametro (CHAVE, VALOR, VALOR_PADRAO, TIPO, DESCRICAO, ID_MODULO, EDITAVEL_ADMIN, NIVEL_MINIMO, OPCOES)
 SELECT c.CHAVE, c.VALOR, c.VALOR, c.TIPO, c.DESCRICAO, m.ID_MODULO, 1, 1, c.OPCOES
@@ -32591,10 +38615,14 @@ VALUES
      N'Tela inicial', 'SN', N'', NULL, NULL, 'INICIO_INCLUI_REALIZADO_PADRAO', 40),
     ('INICIO_SALDO_ACUMULADO', N'Mostrar o saldo previsto acumulado', N'Saldo de hoje nas contas mais o que vence até cada dia. Aparece só para quem pode ver os totais.',
      N'Tela inicial', 'SN', N'', NULL, NULL, 'INICIO_SALDO_ACUMULADO_PADRAO', 50),
+    ('INICIO_INCLUI_PROJECAO', N'Mostrar a projeção das ocorrências mensais', N'Os meses das contas que se repetem (energia, internet, aluguel...) ainda não lançados aparecem como previsão, travados e com cor própria, e entram nos totais.',
+     N'Tela inicial', 'SN', N'', NULL, NULL, 'INICIO_INCLUI_PROJECAO_PADRAO', 45),
     ('TEMA', N'Tema das telas', N'Seguir o Windows (claro ou escuro), sempre claro ou sempre escuro.',
      N'Aparência', 'TEXTO', N'SISTEMA;CLARO;ESCURO', NULL, NULL, 'TEMA_PADRAO', 10),
     ('FONTE_TAMANHO', N'Tamanho das letras', N'Aumenta ou diminui as letras (e o resto da tela junto) em todas as telas do sistema, só para você.',
-     N'Aparência', 'TEXTO', N'PEQUENA;NORMAL;GRANDE;MUITO_GRANDE', NULL, NULL, 'FONTE_TAMANHO_PADRAO', 20);
+     N'Aparência', 'TEXTO', N'PEQUENA;NORMAL;GRANDE;MUITO_GRANDE', NULL, NULL, 'FONTE_TAMANHO_PADRAO', 20),
+    ('ENTER_PROXIMO_CAMPO', N'Enter passa para o próximo campo', N'Nas fichas e janelas de digitação, o Enter vai para o próximo campo, como o Tab. No último campo, vai para o botão Gravar (um segundo Enter grava, com a confirmação de sempre). Na Observação, o Enter continua mudando de linha.',
+     N'Digitação', 'SN', N'', NULL, NULL, 'ENTER_PROXIMO_CAMPO_PADRAO', 10);
 
 INSERT INTO SIS.Preferencia (CODIGO, NOME, DESCRICAO, GRUPO, TIPO, OPCOES, VALOR_MINIMO, VALOR_MAXIMO, CHAVE_PARAMETRO, ORDEM, USUARIO_CRIACAO)
 SELECT c.CODIGO, c.NOME, c.DESCRICAO, c.GRUPO, c.TIPO, c.OPCOES, c.VALOR_MINIMO, c.VALOR_MAXIMO, c.CHAVE_PARAMETRO, c.ORDEM, N'instalacao'
@@ -32631,6 +38659,9 @@ GO
   Changelog:
     v1.0 (28/11/2026) - Criação (etapa P28b2): todos (*), ALERTA, ALERTA_EMAIL,
                         NOTA_VERSAO, LIXEIRA_AVISO, COMUNICADO e COMUNICADO_PREVIA.
+    v1.1 (05/12/2026) - P01b: CALENDARIO_AVISO.
+    v1.2 (06/12/2026) - P02e1: OCORRENCIA_AUTOMATICA.
+    v1.3 (06/12/2026) - P33b2: LIVRO_ENTREGA_AVISO e LIVRO_CAIXA (envio do livro ao contador).
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -32652,7 +38683,15 @@ FROM (VALUES
         ('COMUNICADO', N'Comunicado (boletim)',
          N'Quem recebe: os grupos de e-mail do comunicado (Sistema › E-mails › Grupos de e-mail).|Conta de envio: a Externa, quando existir o e-mail do domínio da empresa; até lá sai pela conta interna.'),
         ('COMUNICADO_PREVIA', N'Prévia de comunicado para aprovar',
-         N'Quem recebe a prévia: o grupo de aprovação do comunicado (Sistema › E-mails › Grupos de e-mail).|O comunicado só sai para os destinatários depois de aprovado.')
+         N'Quem recebe a prévia: o grupo de aprovação do comunicado (Sistema › E-mails › Grupos de e-mail).|O comunicado só sai para os destinatários depois de aprovado.'),
+        ('CALENDARIO_AVISO', N'Aviso do calendário de dias úteis',
+         N'Quem recebe: o grupo de e-mail do parâmetro CALENDARIO_AVISO_GRUPO (fábrica: SISTEMA_AVISO; Sistema › E-mails › Grupos de e-mail).|Quando avisa: falha da rotina "Calendário: estender" ou calendário pronto com menos anos à frente que o parâmetro CALENDARIO_AVISO_ANOS.|Situação e botão Refazer calendário: Cadastros › Feriados.'),
+        ('OCORRENCIA_AUTOMATICA', N'Geração automática das ocorrências mensais',
+         N'Quem recebe: o grupo de e-mail do parâmetro FIN_OCORRENCIA_AUTO_GRUPO (fábrica: SISTEMA_AVISO).|Quando avisa: no dia em que a rotina "Ocorrências mensais: gerar" lança algo (resumo) ou deixa ocorrências de fora (ALERTA, repete a cada dia até serem geradas).|Liga e desliga: parâmetro FIN_OCORRENCIA_AUTO_ATIVA; lotes gerados em Financeiro › Ocorrências mensais › Lotes.'),
+        ('LIVRO_ENTREGA_AVISO', N'Livro caixa alterado depois de entregue',
+         N'Quem recebe: o grupo de e-mail do parâmetro FIN_LIVRO_AVISO_GRUPO (fábrica: SISTEMA_AVISO).|Quando avisa: a rotina "Livro caixa: conferir entregas" achou lançamentos alterados depois da entrega (cada entrega é avisada uma vez); quantos meses para trás: FIN_LIVRO_CONFERIR_MESES.|Onde ver: Financeiro › Livro caixa contábil, aba Entregas.'),
+        ('LIVRO_CAIXA', N'Livro caixa contábil enviado ao contador',
+         N'Quem recebe: os e-mails escolhidos na hora do envio (já vêm os do grupo do parâmetro FIN_LIVRO_ENTREGA_GRUPO, fábrica: CONTABILIDADE).|Vai com a planilha do livro em anexo; cada envio fica registrado em Financeiro › Livro caixa contábil, aba Entregas.')
      ) v (TIPO, NOME, DICAS)
 WHERE NOT EXISTS (SELECT 1 FROM SIS.Email_Tipo_Dica d WHERE d.TIPO = v.TIPO);
 GO
@@ -32714,6 +38753,385 @@ FROM SIS.Item i
 WHERE i.TIPO = 'TELA'
   AND i.HABILITADO = 1
   AND i.DT_HABILITACAO IS NULL;
+GO
+GO
+
+-- -----------------------------------------------------------------------------
+-- Arquivo: sql/objetos/SIS/Carga_SIS_Feriado.sql
+-- -----------------------------------------------------------------------------
+/*******************************************************************************
+  Objeto      : carga inicial de [SIS].[Feriado] e do [SIS].[Calendario]
+  Autor       : Celso de Freitas
+  Refatorado  : Claude
+  Criação     : 05/12/2026
+  Descrição   : Feriados de fábrica (P01, aprovado pelo Celso em 05/12/2026).
+                Só insere o que falta, pelo CODIGO (PADRAO_SQL regra 39): o
+                que o administrador mudou ou desativou nunca é sobrescrito.
+                  - Nacionais fixos (SISTEMA = 1), 20/11 só a partir de 2024
+                    (Lei 14.759/2023).
+                  - Móveis pela Páscoa (SISTEMA = 1): Carnaval segunda e
+                    terça, Sexta-feira da Paixão e Corpus Christi.
+                    Quarta-feira de Cinzas é dia útil (decisão do Celso).
+                  - 31/12: sem expediente bancário ao público (regra da
+                    Febraban); a empresa trabalha (EMPRESA_FECHA = 0).
+                  - Municipais da instalação da CMJ, Poços de Caldas/MG
+                    (SISTEMA = 0, alteráveis): 13/05 e 06/11. Outra
+                    instalação desativa ou troca pela tela de Feriados.
+                No fim, garante o SIS.Calendario (a trigger já gera na
+                inclusão; a chamada cobre o banco em que nada foi incluído).
+                Depende de Carga_SIS_Parametro (CALENDARIO_*).
+
+  Changelog:
+    v1.0 (05/12/2026) - Criação (P01a).
+    v1.1 (05/12/2026) - P01b: grupo de e-mail SISTEMA_AVISO (avisos de
+                        configuração do sistema; fábrica: administração da
+                        CMJ e o Celso, pedido do Celso em 05/12/2026; os
+                        próximos avisos usam o mesmo grupo).
+*******************************************************************************/
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
+INSERT INTO SIS.Feriado (CODIGO, DESCRICAO, TIPO, DIA, MES, DIAS_PASCOA, ABRANGENCIA, UF, MUNICIPIO,
+                         BANCO_FECHA, EMPRESA_FECHA, ANO_INICIO, OBSERVACAO, SISTEMA)
+SELECT v.CODIGO, v.DESCRICAO, v.TIPO, v.DIA, v.MES, v.DIAS_PASCOA, v.ABRANGENCIA, v.UF, v.MUNICIPIO,
+       v.BANCO_FECHA, v.EMPRESA_FECHA, v.ANO_INICIO, v.OBSERVACAO, v.SISTEMA
+FROM (VALUES
+        (CAST('CONFRATERNIZACAO' AS VARCHAR(30)), CAST(N'Confraternização Universal' AS NVARCHAR(80)), CAST('FIXO' AS VARCHAR(6)),
+         CAST(1 AS TINYINT), CAST(1 AS TINYINT), CAST(NULL AS SMALLINT), CAST('NACIONAL' AS VARCHAR(10)), CAST('' AS CHAR(2)), CAST(N'' AS NVARCHAR(60)),
+         CAST(1 AS BIT), CAST(1 AS BIT), CAST(NULL AS SMALLINT), CAST(N'' AS NVARCHAR(400)), CAST(1 AS BIT)),
+        ('TIRADENTES',       N'Tiradentes',                                  'FIXO',   21,   4,    NULL, 'NACIONAL',  '',   N'',                1, 1, NULL, N'', 1),
+        ('TRABALHO',         N'Dia do Trabalho',                             'FIXO',    1,   5,    NULL, 'NACIONAL',  '',   N'',                1, 1, NULL, N'', 1),
+        ('INDEPENDENCIA',    N'Independência do Brasil',                     'FIXO',    7,   9,    NULL, 'NACIONAL',  '',   N'',                1, 1, NULL, N'', 1),
+        ('APARECIDA',        N'Nossa Senhora Aparecida',                     'FIXO',   12,  10,    NULL, 'NACIONAL',  '',   N'',                1, 1, NULL, N'', 1),
+        ('FINADOS',          N'Finados',                                     'FIXO',    2,  11,    NULL, 'NACIONAL',  '',   N'',                1, 1, NULL, N'', 1),
+        ('REPUBLICA',        N'Proclamação da República',                    'FIXO',   15,  11,    NULL, 'NACIONAL',  '',   N'',                1, 1, NULL, N'', 1),
+        ('CONSCIENCIA_NEGRA',N'Dia Nacional de Zumbi e da Consciência Negra','FIXO',   20,  11,    NULL, 'NACIONAL',  '',   N'',                1, 1, 2024, N'Feriado nacional a partir de 2024 (Lei 14.759/2023).', 1),
+        ('NATAL',            N'Natal',                                       'FIXO',   25,  12,    NULL, 'NACIONAL',  '',   N'',                1, 1, NULL, N'', 1),
+        ('FIM_ANO_BANCOS',   N'Último dia do ano (sem expediente bancário)', 'FIXO',   31,  12,    NULL, 'NACIONAL',  '',   N'',                1, 0, NULL, N'Bancos sem atendimento ao público (Febraban); a empresa trabalha.', 1),
+        ('CARNAVAL_SEGUNDA', N'Carnaval (segunda-feira)',                    'PASCOA', NULL, NULL, -48,  'NACIONAL',  '',   N'',                1, 1, NULL, N'Ponto facultativo; bancos sem expediente.', 1),
+        ('CARNAVAL_TERCA',   N'Carnaval (terça-feira)',                      'PASCOA', NULL, NULL, -47,  'NACIONAL',  '',   N'',                1, 1, NULL, N'Ponto facultativo; bancos sem expediente.', 1),
+        ('PAIXAO',           N'Sexta-feira da Paixão',                       'PASCOA', NULL, NULL, -2,   'NACIONAL',  '',   N'',                1, 1, NULL, N'', 1),
+        ('CORPUS_CHRISTI',   N'Corpus Christi',                              'PASCOA', NULL, NULL, 60,   'NACIONAL',  '',   N'',                1, 1, NULL, N'Ponto facultativo; bancos sem expediente.', 1),
+        ('POCOS_PADROEIRO',  N'Padroeiro da cidade',                         'FIXO',   13,   5,    NULL, 'MUNICIPAL', 'MG', N'Poços de Caldas', 1, 1, NULL, N'', 0),
+        ('POCOS_ANIVERSARIO',N'Aniversário da cidade',                       'FIXO',    6,  11,    NULL, 'MUNICIPAL', 'MG', N'Poços de Caldas', 1, 1, NULL, N'', 0)
+     ) v (CODIGO, DESCRICAO, TIPO, DIA, MES, DIAS_PASCOA, ABRANGENCIA, UF, MUNICIPIO, BANCO_FECHA, EMPRESA_FECHA, ANO_INICIO, OBSERVACAO, SISTEMA)
+WHERE NOT EXISTS (SELECT 1 FROM SIS.Feriado f WHERE f.CODIGO = v.CODIGO);
+GO
+
+EXEC SIS.SIS_Calendario_Gerar;
+GO
+
+INSERT INTO SIS.Grupo_Email (CODIGO, NOME, DESCRICAO, USUARIO_CRIACAO)
+SELECT 'SISTEMA_AVISO', N'Avisos do sistema',
+       N'Recebem os avisos de configuração e funcionamento do sistema (ex.: calendário de dias úteis curto ou rotina com falha): administradora do sistema e administrador geral.', N'instalacao'
+WHERE NOT EXISTS (SELECT 1 FROM SIS.Grupo_Email g WHERE g.CODIGO = 'SISTEMA_AVISO');
+
+INSERT INTO SIS.Grupo_Email_Destinatario (ID_GRUPO_EMAIL, EMAIL, NOME, USUARIO_CRIACAO)
+SELECT g.ID_GRUPO_EMAIL, v.EMAIL, v.NOME, N'instalacao'
+FROM SIS.Grupo_Email g
+CROSS JOIN (VALUES (CAST(N'construtora.m.judice@gmail.com' AS NVARCHAR(200)), CAST(N'Administração do sistema' AS NVARCHAR(100))),
+                   (N'celsofreitas62@gmail.com', N'Celso de Freitas (administrador geral)')) v (EMAIL, NOME)
+WHERE g.CODIGO = 'SISTEMA_AVISO'
+  AND NOT EXISTS (SELECT 1 FROM SIS.Grupo_Email_Destinatario d WHERE d.ID_GRUPO_EMAIL = g.ID_GRUPO_EMAIL);
+GO
+GO
+
+-- -----------------------------------------------------------------------------
+-- Arquivo: sql/objetos/CAD/Carga_CAD_Indice.sql
+-- -----------------------------------------------------------------------------
+/*******************************************************************************
+  Objeto      : carga de [CAD].[Indice] e [CAD].[Indice_Valor]
+  Autor       : Celso de Freitas
+  Refatorado  : Claude
+  Criação     : 06/12/2026
+  Descrição   : Índices de fábrica (P33a1): INCC-M (FGV, Dez/1992 = 1; reajuste
+                durante a obra) e IGP-M (FGV; depois do habite-se, contrato,
+                cláusula 7ª b). CASAS_CALCULO do INCC-M = 2 (como a tabela da
+                Renata; a confirmar, pergunta 2 do questionário P33a).
+                Valores: a tabela do INCC-M 2026 enviada pela Renata em
+                06/12/2026 (jan a nov, variação e número-índice, INFORMADO) e
+                dez/2025 = 4.253,55 (deduzido do acumulado no ano e do grupo
+                "Orion Dez2025" do Access, a confirmar). Só insere o que falta
+                (regra 39): nunca sobrescreve o que a CMJ gravou.
+  Changelog:
+    v1.0 (06/12/2026) - Criação (P33a1).
+*******************************************************************************/
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
+INSERT INTO CAD.Indice (CODIGO, NOME, FONTE, CASAS_CALCULO, OBSERVACAO, SISTEMA, USUARIO_CRIACAO)
+SELECT v.CODIGO, v.NOME, v.FONTE, v.CASAS, v.OBS, 1, N'instalacao'
+FROM (VALUES
+        ('INCC-M', N'INCC-M (Índice Nacional de Custo da Construção - Mercado)', N'FGV - IBRE', CAST(2 AS TINYINT),
+         N'Número-índice Dez/1992 = 1. Reajuste das parcelas durante a obra (contrato, cláusula 7ª a).'),
+        ('IGP-M', N'IGP-M (Índice Geral de Preços - Mercado)', N'FGV - IBRE', CAST(2 AS TINYINT),
+         N'Reajuste depois da certidão de construção (habite-se), continuando o reajuste anterior (contrato, cláusula 7ª b).')
+     ) v (CODIGO, NOME, FONTE, CASAS, OBS)
+WHERE NOT EXISTS (SELECT 1 FROM CAD.Indice i WHERE i.CODIGO = v.CODIGO);
+
+INSERT INTO CAD.Indice_Valor (ID_INDICE, MES, VARIACAO_PERC, NUMERO_INDICE, ORIGEM, OBSERVACAO, USUARIO_CRIACAO)
+SELECT i.ID_INDICE, v.MES, v.VAR, v.NUM, 'INFORMADO', v.OBS, N'instalacao'
+FROM CAD.Indice i
+CROSS JOIN (VALUES
+        (CAST('2025-12-01' AS DATE), CAST(NULL AS DECIMAL(9,4)), CAST(4253.55 AS DECIMAL(18,6)), N'Deduzido (acumulado no ano de 2026 e grupo "Orion Dez2025" do Access); confirmar com a tabela da FGV.'),
+        ('2026-01-01', 0.63, 4280.34, N'Tabela INCC-M 2026 da Renata (06/12/2026).'),
+        ('2026-02-01', 0.34, 4294.90, N'Tabela INCC-M 2026 da Renata (06/12/2026).'),
+        ('2026-03-01', 0.36, 4310.36, N'Tabela INCC-M 2026 da Renata (06/12/2026).'),
+        ('2026-04-01', 1.04, 4355.18, N'Tabela INCC-M 2026 da Renata (06/12/2026).'),
+        ('2026-05-01', 0.77, 4388.72, N'Tabela INCC-M 2026 da Renata (06/12/2026).'),
+        ('2026-06-01', 0.85, 4426.02, N'Tabela INCC-M 2026 da Renata (06/12/2026).'),
+        ('2026-07-01', 0.62, 4453.47, N'Tabela INCC-M 2026 da Renata (06/12/2026).'),
+        ('2026-08-01', 0.85, 4491.32, N'Tabela INCC-M 2026 da Renata (06/12/2026).'),
+        ('2026-09-01', 0.25, 4502.55, N'Tabela INCC-M 2026 da Renata (06/12/2026).'),
+        ('2026-10-01', 0.35, 4518.31, N'Tabela INCC-M 2026 da Renata (06/12/2026).'),
+        ('2026-11-01', 0.30, 4531.86, N'Tabela INCC-M 2026 da Renata (06/12/2026).')
+     ) v (MES, VAR, NUM, OBS)
+WHERE i.CODIGO = 'INCC-M'
+  AND NOT EXISTS (SELECT 1 FROM CAD.Indice_Valor x WHERE x.ID_INDICE = i.ID_INDICE AND x.MES = v.MES);
+GO
+GO
+
+-- -----------------------------------------------------------------------------
+-- Arquivo: sql/objetos/FIN/Carga_FIN_Livro.sql
+-- -----------------------------------------------------------------------------
+/*******************************************************************************
+  Objeto      : carga do livro caixa contábil (grupo de e-mail da contabilidade)
+  Autor       : Celso de Freitas
+  Refatorado  : Claude
+  Criação     : 06/12/2026
+  Descrição   : Grupo de e-mail CONTABILIDADE (P33b2): nasce sem destinatário;
+                a administradora cadastra o contador em Sistema › E-mails ›
+                Grupos de e-mail (é o grupo do parâmetro
+                FIN_LIVRO_ENTREGA_GRUPO). Só insere o que falta.
+  Changelog:
+    v1.0 (06/12/2026) - Criação (P33b2).
+*******************************************************************************/
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
+INSERT INTO SIS.Grupo_Email (CODIGO, NOME, DESCRICAO, USUARIO_CRIACAO)
+SELECT 'CONTABILIDADE', N'Contabilidade',
+       N'Contador(es) que recebem o livro caixa contábil do mês enviado pelo sistema (Financeiro › Livro caixa contábil).', N'instalacao'
+WHERE NOT EXISTS (SELECT 1 FROM SIS.Grupo_Email g WHERE g.CODIGO = 'CONTABILIDADE');
+GO
+GO
+
+-- =============================================================================
+-- 9. (fim) CODIGO CURTO DAS TELAS (P34, depois de todas as cargas de telas)
+-- =============================================================================
+PRINT N'9. (fim) CODIGO CURTO DAS TELAS (P34, depois de todas as cargas de telas)';
+GO
+
+-- -----------------------------------------------------------------------------
+-- Arquivo: sql/objetos/SIS/Carga_SIS_Tela_Codigo.sql
+-- -----------------------------------------------------------------------------
+/*******************************************************************************
+  Objeto      : carga do código curto das telas (P34)
+  Autor       : Celso de Freitas
+  Refatorado  : Claude
+  Criação     : 07/12/2026
+  Descrição   : Fonte ÚNICA do código curto de cada tela e ficha (prefixo do
+                módulo + 4 dígitos, ex.: FIN-0036), pedido P34 do Celso, para
+                os usuários se referirem a uma tela ("ponha um filtro de data
+                na FIN-0008") e abrirem a tela pela busca do topo, como a
+                transação do SAP.
+                Regras:
+                  - o código é FIXO: uma vez dado, nunca muda nem é
+                    reaproveitado (tela ou ficha que sair fica desativada e
+                    continua com ele); por isso a carga só preenche o que está
+                    vazio e PARA com erro se o banco tiver outro código;
+                  - numeração por módulo, na ordem do menu, com a ficha logo
+                    depois da sua lista; tela nova recebe o próximo número
+                    livre do módulo (o teste P34a mostra qual é);
+                  - TODA tela nova (SIS.Item TIPO = 'TELA') e toda ficha nova
+                    entram AQUI, no mesmo pacote que cria a tela: a
+                    conferência do fim para a instalação se faltar código.
+                Prefixos (SIS.Modulo.PREFIXO_TELA, só preenche vazio): CAD,
+                IMB, VEN, FIN, COM, BCO (BANCO, decisão do Celso 07/12/2026),
+                COB, OBR, GER, SIS.
+                A tela MIG_CASOS só existe onde a migração roda; o código dela
+                também é dado pela Carga_MIG_Tela_Casos (v1.1).
+                No MASTER, vai depois de todas as cargas de telas (montar_master,
+                ESPECIAL 9.8).
+
+  Changelog:
+    v1.0 (07/12/2026) - Criação (P34a).
+*******************************************************************************/
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
+/* 1. Prefixo das telas de cada módulo (só preenche o que está vazio). */
+UPDATE m
+   SET m.PREFIXO_TELA      = v.PREFIXO,
+       m.DT_ALTERACAO      = SYSDATETIME(),
+       m.USUARIO_ALTERACAO = N'carga P34'
+FROM SIS.Modulo m
+INNER JOIN (VALUES (CAST('CAD' AS VARCHAR(10)), CAST('CAD' AS VARCHAR(5))),
+                   ('IMOB', 'IMB'), ('VENDA', 'VEN'), ('FIN', 'FIN'), ('COMP', 'COM'),
+                   ('BANCO', 'BCO'), ('COBR', 'COB'), ('OBRA', 'OBR'), ('GER', 'GER'), ('SIS', 'SIS')
+           ) v (MODULO, PREFIXO) ON v.MODULO = m.CODIGO
+WHERE m.PREFIXO_TELA = '';
+GO
+
+/* 2. Telas do menu. */
+SET XACT_ABORT ON;
+DROP TABLE IF EXISTS #Tela;
+SELECT v.CODIGO, v.CODIGO_CURTO
+INTO #Tela
+FROM (VALUES
+        -- Cadastros
+        (CAST('CAD_EMPRESA' AS VARCHAR(40)), CAST('CAD-0001' AS VARCHAR(10))),
+        ('CAD_PESSOA',          'CAD-0003'),
+        ('CAD_PARCEIRO_TIPO',   'CAD-0005'),
+        ('CAD_CENTRO_CUSTO',    'CAD-0006'),
+        ('CAD_PLANO_CONTA',     'CAD-0008'),
+        ('CAD_FERIADO',         'CAD-0009'),
+        ('CAD_INDICE',          'CAD-0010'),
+        -- Financeiro
+        ('FIN_AGENDA',          'FIN-0001'),
+        ('FIN_PAGAR',           'FIN-0002'),
+        ('FIN_RECEBER',         'FIN-0003'),
+        ('FIN_OCORRENCIA',      'FIN-0005'),
+        ('FIN_REAJUSTE',        'FIN-0007'),
+        ('FIN_LIVRO_CAIXA',     'FIN-0008'),
+        ('FIN_PENDENCIA_TIPO',  'FIN-0009'),
+        ('FIN_ARQUIVO_MORTO',   'FIN-0010'),
+        -- Bancos
+        ('BANCO_CONTA',         'BCO-0001'),
+        ('BANCO_BANCO',         'BCO-0003'),
+        ('BANCO_TRANSFERENCIA', 'BCO-0004'),
+        ('BANCO_EXTRATO',       'BCO-0005'),
+        ('BANCO_CAIXA',         'BCO-0006'),
+        ('BANCO_CONCILIACAO',   'BCO-0007'),
+        -- Sistema
+        ('SIS_LICENCA',         'SIS-0001'),
+        ('SIS_PARAMETRO',       'SIS-0002'),
+        ('SIS_PARAMETRO_USO',   'SIS-0003'),
+        ('SIS_MODULO',          'SIS-0004'),
+        ('SIS_ROTINA',          'SIS-0005'),
+        ('SIS_INSTALACAO',      'SIS-0006'),
+        ('SIS_AJUDA_GERAL',     'SIS-0007'),
+        ('SIS_USUARIO',         'SIS-0008'),
+        ('SIS_PERFIL',          'SIS-0010'),
+        ('SIS_GRUPO_EMAIL',     'SIS-0012'),
+        ('SIS_EMAIL_FILA',      'SIS-0013'),
+        ('SIS_COMUNICADO',      'SIS-0014'),
+        ('SIS_LOG_ERRO',        'SIS-0015'),
+        ('SIS_AUDITORIA',       'SIS-0016'),
+        ('SIS_LOTE',            'SIS-0017'),
+        ('SIS_LIXEIRA',         'SIS-0018'),
+        ('SIS_VERSOES',         'SIS-0019'),
+        ('SIS_BACKUP',          'SIS-0020'),
+        ('MIG_CASOS',           'SIS-0021')
+     ) v (CODIGO, CODIGO_CURTO);
+
+DECLARE @Conflito NVARCHAR(2000) = N'';
+SELECT @Conflito = ISNULL(STRING_AGG(CONVERT(NVARCHAR(200), i.CODIGO + ' (' + i.CODIGO_CURTO + ' no banco, ' + t.CODIGO_CURTO + ' na carga)'), N', '), N'')
+FROM #Tela t
+INNER JOIN SIS.Item i ON i.CODIGO = t.CODIGO
+WHERE i.CODIGO_CURTO <> '' AND i.CODIGO_CURTO <> t.CODIGO_CURTO;
+
+IF @Conflito <> N''
+BEGIN
+    DROP TABLE IF EXISTS #Tela;
+    SET @Conflito = N'Carga_SIS_Tela_Codigo: código curto já dado é fixo e não pode mudar: ' + @Conflito;
+    THROW 50001, @Conflito, 1;
+END;
+
+UPDATE i
+   SET i.CODIGO_CURTO      = t.CODIGO_CURTO,
+       i.DT_ALTERACAO      = SYSDATETIME(),
+       i.USUARIO_ALTERACAO = N'carga P34'
+FROM SIS.Item i
+INNER JOIN #Tela t ON t.CODIGO = i.CODIGO
+WHERE i.CODIGO_CURTO = ''
+  AND i.TIPO = 'TELA';
+
+DROP TABLE IF EXISTS #Tela;
+GO
+
+/* 3. Fichas (abertas pela lista; não estão no menu). */
+SET XACT_ABORT ON;
+DROP TABLE IF EXISTS #Ficha;
+SELECT v.MODULO, v.CODIGO_CURTO, v.NOME, v.CAMINHO, v.ITENS_LISTA
+INTO #Ficha
+FROM (VALUES
+        (CAST('CAD' AS VARCHAR(10)), CAST('CAD-0002' AS VARCHAR(10)), CAST(N'Ficha da empresa' AS NVARCHAR(80)), CAST('cad/empresa.html' AS VARCHAR(200)), CAST('CAD_EMPRESA' AS VARCHAR(400))),
+        ('CAD',   'CAD-0004', N'Ficha do parceiro',          'cad/pessoa.html',       'CAD_PESSOA'),
+        ('CAD',   'CAD-0007', N'Ficha do centro de custo',   'cad/centro-custo.html', 'CAD_CENTRO_CUSTO'),
+        ('FIN',   'FIN-0004', N'Ficha do lançamento',        'fin/lancamento.html',   'FIN_PAGAR,FIN_RECEBER'),
+        ('FIN',   'FIN-0006', N'Ficha da ocorrência mensal', 'fin/ocorrencia.html',   'FIN_OCORRENCIA'),
+        ('BANCO', 'BCO-0002', N'Ficha da conta bancária',    'banco/conta.html',      'BANCO_CONTA'),
+        ('SIS',   'SIS-0009', N'Ficha do usuário',           'sis/usuario.html',      'SIS_USUARIO'),
+        ('SIS',   'SIS-0011', N'Ficha do perfil',            'sis/perfil.html',       'SIS_PERFIL'),
+        ('SIS',   'SIS-0022', N'Minhas preferências',        'sis/preferencias.html', '')
+     ) v (MODULO, CODIGO_CURTO, NOME, CAMINHO, ITENS_LISTA);
+
+DECLARE @Conflito NVARCHAR(2000) = N'';
+SELECT @Conflito = ISNULL(STRING_AGG(CONVERT(NVARCHAR(200), f.CAMINHO + ' (' + f.CODIGO_CURTO + ' no banco, ' + x.CODIGO_CURTO + ' na carga)'), N', '), N'')
+FROM #Ficha x
+INNER JOIN SIS.Item_Ficha f ON f.CAMINHO = x.CAMINHO
+WHERE f.CODIGO_CURTO <> x.CODIGO_CURTO;
+
+IF @Conflito <> N''
+BEGIN
+    DROP TABLE IF EXISTS #Ficha;
+    SET @Conflito = N'Carga_SIS_Tela_Codigo: código curto já dado é fixo e não pode mudar: ' + @Conflito;
+    THROW 50001, @Conflito, 1;
+END;
+
+INSERT INTO SIS.Item_Ficha (ID_MODULO, CODIGO_CURTO, NOME, CAMINHO, ITENS_LISTA, USUARIO_CRIACAO)
+SELECT m.ID_MODULO, x.CODIGO_CURTO, x.NOME, x.CAMINHO, x.ITENS_LISTA, N'carga P34'
+FROM #Ficha x
+INNER JOIN SIS.Modulo m ON m.CODIGO = x.MODULO
+WHERE NOT EXISTS (SELECT 1 FROM SIS.Item_Ficha f WHERE f.CAMINHO = x.CAMINHO);
+
+UPDATE f
+   SET f.NOME              = x.NOME,
+       f.ITENS_LISTA       = x.ITENS_LISTA,
+       f.ATIVO             = 1,
+       f.DT_ALTERACAO      = SYSDATETIME(),
+       f.USUARIO_ALTERACAO = N'carga P34'
+FROM SIS.Item_Ficha f
+INNER JOIN #Ficha x ON x.CAMINHO = f.CAMINHO
+WHERE f.NOME <> x.NOME OR f.ITENS_LISTA <> x.ITENS_LISTA OR f.ATIVO = 0;
+
+DROP TABLE IF EXISTS #Ficha;
+GO
+
+/* 4. Conferência: toda tela com código, prefixo certo, nenhum código repetido. */
+DECLARE @Falta NVARCHAR(2000) = N'';
+
+SELECT @Falta = ISNULL(STRING_AGG(CONVERT(NVARCHAR(100), i.CODIGO), N', '), N'')
+FROM SIS.Item i
+WHERE i.TIPO = 'TELA' AND i.ATIVO = 1 AND i.CODIGO_CURTO = '';
+IF @Falta <> N''
+BEGIN
+    SET @Falta = N'Carga_SIS_Tela_Codigo: tela sem código curto (incluir na carga): ' + @Falta;
+    THROW 50001, @Falta, 1;
+END;
+
+WITH Codigos AS
+(
+    SELECT i.ID_MODULO, i.CODIGO_CURTO, CAST(i.CODIGO AS VARCHAR(200)) AS ORIGEM FROM SIS.Item i WHERE i.CODIGO_CURTO <> ''
+    UNION ALL
+    SELECT f.ID_MODULO, f.CODIGO_CURTO, f.CAMINHO FROM SIS.Item_Ficha f
+)
+SELECT @Falta = ISNULL(STRING_AGG(CONVERT(NVARCHAR(200), c.ORIGEM + ' = ' + c.CODIGO_CURTO), N', '), N'')
+FROM Codigos c
+INNER JOIN SIS.Modulo m ON m.ID_MODULO = c.ID_MODULO
+WHERE m.PREFIXO_TELA = ''
+   OR c.CODIGO_CURTO NOT LIKE m.PREFIXO_TELA + '-[0-9][0-9][0-9][0-9]'
+   OR (SELECT COUNT(*) FROM Codigos d WHERE d.CODIGO_CURTO = c.CODIGO_CURTO) > 1;
+IF @Falta <> N''
+BEGIN
+    SET @Falta = N'Carga_SIS_Tela_Codigo: código curto repetido ou fora do prefixo do módulo: ' + @Falta;
+    THROW 50001, @Falta, 1;
+END;
 GO
 GO
 

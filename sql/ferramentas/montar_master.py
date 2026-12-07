@@ -27,6 +27,8 @@
 #                     mesmo pacote que vem depois na ordem: sem ANTES.
 # v2.6 (05/12/2026) - Etapa P30: pacotes p30 e p30d (Modulos e telas, so teste, telas novas; banco 3.0). Carga_SIS_Habilitacao
 #                     entra depois de todas as cargas de itens (fim da parte 9), como precisa.
+# v2.7 (07/12/2026) - Etapa P02f2: pacotes p01a, p01b, p02a, p02b, p02d, p02e1, p02e2, p02e2b, p33a1, p33a2, p33a3, p33b,
+#                     p33b3 e p33b4 (feriados, ocorrencias mensais, reajuste INCC-M, livro caixa; banco 3.1), antes de p34a e p36.
 # v1.7 (23/11/2026) - Etapa 04c: pacote 04c (versoes e notas, P22); gera antes a carga das notas (montar_notas.py).
 # Uso: python3 sql/ferramentas/montar_master.py   (SISTEMACMJ_SQL = pasta sql)
 import os, re, datetime
@@ -38,7 +40,7 @@ subprocess.run([_sys.executable, os.path.join(BASE, 'ferramentas', 'montar_notas
 src = open(os.path.join(BASE, 'ferramentas', 'montar_pacote.py'), encoding='utf-8').read()
 ns = {}
 exec(src.split('PARTE = sys.argv')[0], ns)
-PACOTES = ['ORDEM_02A', 'ORDEM_02B', 'ORDEM_02B2', 'ORDEM_02C', 'ORDEM_02D', 'ORDEM_03A', 'ORDEM_03C', 'ORDEM_03C2', 'ORDEM_03C2B', 'ORDEM_03D', 'ORDEM_03G', 'ORDEM_03H', 'ORDEM_04A', 'ORDEM_04B', 'ORDEM_04B2', 'ORDEM_04C', 'ORDEM_04C2', 'ORDEM_04D', 'ORDEM_04D2', 'ORDEM_04E', 'ORDEM_04F', 'ORDEM_04F2A', 'ORDEM_04F2C', 'ORDEM_04F2D', 'ORDEM_04F2E', 'ORDEM_04G', 'ORDEM_04G5', 'ORDEM_04H', 'ORDEM_04H4', 'ORDEM_P28B', 'ORDEM_P28C', 'ORDEM_P28D', 'ORDEM_04I', 'ORDEM_04I5', 'ORDEM_P30', 'ORDEM_P30D', 'ORDEM_P34A', 'ORDEM_P36']
+PACOTES = ['ORDEM_02A', 'ORDEM_02B', 'ORDEM_02B2', 'ORDEM_02C', 'ORDEM_02D', 'ORDEM_03A', 'ORDEM_03C', 'ORDEM_03C2', 'ORDEM_03C2B', 'ORDEM_03D', 'ORDEM_03G', 'ORDEM_03H', 'ORDEM_04A', 'ORDEM_04B', 'ORDEM_04B2', 'ORDEM_04C', 'ORDEM_04C2', 'ORDEM_04D', 'ORDEM_04D2', 'ORDEM_04E', 'ORDEM_04F', 'ORDEM_04F2A', 'ORDEM_04F2C', 'ORDEM_04F2D', 'ORDEM_04F2E', 'ORDEM_04G', 'ORDEM_04G5', 'ORDEM_04H', 'ORDEM_04H4', 'ORDEM_P28B', 'ORDEM_P28C', 'ORDEM_P28D', 'ORDEM_04I', 'ORDEM_04I5', 'ORDEM_P30', 'ORDEM_P30D', 'ORDEM_P01A', 'ORDEM_P01B', 'ORDEM_P02A', 'ORDEM_P02B', 'ORDEM_P02D', 'ORDEM_P02E1', 'ORDEM_P02E2', 'ORDEM_P02E2B', 'ORDEM_P33A1', 'ORDEM_P33A2', 'ORDEM_P33A3', 'ORDEM_P33B', 'ORDEM_P33B3', 'ORDEM_P33B4', 'ORDEM_P34A', 'ORDEM_P36']
 ordem = []
 for k in PACOTES:
     for f in ns[k]:
@@ -47,6 +49,11 @@ for k in PACOTES:
 # Function nova chamada por outra mais antiga: entra logo antes dela (o pacote dela e mais novo).
 ANTES = {'objetos/CAD/CAD.fn_CAD_Documento_Checar.sql': 'objetos/CAD/CAD.fn_CAD_Documento_Valido.sql',
          'objetos/FIN/FIN.fn_FIN_Lancamento_Pendencias_Simular.sql': 'objetos/FIN/FIN.fn_FIN_Lancamento_Pendencias.sql'}
+# P02f2: a fn_FIN_Agenda_Base (04h) chama a fn_FIN_Ocorrencia_Datas (P02), que depende das functions de feriado e dia util
+# (P01): a cadeia toda entra logo antes dela, nesta ordem.
+for _f in ['SIS/SIS.fn_SIS_Pascoa', 'SIS/SIS.fn_SIS_Feriado_Datas', 'SIS/SIS.fn_SIS_Dia_Util', 'SIS/SIS.fn_SIS_Dia_Util_Ajustar',
+           'SIS/SIS.fn_SIS_Dia_Util_Somar', 'FIN/FIN.fn_FIN_Vencimento_Ajustar', 'FIN/FIN.fn_FIN_Ocorrencia_Serie', 'FIN/FIN.fn_FIN_Ocorrencia_Datas']:
+    ANTES['objetos/' + _f + '.sql'] = 'objetos/FIN/FIN.fn_FIN_Agenda_Base.sql'
 for f, alvo in ANTES.items():
     if f in ordem and alvo in ordem and ordem.index(f) > ordem.index(alvo):
         ordem.remove(f); ordem.insert(ordem.index(alvo), f)
