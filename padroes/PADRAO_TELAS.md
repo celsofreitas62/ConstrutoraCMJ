@@ -34,7 +34,7 @@ Regras para toda tela do sistema. Criado em 16/11/2026 com os pedidos do Celso; 
 
 ## 6. Digitação rápida (aprovado pelo Celso, 16/11/2026)
 
-14. **Atalhos de teclado** em toda tela de manutenção: **Ctrl+S** grava (com a mesma confirmação do botão), **Esc** cancela/volta, **Enter** passa para o próximo campo (não grava). Os atalhos aparecem na dica do botão.
+14. **Atalhos de teclado** em toda tela de manutenção: **Ctrl+S** grava (com a mesma confirmação do botão), **Esc** cancela/volta, **Enter** passa para o próximo campo (não grava). **Feito uma vez só no `js/layout.js` (P36, 07/12/2026), pela preferência `ENTER_PROXIMO_CAMPO` (padrão S)**: vale em todo `<form>` que não seja filtro (`role="search"`/`.filtros`) e em toda `<dialog>`; pula campos escondidos, desligados e só de leitura; no último campo foca o botão Gravar (submit do form ou `.botao-principal` da janela). Fora: `textarea`, busca, lista de escolha aberta (`aria-expanded="true"`), `form[data-enter-envia]`, login e troca de senha. A tela que tratar o Enter por conta própria chama `preventDefault()` no próprio campo. Nada de código de Enter por tela. Os atalhos aparecem na dica do botão.
 15. **Endereço pelo CEP e dados da empresa pelo CNPJ** por serviços públicos gratuitos, preenchendo os campos (o usuário confere antes de gravar). Depende de internet no servidor: liga/desliga em parâmetro. Implementar na fase 4.
 
 ## 7. Topo e menu fixos (pedido do Celso, 18/11/2026)

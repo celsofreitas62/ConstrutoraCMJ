@@ -8,6 +8,7 @@ O `api\publicar.cmd` copia a seção da versão do pacote para `NOTAS_DA_VERSAO.
 - Novo: **código de cada tela** (por exemplo, **FIN-0008** = Livro caixa contábil), em cinza ao lado do caminho; clicar copia. Para pedir uma melhoria ou avisar um problema, basta informar o código. Ele aparece também na janela de erro, no rodapé do que for impresso e no título da ajuda.
 - Novo: a **busca do topo** abre a tela pelo código (**FIN-0008** ou só **fin8**) ou por parte do nome (**livro caixa**), só entre as telas que o usuário pode abrir. A busca de clientes e documentos continua para depois.
 - Melhoria (GERAL): a tela **Sistema › Módulos e telas** mostra e procura pelo código de cada tela.
+- Melhoria: na digitação, o **Enter passa para o próximo campo** (como o Tab) em todas as fichas e janelas; no último campo ele vai ao botão Gravar, sem gravar. Quem preferir o jeito antigo desliga em **⚙ Minhas preferências › Digitação**.
 
 ## 3.0 (05/12/2026)
 - Novo: tela **Sistema › Módulos e telas** (só o administrador geral): liga e desliga cada módulo e cada tela do menu, sem comando nenhum. Desligar só esconde: nenhum dado é apagado, e ao ligar de novo tudo volta como estava.
