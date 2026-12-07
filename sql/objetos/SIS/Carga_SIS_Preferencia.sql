@@ -23,6 +23,9 @@
     v1.3 (06/12/2026) - P02e2: INICIO_INCLUI_PROJECAO (mostrar na tela inicial
                         os meses ainda não gerados das ocorrências mensais
                         como projeção; padrão S, pedido P03 do Celso).
+    v1.4 (07/12/2026) - P36: ENTER_PROXIMO_CAMPO (Enter passa para o próximo
+                        campo em todas as telas; padrão S, aprovado pelo Celso)
+                        e ENTER_PROXIMO_CAMPO_PADRAO; grupo "Digitação".
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -60,7 +63,9 @@ VALUES
     ('TEMA_PADRAO', N'SISTEMA', 'TEXTO',
      N'Tema das telas para quem não escolheu nas Preferências: seguir o Windows (claro ou escuro), sempre claro ou sempre escuro.', 'SIS', N'SISTEMA;CLARO;ESCURO'),
     ('FONTE_TAMANHO_PADRAO', N'NORMAL', 'TEXTO',
-     N'Tamanho das letras das telas para quem não escolheu nas Preferências.', 'SIS', N'PEQUENA;NORMAL;GRANDE;MUITO_GRANDE');
+     N'Tamanho das letras das telas para quem não escolheu nas Preferências.', 'SIS', N'PEQUENA;NORMAL;GRANDE;MUITO_GRANDE'),
+    ('ENTER_PROXIMO_CAMPO_PADRAO', N'S', 'SN',
+     N'Digitação: o Enter passa para o próximo campo (como o Tab) nas fichas e janelas de digitação, para quem não escolheu nas Preferências. No último campo vai ao botão Gravar, sem gravar.', 'SIS', N'');
 
 INSERT INTO SIS.Parametro (CHAVE, VALOR, VALOR_PADRAO, TIPO, DESCRICAO, ID_MODULO, EDITAVEL_ADMIN, NIVEL_MINIMO, OPCOES)
 SELECT c.CHAVE, c.VALOR, c.VALOR, c.TIPO, c.DESCRICAO, m.ID_MODULO, 1, 1, c.OPCOES
@@ -109,7 +114,9 @@ VALUES
     ('TEMA', N'Tema das telas', N'Seguir o Windows (claro ou escuro), sempre claro ou sempre escuro.',
      N'Aparência', 'TEXTO', N'SISTEMA;CLARO;ESCURO', NULL, NULL, 'TEMA_PADRAO', 10),
     ('FONTE_TAMANHO', N'Tamanho das letras', N'Aumenta ou diminui as letras (e o resto da tela junto) em todas as telas do sistema, só para você.',
-     N'Aparência', 'TEXTO', N'PEQUENA;NORMAL;GRANDE;MUITO_GRANDE', NULL, NULL, 'FONTE_TAMANHO_PADRAO', 20);
+     N'Aparência', 'TEXTO', N'PEQUENA;NORMAL;GRANDE;MUITO_GRANDE', NULL, NULL, 'FONTE_TAMANHO_PADRAO', 20),
+    ('ENTER_PROXIMO_CAMPO', N'Enter passa para o próximo campo', N'Nas fichas e janelas de digitação, o Enter vai para o próximo campo, como o Tab. No último campo, vai para o botão Gravar (um segundo Enter grava, com a confirmação de sempre). Na Observação, o Enter continua mudando de linha.',
+     N'Digitação', 'SN', N'', NULL, NULL, 'ENTER_PROXIMO_CAMPO_PADRAO', 10);
 
 INSERT INTO SIS.Preferencia (CODIGO, NOME, DESCRICAO, GRUPO, TIPO, OPCOES, VALOR_MINIMO, VALOR_MAXIMO, CHAVE_PARAMETRO, ORDEM, USUARIO_CRIACAO)
 SELECT c.CODIGO, c.NOME, c.DESCRICAO, c.GRUPO, c.TIPO, c.OPCOES, c.VALOR_MINIMO, c.VALOR_MAXIMO, c.CHAVE_PARAMETRO, c.ORDEM, N'instalacao'

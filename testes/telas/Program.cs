@@ -1939,6 +1939,49 @@ foreach (var (rota, oque) in new[] { ("/api/cad/consulta/cep/37701000", "consult
     catch (Exception erro) { await Foto("falha_codigo_tela_p34"); Linha(false, "codigo curto (passo: " + passo24 + ")", erro.Message.Split('\n')[0]); }
 }
 
+// ---------------------------------------------------------------- 25) Enter passa para o próximo campo (P36, 07/12/2026)
+// Em Minhas preferências (ficha de todos os usuários): Enter no 1º campo vai de campo em campo até o botão
+// Gravar, sem abrir janela nem gravar (a preferência ENTER_PROXIMO_CAMPO nasce S). No filtro de uma lista
+// (Parceiros), o Enter continua no mesmo campo (Enter = Mostrar). Não grava nada.
+{
+    errosJs.Clear();
+    errosApi.Clear();
+    var passo25 = "preferencias";
+    try
+    {
+        await pagina.GotoAsync(endereco + "/sis/preferencias.html", new() { WaitUntil = WaitUntilState.NetworkIdle, Timeout = 30000 });
+        var primeiro25 = pagina.Locator("#form-preferencias select, #form-preferencias input").First;
+        await primeiro25.WaitForAsync(new() { Timeout = 10000 });
+        await primeiro25.FocusAsync();
+        var vistos25 = new List<string>();
+        var chegou25 = false;
+        for (var i = 0; i < 40 && !chegou25; i++)
+        {
+            await pagina.Keyboard.PressAsync("Enter");
+            var ativo25 = await pagina.EvaluateAsync<string>("() => { const a = document.activeElement; return (a.id || a.name || a.tagName) + '|' + (a.matches('button[type=submit]') ? 'GRAVAR' : ''); }");
+            if (ativo25.EndsWith("|GRAVAR")) chegou25 = true; else vistos25.Add(ativo25);
+            if (await pagina.Locator("dialog[open]").CountAsync() > 0) throw new Exception("o Enter abriu uma janela (gravou?) no campo " + ativo25);
+        }
+        if (!chegou25) throw new Exception("nao chegou ao Gravar: " + string.Join(", ", vistos25.Take(6)));
+        if (vistos25.Count < 2 || vistos25.Distinct().Count() != vistos25.Count) throw new Exception("campos visitados: " + string.Join(", ", vistos25));
+        if (!pagina.Url.Contains("/sis/preferencias.html")) throw new Exception("saiu da tela: " + pagina.Url);
+
+        passo25 = "filtro da lista";
+        await pagina.GotoAsync(endereco + "/cad/pessoas.html", new() { WaitUntil = WaitUntilState.NetworkIdle, Timeout = 30000 });
+        var filtro25 = pagina.Locator("#filtros input[type=search], #filtros input[type=text]").First;
+        await filtro25.FocusAsync();
+        var antes25 = await pagina.EvaluateAsync<string>("() => document.activeElement.id");
+        await pagina.Keyboard.PressAsync("Enter");
+        await pagina.WaitForLoadStateAsync(LoadState.NetworkIdle);
+        var depois25 = await pagina.EvaluateAsync<string>("() => document.activeElement.id");
+        if (antes25 != depois25) throw new Exception("no filtro o Enter mudou de campo (" + antes25 + " -> " + depois25 + ")");
+
+        var motivo25 = errosJs.Count > 0 ? "erro de JavaScript: " + errosJs[0] : (errosApi.Count > 0 ? "API respondeu " + errosApi[0] : "");
+        Linha(motivo25.Length == 0, "enter: passa de campo ate o Gravar sem gravar (" + vistos25.Count + " campos); no filtro continua Mostrar", motivo25);
+    }
+    catch (Exception erro) { await Foto("falha_enter_p36"); Linha(false, "enter passa de campo (passo: " + passo25 + ")", erro.Message.Split('\n')[0]); }
+}
+
 // ---------------------------------------------------------------- Fim
 try { await pagina.EvaluateAsync("() => fetch('/api/logout', { method: 'POST', headers: { 'X-CMJ': '1' } })"); } catch { }
 Console.WriteLine(new string('=', 70));

@@ -46,6 +46,13 @@
                nome ("livro caixa"), só entre as telas que o usuário pode abrir;
                setas escolhem, Enter abre, Esc fecha. Ficha que precisa de um
                registro abre a lista dela. Busca de clientes e documentos: depois.
+               P36 (07/12/2026): Enter passa para o próximo campo (como o Tab) em
+               todas as fichas e janelas de digitação, pela preferência
+               ENTER_PROXIMO_CAMPO (padrão S). Fora: filtros das listas (Enter =
+               Mostrar), formulário com data-enter-envia, área de texto,
+               botões, links, listas de escolha abertas, e o login e a troca de
+               senha (não chamam Layout.iniciar). No último campo vai ao botão Gravar sem gravar. Tela
+               que trata o Enter por conta própria chama preventDefault antes.
    ========================================================================== */
 'use strict';
 
@@ -57,7 +64,9 @@ const Layout = (() => {
   let fichas = [];        // P34b: fichas que o usuário pode abrir (/api/menu/fichas)
   let codigoAtual = '';   // P34b: código curto da tela aberta
 
-  const CHAVE_APARENCIA = 'cmj.aparencia';        // sessionStorage: { fonte, tema }
+  const CHAVE_APARENCIA = 'cmj.aparencia';        // sessionStorage: { fonte, tema, enter }
+  let enterPassaCampo = true;                     // P36: preferência ENTER_PROXIMO_CAMPO
+  let telaInterna = false;                        // P36: só nas telas com a moldura (não no login nem na troca de senha)
   const CHAVE_TEMA = 'cmj.tema';                  // localStorage: SISTEMA | CLARO | ESCURO
   const CHAVE_MENU_RECOLHIDO = 'cmj.menu.recolhido'; // localStorage: '1' = recolhido
   const CLASSES_FONTE = { PEQUENA: 'fonte-pequena', GRANDE: 'fonte-grande', MUITO_GRANDE: 'fonte-muito-grande' };
@@ -86,16 +95,51 @@ const Layout = (() => {
   async function aplicarAparencia(reler) {
     let guardada = null;
     try { guardada = JSON.parse(sessionStorage.getItem(CHAVE_APARENCIA) || 'null'); } catch { guardada = null; }
-    if (guardada && guardada.tema && !reler) { aplicarFonte(guardada.fonte); aplicarTema(guardada.tema); return; }
-    const r = await Api.get('/api/sis/preferencias', { grupo: 'Aparência' });
+    if (guardada && guardada.tema && guardada.enter && !reler) { aplicarFonte(guardada.fonte); aplicarTema(guardada.tema); enterPassaCampo = guardada.enter !== 'N'; return; }
+    const r = await Api.get('/api/sis/preferencias');
     if (!r.sucesso) return;
     const valor = (codigo, padrao) => ((r.dados || []).find((p) => p.CODIGO === codigo) || {}).VALOR || padrao;
     const fonte = valor('FONTE_TAMANHO', 'NORMAL');
     const tema = valor('TEMA', 'SISTEMA');
-    try { sessionStorage.setItem(CHAVE_APARENCIA, JSON.stringify({ fonte, tema })); } catch { /* sem armazenamento */ }
+    const enter = valor('ENTER_PROXIMO_CAMPO', 'S');
+    enterPassaCampo = enter !== 'N';
+    try { sessionStorage.setItem(CHAVE_APARENCIA, JSON.stringify({ fonte, tema, enter })); } catch { /* sem armazenamento */ }
     aplicarFonte(fonte);
     aplicarTema(tema);
   }
+
+  /* P36: Enter passa para o próximo campo (como o Tab) nas fichas e janelas de digitação. */
+  const CAMPOS = 'input:not([type=hidden]):not([type=button]):not([type=submit]):not([type=reset]):not([type=file]), select, textarea';
+  const visivel = (el) => !!(el.offsetWidth || el.offsetHeight || el.getClientRects().length) && getComputedStyle(el).visibility !== 'hidden';
+  const editavel = (el) => !el.disabled && !el.readOnly && el.tabIndex >= 0 && !el.closest('[hidden], [inert], fieldset[disabled]') && visivel(el);
+
+  function botaoGravarDe(area) {
+    if (area.tagName === 'FORM') {
+      return area.querySelector('button[type=submit]:not([disabled])')
+        || (area.id ? document.querySelector('button[type=submit][form="' + area.id + '"]:not([disabled])') : null);
+    }
+    return area.querySelector('.botao-principal:not([disabled])');
+  }
+
+  document.addEventListener('keydown', (e) => {
+    if (!telaInterna || !enterPassaCampo || e.key !== 'Enter' || e.defaultPrevented || e.isComposing || e.ctrlKey || e.altKey || e.shiftKey || e.metaKey) return;
+    const campo = e.target;
+    if (!(campo instanceof HTMLElement) || !campo.matches(CAMPOS) || campo.tagName === 'TEXTAREA') return;
+    if (campo.type === 'search' || campo.getAttribute('aria-expanded') === 'true') return;
+    const form = campo.form || campo.closest('form');
+    if (form && (form.getAttribute('role') === 'search' || form.classList.contains('filtros') || form.hasAttribute('data-enter-envia'))) return; // filtros: Enter = Mostrar
+    const area = form || campo.closest('dialog');
+    if (!area) return;
+    e.preventDefault();
+    const campos = [...area.querySelectorAll(CAMPOS)].filter((c) => c === campo || editavel(c));
+    const proximo = campos[campos.indexOf(campo) + 1];
+    if (proximo) {
+      proximo.focus();
+      if (typeof proximo.select === 'function' && /^(text|number|tel|email|url|)$/.test(proximo.type || '')) { try { proximo.select(); } catch { /* sem seleção */ } }
+    } else {
+      botaoGravarDe(area)?.focus();
+    }
+  });
 
   const SETA_ABRIR = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>';
   const LUPA = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>';
@@ -588,6 +632,7 @@ const Layout = (() => {
   /** Monta a moldura. Devolve { sessao, acoes } ou não volta (vai ao login). */
   async function iniciar() {
     telaMenu = document.body.dataset.menu || document.body.dataset.tela || '';
+    telaInterna = true;
     const [rSessao, rMenu, rFichas] = await Promise.all([Api.get('/api/sessao'), Api.get('/api/menu'), Api.get('/api/menu/fichas'), aplicarIdentidade()]);
     fichas = rFichas && rFichas.sucesso ? (rFichas.dados || []) : [];
     if (!rSessao.sucesso) { await Mensagens.tratar(rSessao); return { sessao: null, acoes: new Set() }; }
