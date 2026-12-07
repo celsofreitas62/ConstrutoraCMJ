@@ -15,7 +15,11 @@
 //                                                 &pagina=      lista
 //                GET  /api/sis/preferencias                     do usuário logado
 //                POST /api/sis/preferencias                     grava várias
-//              incluiRealizado / saldoAcumulado vazios = preferência do usuário.
+//              incluiRealizado / saldoAcumulado / incluiProjecao vazios =
+//              preferência do usuário (INICIO_INCLUI_PROJECAO: projeção das
+//              ocorrências mensais, P02e3).
+//  Changelog:
+//    v1.1 (07/12/2026) - P02e3: incluiProjecao nos três endpoints da agenda.
 // =============================================================================
 using System.Text.Json;
 using SistemaCMJ.Api.Infra;
@@ -37,7 +41,7 @@ public static class AgendaEndpoints
         app.MapPost("/api/sis/preferencias", GravarPreferencias);
     }
 
-    private static Task<IResult> Resumo(DateOnly? de, DateOnly? ate, int? idEmpresa, bool? incluiRealizado, bool? saldoAcumulado,
+    private static Task<IResult> Resumo(DateOnly? de, DateOnly? ate, int? idEmpresa, bool? incluiRealizado, bool? saldoAcumulado, bool? incluiProjecao,
                                         HttpContext http, Banco banco, ILogger<Program> logger) =>
         Resposta.Rodar(http, banco, logger, async () =>
         {
@@ -49,13 +53,14 @@ public static class AgendaEndpoints
                 ["Ate"] = ate,
                 ["IdEmpresa"] = idEmpresa is > 0 ? idEmpresa : null,
                 ["IncluiRealizado"] = incluiRealizado,
-                ["SaldoAcumulado"] = saldoAcumulado
+                ["SaldoAcumulado"] = saldoAcumulado,
+                ["IncluiProjecao"] = incluiProjecao
             }, usuario, http.RequestAborted);
             return Resposta.Ok(linha);
         });
 
     private static Task<IResult> Periodos(DateOnly? de, DateOnly? ate, string? agrupamento, int? mesesGrupo, int? idEmpresa,
-                                          bool? incluiRealizado, bool? saldoAcumulado,
+                                          bool? incluiRealizado, bool? saldoAcumulado, bool? incluiProjecao,
                                           HttpContext http, Banco banco, ILogger<Program> logger) =>
         Resposta.Rodar(http, banco, logger, async () =>
         {
@@ -69,13 +74,14 @@ public static class AgendaEndpoints
                 ["MesesGrupo"] = mesesGrupo,
                 ["IdEmpresa"] = idEmpresa is > 0 ? idEmpresa : null,
                 ["IncluiRealizado"] = incluiRealizado,
-                ["SaldoAcumulado"] = saldoAcumulado
+                ["SaldoAcumulado"] = saldoAcumulado,
+                ["IncluiProjecao"] = incluiProjecao
             }, usuario, http.RequestAborted);
             return Resposta.Ok(linhas);
         });
 
     private static Task<IResult> Lista(DateOnly? de, DateOnly? ate, bool? soAtraso, string? tipo, int? idEmpresa, bool? incluiRealizado,
-                                       string? texto, int? pagina, int? porPagina,
+                                       bool? incluiProjecao, string? texto, int? pagina, int? porPagina,
                                        HttpContext http, Banco banco, ILogger<Program> logger) =>
         Resposta.Rodar(http, banco, logger, async () =>
         {
@@ -89,6 +95,7 @@ public static class AgendaEndpoints
                 ["Tipo"] = Banco.Cortar(tipo?.Trim().ToUpperInvariant(), 1),
                 ["IdEmpresa"] = idEmpresa is > 0 ? idEmpresa : null,
                 ["IncluiRealizado"] = incluiRealizado,
+                ["IncluiProjecao"] = incluiProjecao,
                 ["Texto"] = Banco.Cortar(texto?.Trim(), 100),
                 ["Pagina"] = pagina is > 0 ? pagina : 1,
                 ["PorPagina"] = porPagina is > 0 ? porPagina : null
