@@ -1,5 +1,5 @@
 ﻿/*******************************************************************************
-  Pacote      : P02f6a - backup copiado para a nuvem por periodo: parametros BACKUP_NUVEM_SUBPASTA (AAAA_MM) e BACKUP_NUVEM_LOGS (N); descricao do BACKUP_NUVEM_MANTER; banco continua 3.0
+  Pacote      : P02f6a - backup copiado para a nuvem por periodo: parametros BACKUP_NUVEM_SUBPASTA (AAAA_MM) e BACKUP_NUVEM_LOGS (N); retencao editavel pela empresa, BACKUP_NUVEM_MANTER padrao 31 (o ultimo mes); banco continua 3.0
   Banco       : SISTEMACMJ_LOCAL (somente desenvolvimento)
   Gerado em   : 07/12/2026 pelo Claude, juntando os arquivos de sql/objetos/
                 na ordem da regra 59. NÃO EDITAR ESTE ARQUIVO: corrigir o
@@ -88,8 +88,11 @@ GO
                         período na BACKUP_PASTA_EXTERNA, padrão AAAA_MM) e
                         BACKUP_NUVEM_LOGS (copia também os logs, padrão N: o
                         completo das 23h basta para voltar; decisão do Celso);
-                        descrição do BACKUP_NUVEM_MANTER revista (conta todas as
-                        subpastas; só a descrição, o valor nunca é mexido).
+                        retenção com a empresa: BACKUP_DIAS_MANTER, BACKUP_NUVEM_MANTER
+                        e BACKUP_NUVEM_LOGS editáveis pelo administrador;
+                        BACKUP_NUVEM_MANTER com padrão 31 (o último mês), conta
+                        todas as subpastas (só metadados nos bancos já
+                        instalados; o valor nunca é mexido).
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -159,13 +162,13 @@ FROM (VALUES
         ('BACKUP_PASTA_EXTERNA', N'', 'TEXTO',
          N'Pasta fora do servidor (disco externo ou pasta sincronizada com a nuvem) para onde os backups são copiados. Vazio = não copia.', 'SIS', 0),
         ('BACKUP_DIAS_MANTER', N'7', 'INTEIRO',
-         N'Dias de backup guardados na pasta do servidor (completos e do log); os mais antigos são apagados.', 'SIS', 0),
-        ('BACKUP_NUVEM_MANTER', N'1', 'INTEIRO',
-         N'Quantos backups completos ficam na pasta da nuvem (BACKUP_PASTA_EXTERNA), contando todas as subpastas; os logs mais antigos que o completo mais antigo guardado também são apagados, e as subpastas que ficarem vazias. 0 = não copia.', 'SIS', 0),
+         N'Dias de backup guardados na pasta do servidor (completos e do log); os mais antigos são apagados (nunca o último completo nem os logs depois dele). Decisão da empresa, conforme o espaço do disco.', 'SIS', 1),
+        ('BACKUP_NUVEM_MANTER', N'31', 'INTEIRO',
+         N'Quantos backups completos (um por dia) ficam na pasta da nuvem (BACKUP_PASTA_EXTERNA), contando todas as subpastas: 31 = o último mês (padrão), 62 = dois meses. As subpastas que ficarem vazias são apagadas. Decisão da empresa, conforme o espaço da nuvem. 0 = não copia.', 'SIS', 1),
         ('BACKUP_NUVEM_SUBPASTA', N'AAAA_MM', 'TEXTO',
          N'Subpasta criada pelo sistema dentro da BACKUP_PASTA_EXTERNA para separar os backups por período: AAAA = ano, MM = mês, DD = dia (ex.: AAAA_MM = 2027_01). Vazio = tudo direto na pasta, sem subpasta.', 'SIS', 0),
         ('BACKUP_NUVEM_LOGS', N'N', 'SN',
-         N'Copia também os backups do log (de hora em hora) para a BACKUP_PASTA_EXTERNA, na subpasta do período, para dar para restaurar até a última hora a partir da cópia da nuvem. N (padrão) = só o completo diário, que sozinho já volta o banco como estava naquele horário.', 'SIS', 0),
+         N'Copia também os backups do log (de hora em hora) para a BACKUP_PASTA_EXTERNA, na subpasta do período, para dar para restaurar até a última hora a partir da cópia da nuvem. N (padrão) = só o completo diário, que sozinho já volta o banco como estava naquele horário.', 'SIS', 1),
         ('BACKUP_HORAS_ALERTA_COMPLETO', N'26', 'INTEIRO',
          N'Avisa por e-mail se o último backup completo sem erro tiver mais horas que isto.', 'SIS', 0),
         ('BACKUP_HORAS_ALERTA_LOG', N'3', 'INTEIRO',
@@ -259,11 +262,20 @@ INNER JOIN SIS.Modulo m ON m.CODIGO = v.MODULO
 WHERE NOT EXISTS (SELECT 1 FROM SIS.Parametro p WHERE p.CHAVE = v.CHAVE);
 GO
 
--- v2.8: descrição nova do BACKUP_NUVEM_MANTER nos bancos já instalados (só a descrição; valor nunca muda).
+-- v2.8: nos bancos já instalados, retenção do backup fica com a empresa (editável pelo administrador)
+-- e o padrão da nuvem passa a 31 (o último mês). O VALOR nunca é mexido (regra 39): só metadados.
 UPDATE SIS.Parametro
-   SET DESCRICAO = N'Quantos backups completos ficam na pasta da nuvem (BACKUP_PASTA_EXTERNA), contando todas as subpastas; os logs mais antigos que o completo mais antigo guardado também são apagados, e as subpastas que ficarem vazias. 0 = não copia.'
+   SET EDITAVEL_ADMIN = 1
+ WHERE CHAVE IN ('BACKUP_DIAS_MANTER', 'BACKUP_NUVEM_MANTER', 'BACKUP_NUVEM_LOGS')
+   AND EDITAVEL_ADMIN = 0;
+UPDATE SIS.Parametro
+   SET DESCRICAO = N'Quantos backups completos (um por dia) ficam na pasta da nuvem (BACKUP_PASTA_EXTERNA), contando todas as subpastas: 31 = o último mês (padrão), 62 = dois meses. As subpastas que ficarem vazias são apagadas. Decisão da empresa, conforme o espaço da nuvem. 0 = não copia.', VALOR_PADRAO = N'31'
  WHERE CHAVE = 'BACKUP_NUVEM_MANTER'
-   AND DESCRICAO = N'Quantos backups completos ficam na pasta da nuvem (BACKUP_PASTA_EXTERNA). 0 = não copia.';
+   AND (VALOR_PADRAO <> N'31' OR DESCRICAO <> N'Quantos backups completos (um por dia) ficam na pasta da nuvem (BACKUP_PASTA_EXTERNA), contando todas as subpastas: 31 = o último mês (padrão), 62 = dois meses. As subpastas que ficarem vazias são apagadas. Decisão da empresa, conforme o espaço da nuvem. 0 = não copia.');
+UPDATE SIS.Parametro
+   SET DESCRICAO = N'Dias de backup guardados na pasta do servidor (completos e do log); os mais antigos são apagados (nunca o último completo nem os logs depois dele). Decisão da empresa, conforme o espaço do disco.'
+ WHERE CHAVE = 'BACKUP_DIAS_MANTER'
+   AND DESCRICAO = N'Dias de backup guardados na pasta do servidor (completos e do log); os mais antigos são apagados.';
 GO
 
 PRINT N'Pacote p02f6a concluído sem erro.';
