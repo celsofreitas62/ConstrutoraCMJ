@@ -1,0 +1,44 @@
+# Respostas da Renata aos 3 questionários (07/12/2026) e o que muda no SisCMJ
+
+Arquivos: `CashBookCMJ/Reajuste_INCC/Perguntas_Reajuste_INCC_CMJ_P33a RESPONDIDO.docx`,
+`CashBookCMJ/Livro_Caixa/Perguntas_Livro_Caixa_CMJ_P33b RESPONDIDO.docx`,
+`CashBookCMJ/Caixa_Obra/Perguntas_Caixa_Obra_Dinheiro_CMJ_P35 RESPONDIDO.docx`.
+
+## P33a – Reajuste INCC-M
+| Pergunta | Resposta | O que muda |
+|---|---|---|
+| 1 data-base | grupos 16 e 61 = **10/2023**; demais OK; "número-índice com **4 casas** para todos" | data-base dos grupos 16/61; números da data-base com 4 casas (falta a tabela com 4 casas) |
+| 2 casas do calculado | **4 casas** | `CAD.Indice.CASAS_CALCULO` = 4 |
+| 3 número oficial da FGV | mantém o calculado | nada no código; o oficial não substitui (orientação no guia) |
+| 4 vencidas | **todas as não pagas**, vencidas e a vencer | `FIN_REAJUSTE_VENCIDAS` = S |
+| 5 arredondamento | fator 8 casas, valor 2 casas: confirma | nada |
+| 6 grupo 54 (Guilherme, 5 parcelas) | reajustadas a partir de dez/26 | entram no reajuste normal (tirar o aviso) |
+| 7 grupo 41 (Maui, Vinicius) | em aberto, **só reajusta quando pedem** (processo judicial) | parcela fora do reajuste automático |
+| 8 grupo 16, fator menor | Access já com o reajuste de dez (índice de nov) | nada (com vencidas = S o sistema recalcula) |
+| 9 IGP-M | Orion entrega maio/27; IGP-M só para parcelas depois da entrega | fase 5 |
+| 10 tipo da parcela | nome arrumado | `FIN_REAJUSTE_TIPO_PARCELA` = ARRUMADO |
+| 11 planilha | **um arquivo por obra/empresa** (conta Sicredi de cada uma) | planilha por empresa (a API já filtra por empresa) |
+| 12 parcelas sem reajuste | aparecem se não quitadas | conferir a planilha |
+| 13 quem reajusta | **Renata e Danielle** | perfil/permissão na virada |
+
+## P33b – Livro caixa contábil
+| Pergunta | Resposta | O que muda |
+|---|---|---|
+| 1 empresas | **S**: Construtora, Holding, Orion, Opera, Music; **N**: Ilha das Galès, La Sante, Villagio, Res. Square, Maui. Contador: **Camilo Contabilidade** (contabil6@ e contabil1@camilocontabilidade.com.br; conferir o 1º endereço) | marcar as empresas do livro; grupo CONTABILIDADE |
+| 2 o que vai | **só os integrados** (como o Access) | `FIN_LIVRO_MODO` = INTEGRADOS (já é) |
+| 3 só contábil | servem para a relação de NFs (valor integral); o livro mostra as parcelas quando pagas | `FIN_LIVRO_INCLUI_SO_CONTABIL` = N |
+| 4 lote / contrapartida | livro é o caixa da empresa: pagamento pelo banco leva **contrapartida** do mesmo valor; cheque sem NF = **suprimento de caixa**; NF de permuta só no livro | regra da contrapartida e do suprimento (ver P35) |
+| 5 arquivo | **um arquivo por empresa** (vai impresso com os documentos) | `FIN_LIVRO_PLANILHA_ARQUIVO` = POR_EMPRESA |
+| 6 linhas | conferência simples: entradas e saídas do banco e do livro | planilha simples |
+| 7 colunas | **Data pagamento, Histórico, Nº documento, Complemento, Parceiro, Valor débito, Valor crédito** | colunas da planilha como o Access (parâmetro) |
+| 8 código do contador | não usam | nada |
+| 9 saldo de abertura | **igual ao do Access hoje** (confere com o contador todo mês) | conferir saldos do livro × Access por empresa |
+| 10 entrega | **pessoalmente**, dias **5 a 7** do mês | entrega MANUAL; aviso até o dia 7 (sugestão) |
+| 11 transferências entre contas | **sim** | conferir a regra |
+| 12 outros documentos | documentos impressos; extratos, OFX e investimentos por e-mail | fechamento contábil (P31) |
+
+## P35 – Pagamentos sem NF e dinheiro em espécie
+- Cheque sem NF: exemplos de out–nov/26 (Orion 447–454 = R$ 27.500, mão de obra); quem paga é a **proprietária**, com recibos; o sistema registra **só o cheque** (resposta a); despesa classificada normalmente no custo da obra; sempre **cheque ou saque com cartão**; o contador não recebe nada.
+  → no Access: lançamento **sem integrar** + no livro caixa **suprimento de caixa** por cheque.
+- Dinheiro: 1–2 recebimentos por mês; **um caixa só** no escritório (cofre); **Danielle** autoriza a retirada, **Renata** lança e decide se integra; a sobra fica no cofre até a Danielle decidir; **usar o Fechamento de caixa do SisCMJ** para a contagem.
+- Migração: os **3.785 créditos soltos** são a **contrapartida das baixas** de pagamentos (banco e cheque), suprimentos com cheque e saques com cartão.
