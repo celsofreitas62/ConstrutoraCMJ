@@ -34,6 +34,13 @@
                administrador geral (quem pode ALTERAR em Módulos e telas), uma
                vez por sessão do navegador: dentro do "O que há de novo" ou
                numa janela própria, com atalho para a tela.
+               P34b (07/12/2026): código curto da tela (ex.: FIN-0008), discreto
+               ao lado do caminho (clicar copia), no rodapé da impressão, no
+               título da ajuda, na janela de erro (Mensagens) e no registro de
+               erros (cabeçalho X-Tela-Codigo). Ficha aberta pela lista tem o
+               seu próprio (/api/menu/fichas). Layout.codigoTela() devolve o
+               código da tela aberta; Layout.telasDoUsuario() a lista de telas
+               e fichas que o usuário pode abrir (busca do topo, P34c).
    ========================================================================== */
 'use strict';
 
@@ -42,6 +49,8 @@ const Layout = (() => {
   let nos = new Map();
   let abertos = new Set();
   let telaMenu = '';
+  let fichas = [];        // P34b: fichas que o usuário pode abrir (/api/menu/fichas)
+  let codigoAtual = '';   // P34b: código curto da tela aberta
 
   const CHAVE_APARENCIA = 'cmj.aparencia';        // sessionStorage: { fonte, tema }
   const CHAVE_TEMA = 'cmj.tema';                  // localStorage: SISTEMA | CLARO | ESCURO
@@ -305,6 +314,48 @@ const Layout = (() => {
     }
   }
 
+  /* Código curto da tela (P34b): a ficha aberta tem o seu; senão, o da tela do menu. */
+  function mostrarCodigo(tela) {
+    const pagina = location.pathname === '/' ? 'index.html' : location.pathname.substring(1);
+    const ficha = fichas.find((f) => f.CAMINHO === pagina);
+    codigoAtual = ficha ? ficha.CODIGO_CURTO : (tela && tela.CODIGO_CURTO) || '';
+    document.body.dataset.codigoTela = codigoAtual;
+    if (!codigoAtual) return;
+    const nomeTela = ficha ? ficha.NOME : tela.NOME;
+
+    const caixa = document.querySelector('.cabecalho .caminho');
+    if (caixa) {
+      const botao = Util.el('button', 'codigo-curto-tela', codigoAtual);
+      botao.type = 'button';
+      botao.dataset.dica = 'Código desta tela. Informe-o ao pedir ajuda ou melhorias (ex.: "na tela ' + codigoAtual + '…"). Clique para copiar.';
+      botao.setAttribute('aria-label', 'Código da tela ' + codigoAtual + '. Clique para copiar.');
+      botao.addEventListener('click', async () => {
+        try {
+          await navigator.clipboard.writeText(codigoAtual);
+          Mensagens.sucesso('Código ' + codigoAtual + ' copiado.');
+        } catch {
+          Mensagens.alerta('Não foi possível copiar. O código desta tela é ' + codigoAtual + '.');
+        }
+      });
+      caixa.append(Util.el('span', 'caminho-sep', ' · '), botao);
+    }
+    // Rodapé de toda página impressa (só aparece na impressão).
+    const rodape = Util.el('div', 'so-impressao rodape-impressao-tela', 'Tela ' + codigoAtual + ' · ' + nomeTela);
+    rodape.setAttribute('aria-hidden', 'true');
+    document.body.append(rodape);
+  }
+
+  /** Código curto da tela aberta (P34b; vazio se não tiver). */
+  function codigoTela() { return codigoAtual; }
+
+  /** Telas do menu e fichas que o usuário pode abrir (P34c: busca do topo). */
+  function telasDoUsuario() {
+    const telas = [...nos.values()].filter((n) => n.TIPO === 'TELA' && n.CODIGO_CURTO)
+      .map((n) => ({ codigo: n.CODIGO_CURTO, nome: n.NOME, caminho: n.CAMINHO, ficha: false }));
+    const outras = fichas.map((f) => ({ codigo: f.CODIGO_CURTO, nome: f.NOME, caminho: f.CAMINHO, lista: f.CAMINHO_LISTA, ficha: true }));
+    return telas.concat(outras);
+  }
+
   function ligarAjuda() {
     const botao = document.getElementById('botao-ajuda');
     const painel = document.getElementById('ajuda');
@@ -332,7 +383,7 @@ const Layout = (() => {
             doc = new DOMParser().parseFromString(await resp.text(), 'text/html');
           }
           const topo = Util.el('div', 'ajuda-topo');
-          topo.append(Util.el('strong', null, doc.title || 'Ajuda'));
+          topo.append(Util.el('strong', null, (doc.title || 'Ajuda') + (codigoAtual ? ' · ' + codigoAtual : '')));
           const x = Util.el('button', 'botao-icone', '×');
           x.type = 'button';
           x.setAttribute('aria-label', 'Fechar ajuda');
@@ -441,7 +492,8 @@ const Layout = (() => {
   /** Monta a moldura. Devolve { sessao, acoes } ou não volta (vai ao login). */
   async function iniciar() {
     telaMenu = document.body.dataset.menu || document.body.dataset.tela || '';
-    const [rSessao, rMenu] = await Promise.all([Api.get('/api/sessao'), Api.get('/api/menu'), aplicarIdentidade()]);
+    const [rSessao, rMenu, rFichas] = await Promise.all([Api.get('/api/sessao'), Api.get('/api/menu'), Api.get('/api/menu/fichas'), aplicarIdentidade()]);
+    fichas = rFichas && rFichas.sucesso ? (rFichas.dados || []) : [];
     if (!rSessao.sucesso) { await Mensagens.tratar(rSessao); return { sessao: null, acoes: new Set() }; }
     const sessao = rSessao.dados;
     montarTopo(sessao);
@@ -461,6 +513,7 @@ const Layout = (() => {
       }
       desenharMenu();
       montarCaminho(tela);
+      mostrarCodigo(tela);
     } else {
       await Mensagens.tratar(rMenu);
     }
@@ -482,5 +535,5 @@ const Layout = (() => {
     return new Set(tela ? (tela.ACOES || '').split(',').filter(Boolean) : []);
   }
 
-  return { iniciar, aplicarIdentidade, acoesDe, aplicarAparencia };
+  return { iniciar, aplicarIdentidade, acoesDe, aplicarAparencia, codigoTela, telasDoUsuario };
 })();

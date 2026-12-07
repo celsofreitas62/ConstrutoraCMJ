@@ -9,7 +9,8 @@
                - Senha a trocar    -> vai para a troca de senha;
                - Sem comunicação   -> resposta de ERRO com texto simples.
                Cabeçalhos: X-CMJ (proteção contra envio de outro site) e
-               X-Tela (tela de origem, gravada na auditoria e no log).
+               X-Tela (tela de origem, gravada na auditoria e no log) e
+               X-Tela-Codigo (código curto da tela, P34, no registro de erros).
    ========================================================================== */
 'use strict';
 
@@ -28,7 +29,7 @@ const Api = (() => {
     const opcoes = {
       method: metodo,
       credentials: 'same-origin',
-      headers: { 'X-CMJ': '1', 'X-Tela': document.body.dataset.tela || '' }
+      headers: { 'X-CMJ': '1', 'X-Tela': document.body.dataset.tela || '', 'X-Tela-Codigo': document.body.dataset.codigoTela || '' }
     };
     if (corpo instanceof FormData) {
       opcoes.body = corpo; // envio de arquivo (anexos): o navegador monta o multipart

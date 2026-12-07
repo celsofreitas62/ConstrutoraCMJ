@@ -26,6 +26,8 @@
                                             (mínimo 5 letras); extra(aviso) pode
                                             devolver o texto de uma marcação a mais
                                             -> {confirmados, motivo, extras} ou null
+     P34b (07/12/2026): a janela de erro mostra o código curto da tela
+                                            (document.body.dataset.codigoTela).
    ========================================================================== */
 'use strict';
 
@@ -40,7 +42,7 @@ const Mensagens = (() => {
   // Uma janela por vez: as seguintes esperam na fila.
   let fila = Promise.resolve();
 
-  function criarJanela({ icone, classeIcone, titulo, texto, botoes, escFecha }) {
+  function criarJanela({ icone, classeIcone, titulo, texto, botoes, escFecha, rodape }) {
     return new Promise((resolver) => {
       const janela = document.createElement('dialog');
       janela.className = 'janela';
@@ -78,7 +80,9 @@ const Mensagens = (() => {
         if (escFecha !== undefined) { janela.close(); janela.remove(); resolver(escFecha); }
       });
 
-      janela.append(topo, p, barra);
+      janela.append(topo, p);
+      if (rodape) janela.append(Object.assign(document.createElement('p'), { className: 'janela-codigo', textContent: rodape }));
+      janela.append(barra);
       document.body.append(janela);
       janela.showModal();
       (botaoPadrao || barra.lastElementChild)?.focus();
@@ -99,7 +103,9 @@ const Mensagens = (() => {
         classeIcone: erro ? 'icone-erro' : 'icone-atencao',
         titulo: erro ? 'Erro' : 'Atenção',
         texto: texto || (erro ? 'Não foi possível concluir a operação. O erro foi registrado para análise.' : ''),
-        botoes: [{ texto: 'OK', valor: true, principal: true }]
+        botoes: [{ texto: 'OK', valor: true, principal: true }],
+        // P34b: na janela de erro, o código da tela para o usuário informar ao suporte.
+        rodape: erro && document.body.dataset.codigoTela ? 'Tela ' + document.body.dataset.codigoTela + ': informe este código ao pedir ajuda.' : ''
       });
       if (opcoes.foco && typeof opcoes.foco.focus === 'function') opcoes.foco.focus();
     });

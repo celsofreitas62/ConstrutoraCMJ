@@ -48,7 +48,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     $('sem-agenda').hidden = false;
     return;
   }
-  $('boas-vindas').textContent = 'Bem-vindo, ' + primeiroNome;
+  // P34b: troca só o texto; o código da tela (FIN-0001) ao lado continua.
+  { const bv = $('boas-vindas'); if (bv.firstChild && bv.firstChild.nodeType === Node.TEXT_NODE) bv.firstChild.nodeValue = 'Bem-vindo, ' + primeiroNome; else bv.prepend('Bem-vindo, ' + primeiroNome); }
   $('titulo').textContent = 'Agenda financeira';
   document.title = document.title.replace('Início', 'Agenda financeira');
   $('agenda').hidden = false;

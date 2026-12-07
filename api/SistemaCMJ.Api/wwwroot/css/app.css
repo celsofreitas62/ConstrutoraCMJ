@@ -653,6 +653,10 @@ dialog.janela::backdrop { background: rgba(30, 30, 30, .55); }
 .caminho-link { background: none; border: 0; padding: 0; font: inherit; color: inherit; cursor: pointer; text-decoration: none; }
 .caminho-link:hover, .caminho-link:focus-visible { color: var(--cor-principal-texto); text-decoration: underline; }
 .caminho-sep { color: var(--texto-suave); }
+/* P34b: código curto da tela, discreto ao lado do caminho (clicar copia) */
+.codigo-curto-tela { background: none; border: 0; padding: 0 2px; font: inherit; font-size: 11px; color: var(--texto-suave); cursor: copy; letter-spacing: .3px; font-variant-numeric: tabular-nums; }
+.codigo-curto-tela:hover, .codigo-curto-tela:focus-visible { color: var(--cor-principal-texto); text-decoration: underline; }
+.janela-codigo { margin: 4px 0 0; font-size: 12px; color: var(--texto-suave); }
 /* 04h2e: tamanho das letras (preferência FONTE_TAMANHO; zoom na tela toda, --zoom acerta a altura do menu fixo) */
 html.fonte-pequena { zoom: .9; --zoom: .9; }
 html.fonte-grande { zoom: 1.15; --zoom: 1.15; }
@@ -836,6 +840,7 @@ button.cal-quadro:hover, button.cal-quadro:focus-visible { border-color: var(--c
   .topo, .menu, .nao-imprimir, .dica, .botao-ajuda { display: none !important; }
   body:has(.cabecalho-impressao) .cabecalho { display: none; }
   .so-impressao { display: block; }
+  .rodape-impressao-tela { position: fixed; bottom: 0; right: 0; font-size: 7.5pt; color: #555; }
   .cabecalho-impressao { display: flex; gap: 16px; align-items: center; margin-bottom: 8px; font-size: 10pt; }
   .logo-impressao { max-height: 40px; max-width: 200px; }
   .titulo-impressao { font-size: 15pt; font-weight: 700; }

@@ -31,6 +31,7 @@
                   PRECISA_DE, USADO_POR: módulos de que este precisa e que
                                    precisam dele (SIS.Modulo_Dependencia)
                   ARQUIVO        : página da tela (a API confere se existe)
+                  CODIGO_CURTO   : código da tela para o usuário (P34, ex.: FIN-0008)
                 Permissão: SIS_MODULO / VER.
                 Padrão "Listar": THROW 50001 com mensagem amigável.
 
@@ -44,6 +45,7 @@
 
   Homologação (LOCAL):
     -- EXEC SIS.SIS_Modulo_Listar @IdUsuario = 2;
+    v1.3 (07/12/2026) - P34b: CODIGO_CURTO (última coluna).
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -107,7 +109,8 @@ BEGIN
                                             WHERE r.CODIGO = x.CODIGO AND d.ATIVO = 1 ORDER BY mm.ORDEM_MENU
                                             FOR XML PATH(''), TYPE).value('.', 'NVARCHAR(400)'), 1, 2, N''), N'')
                          ELSE N'' END AS NVARCHAR(400)) AS USADO_POR,
-               x.ARQUIVO
+               x.ARQUIVO,
+               x.CODIGO_CURTO
         FROM (
                 SELECT CAST('MODULO' AS VARCHAR(10))                                   AS TIPO,
                        CAST('M' + CONVERT(VARCHAR(10), m.ID_MODULO) AS VARCHAR(12))    AS CHAVE,
@@ -128,6 +131,7 @@ BEGIN
                        m.DT_HABILITACAO,
                        m.USUARIO_HABILITACAO,
                        CAST('' AS VARCHAR(200))                                        AS ARQUIVO,
+                       CAST('' AS VARCHAR(10))                                         AS CODIGO_CURTO,
                        CAST(RIGHT('00000' + CONVERT(VARCHAR(5), m.ORDEM_MENU), 5) + '.' + RIGHT('0000000000' + CONVERT(VARCHAR(10), m.ID_MODULO), 10) AS VARCHAR(500)) AS ORDEM_GERAL
                 FROM SIS.Modulo m WITH (NOLOCK)
                 WHERE m.ATIVO = 1
@@ -155,6 +159,7 @@ BEGIN
                        CASE WHEN i.TIPO = 'TELA' THEN i.DT_HABILITACAO END,
                        CAST(CASE WHEN i.TIPO = 'TELA' THEN i.USUARIO_HABILITACAO ELSE N'' END AS NVARCHAR(100)),
                        CAST(i.CAMINHO AS VARCHAR(200)),
+                       CAST(i.CODIGO_CURTO AS VARCHAR(10)),
                        CAST(RIGHT('00000' + CONVERT(VARCHAR(5), m.ORDEM_MENU), 5) + '.' + RIGHT('0000000000' + CONVERT(VARCHAR(10), m.ID_MODULO), 10)
                             + '|' + ar.ORDEM_CAMINHO AS VARCHAR(500))
                 FROM Arvore ar

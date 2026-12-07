@@ -1,4 +1,4 @@
-// =============================================================================
+﻿// =============================================================================
 //  SistemaCMJ.Api - Infra/Resposta.cs
 //  Autor     : Celso de Freitas
 //  Refatorado: Claude
@@ -43,6 +43,13 @@ public static class Resposta
         return Ok(new { id = linha.ContainsKey("ID") ? linha.Long("ID") : null }, mensagem);
     }
 
+    /// <summary>Código curto da tela de origem (cabeçalho X-Tela-Codigo, P34); só aceita o formato AAA-0000.</summary>
+    public static string CodigoTela(HttpContext http)
+    {
+        var codigo = http.Request.Headers["X-Tela-Codigo"].ToString().Trim().ToUpperInvariant();
+        return System.Text.RegularExpressions.Regex.IsMatch(codigo, "^[A-Z]{2,5}-[0-9]{4}$") ? codigo : "";
+    }
+
     /// <summary>
     /// Executa a ação da tela tratando os erros num lugar só:
     /// erro 50001 do SQL (padrão "Listar") = ATENCAO com a mensagem amigável;
@@ -65,7 +72,10 @@ public static class Resposta
         catch (Exception erro)
         {
             logger.LogError(erro, "Falha em {Metodo} {Caminho}", http.Request.Method, http.Request.Path);
-            await banco.RegistrarErroAsync("API " + http.Request.Method + " " + http.Request.Path, "Requisição", erro);
+            // P34b: o código curto da tela que pediu (X-Tela-Codigo) vai junto, para achar o erro pelo que o usuário informa.
+            var codigoTela = CodigoTela(http);
+            await banco.RegistrarErroAsync("API " + http.Request.Method + " " + http.Request.Path,
+                codigoTela.Length > 0 ? "Requisição (tela " + codigoTela + ")" : "Requisição", erro);
             return Erro();
         }
     }

@@ -775,7 +775,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     const aba = abaAtiva();
     $('impressao-titulo').textContent = 'Livro caixa contábil' + (aba.id === 'aba-livro' ? '' : ' – ' + aba.textContent);
     $('impressao-filtros').textContent = aba.id === 'aba-aberturas' ? 'Saldos de abertura informados' + (modoAtual ? ' · Modo ' + modoAtual : '') : partes.join(' · ');
-    $('impressao-emissao').textContent = 'Emitido em ' + Util.dataHora(new Date()) + ' por ' + ((sessao && (sessao.nome || sessao.login)) || '') + ' · Livro caixa contábil (FIN_LIVRO_CAIXA)';
+    $('impressao-emissao').textContent = 'Emitido em ' + Util.dataHora(new Date()) + ' por ' + ((sessao && (sessao.nome || sessao.login)) || '') + ' · Livro caixa contábil' + (Layout.codigoTela() ? ' (' + Layout.codigoTela() + ')' : '');
     window.print();
   });
 

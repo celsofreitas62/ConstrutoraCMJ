@@ -17,6 +17,8 @@
                Endereço ?pendentes=1 abre só as telas novas.
                Regras: SIS_Habilitacao_Gravar, SIS_Modulo_Listar, SIS_Testador_*,
                SIS_Habilitacao_Historico_Listar (P30a).
+               P34b (07/12/2026): código curto da tela (ex.: FIN-0008) junto do
+               código interno, e a busca também acha pelo código curto.
    ========================================================================== */
 'use strict';
 
@@ -104,7 +106,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   // ---------- Lista ----------
   function combina(n, mostrar, busca) {
-    if (busca && !(n.NOME || '').toLowerCase().includes(busca) && !(n.CODIGO || '').toLowerCase().includes(busca)) return false;
+    if (busca && !(n.NOME || '').toLowerCase().includes(busca) && !(n.CODIGO || '').toLowerCase().includes(busca) && !(n.CODIGO_CURTO || '').toLowerCase().includes(busca)) return false;
     switch (mostrar) {
       case 'USO': return n.EM_USO && (n.TIPO !== 'TELA' || n.PRONTA);
       case 'DESLIGADO': return !n.HABILITADO && n.NA_LICENCA && (n.TIPO !== 'TELA' || n.PRONTA);
@@ -135,7 +137,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       const tdNome = Util.el('td', 'celula-nome');
       tdNome.style.paddingLeft = (14 + (filtrando || ehModulo ? (ehModulo ? 0 : 18) : n.NIVEL * 18)) + 'px';
       tdNome.append(Util.el(ehModulo ? 'strong' : 'span', null, n.NOME));
-      if (ehTela(n)) tdNome.append(Util.el('div', 'codigo-tela suave', n.CODIGO));
+      if (ehTela(n)) tdNome.append(Util.el('div', 'codigo-tela suave', (n.CODIGO_CURTO ? n.CODIGO_CURTO + ' · ' : '') + n.CODIGO)); // P34b: código curto
       if (ehModulo && (n.PRECISA_DE || n.USADO_POR)) {
         const deps = [];
         if (n.PRECISA_DE) deps.push('Precisa de: ' + n.PRECISA_DE);

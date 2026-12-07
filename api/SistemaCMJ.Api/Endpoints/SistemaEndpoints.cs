@@ -7,6 +7,8 @@
 //              parâmetros) e listas de apoio usadas por várias telas.
 //              22/11/2026 (03g): o menu esconde as telas ainda não construídas.
 //              05/12/2026 (P30): TelaExiste compartilhada com a tela Módulos e telas.
+//              07/12/2026 (P34b): /api/menu/fichas = fichas que o usuário pode abrir,
+//              com o código curto (caminho, busca do topo, janela de erro).
 // =============================================================================
 using System.Text.RegularExpressions;
 using SistemaCMJ.Api.Infra;
@@ -40,6 +42,7 @@ public static partial class SistemaEndpoints
         app.MapGet("/api/identidade", Identidade);
         app.MapGet("/api/identidade/logo/{tipo}", Logo);
         app.MapGet("/api/menu", Menu);
+        app.MapGet("/api/menu/fichas", Fichas);
         app.MapGet("/api/banco/bancos", Bancos);
     }
 
@@ -107,6 +110,16 @@ public static partial class SistemaEndpoints
                 foreach (var l in linhas.Where(l => l.Texto("CODIGO") == "CAD_PESSOA"))
                     l["NOME"] = rotulo;
             return Resposta.Ok(SoTelasProntas(linhas, ambiente));
+        });
+
+    /// <summary>Fichas que o usuário pode abrir (P34): só as que já existem neste programa.</summary>
+    private static Task<IResult> Fichas(HttpContext http, Banco banco, IWebHostEnvironment ambiente, ILogger<Program> logger) =>
+        Resposta.Rodar(http, banco, logger, async () =>
+        {
+            var usuario = http.Usuario();
+            var linhas = await banco.ExecutarAsync("SIS.SIS_Ficha_Listar",
+                new Dictionary<string, object?> { ["IdUsuario"] = usuario.IdUsuario }, usuario, http.RequestAborted);
+            return Resposta.Ok(linhas.Where(l => TelaExiste(l.Texto("CAMINHO"), ambiente)).ToList());
         });
 
     /// <summary>
