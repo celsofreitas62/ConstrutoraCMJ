@@ -5,6 +5,12 @@
   v1.1 (20/11/2026) - Etapa 03d2: modo RESTAURAR (pedidos feitos pela tela Sistema > Backups);
                       trava unica entre os modos (um backup/restauracao por vez); depois de
                       restaurar faz um completo novo (base nova para os logs seguintes).
+  v1.2 (07/12/2026) - Etapa P02f6b: copia da nuvem em subpastas por periodo (BACKUP_NUVEM_SUBPASTA,
+                      ex.: AAAA_MM = 2027_01, criadas aqui); logs tambem para a nuvem so com
+                      BACKUP_NUVEM_LOGS = S; retencao da nuvem (BACKUP_NUVEM_MANTER completos)
+                      conta todas as subpastas, apaga os logs da nuvem mais velhos que o completo
+                      mais antigo que ficou e as subpastas do periodo que ficarem vazias. A
+                      restauracao continua lendo so a BACKUP_PASTA.
   Modos:
     COMPLETO (diario)    : modo de recuperacao FULL (liga se estiver SIMPLE), BACKUP DATABASE
                            com CHECKSUM + RESTORE VERIFYONLY, copia para a nuvem
@@ -79,6 +85,58 @@ function Travar([int]$Minutos) {
 }
 function Estado-Banco() { return [string](Executar 'master' 'SELECT state_desc FROM sys.databases WHERE name = @b' @{ '@b' = $Banco } -Escalar) }
 
+# ---- copia da nuvem (BACKUP_PASTA_EXTERNA), em subpastas por periodo (v1.2) ----
+function Formato-Subpasta() {
+    # AAAA = ano, MM = mes, DD = dia; so letras, numeros, _ e - (vazio = sem subpasta)
+    $F = (Parametro 'BACKUP_NUVEM_SUBPASTA' 'AAAA_MM').Trim()
+    if ($F -and $F -notmatch '^[A-Za-z0-9_-]+$') { Gravar-Log ('BACKUP_NUVEM_SUBPASTA invalido (' + $F + '): copiado sem subpasta.'); return '' }
+    return $F
+}
+function Nome-Subpasta([string]$F, [datetime]$Data) {
+    if (-not $F) { return '' }
+    return $F.Replace('AAAA', $Data.ToString('yyyy')).Replace('MM', $Data.ToString('MM')).Replace('DD', $Data.ToString('dd'))
+}
+function Copiar-Nuvem([string]$Arq) {
+    # devolve $true se copiou; sem pasta externa ou com BACKUP_NUVEM_MANTER = 0, nao copia
+    $PastaNuvem = Parametro 'BACKUP_PASTA_EXTERNA' ''
+    $Manter = [int](Parametro 'BACKUP_NUVEM_MANTER' '31')
+    if (-not $PastaNuvem -or $Manter -le 0) { return $false }
+    $Destino = $PastaNuvem
+    $Sub = Nome-Subpasta (Formato-Subpasta) (Get-Date)
+    if ($Sub) { $Destino = Join-Path $PastaNuvem $Sub }
+    New-Item -ItemType Directory -Force -Path $Destino | Out-Null
+    Copy-Item -LiteralPath $Arq -Destination $Destino -Force
+    Gravar-Log ('Copia na nuvem: ' + (Join-Path $Destino (Split-Path $Arq -Leaf)))
+    return $true
+}
+function Limpar-Nuvem() {
+    # guarda os BACKUP_NUVEM_MANTER completos mais novos (todas as subpastas; o carimbo no nome da a ordem),
+    # apaga os logs mais velhos que o completo mais antigo que ficou e as subpastas do periodo vazias
+    $PastaNuvem = Parametro 'BACKUP_PASTA_EXTERNA' ''
+    $Manter = [int](Parametro 'BACKUP_NUVEM_MANTER' '31')
+    if (-not $PastaNuvem -or $Manter -le 0 -or -not (Test-Path -LiteralPath $PastaNuvem)) { return }
+    $Completos = @(Get-ChildItem -LiteralPath $PastaNuvem -Recurse -File -Filter ($Banco + '_COMPLETO_*.bak') | Sort-Object Name -Descending)
+    $Apagar = @($Completos | Select-Object -Skip $Manter)
+    $Apagar | Remove-Item -Force
+    $Ficou = $Completos | Select-Object -First $Manter | Select-Object -Last 1
+    $Logs = 0
+    if ($Ficou) {
+        $Corte = $Ficou.Name.Substring(($Banco + '_COMPLETO_').Length, 13)   # yyyyMMdd_HHmm
+        foreach ($L in @(Get-ChildItem -LiteralPath $PastaNuvem -Recurse -File -Filter ($Banco + '_LOG_*.trn'))) {
+            if ($L.Name.Length -ge ($Banco + '_LOG_').Length + 13 -and $L.Name.Substring(($Banco + '_LOG_').Length, 13) -lt $Corte) { Remove-Item -LiteralPath $L.FullName -Force; $Logs++ }
+        }
+    }
+    $F = Formato-Subpasta
+    $Vazias = 0
+    if ($F) {
+        $Molde = '^' + [regex]::Escape($F).Replace('AAAA', '\d{4}').Replace('MM', '\d{2}').Replace('DD', '\d{2}') + '$'
+        foreach ($D in @(Get-ChildItem -LiteralPath $PastaNuvem -Directory | Where-Object { $_.Name -match $Molde })) {
+            if (-not (Get-ChildItem -LiteralPath $D.FullName -Force | Select-Object -First 1)) { Remove-Item -LiteralPath $D.FullName -Force; $Vazias++ }
+        }
+    }
+    Gravar-Log ('Nuvem: guarda ' + $Manter + ' completo(s); apagados ' + $Apagar.Count + ' completo(s), ' + $Logs + ' log(s), ' + $Vazias + ' subpasta(s) vazia(s).')
+}
+
 function Fazer-Completo() {
     $Rec = [string](Executar 'master' 'SELECT recovery_model_desc FROM sys.databases WHERE name = @b' @{ '@b' = $Banco } -Escalar)
     if ($Rec -ne 'FULL') { Executar 'master' ("ALTER DATABASE [" + $Banco + "] SET RECOVERY FULL;"); Gravar-Log ('Modo de recuperacao: ' + $Rec + ' -> FULL (backup do log de hora em hora)') }
@@ -90,16 +148,8 @@ function Fazer-Completo() {
     $Mb = Tamanho $Arq
     Gravar-Log ('OK: ' + $Arq + ' (' + $Mb + ' MB, conferido)')
 
-    $Nuvem = $false
-    $PastaNuvem = Parametro 'BACKUP_PASTA_EXTERNA' ''
-    $NuvemManter = [int](Parametro 'BACKUP_NUVEM_MANTER' '1')
-    if ($PastaNuvem -and $NuvemManter -gt 0) {
-        New-Item -ItemType Directory -Force -Path $PastaNuvem | Out-Null
-        Copy-Item -LiteralPath $Arq -Destination $PastaNuvem -Force
-        Get-ChildItem -LiteralPath $PastaNuvem -Filter ($Banco + '_COMPLETO_*.bak') | Sort-Object Name -Descending | Select-Object -Skip $NuvemManter | Remove-Item -Force
-        $Nuvem = $true
-        Gravar-Log ('Copia na nuvem: ' + $PastaNuvem + ' (guarda ' + $NuvemManter + ')')
-    }
+    $Nuvem = [bool](Copiar-Nuvem $Arq)
+    if ($Nuvem) { Limpar-Nuvem }
 
     # Retencao: apaga o que passou de BACKUP_DIAS_MANTER, mas nunca o ultimo completo nem os logs depois do completo mais antigo que ficou
     $Dias = [int](Parametro 'BACKUP_DIAS_MANTER' '7')
@@ -281,7 +331,9 @@ try {
         Executar 'master' ("BACKUP LOG [" + $Banco + "] TO DISK = @a WITH INIT, CHECKSUM, NAME = @n;") @{ '@a' = $Arq; '@n' = ($Banco + ' log ' + $Carimbo) }
         $Mb = Tamanho $Arq
         Gravar-Log ('OK: ' + $Arq + ' (' + $Mb + ' MB)')
-        Registrar 'LOG' $Arq 'OK' '' $Mb
+        $NuvemLog = $false
+        if ((Parametro 'BACKUP_NUVEM_LOGS' 'N') -eq 'S') { $NuvemLog = [bool](Copiar-Nuvem $Arq) }
+        Registrar 'LOG' $Arq 'OK' $(if ($NuvemLog) { 'Copiado para a nuvem.' } else { '' }) $Mb $NuvemLog
     }
     else {
         $Teste = $Banco + '_RESTORE_TESTE'
