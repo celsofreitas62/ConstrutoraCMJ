@@ -7,7 +7,7 @@ Arquivos: `CashBookCMJ/Reajuste_INCC/Perguntas_Reajuste_INCC_CMJ_P33a RESPONDIDO
 ## P33a – Reajuste INCC-M
 | Pergunta | Resposta | O que muda |
 |---|---|---|
-| 1 data-base | grupos 16 e 61 = **10/2023**; demais OK; "número-índice com **4 casas** para todos" | data-base dos grupos 16/61; números da data-base com 4 casas (falta a tabela com 4 casas) |
+| 1 data-base | grupos 16 e 61 = **10/2023**; demais OK; "número-índice com **4 casas** para todos" | data-base dos grupos 16/61; as 4 casas são só do índice que ela calcula à mão (não há tabela com 4 casas): os números da data-base ficam como estão |
 | 2 casas do calculado | **4 casas** | `CAD.Indice.CASAS_CALCULO` = 4 |
 | 3 número oficial da FGV | mantém o calculado | nada no código; o oficial não substitui (orientação no guia) |
 | 4 vencidas | **todas as não pagas**, vencidas e a vencer | `FIN_REAJUSTE_VENCIDAS` = S |
@@ -42,3 +42,6 @@ Arquivos: `CashBookCMJ/Reajuste_INCC/Perguntas_Reajuste_INCC_CMJ_P33a RESPONDIDO
   → no Access: lançamento **sem integrar** + no livro caixa **suprimento de caixa** por cheque.
 - Dinheiro: 1–2 recebimentos por mês; **um caixa só** no escritório (cofre); **Danielle** autoriza a retirada, **Renata** lança e decide se integra; a sobra fica no cofre até a Danielle decidir; **usar o Fechamento de caixa do SisCMJ** para a contagem.
 - Migração: os **3.785 créditos soltos** são a **contrapartida das baixas** de pagamentos (banco e cheque), suprimentos com cheque e saques com cartão.
+
+## Aplicado
+- **P02f3a (07/12/2026)**: `CAD.Indice.CASAS_CALCULO` = 4 (INCC-M e IGP-M; `Carga_CAD_Indice` v1.1); `FIN_REAJUSTE_VENCIDAS` = S e `FIN_REAJUSTE_TIPO_PARCELA` = ARRUMADO (`Carga_FIN_Parametro` v2.4); grupos 16 e 61 com data-base 10/2023 e todos conferidos (`Carga_MIG_DePara_Reajuste_Grupo` v1.1); grupo 41 fora do reajuste automático. No LOCAL: `MIG_Reajuste_Processar` refeito (16: 79, 61: 12, 54: 26 parcelas no reajuste; 41: 1 fora). Os avisos que sobram (Guilherme, grupo 54; Aline e Pedro, grupo 16) são os casos respondidos nas perguntas 6 e 8 e se acertam no próximo reajuste (vencidas = S).

@@ -5,8 +5,8 @@
   Criação     : 06/12/2026
   Descrição   : Índices de fábrica (P33a1): INCC-M (FGV, Dez/1992 = 1; reajuste
                 durante a obra) e IGP-M (FGV; depois do habite-se, contrato,
-                cláusula 7ª b). CASAS_CALCULO do INCC-M = 2 (como a tabela da
-                Renata; a confirmar, pergunta 2 do questionário P33a).
+                cláusula 7ª b). CASAS_CALCULO = 4 nos dois (v1.1; Renata, pergunta 2 do
+                questionário P33a: o índice calculado leva 4 casas).
                 Valores: a tabela do INCC-M 2026 enviada pela Renata em
                 06/12/2026 (jan a nov, variação e número-índice, INFORMADO) e
                 dez/2025 = 4.253,55 (deduzido do acumulado no ano e do grupo
@@ -14,6 +14,8 @@
                 (regra 39): nunca sobrescreve o que a CMJ gravou.
   Changelog:
     v1.0 (06/12/2026) - Criação (P33a1).
+    v1.1 (07/12/2026) - P02f3a: CASAS_CALCULO = 4 (o número-índice que o sistema calcula,
+                        como a Renata calcula à mão; questionário P33a, pergunta 2).
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -22,9 +24,9 @@ GO
 INSERT INTO CAD.Indice (CODIGO, NOME, FONTE, CASAS_CALCULO, OBSERVACAO, SISTEMA, USUARIO_CRIACAO)
 SELECT v.CODIGO, v.NOME, v.FONTE, v.CASAS, v.OBS, 1, N'instalacao'
 FROM (VALUES
-        ('INCC-M', N'INCC-M (Índice Nacional de Custo da Construção - Mercado)', N'FGV - IBRE', CAST(2 AS TINYINT),
+        ('INCC-M', N'INCC-M (Índice Nacional de Custo da Construção - Mercado)', N'FGV - IBRE', CAST(4 AS TINYINT),
          N'Número-índice Dez/1992 = 1. Reajuste das parcelas durante a obra (contrato, cláusula 7ª a).'),
-        ('IGP-M', N'IGP-M (Índice Geral de Preços - Mercado)', N'FGV - IBRE', CAST(2 AS TINYINT),
+        ('IGP-M', N'IGP-M (Índice Geral de Preços - Mercado)', N'FGV - IBRE', CAST(4 AS TINYINT),
          N'Reajuste depois da certidão de construção (habite-se), continuando o reajuste anterior (contrato, cláusula 7ª b).')
      ) v (CODIGO, NOME, FONTE, CASAS, OBS)
 WHERE NOT EXISTS (SELECT 1 FROM CAD.Indice i WHERE i.CODIGO = v.CODIGO);

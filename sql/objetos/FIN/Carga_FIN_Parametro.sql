@@ -66,6 +66,9 @@
     v2.3 (06/12/2026) - P33b3: FIN_LIVRO_PLANILHA_ARQUIVO (UNICO = um arquivo com
                         o resumo e uma aba por empresa; POR_EMPRESA = um arquivo
                         por empresa).
+    v2.4 (07/12/2026) - P02f3a (respostas da Renata, questionário P33a):
+                        FIN_REAJUSTE_VENCIDAS = S (vencidas não pagas também
+                        reajustam) e FIN_REAJUSTE_TIPO_PARCELA = ARRUMADO.
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -183,11 +186,11 @@ FROM (VALUES
          N'Ocorrências mensais: grupo de e-mail que recebe o resumo da geração automática e o alerta das ocorrências recusadas (Sistema › E-mails › Grupos de e-mail).', 1, N''),
         ('FIN_REAJUSTE_MESES_APOS_INDICE', N'2', 'INTEIRO',
          N'Reajuste das parcelas de venda: o índice de um mês reajusta as parcelas que vencem a partir de quantos meses depois (2 = o INCC-M de novembro, aplicado em dezembro, vale para os vencimentos a partir de janeiro).', 1, N''),
-        ('FIN_REAJUSTE_VENCIDAS', N'N', 'SN',
+        ('FIN_REAJUSTE_VENCIDAS', N'S', 'SN',
          N'Reajuste das parcelas de venda: S = reajusta também as parcelas vencidas e não pagas (como o Access fazia); N = vencida fica com o valor do mês do vencimento (contrato, cláusula 7ª).', 1, N''),
         ('FIN_REAJUSTE_CASAS_FATOR', N'8', 'INTEIRO',
          N'Reajuste das parcelas de venda: casas decimais do fator (número-índice do mês ÷ número-índice da data-base). O valor da parcela fica sempre com 2 casas.', 1, N''),
-        ('FIN_REAJUSTE_TIPO_PARCELA', N'ACCESS', 'TEXTO',
+        ('FIN_REAJUSTE_TIPO_PARCELA', N'ARRUMADO', 'TEXTO',
          N'Planilha das parcelas: ACCESS = tipo de parcela como veio do Access; ARRUMADO = nome padrão (Mensal, Semestral, Anual, Chaves, Aporte, Entrada, Reserva) com o número.', 1, N'ACCESS;ARRUMADO'),
         ('FIN_LIVRO_MODO', N'INTEGRADOS', 'TEXTO',
          N'Livro caixa contábil: INTEGRADOS = como o "Extrato Movimento Contábil" do Access (só lançamentos com integração, empresa do lançamento, transferências só do lado do Caixa contábil); REAL = tudo o que passou nas contas da empresa (bate com o extrato do banco).', 1, N'INTEGRADOS;REAL'),
