@@ -1,5 +1,5 @@
 ﻿/*******************************************************************************
-  Pacote      : P02f6a - backup copiado para a nuvem por periodo: parametros BACKUP_NUVEM_SUBPASTA (AAAA_MM) e BACKUP_NUVEM_LOGS (S); descricao do BACKUP_NUVEM_MANTER; banco continua 3.0
+  Pacote      : P02f6a - backup copiado para a nuvem por periodo: parametros BACKUP_NUVEM_SUBPASTA (AAAA_MM) e BACKUP_NUVEM_LOGS (N); descricao do BACKUP_NUVEM_MANTER; banco continua 3.0
   Banco       : SISTEMACMJ_LOCAL (somente desenvolvimento)
   Gerado em   : 07/12/2026 pelo Claude, juntando os arquivos de sql/objetos/
                 na ordem da regra 59. NÃO EDITAR ESTE ARQUIVO: corrigir o
@@ -86,7 +86,8 @@ GO
                         P01b: CALENDARIO_AVISO_ANOS e CALENDARIO_AVISO_GRUPO.
     v2.8 (07/12/2026) - P02f6a (backup na CMJ): BACKUP_NUVEM_SUBPASTA (subpasta por
                         período na BACKUP_PASTA_EXTERNA, padrão AAAA_MM) e
-                        BACKUP_NUVEM_LOGS (copia também os logs, padrão S);
+                        BACKUP_NUVEM_LOGS (copia também os logs, padrão N: o
+                        completo das 23h basta para voltar; decisão do Celso);
                         descrição do BACKUP_NUVEM_MANTER revista (conta todas as
                         subpastas; só a descrição, o valor nunca é mexido).
 *******************************************************************************/
@@ -163,8 +164,8 @@ FROM (VALUES
          N'Quantos backups completos ficam na pasta da nuvem (BACKUP_PASTA_EXTERNA), contando todas as subpastas; os logs mais antigos que o completo mais antigo guardado também são apagados, e as subpastas que ficarem vazias. 0 = não copia.', 'SIS', 0),
         ('BACKUP_NUVEM_SUBPASTA', N'AAAA_MM', 'TEXTO',
          N'Subpasta criada pelo sistema dentro da BACKUP_PASTA_EXTERNA para separar os backups por período: AAAA = ano, MM = mês, DD = dia (ex.: AAAA_MM = 2027_01). Vazio = tudo direto na pasta, sem subpasta.', 'SIS', 0),
-        ('BACKUP_NUVEM_LOGS', N'S', 'SN',
-         N'Copia também os backups do log (de hora em hora) para a BACKUP_PASTA_EXTERNA, na subpasta do período, para dar para restaurar até a última hora a partir da cópia da nuvem. N = só o completo diário.', 'SIS', 0),
+        ('BACKUP_NUVEM_LOGS', N'N', 'SN',
+         N'Copia também os backups do log (de hora em hora) para a BACKUP_PASTA_EXTERNA, na subpasta do período, para dar para restaurar até a última hora a partir da cópia da nuvem. N (padrão) = só o completo diário, que sozinho já volta o banco como estava naquele horário.', 'SIS', 0),
         ('BACKUP_HORAS_ALERTA_COMPLETO', N'26', 'INTEIRO',
          N'Avisa por e-mail se o último backup completo sem erro tiver mais horas que isto.', 'SIS', 0),
         ('BACKUP_HORAS_ALERTA_LOG', N'3', 'INTEIRO',
