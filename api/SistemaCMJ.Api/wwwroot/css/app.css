@@ -102,6 +102,15 @@ button, input, select, textarea { font: inherit; color: inherit; }
   padding: 0 12px; border: 1px solid var(--borda-forte); border-radius: var(--raio); background: var(--superficie-suave); color: var(--texto-suave);
 }
 .topo-busca input { flex: 1; border: 0; background: transparent; outline: none; }
+/* P34c: lista de telas da busca do topo */
+.topo-busca { position: relative; }
+.busca-telas { position: absolute; top: 44px; width: 100%; max-width: 460px; max-height: 360px; overflow-y: auto; margin: 0; padding: 4px 0; list-style: none;
+  background: var(--branco); border: 1px solid var(--borda-forte); border-radius: var(--raio); box-shadow: 0 6px 18px rgba(0,0,0,.18); z-index: 50; }
+.busca-telas-item { display: flex; align-items: baseline; gap: 10px; padding: 7px 12px; cursor: pointer; }
+.busca-telas-item[aria-selected="true"], .busca-telas-item:hover { background: var(--superficie-suave); }
+.busca-telas-codigo { min-width: 72px; font-size: 12px; color: var(--texto-suave); font-variant-numeric: tabular-nums; }
+.busca-telas-obs { margin-left: auto; font-size: 11px; color: var(--texto-suave); }
+.busca-telas-vazio { padding: 8px 12px; color: var(--texto-suave); }
 .topo-usuario { display: flex; align-items: center; gap: 12px; }
 .topo-usuario-nome { text-align: right; line-height: 1.25; }
 .topo-usuario-nome strong { display: block; }

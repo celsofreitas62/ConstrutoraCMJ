@@ -41,6 +41,11 @@
                seu próprio (/api/menu/fichas). Layout.codigoTela() devolve o
                código da tela aberta; Layout.telasDoUsuario() a lista de telas
                e fichas que o usuário pode abrir (busca do topo, P34c).
+               P34c (07/12/2026): a busca do topo abre a tela pelo código, como a
+               transação do SAP ("FIN-0008", "fin8", "fin 0008") ou por parte do
+               nome ("livro caixa"), só entre as telas que o usuário pode abrir;
+               setas escolhem, Enter abre, Esc fecha. Ficha que precisa de um
+               registro abre a lista dela. Busca de clientes e documentos: depois.
    ========================================================================== */
 'use strict';
 
@@ -155,10 +160,11 @@ const Layout = (() => {
     const textoRotulo = Util.el('span', 'so-leitor', 'Busca geral');
     const campo = Util.el('input');
     campo.type = 'search';
-    campo.disabled = true;
-    campo.placeholder = 'Busca geral: cliente, fornecedor, documento… (em breve)';
+    campo.placeholder = 'Ir para a tela: código (ex.: FIN-0008) ou nome';
+    campo.dataset.dica = 'Digite o código da tela (FIN-0008, fin8) ou parte do nome e tecle Enter. Mostra só as telas que você pode abrir.';
     rotulo.append(icone, textoRotulo, campo);
     busca.append(rotulo);
+    ligarBusca(busca, campo);
 
     const usuario = Util.el('div', 'topo-usuario');
     const nome = Util.el('div', 'topo-usuario-nome');
@@ -192,6 +198,93 @@ const Layout = (() => {
     usuario.append(nome, preferencias, sair);
 
     topo.append(linkInicio, busca, usuario);
+  }
+
+  /* Busca do topo (P34c): telas pelo código curto ou pelo nome. */
+  const semAcento = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+
+  /** "FIN-0008", "fin8", "fin 0008", "bco-1" -> "FIN-0008" / "BCO-0001"; senão ''. */
+  function codigoDigitado(texto) {
+    const m = /^([a-z]{2,5})[\s.\-_]*0*([0-9]{1,4})$/i.exec(String(texto || '').trim());
+    return m ? m[1].toUpperCase() + '-' + m[2].padStart(4, '0') : '';
+  }
+
+  function procurarTelas(texto) {
+    const todas = telasDoUsuario();
+    const codigo = codigoDigitado(texto);
+    if (codigo) {
+      const exata = todas.filter((t) => t.codigo === codigo);
+      if (exata.length) return exata;
+    }
+    const termos = semAcento(texto).split(/\s+/).filter(Boolean);
+    if (!termos.length) return [];
+    return todas
+      .filter((t) => { const alvo = semAcento(t.codigo + ' ' + t.nome); return termos.every((p) => alvo.includes(p)); })
+      .sort((a, b) => (a.ficha - b.ficha) || a.codigo.localeCompare(b.codigo))
+      .slice(0, 12);
+  }
+
+  function abrirTela(t) {
+    if (!t) return;
+    const destino = t.ficha && t.lista ? t.lista : t.caminho;
+    location.href = '/' + (destino === 'index.html' ? '' : destino);
+  }
+
+  function ligarBusca(caixa, campo) {
+    const lista = Util.el('ul', 'busca-telas');
+    lista.id = 'busca-telas';
+    lista.setAttribute('role', 'listbox');
+    lista.setAttribute('aria-label', 'Telas encontradas');
+    lista.hidden = true;
+    caixa.append(lista);
+    campo.setAttribute('role', 'combobox');
+    campo.setAttribute('aria-autocomplete', 'list');
+    campo.setAttribute('aria-controls', 'busca-telas');
+    campo.setAttribute('aria-expanded', 'false');
+    campo.autocomplete = 'off';
+    let achadas = [];
+    let marcada = -1;
+
+    const fechar = () => { lista.hidden = true; campo.setAttribute('aria-expanded', 'false'); campo.removeAttribute('aria-activedescendant'); };
+    const marcar = (i) => {
+      marcada = i;
+      [...lista.children].forEach((li, k) => li.setAttribute('aria-selected', k === i ? 'true' : 'false'));
+      if (i >= 0 && lista.children[i]) { campo.setAttribute('aria-activedescendant', lista.children[i].id); lista.children[i].scrollIntoView({ block: 'nearest' }); }
+    };
+    const desenhar = () => {
+      const texto = campo.value;
+      achadas = procurarTelas(texto);
+      lista.replaceChildren();
+      if (!texto.trim()) { fechar(); return; }
+      if (!achadas.length) {
+        const codigo = codigoDigitado(texto);
+        lista.append(Util.el('li', 'busca-telas-vazio', codigo
+          ? 'Nenhuma tela ' + codigo + ' liberada para você.'
+          : 'Nenhuma tela encontrada. Busca de clientes e documentos: em breve.'));
+      }
+      achadas.forEach((t, i) => {
+        const li = Util.el('li', 'busca-telas-item');
+        li.id = 'busca-tela-' + i;
+        li.setAttribute('role', 'option');
+        li.append(Util.el('span', 'busca-telas-codigo', t.codigo), Util.el('span', null, t.nome));
+        if (t.ficha && t.lista) li.append(Util.el('span', 'busca-telas-obs', 'abre pela lista'));
+        li.addEventListener('mousedown', (e) => { e.preventDefault(); abrirTela(t); });
+        lista.append(li);
+      });
+      lista.hidden = false;
+      campo.setAttribute('aria-expanded', 'true');
+      marcar(achadas.length ? 0 : -1);
+    };
+
+    campo.addEventListener('input', desenhar);
+    campo.addEventListener('focus', () => { if (campo.value.trim()) desenhar(); });
+    campo.addEventListener('blur', () => setTimeout(fechar, 150));
+    campo.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowDown' && achadas.length) { e.preventDefault(); if (lista.hidden) desenhar(); marcar((marcada + 1) % achadas.length); }
+      else if (e.key === 'ArrowUp' && achadas.length) { e.preventDefault(); marcar((marcada - 1 + achadas.length) % achadas.length); }
+      else if (e.key === 'Enter') { e.preventDefault(); if (achadas.length) abrirTela(achadas[Math.max(marcada, 0)]); }
+      else if (e.key === 'Escape') { if (!lista.hidden) { e.preventDefault(); e.stopPropagation(); fechar(); } else { campo.value = ''; } }
+    });
   }
 
   function carregarMenu(linhas) {
@@ -323,8 +416,10 @@ const Layout = (() => {
     if (!codigoAtual) return;
     const nomeTela = ficha ? ficha.NOME : tela.NOME;
 
+    // Telas: ao lado do caminho; fichas (sem caminho): ao lado do "‹ Voltar para a lista".
     const caixa = document.querySelector('.cabecalho .caminho');
-    if (caixa) {
+    const voltar = caixa ? null : document.querySelector('.cabecalho #link-voltar');
+    if (caixa || voltar) {
       const botao = Util.el('button', 'codigo-curto-tela', codigoAtual);
       botao.type = 'button';
       botao.dataset.dica = 'Código desta tela. Informe-o ao pedir ajuda ou melhorias (ex.: "na tela ' + codigoAtual + '…"). Clique para copiar.';
@@ -337,7 +432,8 @@ const Layout = (() => {
           Mensagens.alerta('Não foi possível copiar. O código desta tela é ' + codigoAtual + '.');
         }
       });
-      caixa.append(Util.el('span', 'caminho-sep', ' · '), botao);
+      if (caixa) caixa.append(Util.el('span', 'caminho-sep', ' · '), botao);
+      else voltar.after(Util.el('span', 'caminho-sep', ' · '), botao);
     }
     // Rodapé de toda página impressa (só aparece na impressão).
     const rodape = Util.el('div', 'so-impressao rodape-impressao-tela', 'Tela ' + codigoAtual + ' · ' + nomeTela);

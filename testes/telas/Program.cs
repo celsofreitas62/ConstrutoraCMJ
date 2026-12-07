@@ -1891,6 +1891,54 @@ foreach (var (rota, oque) in new[] { ("/api/cad/consulta/cep/37701000", "consult
     }
 }
 
+// ---------------------------------------------------------------- 24) Código curto das telas e busca do topo (P34, 07/12/2026)
+// Pelo caminho do usuário: o Livro caixa mostra FIN-0008 ao lado do caminho e no registro (X-Tela-Codigo);
+// Minhas preferências (ficha sem lista) mostra SIS-0022 ao lado do "‹ Voltar"; a busca do topo abre o Livro caixa por "fin8" (Enter)
+// e por parte do nome ("livro caixa"); uma tela só do nível 2 (SIS-0004, Módulos e telas) não aparece.
+// Não grava nada.
+{
+    errosJs.Clear();
+    errosApi.Clear();
+    var passo24 = "livro caixa";
+    try
+    {
+        await pagina.GotoAsync(endereco + "/fin/livro-caixa.html", new() { WaitUntil = WaitUntilState.NetworkIdle, Timeout = 30000 });
+        var cod24 = await pagina.Locator(".cabecalho .caminho .codigo-curto-tela").TextContentAsync(new() { Timeout = 10000 });
+        if (cod24 != "FIN-0008") throw new Exception("codigo ao lado do caminho = " + cod24);
+        var dado24 = await pagina.EvaluateAsync<string>("() => document.body.dataset.codigoTela");
+        if (dado24 != "FIN-0008") throw new Exception("data-codigo-tela = " + dado24);
+
+        passo24 = "ficha sem lista";
+        await pagina.GotoAsync(endereco + "/sis/preferencias.html", new() { WaitUntil = WaitUntilState.NetworkIdle, Timeout = 30000 });
+        var codPref = await pagina.Locator(".cabecalho .codigo-curto-tela").TextContentAsync(new() { Timeout = 10000 });
+        if (codPref != "SIS-0022") throw new Exception("preferencias = " + codPref);
+
+        passo24 = "busca pelo codigo";
+        var busca24 = pagina.Locator(".topo-busca input");
+        await busca24.FillAsync("fin8");
+        await pagina.Locator("#busca-telas .busca-telas-item").First.WaitForAsync(new() { Timeout = 5000 });
+        await busca24.PressAsync("Enter");
+        await pagina.WaitForURLAsync(u => u.Contains("/fin/livro-caixa.html"), new() { Timeout = 15000 });
+        await pagina.WaitForLoadStateAsync(LoadState.NetworkIdle);
+
+        passo24 = "busca pelo nome";
+        busca24 = pagina.Locator(".topo-busca input");
+        await busca24.FillAsync("livro caixa");
+        var achou24 = await pagina.Locator("#busca-telas .busca-telas-codigo").AllTextContentsAsync();
+        if (!achou24.Contains("FIN-0008")) throw new Exception("nome nao achou FIN-0008: " + string.Join(",", achou24));
+
+        passo24 = "tela nao liberada";
+        await busca24.FillAsync("sis-4");
+        var vazio24 = await pagina.Locator("#busca-telas .busca-telas-vazio").TextContentAsync(new() { Timeout = 5000 });
+        if (vazio24 == null || !vazio24.Contains("SIS-0004")) throw new Exception("SIS-0004 deveria ficar fora: " + vazio24);
+        await busca24.PressAsync("Escape");
+
+        var motivo24 = errosJs.Count > 0 ? "erro de JavaScript: " + errosJs[0] : (errosApi.Count > 0 ? "API respondeu " + errosApi[0] : "");
+        Linha(motivo24.Length == 0, "codigo curto: caminho (FIN-0008), ficha (SIS-0022), busca do topo por codigo e nome, tela nao liberada fora", motivo24);
+    }
+    catch (Exception erro) { await Foto("falha_codigo_tela_p34"); Linha(false, "codigo curto (passo: " + passo24 + ")", erro.Message.Split('\n')[0]); }
+}
+
 // ---------------------------------------------------------------- Fim
 try { await pagina.EvaluateAsync("() => fetch('/api/logout', { method: 'POST', headers: { 'X-CMJ': '1' } })"); } catch { }
 Console.WriteLine(new string('=', 70));
