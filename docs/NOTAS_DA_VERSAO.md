@@ -9,6 +9,8 @@ O `api\publicar.cmd` copia a seção da versão do pacote para `NOTAS_DA_VERSAO.
 - Novo: a **busca do topo** abre a tela pelo código (**FIN-0008** ou só **fin8**) ou por parte do nome (**livro caixa**), só entre as telas que o usuário pode abrir. A busca de clientes e documentos continua para depois.
 - Melhoria (GERAL): a tela **Sistema › Módulos e telas** mostra e procura pelo código de cada tela.
 - Melhoria: na digitação, o **Enter passa para o próximo campo** (como o Tab) em todas as fichas e janelas; no último campo ele vai ao botão Gravar, sem gravar. Quem preferir o jeito antigo desliga em **⚙ Minhas preferências › Digitação**.
+- Novo: a **tela inicial mostra a projeção das ocorrências mensais**: os meses das contas que se repetem e ainda não foram lançados aparecem como **Projeção** (linha roxa), entram nos totais e no saldo previsto e abrem a ficha da ocorrência. A caixa **Incluir projeção** liga e desliga, e a escolha fica gravada nas preferências.
+- Correção: ao trocar de período depressa na tela inicial, os totais de um período anterior podiam aparecer no lugar dos certos.
 
 ## 3.0 (05/12/2026)
 - Novo: tela **Sistema › Módulos e telas** (só o administrador geral): liga e desliga cada módulo e cada tela do menu, sem comando nenhum. Desligar só esconde: nenhum dado é apagado, e ao ligar de novo tudo volta como estava.
