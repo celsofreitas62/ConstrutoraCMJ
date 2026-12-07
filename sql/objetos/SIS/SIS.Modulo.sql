@@ -18,6 +18,9 @@
                         DT_HABILITACAO e USUARIO_HABILITACAO (última decisão de
                         ligar ou desligar, com o motivo; o histórico completo
                         fica na auditoria).
+    v1.3 (07/12/2026) - P34 (código curto das telas): PREFIXO_TELA, prefixo do
+                        código curto das telas do módulo (ex.: FIN-0036, BCO-0001),
+                        preenchido pela carga Carga_SIS_Tela_Codigo.
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -65,4 +68,13 @@ GO
 
 IF COL_LENGTH(N'SIS.Modulo', N'USUARIO_HABILITACAO') IS NULL
     ALTER TABLE [SIS].[Modulo] ADD USUARIO_HABILITACAO NVARCHAR(100) NULL;
+GO
+
+-- P34 (v1.3): prefixo do código curto das telas do módulo (2 a 5 letras)
+IF COL_LENGTH(N'SIS.Modulo', N'PREFIXO_TELA') IS NULL
+    ALTER TABLE [SIS].[Modulo] ADD PREFIXO_TELA VARCHAR(5) NOT NULL CONSTRAINT DF_Modulo_PREFIXO_TELA DEFAULT ('');
+GO
+
+IF NOT EXISTS (SELECT 1 FROM sys.check_constraints c WHERE c.name = N'CK_Modulo_PREFIXO_TELA')
+    ALTER TABLE [SIS].[Modulo] ADD CONSTRAINT CK_Modulo_PREFIXO_TELA CHECK (PREFIXO_TELA = '' OR (LEN(PREFIXO_TELA) >= 2 AND PREFIXO_TELA NOT LIKE '%[^A-Z]%'));
 GO

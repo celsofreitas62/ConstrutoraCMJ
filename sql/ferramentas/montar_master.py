@@ -38,7 +38,7 @@ subprocess.run([_sys.executable, os.path.join(BASE, 'ferramentas', 'montar_notas
 src = open(os.path.join(BASE, 'ferramentas', 'montar_pacote.py'), encoding='utf-8').read()
 ns = {}
 exec(src.split('PARTE = sys.argv')[0], ns)
-PACOTES = ['ORDEM_02A', 'ORDEM_02B', 'ORDEM_02B2', 'ORDEM_02C', 'ORDEM_02D', 'ORDEM_03A', 'ORDEM_03C', 'ORDEM_03C2', 'ORDEM_03C2B', 'ORDEM_03D', 'ORDEM_03G', 'ORDEM_03H', 'ORDEM_04A', 'ORDEM_04B', 'ORDEM_04B2', 'ORDEM_04C', 'ORDEM_04C2', 'ORDEM_04D', 'ORDEM_04D2', 'ORDEM_04E', 'ORDEM_04F', 'ORDEM_04F2A', 'ORDEM_04F2C', 'ORDEM_04F2D', 'ORDEM_04F2E', 'ORDEM_04G', 'ORDEM_04G5', 'ORDEM_04H', 'ORDEM_04H4', 'ORDEM_P28B', 'ORDEM_P28C', 'ORDEM_P28D', 'ORDEM_04I', 'ORDEM_04I5', 'ORDEM_P30', 'ORDEM_P30D']
+PACOTES = ['ORDEM_02A', 'ORDEM_02B', 'ORDEM_02B2', 'ORDEM_02C', 'ORDEM_02D', 'ORDEM_03A', 'ORDEM_03C', 'ORDEM_03C2', 'ORDEM_03C2B', 'ORDEM_03D', 'ORDEM_03G', 'ORDEM_03H', 'ORDEM_04A', 'ORDEM_04B', 'ORDEM_04B2', 'ORDEM_04C', 'ORDEM_04C2', 'ORDEM_04D', 'ORDEM_04D2', 'ORDEM_04E', 'ORDEM_04F', 'ORDEM_04F2A', 'ORDEM_04F2C', 'ORDEM_04F2D', 'ORDEM_04F2E', 'ORDEM_04G', 'ORDEM_04G5', 'ORDEM_04H', 'ORDEM_04H4', 'ORDEM_P28B', 'ORDEM_P28C', 'ORDEM_P28D', 'ORDEM_04I', 'ORDEM_04I5', 'ORDEM_P30', 'ORDEM_P30D', 'ORDEM_P34A']
 ordem = []
 for k in PACOTES:
     for f in ns[k]:
@@ -55,7 +55,7 @@ def ler(p):
     return open(os.path.join(BASE, p), encoding='utf-8-sig').read().replace('\r\n', '\n')
 
 ESPECIAL = {'objetos/CAD/CAD.Empresa_Pasta_OFX.sql': 3, 'objetos/CAD/CAD.FK_Conta_Padrao.sql': 3,
-            'objetos/SIS/SIS.rl_sistemacmj_api.sql': 8.5, 'objetos/SIS/Carga_SIS_Finalizar.sql': 9.9,
+            'objetos/SIS/SIS.rl_sistemacmj_api.sql': 8.5, 'objetos/SIS/Carga_SIS_Tela_Codigo.sql': 9.8, 'objetos/SIS/Carga_SIS_Finalizar.sql': 9.9,
             'objetos/SIS/Carga_SIS_Versao.sql': 9.95}
 def parte(f):
     if f in ESPECIAL: return ESPECIAL[f]
@@ -72,7 +72,7 @@ def parte(f):
 
 NOMES = {2: '2. SCHEMAS', 3: '3. TABELAS E RESTRICOES', 4: '4. SEQUENCES', 5: '5. FUNCTIONS', 6: '6. VIEWS',
          7: '7. PROCEDURES', 8: '8. TRIGGERS', 8.5: '8b. SEGURANCA (papel da API)', 9: '9. PARAMETROS E CARGA INICIAL',
-         9.9: '9. (fim) FINALIZACAO DA INSTALACAO', 9.95: '9. (fim) REGISTRO DA VERSAO DO BANCO'}
+         9.8: '9. (fim) CODIGO CURTO DAS TELAS (P34, depois de todas as cargas de telas)', 9.9: '9. (fim) FINALIZACAO DA INSTALACAO', 9.95: '9. (fim) REGISTRO DA VERSAO DO BANCO'}
 grupos = {}
 for f in ordem:
     grupos.setdefault(parte(f), []).append(f)

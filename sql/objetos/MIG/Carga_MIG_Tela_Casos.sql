@@ -12,6 +12,9 @@
 
   Changelog:
     v1.0 (18/11/2026) - Criação (etapa 03c2, tela de casos da migração).
+    v1.1 (07/12/2026) - P34: código curto SIS-0021 (o mesmo da
+                        Carga_SIS_Tela_Codigo; a migração é instalada depois do
+                        MASTER e a tela só existe aqui).
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -39,4 +42,10 @@ FROM (VALUES (CAST('VER' AS VARCHAR(20))), ('ALTERAR')) v (ACAO)
 INNER JOIN SIS.Item i ON i.CODIGO = 'MIG_CASOS'
 INNER JOIN SIS.Acao a ON a.CODIGO = v.ACAO
 WHERE NOT EXISTS (SELECT 1 FROM SIS.Item_Acao ia WHERE ia.ID_ITEM = i.ID_ITEM AND ia.ID_ACAO = a.ID_ACAO);
+GO
+
+-- P34 (v1.1): código curto fixo da tela (igual ao da Carga_SIS_Tela_Codigo)
+IF COL_LENGTH(N'SIS.Item', N'CODIGO_CURTO') IS NOT NULL
+    EXEC (N'UPDATE i SET i.CODIGO_CURTO = ''SIS-0021'', i.DT_ALTERACAO = SYSDATETIME(), i.USUARIO_ALTERACAO = N''carga P34''
+            FROM SIS.Item i WHERE i.CODIGO = ''MIG_CASOS'' AND i.CODIGO_CURTO = '''';');
 GO

@@ -13,11 +13,14 @@
                   NIVEL     : 0 = módulo, 1 = direto no módulo, 2...
                   ACOES     : ações permitidas na tela ("VER,INCLUIR,...")
                               para a tela esconder os botões não permitidos.
+                  CODIGO_CURTO: código da tela para o usuário (P34, ex.:
+                              FIN-0008); vazio em módulo e agrupador.
                 Sem conferência de permissão: é o próprio menu do usuário.
                 Padrão "Listar": THROW 50001 com mensagem amigável.
 
   Changelog:
     v1.0 (15/11/2026) - Criação (etapa 02b).
+    v1.1 (07/12/2026) - P34: coluna CODIGO_CURTO.
 
   Homologação (LOCAL):
     -- EXEC SIS.SIS_Menu_Listar @IdUsuario = 2;
@@ -87,7 +90,7 @@ BEGIN
         OPTION (MAXRECURSION 20);
 
         SET @EtapaAtual = 'Montagem';
-        SELECT x.TIPO, x.CHAVE, x.CHAVE_PAI, x.CODIGO, x.NOME, x.CAMINHO, x.ICONE, x.NIVEL, x.ACOES
+        SELECT x.TIPO, x.CHAVE, x.CHAVE_PAI, x.CODIGO, x.NOME, x.CAMINHO, x.ICONE, x.NIVEL, x.ACOES, x.CODIGO_CURTO
         FROM (
                 SELECT CAST('MODULO' AS VARCHAR(10))                               AS TIPO,
                        CAST('M' + CONVERT(VARCHAR(10), m.ID_MODULO) AS VARCHAR(12)) AS CHAVE,
@@ -98,6 +101,7 @@ BEGIN
                        m.ICONE                                                     AS ICONE,
                        0                                                           AS NIVEL,
                        CAST('' AS VARCHAR(400))                                    AS ACOES,
+                       CAST('' AS VARCHAR(10))                                     AS CODIGO_CURTO,
                        CAST(RIGHT('00000' + CONVERT(VARCHAR(5), m.ORDEM_MENU), 5) + '.' + RIGHT('0000000000' + CONVERT(VARCHAR(10), m.ID_MODULO), 10) AS VARCHAR(500)) AS ORDEM_GERAL
                 FROM SIS.Modulo m WITH (NOLOCK)
                 WHERE EXISTS (SELECT 1 FROM #Vis v INNER JOIN SIS.Item i ON i.ID_ITEM = v.ID_ITEM WHERE i.ID_MODULO = m.ID_MODULO)
@@ -113,6 +117,7 @@ BEGIN
                        ar.NIVEL,
                        CAST(ISNULL((SELECT STRING_AGG(CAST(p.ACAO_CODIGO AS VARCHAR(400)), ',') WITHIN GROUP (ORDER BY p.ORDEM)
                                     FROM #Perm p WHERE p.ID_ITEM = i.ID_ITEM), '') AS VARCHAR(400)),
+                       CAST(i.CODIGO_CURTO AS VARCHAR(10)),
                        CAST(RIGHT('00000' + CONVERT(VARCHAR(5), m.ORDEM_MENU), 5) + '.' + RIGHT('0000000000' + CONVERT(VARCHAR(10), m.ID_MODULO), 10)
                             + '|' + ar.ORDEM_CAMINHO AS VARCHAR(500))
                 FROM #Vis v

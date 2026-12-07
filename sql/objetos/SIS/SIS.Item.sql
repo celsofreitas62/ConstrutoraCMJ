@@ -32,6 +32,12 @@
                         DT_HABILITACAO e USUARIO_HABILITACAO (última decisão;
                         DT_HABILITACAO vazia = tela nova que ninguém revisou
                         ainda: entra no aviso "telas novas esperando liberação").
+    v1.4 (07/12/2026) - P34: CODIGO_CURTO, código da tela que o usuário enxerga
+                        e usa para se referir a ela (prefixo do módulo + 4
+                        dígitos, ex.: FIN-0036), fixo e nunca reaproveitado,
+                        igual em todas as instalações; só TELA (MENU fica
+                        vazio). Dado só pela carga Carga_SIS_Tela_Codigo
+                        (fichas: SIS.Item_Ficha, mesma numeração).
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -109,4 +115,20 @@ GO
 
 IF NOT EXISTS (SELECT 1 FROM sys.indexes i WHERE i.object_id = OBJECT_ID(N'[SIS].[Item]') AND i.name = N'IX_Item_ID_MODULO')
     CREATE NONCLUSTERED INDEX IX_Item_ID_MODULO ON [SIS].[Item] (ID_MODULO, ID_ITEM_PAI);
+GO
+
+-- P34 (v1.4): código curto da tela (ex.: FIN-0036)
+IF COL_LENGTH(N'SIS.Item', N'CODIGO_CURTO') IS NULL
+    ALTER TABLE [SIS].[Item] ADD CODIGO_CURTO VARCHAR(10) NOT NULL CONSTRAINT DF_Item_CODIGO_CURTO DEFAULT ('');
+GO
+
+IF NOT EXISTS (SELECT 1 FROM sys.check_constraints c WHERE c.name = N'CK_Item_CODIGO_CURTO')
+    ALTER TABLE [SIS].[Item] ADD CONSTRAINT CK_Item_CODIGO_CURTO
+        CHECK (CODIGO_CURTO = '' OR (CODIGO_CURTO LIKE '%[A-Z]-[0-9][0-9][0-9][0-9]' AND CODIGO_CURTO NOT LIKE '%[^A-Z0-9-]%' AND TIPO = 'TELA'));
+GO
+
+SET QUOTED_IDENTIFIER ON;
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes i WHERE i.object_id = OBJECT_ID(N'[SIS].[Item]') AND i.name = N'UX_Item_CODIGO_CURTO')
+    CREATE UNIQUE NONCLUSTERED INDEX UX_Item_CODIGO_CURTO ON [SIS].[Item] (CODIGO_CURTO) WHERE CODIGO_CURTO <> '';
 GO
