@@ -1,5 +1,5 @@
 ﻿/*******************************************************************************
-  Pacote      : P02f3 - respostas da Renata: CAD_Indice_Gravar (casas do indice pela tela), fn_FIN_Livro_Linhas v1.1 (contrapartida e suprimento automaticos), FIN_Livro_Caixa_Listar v1.1 (HISTORICO_PADRAO), Carga_CAD_Indice v1.1, Carga_FIN_Parametro v2.6; banco continua 3.0
+  Pacote      : P02f3 - respostas da Renata: CAD.Empresa v1.4 (LIVRO_CONTABIL) com Gravar e Obter, CAD_Indice_Gravar (casas do indice pela tela), fn_FIN_Livro_Aberturas v1.1, fn_FIN_Livro_Linhas v1.1 (contrapartida e suprimento automaticos), FIN_Livro_Caixa_Listar v1.1 (HISTORICO_PADRAO), Carga_CAD_Indice v1.1, Carga_FIN_Parametro v2.6; banco continua 3.0
   Banco       : SISTEMACMJ_LOCAL (somente desenvolvimento)
   Gerado em   : 08/12/2026 pelo Claude, juntando os arquivos de sql/objetos/
                 na ordem da regra 59. NÃO EDITAR ESTE ARQUIVO: corrigir o
@@ -17,6 +17,404 @@ BEGIN
     RAISERROR(N'Banco errado: este pacote só roda no SISTEMACMJ_LOCAL. Nada foi executado.', 16, 1);
     SET NOEXEC ON;
 END;
+GO
+
+-- =============================================================================
+-- Arquivo: sql/objetos/CAD/CAD.Empresa.sql
+-- =============================================================================
+/*******************************************************************************
+  Objeto      : [CAD].[Empresa]
+  Autor       : Celso de Freitas
+  Refatorado  : Claude
+  Criação     : 16/11/2026
+  Descrição   : Empresas do grupo (Construtora, SPEs, Holding), cadastro livre do
+                administrador (decisão do Celso, 16/11/2026). O CNPJ da licença só
+                registra o software; documentos de uma empresa/obra usam a razão social
+                e o CNPJ daqui. CNPJ: só dígitos/letras (aceita o alfanumérico), único
+                quando preenchido (a migração pode trazer empresa sem CNPJ).
+                ID_CONTA_BANCARIA_PADRAO: FK para BANCO.Conta criada em
+                CAD.FK_Conta_Padrao.sql (a conta é criada depois desta tabela).
+                Logomarca: anexo do tipo LOGOMARCA (SIS.Anexo).
+                CNPJ_COMPRAS: segundo CNPJ, opcional, para notas de compra e DDA
+                (ex.: SPE no RET, em que a Receita cria um CNPJ só para isso;
+                decisão da CMJ, 17/11/2026). Cobrança e relatórios usam o CNPJ.
+
+  Changelog:
+    v1.0 (16/11/2026) - Criação (etapa 03a).
+    v1.1 (17/11/2026) - CNPJ_COMPRAS (CNPJ para notas de compra e DDA), etapa 03c2.
+    v1.2 (22/11/2026) - Etapa 04b (P20): DT_EXCLUSAO e USUARIO_EXCLUSAO
+                        (lixeira: preenchidas = registro na lixeira).
+    v1.4 (08/12/2026) - P02f3e: LIVRO_CONTABIL (a empresa vai para a contabilidade e
+                        controla saldo contábil: entra no livro caixa contábil; padrão 1).
+    v1.3 (25/11/2026) - Etapa 04e (P11): RODAPE_EMAIL, texto livre com os
+                        contatos da empresa para o rodapé dos e-mails.
+*******************************************************************************/
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
+IF OBJECT_ID(N'[CAD].[Empresa]', N'U') IS NULL
+BEGIN
+    CREATE TABLE [CAD].[Empresa]
+    (
+        ID_EMPRESA                 INT            IDENTITY(1,1) NOT NULL,
+        RAZAO_SOCIAL               NVARCHAR(150)  NOT NULL,
+        NOME_FANTASIA              NVARCHAR(100)  NOT NULL CONSTRAINT DF_Empresa_NOME_FANTASIA       DEFAULT (N''),
+        CNPJ                       VARCHAR(14)    NOT NULL CONSTRAINT DF_Empresa_CNPJ                DEFAULT (''),
+        CNPJ_COMPRAS               VARCHAR(14)    NOT NULL CONSTRAINT DF_Empresa_CNPJ_COMPRAS        DEFAULT (''),
+        TIPO                       VARCHAR(12)    NOT NULL CONSTRAINT DF_Empresa_TIPO                DEFAULT ('OUTRA'),
+        INSCRICAO_ESTADUAL         VARCHAR(20)    NOT NULL CONSTRAINT DF_Empresa_INSCRICAO_ESTADUAL  DEFAULT (''),
+        INSCRICAO_MUNICIPAL        VARCHAR(20)    NOT NULL CONSTRAINT DF_Empresa_INSCRICAO_MUNICIPAL DEFAULT (''),
+        REGIME_TRIBUTARIO          VARCHAR(20)    NOT NULL CONSTRAINT DF_Empresa_REGIME_TRIBUTARIO   DEFAULT (''),
+        CEP                        VARCHAR(8)     NOT NULL CONSTRAINT DF_Empresa_CEP                 DEFAULT (''),
+        LOGRADOURO                 NVARCHAR(150)  NOT NULL CONSTRAINT DF_Empresa_LOGRADOURO          DEFAULT (N''),
+        NUMERO                     NVARCHAR(20)   NOT NULL CONSTRAINT DF_Empresa_NUMERO              DEFAULT (N''),
+        COMPLEMENTO                NVARCHAR(60)   NOT NULL CONSTRAINT DF_Empresa_COMPLEMENTO         DEFAULT (N''),
+        BAIRRO                     NVARCHAR(60)   NOT NULL CONSTRAINT DF_Empresa_BAIRRO              DEFAULT (N''),
+        CIDADE                     NVARCHAR(60)   NOT NULL CONSTRAINT DF_Empresa_CIDADE              DEFAULT (N''),
+        UF                         CHAR(2)        NOT NULL CONSTRAINT DF_Empresa_UF                  DEFAULT (''),
+        EMAIL                      NVARCHAR(256)  NOT NULL CONSTRAINT DF_Empresa_EMAIL               DEFAULT (N''),
+        TELEFONE                   VARCHAR(20)    NOT NULL CONSTRAINT DF_Empresa_TELEFONE            DEFAULT (''),
+        ID_CONTA_BANCARIA_PADRAO   INT            NULL,
+        ATIVO                      BIT            NOT NULL CONSTRAINT DF_Empresa_ATIVO               DEFAULT (1),
+        CODIGO_ACCESS              INT            NULL,
+        DT_CRIACAO         DATETIME2(0)   NOT NULL CONSTRAINT DF_Empresa_DT_CRIACAO      DEFAULT (SYSDATETIME()),
+        USUARIO_CRIACAO    NVARCHAR(100)  NOT NULL CONSTRAINT DF_Empresa_USUARIO_CRIACAO DEFAULT (ISNULL(CONVERT(NVARCHAR(100), SESSION_CONTEXT(N'USUARIO')), SUSER_SNAME())),
+        DT_ALTERACAO       DATETIME2(0)   NULL,
+        USUARIO_ALTERACAO  NVARCHAR(100)  NULL,
+        CONSTRAINT PK_Empresa                   PRIMARY KEY CLUSTERED (ID_EMPRESA),
+        CONSTRAINT CK_Empresa_TIPO              CHECK (TIPO IN ('CONSTRUTORA', 'SPE', 'HOLDING', 'OUTRA')),
+        CONSTRAINT CK_Empresa_REGIME_TRIBUTARIO CHECK (REGIME_TRIBUTARIO IN ('', 'SIMPLES', 'LUCRO_PRESUMIDO', 'LUCRO_REAL', 'RET')),
+        CONSTRAINT CK_Empresa_CNPJ              CHECK (CNPJ = '' OR (LEN(CNPJ) = 14 AND CNPJ NOT LIKE '%[^0-9A-Z]%' COLLATE Latin1_General_BIN2)),
+        CONSTRAINT CK_Empresa_CNPJ_COMPRAS      CHECK (CNPJ_COMPRAS = '' OR (LEN(CNPJ_COMPRAS) = 14 AND CNPJ_COMPRAS NOT LIKE '%[^0-9A-Z]%' COLLATE Latin1_General_BIN2)),
+        CONSTRAINT CK_Empresa_CEP               CHECK (CEP = '' OR (LEN(CEP) = 8 AND CEP NOT LIKE '%[^0-9]%')),
+        CONSTRAINT CK_Empresa_UF                CHECK (UF = '' OR UF NOT LIKE '%[^A-Z]%' COLLATE Latin1_General_BIN2)
+    );
+END;
+GO
+
+-- v1.1: coluna nova em tabela já existente (regra 59)
+IF COL_LENGTH(N'CAD.Empresa', N'CNPJ_COMPRAS') IS NULL
+    ALTER TABLE [CAD].[Empresa] ADD CNPJ_COMPRAS VARCHAR(14) NOT NULL CONSTRAINT DF_Empresa_CNPJ_COMPRAS DEFAULT ('');
+GO
+IF OBJECT_ID(N'CAD.CK_Empresa_CNPJ_COMPRAS', N'C') IS NULL
+    ALTER TABLE [CAD].[Empresa] ADD CONSTRAINT CK_Empresa_CNPJ_COMPRAS
+        CHECK (CNPJ_COMPRAS = '' OR (LEN(CNPJ_COMPRAS) = 14 AND CNPJ_COMPRAS NOT LIKE '%[^0-9A-Z]%' COLLATE Latin1_General_BIN2));
+GO
+
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'UQ_Empresa_CNPJ' AND object_id = OBJECT_ID(N'[CAD].[Empresa]'))
+    CREATE UNIQUE NONCLUSTERED INDEX UQ_Empresa_CNPJ ON [CAD].[Empresa] (CNPJ) WHERE CNPJ <> '';
+GO
+
+IF COL_LENGTH(N'CAD.Empresa', N'DT_EXCLUSAO') IS NULL
+    ALTER TABLE [CAD].[Empresa] ADD DT_EXCLUSAO DATETIME2(0) NULL;
+GO
+IF COL_LENGTH(N'CAD.Empresa', N'USUARIO_EXCLUSAO') IS NULL
+    ALTER TABLE [CAD].[Empresa] ADD USUARIO_EXCLUSAO NVARCHAR(100) NULL;
+GO
+
+-- v1.3: rodapé dos e-mails da empresa (P11)
+IF COL_LENGTH(N'CAD.Empresa', N'RODAPE_EMAIL') IS NULL
+    ALTER TABLE [CAD].[Empresa] ADD RODAPE_EMAIL NVARCHAR(1000) NOT NULL CONSTRAINT DF_Empresa_RODAPE_EMAIL DEFAULT (N'');
+GO
+
+-- v1.4: empresa no livro caixa contábil (P02f3e)
+IF COL_LENGTH(N'CAD.Empresa', N'LIVRO_CONTABIL') IS NULL
+    ALTER TABLE [CAD].[Empresa] ADD LIVRO_CONTABIL BIT NOT NULL CONSTRAINT DF_Empresa_LIVRO_CONTABIL DEFAULT (1);
+GO
+
+-- =============================================================================
+-- Arquivo: sql/objetos/CAD/CAD.CAD_Empresa_Gravar.sql
+-- =============================================================================
+/*******************************************************************************
+  Objeto      : [CAD].[CAD_Empresa_Gravar]
+  Autor       : Celso de Freitas
+  Refatorado  : Claude
+  Criação     : 16/11/2026
+  Descrição   : Inclui (@IdEmpresa NULL) ou altera uma empresa do grupo. Pela tela o
+                CNPJ é obrigatório e conferido (dígitos verificadores, aceita o
+                alfanumérico); não pode repetir. CEP com 8 dígitos, UF com 2 letras,
+                e-mail válido. Conta padrão: qualquer conta ativa (escolha no cadastro,
+                decisão do Celso).
+                CNPJ para notas de compra e DDA (@CnpjCompras): opcional; NULL
+                mantém o que está gravado (na inclusão, fica vazio); '' apaga.
+                Permissão: INCLUIR ou ALTERAR em CAD_EMPRESA. Devolve SUCESSO, MENSAGEM, ID.
+
+  Changelog:
+    v1.0 (16/11/2026) - Criação (etapa 03a).
+    v1.1 (17/11/2026) - @CnpjCompras (CNPJ para notas de compra e DDA), etapa 03c2.
+    v1.2 (22/11/2026) - Etapa 04b (P20): recusa alterar registro que está na lixeira.
+    v1.3 (25/11/2026) - Etapa 04e: @RodapeEmail (P11) e @PastaOfx (só
+                        administrador); NULL nos dois = não mexe. Conta padrão
+                        precisa ser da própria empresa.
+    v1.4 (08/12/2026) - P02f3e: @LivroContabil (vai para a contabilidade / livro
+                        caixa contábil; só administrador; NULL = não mexe; nova = 1).
+
+  Homologação (LOCAL):
+    -- EXEC CAD.CAD_Empresa_Gravar @IdUsuario = 2, @RazaoSocial = N'Construtora Teste Ltda', @Cnpj = '11.222.333/0001-81', @Tipo = 'CONSTRUTORA';
+*******************************************************************************/
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
+CREATE OR ALTER PROCEDURE [CAD].[CAD_Empresa_Gravar]
+    @IdUsuario               INT,
+    @IdEmpresa               INT           = NULL,
+    @RazaoSocial             NVARCHAR(150),
+    @NomeFantasia            NVARCHAR(100) = NULL,
+    @Cnpj                    VARCHAR(20),
+    @Tipo                    VARCHAR(12)   = 'OUTRA',
+    @InscricaoEstadual       VARCHAR(20)   = NULL,
+    @InscricaoMunicipal      VARCHAR(20)   = NULL,
+    @RegimeTributario        VARCHAR(20)   = NULL,
+    @Cep                     VARCHAR(10)   = NULL,
+    @Logradouro              NVARCHAR(150) = NULL,
+    @Numero                  NVARCHAR(20)  = NULL,
+    @Complemento             NVARCHAR(60)  = NULL,
+    @Bairro                  NVARCHAR(60)  = NULL,
+    @Cidade                  NVARCHAR(60)  = NULL,
+    @Uf                      CHAR(2)       = NULL,
+    @Email                   NVARCHAR(256) = NULL,
+    @Telefone                VARCHAR(30)   = NULL,
+    @IdContaBancariaPadrao   INT           = NULL,
+    @CnpjCompras             VARCHAR(20)   = NULL,
+    @RodapeEmail             NVARCHAR(1000) = NULL,
+    @PastaOfx                NVARCHAR(260) = NULL,
+    @LivroContabil           BIT           = NULL
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET XACT_ABORT ON;
+
+    DECLARE @NomeProc   NVARCHAR(128) = N'[CAD].[CAD_Empresa_Gravar]';
+    DECLARE @EtapaAtual VARCHAR(100)  = 'Validação';
+    DECLARE @Recusa     NVARCHAR(400) = N'';
+    DECLARE @Usuario    NVARCHAR(100);
+
+    BEGIN TRY
+        SET @RazaoSocial        = LTRIM(RTRIM(ISNULL(@RazaoSocial, N'')));
+        SET @NomeFantasia       = LTRIM(RTRIM(ISNULL(@NomeFantasia, N'')));
+        SET @Cnpj               = CAD.fn_CAD_Documento_Limpo(@Cnpj);
+        SET @Tipo               = UPPER(LTRIM(RTRIM(ISNULL(@Tipo, 'OUTRA'))));
+        SET @InscricaoEstadual  = LTRIM(RTRIM(ISNULL(@InscricaoEstadual, '')));
+        SET @InscricaoMunicipal = LTRIM(RTRIM(ISNULL(@InscricaoMunicipal, '')));
+        SET @RegimeTributario   = UPPER(LTRIM(RTRIM(ISNULL(@RegimeTributario, ''))));
+        SET @Cep                = CAD.fn_CAD_Somente_Digitos(@Cep);
+        SET @Logradouro         = LTRIM(RTRIM(ISNULL(@Logradouro, N'')));
+        SET @Numero             = LTRIM(RTRIM(ISNULL(@Numero, N'')));
+        SET @Complemento        = LTRIM(RTRIM(ISNULL(@Complemento, N'')));
+        SET @Bairro             = LTRIM(RTRIM(ISNULL(@Bairro, N'')));
+        SET @Cidade             = LTRIM(RTRIM(ISNULL(@Cidade, N'')));
+        SET @Uf                 = UPPER(LTRIM(RTRIM(ISNULL(@Uf, ''))));
+        SET @Email              = LOWER(LTRIM(RTRIM(ISNULL(@Email, N''))));
+        SET @Telefone           = CAD.fn_CAD_Somente_Digitos(@Telefone);
+        IF @CnpjCompras IS NOT NULL SET @CnpjCompras = CAD.fn_CAD_Documento_Limpo(@CnpjCompras);
+        IF @RodapeEmail IS NOT NULL SET @RodapeEmail = LTRIM(RTRIM(@RodapeEmail));
+        IF @PastaOfx IS NOT NULL SET @PastaOfx = LTRIM(RTRIM(@PastaOfx));
+
+        IF SIS.fn_SIS_Tem_Permissao(@IdUsuario, 'CAD_EMPRESA', CASE WHEN @IdEmpresa IS NULL THEN 'INCLUIR' ELSE 'ALTERAR' END) = 0
+            SET @Recusa = N'Você não tem permissão para gravar empresas.';
+        IF @Recusa = N'' AND @IdEmpresa IS NOT NULL AND SIS.fn_SIS_Na_Lixeira(N'CAD.Empresa', @IdEmpresa) = 1
+            SET @Recusa = N'O registro está na lixeira: recupere-o antes de alterar (Sistema › Lixeira).';
+        IF @Recusa = N'' AND @IdEmpresa IS NOT NULL AND NOT EXISTS (SELECT 1 FROM CAD.Empresa e WHERE e.ID_EMPRESA = @IdEmpresa)
+            SET @Recusa = N'Empresa não encontrada.';
+        IF @Recusa = N'' AND @RazaoSocial = N''
+            SET @Recusa = N'Informe a razão social.';
+        IF @Recusa = N'' AND (LEN(@Cnpj) <> 14 OR CAD.fn_CAD_Documento_Valido(@Cnpj) = 0)
+            SET @Recusa = N'CNPJ inválido. Confira os números (o CNPJ alfanumérico também é aceito).';
+        IF @Recusa = N'' AND EXISTS (SELECT 1 FROM CAD.Empresa e WHERE e.CNPJ = @Cnpj AND e.ID_EMPRESA <> ISNULL(@IdEmpresa, 0))
+            SET @Recusa = N'Já existe uma empresa cadastrada com este CNPJ.';
+        IF @Recusa = N'' AND ISNULL(@CnpjCompras, '') <> '' AND (LEN(@CnpjCompras) <> 14 OR CAD.fn_CAD_Documento_Valido(@CnpjCompras) = 0)
+            SET @Recusa = N'CNPJ para notas de compra e DDA inválido. Confira os números.';
+        IF @Recusa = N'' AND ISNULL(@CnpjCompras, '') <> '' AND @CnpjCompras = @Cnpj
+            SET @Recusa = N'O CNPJ para notas de compra e DDA é igual ao CNPJ da empresa: deixe em branco.';
+        IF @Recusa = N'' AND @Tipo NOT IN ('CONSTRUTORA', 'SPE', 'HOLDING', 'OUTRA')
+            SET @Recusa = N'Tipo de empresa inválido.';
+        IF @Recusa = N'' AND @RegimeTributario NOT IN ('', 'SIMPLES', 'LUCRO_PRESUMIDO', 'LUCRO_REAL', 'RET')
+            SET @Recusa = N'Regime tributário inválido.';
+        IF @Recusa = N'' AND @Cep <> '' AND LEN(@Cep) <> 8
+            SET @Recusa = N'CEP inválido: são 8 dígitos.';
+        IF @Recusa = N'' AND @Uf <> '' AND (LEN(@Uf) <> 2 OR @Uf LIKE '%[^A-Z]%' COLLATE Latin1_General_BIN2)
+            SET @Recusa = N'UF inválida: use a sigla com 2 letras (ex.: PR).';
+        IF @Recusa = N'' AND @Email <> N'' AND SIS.fn_SIS_Email_Valido(@Email) = 0
+            SET @Recusa = N'E-mail inválido.';
+        IF @Recusa = N'' AND @IdContaBancariaPadrao IS NOT NULL
+           AND NOT EXISTS (SELECT 1 FROM BANCO.Conta c WHERE c.ID_CONTA = @IdContaBancariaPadrao AND c.ATIVO = 1)
+            SET @Recusa = N'A conta padrão escolhida não existe ou está desativada.';
+        IF @Recusa = N'' AND @IdContaBancariaPadrao IS NOT NULL AND @IdEmpresa IS NOT NULL
+           AND NOT EXISTS (SELECT 1 FROM BANCO.Conta c WHERE c.ID_CONTA = @IdContaBancariaPadrao AND c.ID_EMPRESA = @IdEmpresa)
+            SET @Recusa = N'A conta padrão precisa ser uma conta desta empresa.';
+        IF @Recusa = N'' AND @IdContaBancariaPadrao IS NOT NULL AND @IdEmpresa IS NULL
+            SET @Recusa = N'Grave a empresa primeiro; a conta padrão é escolhida depois de cadastrar as contas dela.';
+        IF @Recusa = N'' AND @PastaOfx IS NOT NULL AND SIS.fn_SIS_Usuario_Nivel_Admin(@IdUsuario) < 1
+            SET @PastaOfx = NULL; -- só o administrador mexe na pasta do OFX: dos demais, ignora
+        IF @Recusa = N'' AND @LivroContabil IS NOT NULL AND SIS.fn_SIS_Usuario_Nivel_Admin(@IdUsuario) < 1
+            SET @LivroContabil = NULL; -- só o administrador decide se a empresa vai para a contabilidade
+        IF @Recusa <> N''
+        BEGIN
+            SELECT CAST(0 AS BIT) AS SUCESSO, CAST(@Recusa AS NVARCHAR(400)) AS MENSAGEM, @IdEmpresa AS ID;
+            RETURN;
+        END;
+
+        SET @Usuario = SIS.fn_SIS_Usuario_Login(@IdUsuario);
+
+        SET @EtapaAtual = 'Gravação';
+        IF @IdEmpresa IS NULL
+        BEGIN
+            INSERT INTO CAD.Empresa (RAZAO_SOCIAL, NOME_FANTASIA, CNPJ, CNPJ_COMPRAS, TIPO, INSCRICAO_ESTADUAL, INSCRICAO_MUNICIPAL, REGIME_TRIBUTARIO,
+                                     CEP, LOGRADOURO, NUMERO, COMPLEMENTO, BAIRRO, CIDADE, UF, EMAIL, TELEFONE, ID_CONTA_BANCARIA_PADRAO,
+                                     RODAPE_EMAIL, PASTA_OFX, LIVRO_CONTABIL, USUARIO_CRIACAO)
+            VALUES (@RazaoSocial, @NomeFantasia, @Cnpj, ISNULL(@CnpjCompras, ''), @Tipo, @InscricaoEstadual, @InscricaoMunicipal, @RegimeTributario,
+                    @Cep, @Logradouro, @Numero, @Complemento, @Bairro, @Cidade, @Uf, @Email, @Telefone, @IdContaBancariaPadrao,
+                    ISNULL(@RodapeEmail, N''), ISNULL(@PastaOfx, N''), ISNULL(@LivroContabil, 1), @Usuario);
+            SET @IdEmpresa = SCOPE_IDENTITY();
+        END
+        ELSE
+            UPDATE e
+               SET e.RAZAO_SOCIAL = @RazaoSocial, e.NOME_FANTASIA = @NomeFantasia, e.CNPJ = @Cnpj, e.CNPJ_COMPRAS = ISNULL(@CnpjCompras, e.CNPJ_COMPRAS), e.TIPO = @Tipo,
+                   e.INSCRICAO_ESTADUAL = @InscricaoEstadual, e.INSCRICAO_MUNICIPAL = @InscricaoMunicipal, e.REGIME_TRIBUTARIO = @RegimeTributario,
+                   e.CEP = @Cep, e.LOGRADOURO = @Logradouro, e.NUMERO = @Numero, e.COMPLEMENTO = @Complemento, e.BAIRRO = @Bairro,
+                   e.CIDADE = @Cidade, e.UF = @Uf, e.EMAIL = @Email, e.TELEFONE = @Telefone, e.ID_CONTA_BANCARIA_PADRAO = @IdContaBancariaPadrao,
+                   e.RODAPE_EMAIL = ISNULL(@RodapeEmail, e.RODAPE_EMAIL), e.PASTA_OFX = ISNULL(@PastaOfx, e.PASTA_OFX),
+                   e.LIVRO_CONTABIL = ISNULL(@LivroContabil, e.LIVRO_CONTABIL),
+                   e.DT_ALTERACAO = SYSDATETIME(), e.USUARIO_ALTERACAO = @Usuario
+            FROM CAD.Empresa e
+            WHERE e.ID_EMPRESA = @IdEmpresa;
+
+        SELECT CAST(1 AS BIT) AS SUCESSO, CAST(N'Empresa gravada.' AS NVARCHAR(400)) AS MENSAGEM, @IdEmpresa AS ID;
+    END TRY
+    BEGIN CATCH
+        IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;
+
+        IF XACT_STATE() <> -1
+            INSERT INTO SIS.Log_Erro (ROTINA, ETAPA, NUMERO_ERRO, MENSAGEM, LINHA, DT_ERRO)
+            VALUES (@NomeProc, @EtapaAtual, ERROR_NUMBER(), ERROR_MESSAGE(), ERROR_LINE(), SYSDATETIME());
+
+        SELECT CAST(0 AS BIT) AS SUCESSO, CAST(N'Não foi possível gravar a empresa. O erro foi registrado para análise.' AS NVARCHAR(400)) AS MENSAGEM, @IdEmpresa AS ID;
+    END CATCH;
+END;
+GO
+
+-- =============================================================================
+-- Arquivo: sql/objetos/CAD/CAD.CAD_Empresa_Obter.sql
+-- =============================================================================
+/*******************************************************************************
+  Objeto      : [CAD].[CAD_Empresa_Obter]
+  Autor       : Celso de Freitas
+  Refatorado  : Claude
+  Criação     : 25/11/2026
+  Descrição   : Ficha de uma empresa (tela CAD_EMPRESA): todos os campos, o
+                rodapé dos e-mails (P11), a pasta do OFX (PODE_PASTA_OFX = 1 só
+                para administrador), a conta padrão, quantas contas e centros de
+                custo ativos ela tem e NA_LIXEIRA (ficha só para consulta).
+                Permissão: VER em CAD_EMPRESA. Padrão "Listar": THROW 50001.
+
+  Changelog:
+    v1.0 (25/11/2026) - Criação (etapa 04e).
+    v1.1 (08/12/2026) - P02f3e: LIVRO_CONTABIL.
+
+  Homologação (LOCAL):
+    -- EXEC CAD.CAD_Empresa_Obter @IdUsuario = 2, @IdEmpresa = 1;
+*******************************************************************************/
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
+CREATE OR ALTER PROCEDURE [CAD].[CAD_Empresa_Obter]
+    @IdUsuario  INT,
+    @IdEmpresa  INT
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET XACT_ABORT ON;
+
+    DECLARE @NomeProc   NVARCHAR(128) = N'[CAD].[CAD_Empresa_Obter]';
+    DECLARE @EtapaAtual VARCHAR(100)  = 'Permissão';
+
+    BEGIN TRY
+        IF SIS.fn_SIS_Tem_Permissao(@IdUsuario, 'CAD_EMPRESA', 'VER') = 0
+            THROW 50001, N'Você não tem permissão para ver as empresas.', 1;
+        IF NOT EXISTS (SELECT 1 FROM CAD.Empresa e WITH (NOLOCK) WHERE e.ID_EMPRESA = @IdEmpresa)
+            THROW 50001, N'Empresa não encontrada.', 1;
+
+        SET @EtapaAtual = 'Consulta';
+        SELECT e.ID_EMPRESA, e.RAZAO_SOCIAL, e.NOME_FANTASIA, e.CNPJ,
+               SIS.fn_SIS_Mascarar_CPF_CNPJ(e.CNPJ, 0) AS CNPJ_FORMATADO,
+               e.CNPJ_COMPRAS, SIS.fn_SIS_Mascarar_CPF_CNPJ(e.CNPJ_COMPRAS, 0) AS CNPJ_COMPRAS_FORMATADO,
+               e.TIPO, e.INSCRICAO_ESTADUAL, e.INSCRICAO_MUNICIPAL, e.REGIME_TRIBUTARIO,
+               e.CEP, e.LOGRADOURO, e.NUMERO, e.COMPLEMENTO, e.BAIRRO, e.CIDADE, e.UF, e.EMAIL, e.TELEFONE,
+               e.RODAPE_EMAIL,
+               CASE WHEN SIS.fn_SIS_Usuario_Nivel_Admin(@IdUsuario) >= 1 THEN e.PASTA_OFX ELSE N'' END AS PASTA_OFX,
+               CAST(CASE WHEN SIS.fn_SIS_Usuario_Nivel_Admin(@IdUsuario) >= 1 THEN 1 ELSE 0 END AS BIT) AS PODE_PASTA_OFX,
+               e.LIVRO_CONTABIL,
+               e.ID_CONTA_BANCARIA_PADRAO, ISNULL(c.DESCRICAO, N'') AS CONTA_PADRAO_DESCRICAO,
+               (SELECT COUNT(*) FROM BANCO.Conta x WITH (NOLOCK) WHERE x.ID_EMPRESA = e.ID_EMPRESA AND x.ATIVO = 1 AND x.DT_EXCLUSAO IS NULL) AS QTD_CONTAS,
+               (SELECT COUNT(*) FROM CAD.Centro_Custo x WITH (NOLOCK) WHERE x.ID_EMPRESA = e.ID_EMPRESA AND x.ATIVO = 1 AND x.DT_EXCLUSAO IS NULL) AS QTD_CENTROS,
+               e.ATIVO, CAST(CASE WHEN e.DT_EXCLUSAO IS NULL THEN 0 ELSE 1 END AS BIT) AS NA_LIXEIRA,
+               e.CODIGO_ACCESS, e.DT_CRIACAO, e.USUARIO_CRIACAO, e.DT_ALTERACAO, ISNULL(e.USUARIO_ALTERACAO, N'') AS USUARIO_ALTERACAO
+        FROM CAD.Empresa e WITH (NOLOCK)
+        LEFT JOIN BANCO.Conta c WITH (NOLOCK) ON c.ID_CONTA = e.ID_CONTA_BANCARIA_PADRAO
+        WHERE e.ID_EMPRESA = @IdEmpresa;
+    END TRY
+    BEGIN CATCH
+        IF ERROR_NUMBER() = 50001 THROW;
+
+        IF XACT_STATE() <> -1
+            INSERT INTO SIS.Log_Erro (ROTINA, ETAPA, NUMERO_ERRO, MENSAGEM, LINHA, DT_ERRO)
+            VALUES (@NomeProc, @EtapaAtual, ERROR_NUMBER(), ERROR_MESSAGE(), ERROR_LINE(), SYSDATETIME());
+
+        THROW 50001, N'Não foi possível carregar a empresa. O erro foi registrado para análise.', 1;
+    END CATCH;
+END;
+GO
+
+-- =============================================================================
+-- Arquivo: sql/objetos/FIN/FIN.fn_FIN_Livro_Aberturas.sql
+-- =============================================================================
+/*******************************************************************************
+  Objeto      : [FIN].[fn_FIN_Livro_Aberturas]
+  Autor       : Celso de Freitas
+  Refatorado  : Claude
+  Criação     : 06/12/2026
+  Descrição   : Saldos de abertura do livro caixa contábil (P33b) até @DtAte,
+                no mesmo formato de conta/data/valor das linhas
+                (FIN.fn_FIN_Livro_Linhas): INTEGRADOS = FIN.Livro_Abertura
+                (ID_CONTA vazio = abertura da empresa); REAL = saldo inicial de
+                cada conta da empresa (BANCO.Conta, com data). Não é entrada nem
+                saída: só compõe o saldo.
+  Changelog:
+    v1.0 (06/12/2026) - Criação (P33b1).
+    v1.1 (08/12/2026) - P02f3e: só empresas com CAD.Empresa.LIVRO_CONTABIL = 1.
+*******************************************************************************/
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
+CREATE OR ALTER FUNCTION [FIN].[fn_FIN_Livro_Aberturas]
+(
+    @IdEmpresa  INT,
+    @DtAte      DATE,
+    @Modo       VARCHAR(10)
+)
+RETURNS TABLE
+AS
+RETURN
+    SELECT a.ID_EMPRESA, a.ID_CONTA, a.DT_ABERTURA AS DATA, a.VALOR,
+           CAST(CASE WHEN a.ORIGEM = 'MIGRACAO' THEN N'Saldo de abertura (migração)' ELSE N'Saldo de abertura' END
+                + CASE WHEN a.OBSERVACAO <> N'' THEN N' - ' + a.OBSERVACAO ELSE N'' END AS NVARCHAR(400)) AS HISTORICO
+    FROM FIN.Livro_Abertura a WITH (NOLOCK)
+    INNER JOIN CAD.Empresa le WITH (NOLOCK) ON le.ID_EMPRESA = a.ID_EMPRESA AND le.LIVRO_CONTABIL = 1
+    WHERE @Modo <> 'REAL'
+      AND a.DT_ABERTURA <= @DtAte
+      AND (@IdEmpresa IS NULL OR a.ID_EMPRESA = @IdEmpresa)
+    UNION ALL
+    SELECT k.ID_EMPRESA, k.ID_CONTA, k.DT_SALDO_INICIAL, k.SALDO_INICIAL, CAST(N'Saldo inicial da conta' AS NVARCHAR(400))
+    FROM BANCO.Conta k WITH (NOLOCK)
+    INNER JOIN CAD.Empresa le WITH (NOLOCK) ON le.ID_EMPRESA = k.ID_EMPRESA AND le.LIVRO_CONTABIL = 1
+    WHERE @Modo = 'REAL'
+      AND k.DT_SALDO_INICIAL IS NOT NULL
+      AND k.DT_SALDO_INICIAL <= @DtAte
+      AND (@IdEmpresa IS NULL OR k.ID_EMPRESA = @IdEmpresa);
 GO
 
 -- =============================================================================
@@ -142,7 +540,8 @@ GO
   Changelog:
     v1.0 (06/12/2026) - Criação (P33b1).
     v1.1 (08/12/2026) - P02f3c: linhas automáticas CONTRAPARTIDA e SUPRIMENTO
-                        (parâmetros lidos aqui; a assinatura da função não muda).
+                        (parâmetros lidos aqui; a assinatura da função não muda);
+                        P02f3e: só empresas com CAD.Empresa.LIVRO_CONTABIL = 1.
 
   Homologação (LOCAL):
     -- SELECT TOP 50 * FROM FIN.fn_FIN_Livro_Linhas(29, '2026-10-31', 'INTEGRADOS', N'Caixa contábil', 1, 1) ORDER BY DATA DESC;
@@ -287,6 +686,8 @@ RETURN
                      ELSE CASE WHEN ab.DT_ABERTURA IS NULL OR x.DATA >= ab.DT_ABERTURA THEN 1 ELSE 0 END
                 END AS BIT) AS CONTA_SALDO
     FROM Base x
+
+    INNER JOIN CAD.Empresa le WITH (NOLOCK) ON le.ID_EMPRESA = x.ID_EMPRESA AND le.LIVRO_CONTABIL = 1
     INNER JOIN BANCO.Conta k WITH (NOLOCK) ON k.ID_CONTA = x.ID_CONTA
     OUTER APPLY (SELECT TOP 1 a.DT_ABERTURA
                  FROM FIN.Livro_Abertura a WITH (NOLOCK)

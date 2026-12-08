@@ -35,7 +35,8 @@ public sealed record EmpresaPedido(
     string? Telefone,
     int? IdContaBancariaPadrao,
     string? RodapeEmail,
-    string? PastaOfx);
+    string? PastaOfx,
+    bool? LivroContabil = null);
 
 public static class EmpresaEndpoints
 {
@@ -98,7 +99,8 @@ public static class EmpresaEndpoints
                 ["Telefone"] = Banco.Cortar(p.Telefone?.Trim(), 30),
                 ["IdContaBancariaPadrao"] = p.IdContaBancariaPadrao is > 0 ? p.IdContaBancariaPadrao : null,
                 ["RodapeEmail"] = p.RodapeEmail is null ? null : Banco.Cortar(p.RodapeEmail, 1000),
-                ["PastaOfx"] = p.PastaOfx is null ? null : Banco.Cortar(p.PastaOfx.Trim(), 260)
+                ["PastaOfx"] = p.PastaOfx is null ? null : Banco.Cortar(p.PastaOfx.Trim(), 260),
+                ["LivroContabil"] = p.LivroContabil
             }, usuario, http.RequestAborted);
             return Resposta.DeGravacao(resultado);
         });

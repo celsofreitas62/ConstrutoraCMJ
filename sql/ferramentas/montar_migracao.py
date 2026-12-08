@@ -34,7 +34,7 @@ src = open(os.path.join(BASE, 'ferramentas', 'montar_pacote.py'), encoding='utf-
 ns = {}
 exec(src.split('PARTE = sys.argv')[0], ns)
 ordem = []
-for k in ['ORDEM_03C_MIG', 'ORDEM_03C2', 'ORDEM_03C2B', 'ORDEM_04D2', 'ORDEM_P02C', 'ORDEM_P02C2', 'ORDEM_P33A1_MIG']:
+for k in ['ORDEM_03C_MIG', 'ORDEM_03C2', 'ORDEM_03C2B', 'ORDEM_04D2', 'ORDEM_P02C', 'ORDEM_P02C2', 'ORDEM_P33A1_MIG', 'ORDEM_P02F3E_MIG']:
     for f in ns[k]:
         if '/MIG/' in f and f not in ordem:
             ordem.append(f)

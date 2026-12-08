@@ -11,6 +11,7 @@
                 saída: só compõe o saldo.
   Changelog:
     v1.0 (06/12/2026) - Criação (P33b1).
+    v1.1 (08/12/2026) - P02f3e: só empresas com CAD.Empresa.LIVRO_CONTABIL = 1.
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -29,12 +30,14 @@ RETURN
            CAST(CASE WHEN a.ORIGEM = 'MIGRACAO' THEN N'Saldo de abertura (migração)' ELSE N'Saldo de abertura' END
                 + CASE WHEN a.OBSERVACAO <> N'' THEN N' - ' + a.OBSERVACAO ELSE N'' END AS NVARCHAR(400)) AS HISTORICO
     FROM FIN.Livro_Abertura a WITH (NOLOCK)
+    INNER JOIN CAD.Empresa le WITH (NOLOCK) ON le.ID_EMPRESA = a.ID_EMPRESA AND le.LIVRO_CONTABIL = 1
     WHERE @Modo <> 'REAL'
       AND a.DT_ABERTURA <= @DtAte
       AND (@IdEmpresa IS NULL OR a.ID_EMPRESA = @IdEmpresa)
     UNION ALL
     SELECT k.ID_EMPRESA, k.ID_CONTA, k.DT_SALDO_INICIAL, k.SALDO_INICIAL, CAST(N'Saldo inicial da conta' AS NVARCHAR(400))
     FROM BANCO.Conta k WITH (NOLOCK)
+    INNER JOIN CAD.Empresa le WITH (NOLOCK) ON le.ID_EMPRESA = k.ID_EMPRESA AND le.LIVRO_CONTABIL = 1
     WHERE @Modo = 'REAL'
       AND k.DT_SALDO_INICIAL IS NOT NULL
       AND k.DT_SALDO_INICIAL <= @DtAte

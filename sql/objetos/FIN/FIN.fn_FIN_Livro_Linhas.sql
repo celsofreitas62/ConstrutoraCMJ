@@ -42,7 +42,8 @@
   Changelog:
     v1.0 (06/12/2026) - Criação (P33b1).
     v1.1 (08/12/2026) - P02f3c: linhas automáticas CONTRAPARTIDA e SUPRIMENTO
-                        (parâmetros lidos aqui; a assinatura da função não muda).
+                        (parâmetros lidos aqui; a assinatura da função não muda);
+                        P02f3e: só empresas com CAD.Empresa.LIVRO_CONTABIL = 1.
 
   Homologação (LOCAL):
     -- SELECT TOP 50 * FROM FIN.fn_FIN_Livro_Linhas(29, '2026-10-31', 'INTEGRADOS', N'Caixa contábil', 1, 1) ORDER BY DATA DESC;
@@ -187,6 +188,8 @@ RETURN
                      ELSE CASE WHEN ab.DT_ABERTURA IS NULL OR x.DATA >= ab.DT_ABERTURA THEN 1 ELSE 0 END
                 END AS BIT) AS CONTA_SALDO
     FROM Base x
+
+    INNER JOIN CAD.Empresa le WITH (NOLOCK) ON le.ID_EMPRESA = x.ID_EMPRESA AND le.LIVRO_CONTABIL = 1
     INNER JOIN BANCO.Conta k WITH (NOLOCK) ON k.ID_CONTA = x.ID_CONTA
     OUTER APPLY (SELECT TOP 1 a.DT_ABERTURA
                  FROM FIN.Livro_Abertura a WITH (NOLOCK)

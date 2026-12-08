@@ -202,6 +202,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     ativo = !!e.ATIVO;
     naLixeira = !!e.NA_LIXEIRA;
     podePastaOfx = !!e.PODE_PASTA_OFX;
+    $('livroContabil').checked = e.LIVRO_CONTABIL !== false && e.LIVRO_CONTABIL !== 0;
     atualizarCabecalho(e);
     for (const id of ['aba-contas', 'aba-centros', 'aba-anexos', 'aba-historico']) $(id).hidden = false;
     const incluirCentro = $('incluir-centro');
@@ -229,6 +230,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     atualizarCabecalho(null);
   }
   $('campo-pasta-ofx').hidden = !podePastaOfx;
+  $('campo-livro-contabil').hidden = !podePastaOfx;
   previaRodape();
 
   if (naLixeira) podeEditar = false;
@@ -294,6 +296,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     for (const c of CAMPOS) corpo[c] = $(c).value;
     corpo.idContaBancariaPadrao = $('idContaBancariaPadrao').value ? Number($('idContaBancariaPadrao').value) : null;
     corpo.pastaOfx = podePastaOfx ? $('pastaOfx').value : null;
+    corpo.livroContabil = podePastaOfx ? $('livroContabil').checked : null;
     const botao = $('botao-gravar');
     botao.disabled = true;
     const r = await Api.post('/api/cad/empresas', corpo);

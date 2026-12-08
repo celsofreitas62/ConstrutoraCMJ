@@ -19,6 +19,8 @@
     v1.3 (25/11/2026) - Etapa 04e: @RodapeEmail (P11) e @PastaOfx (só
                         administrador); NULL nos dois = não mexe. Conta padrão
                         precisa ser da própria empresa.
+    v1.4 (08/12/2026) - P02f3e: @LivroContabil (vai para a contabilidade / livro
+                        caixa contábil; só administrador; NULL = não mexe; nova = 1).
 
   Homologação (LOCAL):
     -- EXEC CAD.CAD_Empresa_Gravar @IdUsuario = 2, @RazaoSocial = N'Construtora Teste Ltda', @Cnpj = '11.222.333/0001-81', @Tipo = 'CONSTRUTORA';
@@ -49,7 +51,8 @@ CREATE OR ALTER PROCEDURE [CAD].[CAD_Empresa_Gravar]
     @IdContaBancariaPadrao   INT           = NULL,
     @CnpjCompras             VARCHAR(20)   = NULL,
     @RodapeEmail             NVARCHAR(1000) = NULL,
-    @PastaOfx                NVARCHAR(260) = NULL
+    @PastaOfx                NVARCHAR(260) = NULL,
+    @LivroContabil           BIT           = NULL
 AS
 BEGIN
     SET NOCOUNT ON;
@@ -117,6 +120,8 @@ BEGIN
             SET @Recusa = N'Grave a empresa primeiro; a conta padrão é escolhida depois de cadastrar as contas dela.';
         IF @Recusa = N'' AND @PastaOfx IS NOT NULL AND SIS.fn_SIS_Usuario_Nivel_Admin(@IdUsuario) < 1
             SET @PastaOfx = NULL; -- só o administrador mexe na pasta do OFX: dos demais, ignora
+        IF @Recusa = N'' AND @LivroContabil IS NOT NULL AND SIS.fn_SIS_Usuario_Nivel_Admin(@IdUsuario) < 1
+            SET @LivroContabil = NULL; -- só o administrador decide se a empresa vai para a contabilidade
         IF @Recusa <> N''
         BEGIN
             SELECT CAST(0 AS BIT) AS SUCESSO, CAST(@Recusa AS NVARCHAR(400)) AS MENSAGEM, @IdEmpresa AS ID;
@@ -130,10 +135,10 @@ BEGIN
         BEGIN
             INSERT INTO CAD.Empresa (RAZAO_SOCIAL, NOME_FANTASIA, CNPJ, CNPJ_COMPRAS, TIPO, INSCRICAO_ESTADUAL, INSCRICAO_MUNICIPAL, REGIME_TRIBUTARIO,
                                      CEP, LOGRADOURO, NUMERO, COMPLEMENTO, BAIRRO, CIDADE, UF, EMAIL, TELEFONE, ID_CONTA_BANCARIA_PADRAO,
-                                     RODAPE_EMAIL, PASTA_OFX, USUARIO_CRIACAO)
+                                     RODAPE_EMAIL, PASTA_OFX, LIVRO_CONTABIL, USUARIO_CRIACAO)
             VALUES (@RazaoSocial, @NomeFantasia, @Cnpj, ISNULL(@CnpjCompras, ''), @Tipo, @InscricaoEstadual, @InscricaoMunicipal, @RegimeTributario,
                     @Cep, @Logradouro, @Numero, @Complemento, @Bairro, @Cidade, @Uf, @Email, @Telefone, @IdContaBancariaPadrao,
-                    ISNULL(@RodapeEmail, N''), ISNULL(@PastaOfx, N''), @Usuario);
+                    ISNULL(@RodapeEmail, N''), ISNULL(@PastaOfx, N''), ISNULL(@LivroContabil, 1), @Usuario);
             SET @IdEmpresa = SCOPE_IDENTITY();
         END
         ELSE
@@ -143,6 +148,7 @@ BEGIN
                    e.CEP = @Cep, e.LOGRADOURO = @Logradouro, e.NUMERO = @Numero, e.COMPLEMENTO = @Complemento, e.BAIRRO = @Bairro,
                    e.CIDADE = @Cidade, e.UF = @Uf, e.EMAIL = @Email, e.TELEFONE = @Telefone, e.ID_CONTA_BANCARIA_PADRAO = @IdContaBancariaPadrao,
                    e.RODAPE_EMAIL = ISNULL(@RodapeEmail, e.RODAPE_EMAIL), e.PASTA_OFX = ISNULL(@PastaOfx, e.PASTA_OFX),
+                   e.LIVRO_CONTABIL = ISNULL(@LivroContabil, e.LIVRO_CONTABIL),
                    e.DT_ALTERACAO = SYSDATETIME(), e.USUARIO_ALTERACAO = @Usuario
             FROM CAD.Empresa e
             WHERE e.ID_EMPRESA = @IdEmpresa;
