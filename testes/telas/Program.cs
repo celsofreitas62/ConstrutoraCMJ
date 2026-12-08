@@ -1821,9 +1821,12 @@ foreach (var (rota, oque) in new[] { ("/api/cad/consulta/cep/37701000", "consult
             else
             {
                 // espera o livro da empresa voltar (sem isso, "Registrar" vem antes do Mostrar e a tela recusa, com razão)
-                await pagina.RunAndWaitForResponseAsync(() => pagina.Locator("#empresa").SelectOptionAsync(empresas23[0]),
-                    r => r.Url.Contains("/api/fin/livro-caixa/resumo"), new() { Timeout = 30000 });
-                await pagina.WaitForTimeoutAsync(500);
+                // espera o resumo E o livro (o livro pode vir depois do resumo; antes so o resumo era esperado: falha intermitente em 08/12/2026)
+                var espResumo = pagina.WaitForResponseAsync(r => r.Url.Contains("/api/fin/livro-caixa/resumo"), new() { Timeout = 30000 });
+                var espLivro = pagina.WaitForResponseAsync(r => r.Url.Contains("/api/fin/livro-caixa?"), new() { Timeout = 30000 });
+                await pagina.Locator("#empresa").SelectOptionAsync(empresas23[0]);
+                await Task.WhenAll(espResumo, espLivro);
+                await pagina.WaitForTimeoutAsync(800);
                 await pagina.Locator("#aba-entregas").ClickAsync();
                 await pagina.WaitForLoadStateAsync(LoadState.NetworkIdle);
                 if (await pagina.Locator("#botao-entregar").IsVisibleAsync())

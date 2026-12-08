@@ -104,14 +104,17 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
 
   // ------------------------------------------------------------- busca
+  let pedidoLivro = 0;
   async function carregar() {
     if (!$('de').value || !$('ate').value) {
       await Mensagens.alerta('Informe o período (De e Até).', 'ATENCAO', { foco: $('de').value ? $('ate') : $('de') });
       return;
     }
     const q = { idEmpresa: $('empresa').value || '', de: $('de').value, ate: $('ate').value };
+    const pedido = ++pedidoLivro;   // P02f3e: resposta de um Mostrar antigo (ex.: "Todas", mais lenta) não sobrescreve a atual
     $('botao-mostrar').disabled = true;
     const [rL, rR] = await Promise.all([Api.get('/api/fin/livro-caixa', q), Api.get('/api/fin/livro-caixa/resumo', q)]);
+    if (pedido !== pedidoLivro) return;
     $('botao-mostrar').disabled = false;
     if (!(await Mensagens.tratar(rL, { foco: $('de') })) || !(await Mensagens.tratar(rR, { foco: $('de') }))) return;
     linhas = rL.dados || [];
