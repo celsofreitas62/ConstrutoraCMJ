@@ -33,3 +33,5 @@ Para: Renata (administradora do sistema). A "virada" é o dia em que a CMJ deixa
 - [Renata] Conferir o primeiro e-mail da geração automática das ocorrências mensais (resumo do que foi lançado ou aviso das recusadas) e se as contas do mês apareceram em Contas a pagar.
 - [Renata] Trabalhar a lista "Pendências de cadastro" dos parceiros (Cadastros › Parceiros): endereços sem número, e-mail para boleto e outros dados que faltam.
 - [Renata] Conferir os lançamentos com a pendência "Veio da migração – conferir" (Contas a pagar / a receber, filtro Pendência).
+- [Renata] Reajuste das parcelas: no primeiro reajuste feito no sistema, comparar alguns valores com a conta manual. Se os centavos não baterem, mudar as casas do fator no parâmetro `FIN_REAJUSTE_CASAS_FATOR` (hoje 8; ex.: 4) ou as casas do número-índice em Cadastros › Índices de reajuste › Configurar índice (hoje 4).
+- [Renata] Livro caixa: conferir no livro de novembro o que são as transferências manuais do "Caixa contábil" (em Orion e Opera elas somam negativo) e se os saldos batem com os do Access de 31/10/2026 (Construtora 1.259.769,69; Holding 178.210,07; Orion 1.993.227,48; Opera 1.709.872,97; Music 0).
