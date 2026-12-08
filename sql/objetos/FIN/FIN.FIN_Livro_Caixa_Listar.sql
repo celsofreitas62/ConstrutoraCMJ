@@ -22,7 +22,8 @@
   Changelog:
     v1.0 (06/12/2026) - Criação (P33b1); regras pela FIN.fn_FIN_Livro_Regras (P33b2).
     v1.1 (07/12/2026) - P02f3b: coluna HISTORICO_PADRAO (histórico padrão do
-                        lançamento, o "Histórico" do Access; o HISTORICO é o complemento).
+                        lançamento, o "Histórico" do Access; o HISTORICO é o complemento);
+                        nas linhas automáticas (P02f3c), o texto da contrapartida/suprimento.
 
   Homologação (LOCAL):
     -- EXEC FIN.FIN_Livro_Caixa_Listar @IdUsuario = 2, @IdEmpresa = 29, @DtDe = '2026-10-01', @DtAte = '2026-10-31';
@@ -153,7 +154,8 @@ BEGIN
                CAST(ISNULL(pc.CONTA_CONTABIL_REF, '') AS VARCHAR(30)) AS CONTA_CONTABIL_REF,
                CAST(ISNULL(cc.DESCRICAO, N'') AS NVARCHAR(200)) AS CENTRO,
                CAST(CASE WHEN p.ORIGEM = 'TRANSFERENCIA' AND p.HISTORICO = N'' THEN N'Transferência' ELSE p.HISTORICO END AS NVARCHAR(400)) AS HISTORICO,
-               CAST(ISNULL(hp.DESCRICAO, N'') AS NVARCHAR(80)) AS HISTORICO_PADRAO,
+               CAST(CASE WHEN p.ORIGEM IN ('CONTRAPARTIDA', 'SUPRIMENTO') THEN LEFT(p.HISTORICO, CHARINDEX(N' – ', p.HISTORICO + N' – ') - 1)
+                         ELSE ISNULL(hp.DESCRICAO, N'') END AS NVARCHAR(80)) AS HISTORICO_PADRAO,
                CAST(ISNULL(ko.DESCRICAO, N'') AS NVARCHAR(60)) AS OUTRA_CONTA,
                CAST(CASE WHEN p.ORIGEM <> 'ABERTURA' AND p.VALOR > 0 THEN p.VALOR ELSE 0 END AS DECIMAL(18,2)) AS ENTRADA,
                CAST(CASE WHEN p.ORIGEM <> 'ABERTURA' AND p.VALOR < 0 THEN -p.VALOR ELSE 0 END AS DECIMAL(18,2)) AS SAIDA,

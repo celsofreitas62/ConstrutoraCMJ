@@ -27,8 +27,22 @@
                 ESTORNADO = 1: faz parte de um par de estorno (o original e o
                 inverso; o par soma zero).
                 ORDEM: desempate dentro do dia (baixa, depois movimento).
+                Linhas automáticas (só INTEGRADOS, a partir de FIN_LIVRO_AUTO_DESDE;
+                vazio = desligadas; P02f3c, respostas da Renata 07/12/2026), na
+                conta do banco que pagou, uma por baixa de pagamento:
+                  CONTRAPARTIDA (FIN_LIVRO_CONTRAPARTIDA = S): pagamento que
+                    entra no livro, feito por conta de banco: entrada do mesmo
+                    valor (o livro é o caixa da empresa; o dinheiro saiu do banco).
+                  SUPRIMENTO (FIN_LIVRO_SUPRIMENTO = S): pagamento não integrado
+                    (sem documento fiscal) feito por conta de banco nas formas de
+                    FIN_LIVRO_SUPRIMENTO_FORMAS (cheque, saque com cartão): entrada
+                    "Suprimento de caixa" (com o nº do cheque, se houver).
+                  Antes da data, valem os lançamentos manuais da migração (os
+                  créditos e débitos soltos = transferências do "Caixa contábil").
   Changelog:
     v1.0 (06/12/2026) - Criação (P33b1).
+    v1.1 (08/12/2026) - P02f3c: linhas automáticas CONTRAPARTIDA e SUPRIMENTO
+                        (parâmetros lidos aqui; a assinatura da função não muda).
 
   Homologação (LOCAL):
     -- SELECT TOP 50 * FROM FIN.fn_FIN_Livro_Linhas(29, '2026-10-31', 'INTEGRADOS', N'Caixa contábil', 1, 1) ORDER BY DATA DESC;
@@ -49,7 +63,16 @@ CREATE OR ALTER FUNCTION [FIN].[fn_FIN_Livro_Linhas]
 RETURNS TABLE
 AS
 RETURN
-    WITH Base AS
+    WITH Regras AS
+    (
+        SELECT TRY_CONVERT(DATE, NULLIF(LTRIM(RTRIM(SIS.fn_SIS_Parametro('FIN_LIVRO_AUTO_DESDE'))), N''), 23) AS DESDE,
+               CAST(CASE WHEN UPPER(ISNULL(SIS.fn_SIS_Parametro('FIN_LIVRO_CONTRAPARTIDA'), N'S')) = N'S' THEN 1 ELSE 0 END AS BIT) AS CONTRAPARTIDA,
+               CAST(CASE WHEN UPPER(ISNULL(SIS.fn_SIS_Parametro('FIN_LIVRO_SUPRIMENTO'), N'S')) = N'S' THEN 1 ELSE 0 END AS BIT) AS SUPRIMENTO,
+               CAST(N',' + REPLACE(UPPER(ISNULL(SIS.fn_SIS_Parametro('FIN_LIVRO_SUPRIMENTO_FORMAS'), N'CHEQUE,CARTAO')), N' ', N'') + N',' AS NVARCHAR(200)) AS FORMAS,
+               CAST(ISNULL(NULLIF(SIS.fn_SIS_Parametro('FIN_LIVRO_CONTRAPARTIDA_TEXTO'), N''), N'Pagamento pelo banco') AS NVARCHAR(100)) AS TEXTO_CONTRAPARTIDA,
+               CAST(ISNULL(NULLIF(SIS.fn_SIS_Parametro('FIN_LIVRO_SUPRIMENTO_TEXTO'), N''), N'Suprimento de caixa') AS NVARCHAR(100)) AS TEXTO_SUPRIMENTO
+    ),
+    Base AS
     (
         -- Baixas (os dois modos)
         SELECT CASE WHEN @Modo = 'REAL' THEN k.ID_EMPRESA ELSE l.ID_EMPRESA END AS ID_EMPRESA,
@@ -84,6 +107,50 @@ RETURN
                    AND (@IdEmpresa IS NULL OR l.ID_EMPRESA = @IdEmpresa)
                    AND (l.INTEGRACAO = 'COMPLETA' OR (l.INTEGRACAO = 'SO_CONTABIL' AND ISNULL(@IncluiSoContabil, 1) = 1))
                    AND (ISNULL(@SoCentroContabil, 1) = 0 OR ISNULL(cc.CONTABIL, 1) = 1)))
+
+        UNION ALL
+
+        -- Linhas automáticas (P02f3c): contrapartida e suprimento de caixa
+        SELECT l.ID_EMPRESA, b.ID_CONTA, b.DT_PAGAMENTO,
+               CAST(CASE WHEN l.INTEGRACAO = 'NENHUMA' THEN 'SUPRIMENTO' ELSE 'CONTRAPARTIDA' END AS VARCHAR(15)),
+               b.ID_BAIXA, l.ID_LANCAMENTO, b.ID_PARCELA,
+               CAST(NULL AS BIGINT), b.ID_MOVIMENTO,
+               CAST(l.TIPO AS CHAR(1)),
+               l.ID_PESSOA, l.ID_PLANO_CONTA, l.ID_CENTRO_CUSTO,
+               CAST(ISNULL(NULLIF(m.DOCUMENTO, N''), ISNULL(l.DOCUMENTO, N'')) AS NVARCHAR(40)),
+               CAST(CASE WHEN l.INTEGRACAO = 'NENHUMA'
+                         THEN r.TEXTO_SUPRIMENTO + N' – ' + k.DESCRICAO
+                              + CASE WHEN b.FORMA = 'CHEQUE' AND ISNULL(m.DOCUMENTO, N'') <> N'' THEN N' – cheque nº ' + m.DOCUMENTO ELSE N'' END
+                         ELSE r.TEXTO_CONTRAPARTIDA + N' – ' + k.DESCRICAO END AS NVARCHAR(400)),
+               CAST(b.VALOR_LIQUIDO AS DECIMAL(18,2)),
+               CAST(CASE WHEN b.ID_BAIXA_ESTORNADA IS NOT NULL
+                           OR EXISTS (SELECT 1 FROM FIN.Baixa e WITH (NOLOCK) WHERE e.ID_BAIXA_ESTORNADA = b.ID_BAIXA)
+                         THEN 1 ELSE 0 END AS BIT),
+               CAST(l.INTEGRACAO AS VARCHAR(12)),
+               CAST(NULL AS INT),
+               b.ID_LOTE,
+               CAST(3 AS TINYINT),
+               b.ID_BAIXA
+        FROM FIN.Baixa b WITH (NOLOCK)
+        CROSS JOIN Regras r
+        INNER JOIN FIN.Parcela p     WITH (NOLOCK) ON p.ID_PARCELA = b.ID_PARCELA
+        INNER JOIN FIN.Lancamento l  WITH (NOLOCK) ON l.ID_LANCAMENTO = p.ID_LANCAMENTO
+        INNER JOIN BANCO.Conta k     WITH (NOLOCK) ON k.ID_CONTA = b.ID_CONTA
+        LEFT  JOIN BANCO.Movimento m WITH (NOLOCK) ON m.ID_MOVIMENTO = b.ID_MOVIMENTO
+        LEFT  JOIN CAD.Centro_Custo cc WITH (NOLOCK) ON cc.ID_CENTRO_CUSTO = l.ID_CENTRO_CUSTO
+        WHERE @Modo <> 'REAL'
+          AND r.DESDE IS NOT NULL
+          AND b.DT_PAGAMENTO >= r.DESDE
+          AND b.DT_PAGAMENTO <= @DtAte
+          AND l.TIPO = 'P'
+          AND k.TIPO IN ('CORRENTE', 'POUPANCA', 'APLICACAO')
+          AND (@IdEmpresa IS NULL OR l.ID_EMPRESA = @IdEmpresa)
+          AND (   (r.CONTRAPARTIDA = 1
+                   AND (l.INTEGRACAO = 'COMPLETA' OR (l.INTEGRACAO = 'SO_CONTABIL' AND ISNULL(@IncluiSoContabil, 1) = 1))
+                   AND (ISNULL(@SoCentroContabil, 1) = 0 OR ISNULL(cc.CONTABIL, 1) = 1))
+               OR (r.SUPRIMENTO = 1
+                   AND l.INTEGRACAO = 'NENHUMA'
+                   AND CHARINDEX(N',' + b.FORMA + N',', r.FORMAS) > 0))
 
         UNION ALL
 

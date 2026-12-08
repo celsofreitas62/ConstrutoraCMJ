@@ -1,5 +1,5 @@
 ﻿/*******************************************************************************
-  Pacote      : P02f3 - respostas da Renata: CAD_Indice_Gravar (casas do indice pela tela), FIN_Livro_Caixa_Listar v1.1 (HISTORICO_PADRAO), Carga_CAD_Indice v1.1, Carga_FIN_Parametro v2.5; banco continua 3.0
+  Pacote      : P02f3 - respostas da Renata: CAD_Indice_Gravar (casas do indice pela tela), fn_FIN_Livro_Linhas v1.1 (contrapartida e suprimento automaticos), FIN_Livro_Caixa_Listar v1.1 (HISTORICO_PADRAO), Carga_CAD_Indice v1.1, Carga_FIN_Parametro v2.6; banco continua 3.0
   Banco       : SISTEMACMJ_LOCAL (somente desenvolvimento)
   Gerado em   : 08/12/2026 pelo Claude, juntando os arquivos de sql/objetos/
                 na ordem da regra 59. NÃO EDITAR ESTE ARQUIVO: corrigir o
@@ -96,6 +96,205 @@ END;
 GO
 
 -- =============================================================================
+-- Arquivo: sql/objetos/FIN/FIN.fn_FIN_Livro_Linhas.sql
+-- =============================================================================
+/*******************************************************************************
+  Objeto      : [FIN].[fn_FIN_Livro_Linhas]
+  Autor       : Celso de Freitas
+  Refatorado  : Claude
+  Criação     : 06/12/2026
+  Descrição   : Fonte única das linhas do livro caixa contábil (P33b), até
+                @DtAte (todo o histórico; quem chama separa saldo anterior e
+                período). VALOR positivo = entrada, negativo = saída.
+                @Modo (parâmetro FIN_LIVRO_MODO, escolha do Celso 06/12/2026):
+                  INTEGRADOS (padrão, como o "Extrato Movimento Contábil" do
+                    Access): baixas dos lançamentos COMPLETA (e SO_CONTABIL com
+                    @IncluiSoContabil = 1), da empresa DO LANÇAMENTO, só em
+                    centro contábil com @SoCentroContabil = 1 (sem centro =
+                    entra), em qualquer conta (as "só contábil" nem passam no
+                    banco); transferências só do lado das contas "Caixa
+                    contábil" (@CaixaContabil = descrição da conta: os antigos
+                    créditos e débitos soltos); tarifas bancárias.
+                  REAL: tudo o que passou nas contas da empresa (empresa DA
+                    CONTA): baixas que geraram movimento (detalhadas: o
+                    pagamento em lote vira uma linha por baixa), transferências
+                    (as duas pontas), tarifas e ajustes. Soma igual à do
+                    BANCO.Movimento (o saldo inicial da conta fica de fora).
+                CONTA_SALDO = 0: linha antes do início do saldo (REAL: antes do
+                DT_SALDO_INICIAL da conta; INTEGRADOS: antes da abertura em
+                FIN.Livro_Abertura da conta, senão da empresa): aparece como
+                histórico e não mexe no saldo.
+                ESTORNADO = 1: faz parte de um par de estorno (o original e o
+                inverso; o par soma zero).
+                ORDEM: desempate dentro do dia (baixa, depois movimento).
+                Linhas automáticas (só INTEGRADOS, a partir de FIN_LIVRO_AUTO_DESDE;
+                vazio = desligadas; P02f3c, respostas da Renata 07/12/2026), na
+                conta do banco que pagou, uma por baixa de pagamento:
+                  CONTRAPARTIDA (FIN_LIVRO_CONTRAPARTIDA = S): pagamento que
+                    entra no livro, feito por conta de banco: entrada do mesmo
+                    valor (o livro é o caixa da empresa; o dinheiro saiu do banco).
+                  SUPRIMENTO (FIN_LIVRO_SUPRIMENTO = S): pagamento não integrado
+                    (sem documento fiscal) feito por conta de banco nas formas de
+                    FIN_LIVRO_SUPRIMENTO_FORMAS (cheque, saque com cartão): entrada
+                    "Suprimento de caixa" (com o nº do cheque, se houver).
+                  Antes da data, valem os lançamentos manuais da migração (os
+                  créditos e débitos soltos = transferências do "Caixa contábil").
+  Changelog:
+    v1.0 (06/12/2026) - Criação (P33b1).
+    v1.1 (08/12/2026) - P02f3c: linhas automáticas CONTRAPARTIDA e SUPRIMENTO
+                        (parâmetros lidos aqui; a assinatura da função não muda).
+
+  Homologação (LOCAL):
+    -- SELECT TOP 50 * FROM FIN.fn_FIN_Livro_Linhas(29, '2026-10-31', 'INTEGRADOS', N'Caixa contábil', 1, 1) ORDER BY DATA DESC;
+*******************************************************************************/
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
+CREATE OR ALTER FUNCTION [FIN].[fn_FIN_Livro_Linhas]
+(
+    @IdEmpresa         INT,
+    @DtAte             DATE,
+    @Modo              VARCHAR(10),
+    @CaixaContabil     NVARCHAR(60),
+    @SoCentroContabil  BIT,
+    @IncluiSoContabil  BIT
+)
+RETURNS TABLE
+AS
+RETURN
+    WITH Regras AS
+    (
+        SELECT TRY_CONVERT(DATE, NULLIF(LTRIM(RTRIM(SIS.fn_SIS_Parametro('FIN_LIVRO_AUTO_DESDE'))), N''), 23) AS DESDE,
+               CAST(CASE WHEN UPPER(ISNULL(SIS.fn_SIS_Parametro('FIN_LIVRO_CONTRAPARTIDA'), N'S')) = N'S' THEN 1 ELSE 0 END AS BIT) AS CONTRAPARTIDA,
+               CAST(CASE WHEN UPPER(ISNULL(SIS.fn_SIS_Parametro('FIN_LIVRO_SUPRIMENTO'), N'S')) = N'S' THEN 1 ELSE 0 END AS BIT) AS SUPRIMENTO,
+               CAST(N',' + REPLACE(UPPER(ISNULL(SIS.fn_SIS_Parametro('FIN_LIVRO_SUPRIMENTO_FORMAS'), N'CHEQUE,CARTAO')), N' ', N'') + N',' AS NVARCHAR(200)) AS FORMAS,
+               CAST(ISNULL(NULLIF(SIS.fn_SIS_Parametro('FIN_LIVRO_CONTRAPARTIDA_TEXTO'), N''), N'Pagamento pelo banco') AS NVARCHAR(100)) AS TEXTO_CONTRAPARTIDA,
+               CAST(ISNULL(NULLIF(SIS.fn_SIS_Parametro('FIN_LIVRO_SUPRIMENTO_TEXTO'), N''), N'Suprimento de caixa') AS NVARCHAR(100)) AS TEXTO_SUPRIMENTO
+    ),
+    Base AS
+    (
+        -- Baixas (os dois modos)
+        SELECT CASE WHEN @Modo = 'REAL' THEN k.ID_EMPRESA ELSE l.ID_EMPRESA END AS ID_EMPRESA,
+               b.ID_CONTA,
+               b.DT_PAGAMENTO                                               AS DATA,
+               CAST('BAIXA' AS VARCHAR(15))                                 AS ORIGEM,
+               b.ID_BAIXA, l.ID_LANCAMENTO, b.ID_PARCELA,
+               CAST(NULL AS BIGINT)                                         AS ID_TRANSFERENCIA,
+               b.ID_MOVIMENTO,
+               CAST(l.TIPO AS CHAR(1))                                      AS TIPO_LANCAMENTO,
+               l.ID_PESSOA, l.ID_PLANO_CONTA, l.ID_CENTRO_CUSTO,
+               CAST(ISNULL(NULLIF(l.DOCUMENTO, N''), ISNULL(m.DOCUMENTO, N'')) AS NVARCHAR(40)) AS DOCUMENTO,
+               CAST(ISNULL(l.HISTORICO, N'') AS NVARCHAR(400))              AS HISTORICO,
+               CAST(CASE WHEN l.TIPO = 'R' THEN b.VALOR_LIQUIDO ELSE -b.VALOR_LIQUIDO END AS DECIMAL(18,2)) AS VALOR,
+               CAST(CASE WHEN b.ID_BAIXA_ESTORNADA IS NOT NULL
+                           OR EXISTS (SELECT 1 FROM FIN.Baixa e WITH (NOLOCK) WHERE e.ID_BAIXA_ESTORNADA = b.ID_BAIXA)
+                         THEN 1 ELSE 0 END AS BIT)                          AS ESTORNADO,
+               CAST(l.INTEGRACAO AS VARCHAR(12))                            AS INTEGRACAO,
+               CAST(NULL AS INT)                                            AS ID_CONTA_OUTRA,
+               b.ID_LOTE,
+               CAST(1 AS TINYINT)                                           AS ORDEM,
+               b.ID_BAIXA                                                   AS ID_ORDEM
+        FROM FIN.Baixa b WITH (NOLOCK)
+        INNER JOIN FIN.Parcela p     WITH (NOLOCK) ON p.ID_PARCELA = b.ID_PARCELA
+        INNER JOIN FIN.Lancamento l  WITH (NOLOCK) ON l.ID_LANCAMENTO = p.ID_LANCAMENTO
+        INNER JOIN BANCO.Conta k     WITH (NOLOCK) ON k.ID_CONTA = b.ID_CONTA
+        LEFT  JOIN BANCO.Movimento m WITH (NOLOCK) ON m.ID_MOVIMENTO = b.ID_MOVIMENTO
+        LEFT  JOIN CAD.Centro_Custo cc WITH (NOLOCK) ON cc.ID_CENTRO_CUSTO = l.ID_CENTRO_CUSTO
+        WHERE b.DT_PAGAMENTO <= @DtAte
+          AND (   (@Modo = 'REAL' AND b.ID_MOVIMENTO IS NOT NULL AND (@IdEmpresa IS NULL OR k.ID_EMPRESA = @IdEmpresa))
+               OR (@Modo <> 'REAL'
+                   AND (@IdEmpresa IS NULL OR l.ID_EMPRESA = @IdEmpresa)
+                   AND (l.INTEGRACAO = 'COMPLETA' OR (l.INTEGRACAO = 'SO_CONTABIL' AND ISNULL(@IncluiSoContabil, 1) = 1))
+                   AND (ISNULL(@SoCentroContabil, 1) = 0 OR ISNULL(cc.CONTABIL, 1) = 1)))
+
+        UNION ALL
+
+        -- Linhas automáticas (P02f3c): contrapartida e suprimento de caixa
+        SELECT l.ID_EMPRESA, b.ID_CONTA, b.DT_PAGAMENTO,
+               CAST(CASE WHEN l.INTEGRACAO = 'NENHUMA' THEN 'SUPRIMENTO' ELSE 'CONTRAPARTIDA' END AS VARCHAR(15)),
+               b.ID_BAIXA, l.ID_LANCAMENTO, b.ID_PARCELA,
+               CAST(NULL AS BIGINT), b.ID_MOVIMENTO,
+               CAST(l.TIPO AS CHAR(1)),
+               l.ID_PESSOA, l.ID_PLANO_CONTA, l.ID_CENTRO_CUSTO,
+               CAST(ISNULL(NULLIF(m.DOCUMENTO, N''), ISNULL(l.DOCUMENTO, N'')) AS NVARCHAR(40)),
+               CAST(CASE WHEN l.INTEGRACAO = 'NENHUMA'
+                         THEN r.TEXTO_SUPRIMENTO + N' – ' + k.DESCRICAO
+                              + CASE WHEN b.FORMA = 'CHEQUE' AND ISNULL(m.DOCUMENTO, N'') <> N'' THEN N' – cheque nº ' + m.DOCUMENTO ELSE N'' END
+                         ELSE r.TEXTO_CONTRAPARTIDA + N' – ' + k.DESCRICAO END AS NVARCHAR(400)),
+               CAST(b.VALOR_LIQUIDO AS DECIMAL(18,2)),
+               CAST(CASE WHEN b.ID_BAIXA_ESTORNADA IS NOT NULL
+                           OR EXISTS (SELECT 1 FROM FIN.Baixa e WITH (NOLOCK) WHERE e.ID_BAIXA_ESTORNADA = b.ID_BAIXA)
+                         THEN 1 ELSE 0 END AS BIT),
+               CAST(l.INTEGRACAO AS VARCHAR(12)),
+               CAST(NULL AS INT),
+               b.ID_LOTE,
+               CAST(3 AS TINYINT),
+               b.ID_BAIXA
+        FROM FIN.Baixa b WITH (NOLOCK)
+        CROSS JOIN Regras r
+        INNER JOIN FIN.Parcela p     WITH (NOLOCK) ON p.ID_PARCELA = b.ID_PARCELA
+        INNER JOIN FIN.Lancamento l  WITH (NOLOCK) ON l.ID_LANCAMENTO = p.ID_LANCAMENTO
+        INNER JOIN BANCO.Conta k     WITH (NOLOCK) ON k.ID_CONTA = b.ID_CONTA
+        LEFT  JOIN BANCO.Movimento m WITH (NOLOCK) ON m.ID_MOVIMENTO = b.ID_MOVIMENTO
+        LEFT  JOIN CAD.Centro_Custo cc WITH (NOLOCK) ON cc.ID_CENTRO_CUSTO = l.ID_CENTRO_CUSTO
+        WHERE @Modo <> 'REAL'
+          AND r.DESDE IS NOT NULL
+          AND b.DT_PAGAMENTO >= r.DESDE
+          AND b.DT_PAGAMENTO <= @DtAte
+          AND l.TIPO = 'P'
+          AND k.TIPO IN ('CORRENTE', 'POUPANCA', 'APLICACAO')
+          AND (@IdEmpresa IS NULL OR l.ID_EMPRESA = @IdEmpresa)
+          AND (   (r.CONTRAPARTIDA = 1
+                   AND (l.INTEGRACAO = 'COMPLETA' OR (l.INTEGRACAO = 'SO_CONTABIL' AND ISNULL(@IncluiSoContabil, 1) = 1))
+                   AND (ISNULL(@SoCentroContabil, 1) = 0 OR ISNULL(cc.CONTABIL, 1) = 1))
+               OR (r.SUPRIMENTO = 1
+                   AND l.INTEGRACAO = 'NENHUMA'
+                   AND CHARINDEX(N',' + b.FORMA + N',', r.FORMAS) > 0))
+
+        UNION ALL
+
+        -- Movimentos que não são baixa
+        SELECT k.ID_EMPRESA, m.ID_CONTA, m.DT_MOVIMENTO,
+               CAST(m.TIPO AS VARCHAR(15)),
+               CAST(NULL AS BIGINT), CAST(NULL AS BIGINT), CAST(NULL AS BIGINT),
+               m.ID_TRANSFERENCIA, m.ID_MOVIMENTO,
+               CAST('' AS CHAR(1)),
+               CAST(NULL AS INT), CAST(NULL AS INT), CAST(NULL AS INT),
+               CAST(ISNULL(m.DOCUMENTO, N'') AS NVARCHAR(40)),
+               CAST(ISNULL(m.HISTORICO, N'') AS NVARCHAR(400)),
+               m.VALOR,
+               CAST(CASE WHEN m.SITUACAO = 'ESTORNADO' THEN 1 ELSE 0 END AS BIT),
+               CAST('' AS VARCHAR(12)),
+               CASE WHEN t.ID_CONTA_ORIGEM = m.ID_CONTA THEN t.ID_CONTA_DESTINO ELSE t.ID_CONTA_ORIGEM END,
+               m.ID_LOTE,
+               CAST(2 AS TINYINT),
+               m.ID_MOVIMENTO
+        FROM BANCO.Movimento m WITH (NOLOCK)
+        INNER JOIN BANCO.Conta k WITH (NOLOCK) ON k.ID_CONTA = m.ID_CONTA
+        LEFT  JOIN FIN.Transferencia t WITH (NOLOCK) ON t.ID_TRANSFERENCIA = m.ID_TRANSFERENCIA
+        WHERE m.DT_MOVIMENTO <= @DtAte
+          AND (@IdEmpresa IS NULL OR k.ID_EMPRESA = @IdEmpresa)
+          AND (   (@Modo = 'REAL' AND m.TIPO IN ('TRANSFERENCIA', 'TARIFA', 'AJUSTE'))
+               OR (@Modo <> 'REAL' AND (m.TIPO = 'TARIFA'
+                                        OR (m.TIPO = 'TRANSFERENCIA' AND k.DESCRICAO = ISNULL(@CaixaContabil, N'')))))
+    )
+    SELECT x.ID_EMPRESA, x.ID_CONTA, x.DATA, x.ORIGEM, x.ID_BAIXA, x.ID_LANCAMENTO, x.ID_PARCELA, x.ID_TRANSFERENCIA,
+           x.ID_MOVIMENTO, x.TIPO_LANCAMENTO, x.ID_PESSOA, x.ID_PLANO_CONTA, x.ID_CENTRO_CUSTO, x.DOCUMENTO, x.HISTORICO,
+           x.VALOR, x.ESTORNADO, x.INTEGRACAO, x.ID_CONTA_OUTRA, x.ID_LOTE, x.ORDEM, x.ID_ORDEM,
+           CAST(CASE WHEN @Modo = 'REAL'
+                     THEN CASE WHEN k.DT_SALDO_INICIAL IS NULL OR x.DATA >= k.DT_SALDO_INICIAL THEN 1 ELSE 0 END
+                     ELSE CASE WHEN ab.DT_ABERTURA IS NULL OR x.DATA >= ab.DT_ABERTURA THEN 1 ELSE 0 END
+                END AS BIT) AS CONTA_SALDO
+    FROM Base x
+    INNER JOIN BANCO.Conta k WITH (NOLOCK) ON k.ID_CONTA = x.ID_CONTA
+    OUTER APPLY (SELECT TOP 1 a.DT_ABERTURA
+                 FROM FIN.Livro_Abertura a WITH (NOLOCK)
+                 WHERE a.ID_EMPRESA = x.ID_EMPRESA AND (a.ID_CONTA = x.ID_CONTA OR a.ID_CONTA IS NULL)
+                 ORDER BY CASE WHEN a.ID_CONTA IS NULL THEN 1 ELSE 0 END) ab;
+GO
+
+-- =============================================================================
 -- Arquivo: sql/objetos/FIN/FIN.FIN_Livro_Caixa_Listar.sql
 -- =============================================================================
 /*******************************************************************************
@@ -122,7 +321,8 @@ GO
   Changelog:
     v1.0 (06/12/2026) - Criação (P33b1); regras pela FIN.fn_FIN_Livro_Regras (P33b2).
     v1.1 (07/12/2026) - P02f3b: coluna HISTORICO_PADRAO (histórico padrão do
-                        lançamento, o "Histórico" do Access; o HISTORICO é o complemento).
+                        lançamento, o "Histórico" do Access; o HISTORICO é o complemento);
+                        nas linhas automáticas (P02f3c), o texto da contrapartida/suprimento.
 
   Homologação (LOCAL):
     -- EXEC FIN.FIN_Livro_Caixa_Listar @IdUsuario = 2, @IdEmpresa = 29, @DtDe = '2026-10-01', @DtAte = '2026-10-31';
@@ -253,7 +453,8 @@ BEGIN
                CAST(ISNULL(pc.CONTA_CONTABIL_REF, '') AS VARCHAR(30)) AS CONTA_CONTABIL_REF,
                CAST(ISNULL(cc.DESCRICAO, N'') AS NVARCHAR(200)) AS CENTRO,
                CAST(CASE WHEN p.ORIGEM = 'TRANSFERENCIA' AND p.HISTORICO = N'' THEN N'Transferência' ELSE p.HISTORICO END AS NVARCHAR(400)) AS HISTORICO,
-               CAST(ISNULL(hp.DESCRICAO, N'') AS NVARCHAR(80)) AS HISTORICO_PADRAO,
+               CAST(CASE WHEN p.ORIGEM IN ('CONTRAPARTIDA', 'SUPRIMENTO') THEN LEFT(p.HISTORICO, CHARINDEX(N' – ', p.HISTORICO + N' – ') - 1)
+                         ELSE ISNULL(hp.DESCRICAO, N'') END AS NVARCHAR(80)) AS HISTORICO_PADRAO,
                CAST(ISNULL(ko.DESCRICAO, N'') AS NVARCHAR(60)) AS OUTRA_CONTA,
                CAST(CASE WHEN p.ORIGEM <> 'ABERTURA' AND p.VALOR > 0 THEN p.VALOR ELSE 0 END AS DECIMAL(18,2)) AS ENTRADA,
                CAST(CASE WHEN p.ORIGEM <> 'ABERTURA' AND p.VALOR < 0 THEN -p.VALOR ELSE 0 END AS DECIMAL(18,2)) AS SAIDA,
@@ -422,6 +623,9 @@ GO
     v2.3 (06/12/2026) - P33b3: FIN_LIVRO_PLANILHA_ARQUIVO (UNICO = um arquivo com
                         o resumo e uma aba por empresa; POR_EMPRESA = um arquivo
                         por empresa).
+    v2.6 (08/12/2026) - P02f3c (respostas da Renata, P33b e P35): FIN_LIVRO_AUTO_DESDE,
+                        FIN_LIVRO_CONTRAPARTIDA(_TEXTO), FIN_LIVRO_SUPRIMENTO(_FORMAS,
+                        _TEXTO): contrapartida e suprimento de caixa automáticos.
     v2.5 (07/12/2026) - P02f3b (respostas da Renata, questionário P33b):
                         FIN_LIVRO_INCLUI_SO_CONTABIL = N, FIN_LIVRO_PLANILHA_ARQUIVO
                         = POR_EMPRESA e FIN_LIVRO_PLANILHA_COLUNAS (as do Access).
@@ -570,7 +774,19 @@ FROM (VALUES
         ('FIN_LIVRO_PLANILHA_ARQUIVO', N'POR_EMPRESA', 'TEXTO',
          N'Livro caixa contábil, planilha de todas as empresas: UNICO = um arquivo .xlsx com a aba Resumo e uma aba por empresa; POR_EMPRESA = um arquivo .xlsx por empresa (no download vêm juntos num .zip; no e-mail, um anexo por empresa).', 1, N'UNICO;POR_EMPRESA'),
         ('FIN_LIVRO_PLANILHA_COLUNAS', N'DATA,HISTORICO_PADRAO,DOCUMENTO,COMPLEMENTO,PARCEIRO,DEBITO,CREDITO', 'TEXTO',
-         N'Livro caixa contábil: colunas da planilha de cada empresa, na ordem, separadas por vírgula. Podem ser: DATA (data do pagamento), CONTA, HISTORICO_PADRAO (histórico), DOCUMENTO, COMPLEMENTO (texto do lançamento), PARCELA, PARCEIRO, PLANO, CODIGO_CONTABIL, CENTRO, DEBITO (saída), CREDITO (entrada), SALDO. Padrão = as do Access.', 1, N'')
+         N'Livro caixa contábil: colunas da planilha de cada empresa, na ordem, separadas por vírgula. Podem ser: DATA (data do pagamento), CONTA, HISTORICO_PADRAO (histórico), DOCUMENTO, COMPLEMENTO (texto do lançamento), PARCELA, PARCEIRO, PLANO, CODIGO_CONTABIL, CENTRO, DEBITO (saída), CREDITO (entrada), SALDO. Padrão = as do Access.', 1, N''),
+        ('FIN_LIVRO_AUTO_DESDE', N'', 'TEXTO',
+         N'Livro caixa contábil (modo INTEGRADOS): a partir desta data (AAAA-MM-DD; na CMJ, o dia da virada) o sistema gera sozinho a contrapartida dos pagamentos feitos pelo banco e o suprimento de caixa dos pagamentos sem nota fiscal. Antes dela valem os lançamentos manuais da migração. Vazio = não gera.', 1, N''),
+        ('FIN_LIVRO_CONTRAPARTIDA', N'S', 'SN',
+         N'Livro caixa contábil: S = cada pagamento que entra no livro, feito por conta de banco, ganha uma entrada do mesmo valor (contrapartida: o dinheiro saiu do banco, não do caixa). Só a partir de FIN_LIVRO_AUTO_DESDE.', 1, N''),
+        ('FIN_LIVRO_CONTRAPARTIDA_TEXTO', N'Pagamento pelo banco', 'TEXTO',
+         N'Livro caixa contábil: histórico da linha de contrapartida (o sistema acrescenta a conta do banco).', 1, N''),
+        ('FIN_LIVRO_SUPRIMENTO', N'S', 'SN',
+         N'Livro caixa contábil: S = pagamento sem integração contábil (sem nota fiscal) feito por conta de banco nas formas de FIN_LIVRO_SUPRIMENTO_FORMAS entra no livro como suprimento de caixa (uma linha por pagamento, com o nº do cheque). Só a partir de FIN_LIVRO_AUTO_DESDE.', 1, N''),
+        ('FIN_LIVRO_SUPRIMENTO_FORMAS', N'CHEQUE,CARTAO', 'TEXTO',
+         N'Livro caixa contábil: formas de pagamento que viram suprimento de caixa, separadas por vírgula (CHEQUE, CARTAO = saque com cartão, DINHEIRO, PIX, TED, DOC, DEBITO, BOLETO, OUTRA).', 1, N''),
+        ('FIN_LIVRO_SUPRIMENTO_TEXTO', N'Suprimento de caixa', 'TEXTO',
+         N'Livro caixa contábil: histórico da linha de suprimento de caixa (o sistema acrescenta a conta do banco e o nº do cheque).', 1, N'')
      ) v (CHAVE, VALOR, TIPO, DESCRICAO, NIVEL, OPCOES);
 
 INSERT INTO SIS.Parametro (CHAVE, VALOR, VALOR_PADRAO, TIPO, DESCRICAO, ID_MODULO, EDITAVEL_ADMIN, NIVEL_MINIMO, OPCOES)
