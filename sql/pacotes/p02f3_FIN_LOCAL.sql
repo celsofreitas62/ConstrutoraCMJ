@@ -1,0 +1,602 @@
+﻿/*******************************************************************************
+  Pacote      : P02f3 - respostas da Renata: CAD_Indice_Gravar (casas do indice pela tela), FIN_Livro_Caixa_Listar v1.1 (HISTORICO_PADRAO), Carga_CAD_Indice v1.1, Carga_FIN_Parametro v2.5; banco continua 3.0
+  Banco       : SISTEMACMJ_LOCAL (somente desenvolvimento)
+  Gerado em   : 08/12/2026 pelo Claude, juntando os arquivos de sql/objetos/
+                na ordem da regra 59. NÃO EDITAR ESTE ARQUIVO: corrigir o
+                arquivo do objeto e gerar o pacote de novo.
+  Pré-requisito: pacotes anteriores ja rodados.
+  Como rodar  : SSMS > Arquivo > Abrir > este arquivo > F5.
+                Pode rodar de novo: é idempotente.
+  Depois      : testes das telas (indices e livro caixa).
+*******************************************************************************/
+USE [SISTEMACMJ_LOCAL];
+GO
+
+IF DB_NAME() <> N'SISTEMACMJ_LOCAL'
+BEGIN
+    RAISERROR(N'Banco errado: este pacote só roda no SISTEMACMJ_LOCAL. Nada foi executado.', 16, 1);
+    SET NOEXEC ON;
+END;
+GO
+
+-- =============================================================================
+-- Arquivo: sql/objetos/CAD/CAD.CAD_Indice_Gravar.sql
+-- =============================================================================
+/*******************************************************************************
+  Objeto      : [CAD].[CAD_Indice_Gravar]
+  Autor       : Celso de Freitas
+  Refatorado  : Claude
+  Criação     : 08/12/2026
+  Descrição   : Configuração de um índice de reajuste pela tela (P02f3f, pedido
+                do Celso: a administradora escolhe por índice). Hoje grava
+                CASAS_CALCULO = casas do número-índice que o sistema calcula
+                pela variação (0 a 6). Vale para os próximos meses calculados;
+                os meses já gravados não mudam. Histórico pela auditoria de
+                CAD.Indice. Permissão: ALTERAR em CAD_INDICE.
+                Devolve 1 linha: SUCESSO, MENSAGEM.
+  Changelog:
+    v1.0 (08/12/2026) - Criação (P02f3f).
+  Homologação (LOCAL):
+    -- EXEC CAD.CAD_Indice_Gravar @IdUsuario = 2, @IdIndice = 1, @CasasCalculo = 4;
+*******************************************************************************/
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
+CREATE OR ALTER PROCEDURE [CAD].[CAD_Indice_Gravar]
+    @IdUsuario     INT,
+    @IdIndice      INT,
+    @CasasCalculo  INT
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET XACT_ABORT ON;
+
+    DECLARE @NomeProc   NVARCHAR(128) = N'[CAD].[CAD_Indice_Gravar]';
+    DECLARE @EtapaAtual VARCHAR(100)  = 'Validação';
+    DECLARE @Recusa     NVARCHAR(400) = N'';
+    DECLARE @Usuario    NVARCHAR(100) = ISNULL(SIS.fn_SIS_Usuario_Login(@IdUsuario), N'sistema');
+    DECLARE @Atual      TINYINT, @Codigo VARCHAR(20);
+
+    BEGIN TRY
+        SELECT @Atual = i.CASAS_CALCULO, @Codigo = i.CODIGO FROM CAD.Indice i WHERE i.ID_INDICE = @IdIndice AND i.ATIVO = 1;
+
+        IF SIS.fn_SIS_Tem_Permissao(@IdUsuario, 'CAD_INDICE', 'ALTERAR') = 0
+            SET @Recusa = N'Você não tem permissão para alterar a configuração dos índices.';
+        ELSE IF @Atual IS NULL
+            SET @Recusa = N'Índice não encontrado ou desativado.';
+        ELSE IF @CasasCalculo IS NULL OR @CasasCalculo < 0 OR @CasasCalculo > 6
+            SET @Recusa = N'Casas no cálculo: escolha de 0 a 6.';
+        ELSE IF @CasasCalculo = @Atual
+            SET @Recusa = N'O ' + @Codigo + N' já calcula com ' + CAST(@Atual AS NVARCHAR(2)) + N' casa(s): nada mudou.';
+
+        IF @Recusa <> N''
+        BEGIN
+            SELECT CAST(0 AS BIT) AS SUCESSO, @Recusa AS MENSAGEM;
+            RETURN;
+        END;
+
+        SET @EtapaAtual = 'Gravação';
+        EXEC SIS.SIS_Contexto_Gravar @IdUsuario = @IdUsuario;
+        UPDATE CAD.Indice
+           SET CASAS_CALCULO = @CasasCalculo, DT_ALTERACAO = SYSDATETIME(), USUARIO_ALTERACAO = @Usuario
+         WHERE ID_INDICE = @IdIndice;
+
+        SELECT CAST(1 AS BIT) AS SUCESSO,
+               CAST(N'O ' + @Codigo + N' passa a calcular o número-índice com ' + CAST(@CasasCalculo AS NVARCHAR(2))
+                    + N' casa(s) (era ' + CAST(@Atual AS NVARCHAR(2)) + N'). Vale para os próximos meses calculados; os já gravados não mudam.' AS NVARCHAR(400)) AS MENSAGEM;
+    END TRY
+    BEGIN CATCH
+        IF XACT_STATE() <> -1
+            INSERT INTO SIS.Log_Erro (ROTINA, ETAPA, NUMERO_ERRO, MENSAGEM, LINHA, DT_ERRO)
+            VALUES (@NomeProc, @EtapaAtual, ERROR_NUMBER(), ERROR_MESSAGE(), ERROR_LINE(), SYSDATETIME());
+        SELECT CAST(0 AS BIT) AS SUCESSO, N'Não foi possível gravar a configuração do índice. O erro foi registrado para análise.' AS MENSAGEM;
+    END CATCH;
+END;
+GO
+
+-- =============================================================================
+-- Arquivo: sql/objetos/FIN/FIN.FIN_Livro_Caixa_Listar.sql
+-- =============================================================================
+/*******************************************************************************
+  Objeto      : [FIN].[FIN_Livro_Caixa_Listar]
+  Autor       : Celso de Freitas
+  Refatorado  : Claude
+  Criação     : 06/12/2026
+  Descrição   : Linhas do livro caixa contábil no período (P33b, pedido da
+                Renata): por empresa (@IdEmpresa vazio = todas), em ordem de
+                data, com conta, documento, parceiro, plano de contas, centro,
+                histórico, ENTRADA, SAIDA, SALDO_CONTA e SALDO_EMPRESA
+                acumulados (a partir do saldo anterior). Linhas pela fonte
+                única FIN.fn_FIN_Livro_Linhas + aberturas
+                (FIN.fn_FIN_Livro_Aberturas); modo pelo parâmetro
+                FIN_LIVRO_MODO (INTEGRADOS = como o Access; REAL = movimento
+                real das contas), @Modo só para conferência.
+                ORIGEM: BAIXA, TRANSFERENCIA, TARIFA, AJUSTE ou ABERTURA (saldo
+                de abertura dentro do período: não é entrada nem saída).
+                CONTA_SALDO = 0: histórico antes da abertura (não mexe no
+                saldo). @OcultarEstornados e @Texto só escondem linhas (os
+                saldos contam tudo). Todas as linhas trazem o MODO.
+                Período padrão: mês anterior; no máximo FIN_LIVRO_MAX_DIAS.
+                Permissão: VER em FIN_LIVRO_CAIXA (recusa por THROW 50001).
+  Changelog:
+    v1.0 (06/12/2026) - Criação (P33b1); regras pela FIN.fn_FIN_Livro_Regras (P33b2).
+    v1.1 (07/12/2026) - P02f3b: coluna HISTORICO_PADRAO (histórico padrão do
+                        lançamento, o "Histórico" do Access; o HISTORICO é o complemento).
+
+  Homologação (LOCAL):
+    -- EXEC FIN.FIN_Livro_Caixa_Listar @IdUsuario = 2, @IdEmpresa = 29, @DtDe = '2026-10-01', @DtAte = '2026-10-31';
+*******************************************************************************/
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
+CREATE OR ALTER PROCEDURE [FIN].[FIN_Livro_Caixa_Listar]
+    @IdUsuario          INT,
+    @IdEmpresa          INT            = NULL,
+    @DtDe               DATE           = NULL,
+    @DtAte              DATE           = NULL,
+    @IdConta            INT            = NULL,
+    @OcultarEstornados  BIT            = 0,
+    @Texto              NVARCHAR(100)  = NULL,
+    @Modo               VARCHAR(10)    = NULL
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET XACT_ABORT ON;
+
+    DECLARE @NomeProc          NVARCHAR(128) = N'[FIN].[FIN_Livro_Caixa_Listar]';
+    DECLARE @EtapaAtual        VARCHAR(100)  = 'Permissão';
+    DECLARE @MaxDias           INT;
+    DECLARE @CaixaContabil     NVARCHAR(60);
+    DECLARE @SoCentroContabil  BIT;
+    DECLARE @IncluiSoContabil  BIT;
+
+    DROP TABLE IF EXISTS #L;
+    DROP TABLE IF EXISTS #SA;
+
+    BEGIN TRY
+        IF SIS.fn_SIS_Tem_Permissao(@IdUsuario, 'FIN_LIVRO_CAIXA', 'VER') = 0
+            THROW 50001, N'Você não tem permissão para ver o livro caixa contábil.', 1;
+
+        SET @EtapaAtual = 'Período';
+        SET @DtAte   = ISNULL(@DtAte, EOMONTH(SYSDATETIME(), -1));
+        SET @DtDe    = ISNULL(@DtDe, DATEFROMPARTS(YEAR(@DtAte), MONTH(@DtAte), 1));
+        SET @MaxDias = ISNULL(SIS.fn_SIS_Parametro_Inteiro('FIN_LIVRO_MAX_DIAS'), 400);
+        IF @DtDe > @DtAte
+            THROW 50001, N'A data inicial é depois da final.', 1;
+        IF DATEDIFF(DAY, @DtDe, @DtAte) + 1 > @MaxDias
+            THROW 50001, N'Período grande demais para o livro caixa: escolha no máximo o número de dias do parâmetro FIN_LIVRO_MAX_DIAS.', 1;
+        IF @IdEmpresa IS NOT NULL AND NOT EXISTS (SELECT 1 FROM CAD.Empresa e WHERE e.ID_EMPRESA = @IdEmpresa)
+            THROW 50001, N'Empresa não encontrada.', 1;
+
+        SELECT @Modo = r.MODO, @CaixaContabil = r.CAIXA_CONTABIL, @SoCentroContabil = r.SO_CENTRO_CONTABIL, @IncluiSoContabil = r.INCLUI_SO_CONTABIL
+        FROM FIN.fn_FIN_Livro_Regras(@Modo) r;
+        IF @Modo NOT IN ('INTEGRADOS', 'REAL')
+            THROW 50001, N'Modo do livro caixa inválido (use INTEGRADOS ou REAL).', 1;
+
+        SET @EtapaAtual = 'Linhas';
+        CREATE TABLE #L
+        (
+            SEQ               INT IDENTITY(1,1) NOT NULL,
+            ID_EMPRESA        INT            NOT NULL,
+            ID_CONTA          INT            NULL,
+            DATA              DATE           NOT NULL,
+            ORIGEM            VARCHAR(15)    NOT NULL,
+            ID_BAIXA          BIGINT         NULL,
+            ID_LANCAMENTO     BIGINT         NULL,
+            ID_PARCELA        BIGINT         NULL,
+            ID_TRANSFERENCIA  BIGINT         NULL,
+            ID_MOVIMENTO      BIGINT         NULL,
+            TIPO_LANCAMENTO   CHAR(1)        NOT NULL,
+            ID_PESSOA         INT            NULL,
+            ID_PLANO_CONTA    INT            NULL,
+            ID_CENTRO_CUSTO   INT            NULL,
+            DOCUMENTO         NVARCHAR(40)   NOT NULL,
+            HISTORICO         NVARCHAR(400)  NOT NULL,
+            VALOR             DECIMAL(18,2)  NOT NULL,
+            ESTORNADO         BIT            NOT NULL,
+            INTEGRACAO        VARCHAR(12)    NOT NULL,
+            ID_CONTA_OUTRA    INT            NULL,
+            ORDEM             TINYINT        NOT NULL,
+            ID_ORDEM          BIGINT         NOT NULL,
+            CONTA_SALDO       BIT            NOT NULL
+        );
+
+        INSERT INTO #L (ID_EMPRESA, ID_CONTA, DATA, ORIGEM, ID_BAIXA, ID_LANCAMENTO, ID_PARCELA, ID_TRANSFERENCIA, ID_MOVIMENTO, TIPO_LANCAMENTO,
+                        ID_PESSOA, ID_PLANO_CONTA, ID_CENTRO_CUSTO, DOCUMENTO, HISTORICO, VALOR, ESTORNADO, INTEGRACAO, ID_CONTA_OUTRA, ORDEM, ID_ORDEM, CONTA_SALDO)
+        SELECT f.ID_EMPRESA, f.ID_CONTA, f.DATA, f.ORIGEM, f.ID_BAIXA, f.ID_LANCAMENTO, f.ID_PARCELA, f.ID_TRANSFERENCIA, f.ID_MOVIMENTO, ISNULL(f.TIPO_LANCAMENTO, ''),
+               f.ID_PESSOA, f.ID_PLANO_CONTA, f.ID_CENTRO_CUSTO, ISNULL(f.DOCUMENTO, N''), ISNULL(f.HISTORICO, N''), ISNULL(f.VALOR, 0), ISNULL(f.ESTORNADO, 0),
+               ISNULL(f.INTEGRACAO, ''), f.ID_CONTA_OUTRA, f.ORDEM, f.ID_ORDEM, f.CONTA_SALDO
+        FROM FIN.fn_FIN_Livro_Linhas(@IdEmpresa, @DtAte, @Modo, @CaixaContabil, @SoCentroContabil, @IncluiSoContabil) f
+        WHERE (@IdConta IS NULL OR f.ID_CONTA = @IdConta)
+        UNION ALL
+        SELECT a.ID_EMPRESA, a.ID_CONTA, a.DATA, 'ABERTURA', NULL, NULL, NULL, NULL, NULL, '', NULL, NULL, NULL, N'', ISNULL(a.HISTORICO, N''),
+               ISNULL(a.VALOR, 0), 0, '', NULL, 0, 0, 1
+        FROM FIN.fn_FIN_Livro_Aberturas(@IdEmpresa, @DtAte, @Modo) a
+        WHERE (@IdConta IS NULL OR a.ID_CONTA = @IdConta);
+
+        SET @EtapaAtual = 'Saldo anterior';
+        SELECT l.ID_EMPRESA, l.ID_CONTA, CAST(SUM(l.VALOR) AS DECIMAL(18,2)) AS SALDO
+        INTO #SA
+        FROM #L l
+        WHERE l.DATA < @DtDe AND l.CONTA_SALDO = 1
+        GROUP BY l.ID_EMPRESA, l.ID_CONTA;
+
+        SET @Texto = NULLIF(LTRIM(RTRIM(ISNULL(@Texto, N''))), N'');
+
+        SET @EtapaAtual = 'Consulta';
+        ;WITH p AS
+        (
+            SELECT l.*,
+                   CAST(ISNULL((SELECT s.SALDO FROM #SA s WHERE s.ID_EMPRESA = l.ID_EMPRESA AND ISNULL(s.ID_CONTA, -1) = ISNULL(l.ID_CONTA, -1)), 0)
+                        + SUM(CASE WHEN l.CONTA_SALDO = 1 THEN l.VALOR ELSE 0 END)
+                          OVER (PARTITION BY l.ID_EMPRESA, l.ID_CONTA ORDER BY l.DATA, l.ORDEM, l.ID_ORDEM, l.SEQ ROWS UNBOUNDED PRECEDING) AS DECIMAL(18,2)) AS SALDO_CONTA,
+                   CAST(ISNULL((SELECT SUM(s.SALDO) FROM #SA s WHERE s.ID_EMPRESA = l.ID_EMPRESA), 0)
+                        + SUM(CASE WHEN l.CONTA_SALDO = 1 THEN l.VALOR ELSE 0 END)
+                          OVER (PARTITION BY l.ID_EMPRESA ORDER BY l.DATA, l.ORDEM, l.ID_ORDEM, l.SEQ ROWS UNBOUNDED PRECEDING) AS DECIMAL(18,2)) AS SALDO_EMPRESA
+            FROM #L l
+            WHERE l.DATA BETWEEN @DtDe AND @DtAte
+        )
+        SELECT CAST(@Modo AS VARCHAR(10)) AS MODO,
+               p.ID_EMPRESA, CAST(ISNULL(NULLIF(e.NOME_FANTASIA, N''), e.RAZAO_SOCIAL) AS NVARCHAR(120)) AS EMPRESA,
+               ISNULL(p.ID_CONTA, 0) AS ID_CONTA,
+               CAST(CASE WHEN p.ID_CONTA IS NULL THEN N'(saldo da empresa)'
+                         ELSE k.DESCRICAO + CASE WHEN k.ID_EMPRESA <> p.ID_EMPRESA THEN N' (' + ISNULL(NULLIF(ek.NOME_FANTASIA, N''), ek.RAZAO_SOCIAL) + N')' ELSE N'' END
+                    END AS NVARCHAR(200)) AS CONTA,
+               p.DATA, p.ORIGEM,
+               ISNULL(p.ID_LANCAMENTO, 0) AS ID_LANCAMENTO, ISNULL(p.ID_BAIXA, 0) AS ID_BAIXA, ISNULL(p.ID_TRANSFERENCIA, 0) AS ID_TRANSFERENCIA,
+               p.TIPO_LANCAMENTO, p.DOCUMENTO,
+               CAST(ISNULL(CONVERT(NVARCHAR(10), pa.NUMERO) + N'/' + CONVERT(NVARCHAR(10), pa.QTD_PARCELAS), N'') AS NVARCHAR(30)) AS PARCELA,
+               CAST(ISNULL(ISNULL(NULLIF(pe.NOME_FANTASIA, N''), pe.NOME), N'') AS NVARCHAR(200)) AS PARCEIRO,
+               CAST(ISNULL(CONVERT(NVARCHAR(12), pc.CODIGO) + N' ' + pc.DESCRICAO, N'') AS NVARCHAR(200)) AS PLANO,
+               CAST(ISNULL(pc.CONTA_CONTABIL_REF, '') AS VARCHAR(30)) AS CONTA_CONTABIL_REF,
+               CAST(ISNULL(cc.DESCRICAO, N'') AS NVARCHAR(200)) AS CENTRO,
+               CAST(CASE WHEN p.ORIGEM = 'TRANSFERENCIA' AND p.HISTORICO = N'' THEN N'Transferência' ELSE p.HISTORICO END AS NVARCHAR(400)) AS HISTORICO,
+               CAST(ISNULL(hp.DESCRICAO, N'') AS NVARCHAR(80)) AS HISTORICO_PADRAO,
+               CAST(ISNULL(ko.DESCRICAO, N'') AS NVARCHAR(60)) AS OUTRA_CONTA,
+               CAST(CASE WHEN p.ORIGEM <> 'ABERTURA' AND p.VALOR > 0 THEN p.VALOR ELSE 0 END AS DECIMAL(18,2)) AS ENTRADA,
+               CAST(CASE WHEN p.ORIGEM <> 'ABERTURA' AND p.VALOR < 0 THEN -p.VALOR ELSE 0 END AS DECIMAL(18,2)) AS SAIDA,
+               p.VALOR, p.SALDO_CONTA, p.SALDO_EMPRESA, p.ESTORNADO, p.CONTA_SALDO, p.INTEGRACAO
+        FROM p
+        INNER JOIN CAD.Empresa e        WITH (NOLOCK) ON e.ID_EMPRESA = p.ID_EMPRESA
+        LEFT  JOIN BANCO.Conta k        WITH (NOLOCK) ON k.ID_CONTA = p.ID_CONTA
+        LEFT  JOIN CAD.Empresa ek       WITH (NOLOCK) ON ek.ID_EMPRESA = k.ID_EMPRESA
+        LEFT  JOIN BANCO.Conta ko       WITH (NOLOCK) ON ko.ID_CONTA = p.ID_CONTA_OUTRA
+        LEFT  JOIN FIN.Parcela pa       WITH (NOLOCK) ON pa.ID_PARCELA = p.ID_PARCELA
+        LEFT  JOIN CAD.Pessoa pe        WITH (NOLOCK) ON pe.ID_PESSOA = p.ID_PESSOA
+        LEFT  JOIN CAD.vw_CAD_Plano_Conta pc WITH (NOLOCK) ON pc.ID_PLANO_CONTA = p.ID_PLANO_CONTA
+        LEFT  JOIN CAD.Centro_Custo cc  WITH (NOLOCK) ON cc.ID_CENTRO_CUSTO = p.ID_CENTRO_CUSTO
+        LEFT  JOIN FIN.Lancamento lh    WITH (NOLOCK) ON lh.ID_LANCAMENTO = p.ID_LANCAMENTO
+        LEFT  JOIN FIN.Historico_Padrao hp WITH (NOLOCK) ON hp.ID_HISTORICO_PADRAO = lh.ID_HISTORICO_PADRAO
+        WHERE (ISNULL(@OcultarEstornados, 0) = 0 OR p.ESTORNADO = 0)
+          AND (@Texto IS NULL OR p.HISTORICO LIKE N'%' + @Texto + N'%' OR p.DOCUMENTO LIKE N'%' + @Texto + N'%'
+               OR ISNULL(pe.NOME, N'') LIKE N'%' + @Texto + N'%' OR ISNULL(pe.NOME_FANTASIA, N'') LIKE N'%' + @Texto + N'%')
+        ORDER BY EMPRESA, p.ID_EMPRESA, p.DATA, p.ORDEM, p.ID_ORDEM, p.SEQ;
+
+        DROP TABLE IF EXISTS #L;
+        DROP TABLE IF EXISTS #SA;
+    END TRY
+    BEGIN CATCH
+        IF XACT_STATE() <> -1
+        BEGIN
+            DROP TABLE IF EXISTS #L;
+            DROP TABLE IF EXISTS #SA;
+        END;
+        IF ERROR_NUMBER() = 50001 THROW;
+
+        IF XACT_STATE() <> -1
+            INSERT INTO SIS.Log_Erro (ROTINA, ETAPA, NUMERO_ERRO, MENSAGEM, LINHA, DT_ERRO)
+            VALUES (@NomeProc, @EtapaAtual, ERROR_NUMBER(), ERROR_MESSAGE(), ERROR_LINE(), SYSDATETIME());
+
+        THROW 50001, N'Não foi possível montar o livro caixa. O erro foi registrado para análise.', 1;
+    END CATCH;
+END;
+GO
+
+-- =============================================================================
+-- Arquivo: sql/objetos/CAD/Carga_CAD_Indice.sql
+-- =============================================================================
+/*******************************************************************************
+  Objeto      : carga de [CAD].[Indice] e [CAD].[Indice_Valor]
+  Autor       : Celso de Freitas
+  Refatorado  : Claude
+  Criação     : 06/12/2026
+  Descrição   : Índices de fábrica (P33a1): INCC-M (FGV, Dez/1992 = 1; reajuste
+                durante a obra) e IGP-M (FGV; depois do habite-se, contrato,
+                cláusula 7ª b). CASAS_CALCULO = 4 nos dois (v1.1; Renata, pergunta 2 do
+                questionário P33a: o índice calculado leva 4 casas).
+                Valores: a tabela do INCC-M 2026 enviada pela Renata em
+                06/12/2026 (jan a nov, variação e número-índice, INFORMADO) e
+                dez/2025 = 4.253,55 (deduzido do acumulado no ano e do grupo
+                "Orion Dez2025" do Access, a confirmar). Só insere o que falta
+                (regra 39): nunca sobrescreve o que a CMJ gravou.
+  Changelog:
+    v1.0 (06/12/2026) - Criação (P33a1).
+    v1.1 (07/12/2026) - P02f3a: CASAS_CALCULO = 4 (o número-índice que o sistema calcula,
+                        como a Renata calcula à mão; questionário P33a, pergunta 2).
+*******************************************************************************/
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
+INSERT INTO CAD.Indice (CODIGO, NOME, FONTE, CASAS_CALCULO, OBSERVACAO, SISTEMA, USUARIO_CRIACAO)
+SELECT v.CODIGO, v.NOME, v.FONTE, v.CASAS, v.OBS, 1, N'instalacao'
+FROM (VALUES
+        ('INCC-M', N'INCC-M (Índice Nacional de Custo da Construção - Mercado)', N'FGV - IBRE', CAST(4 AS TINYINT),
+         N'Número-índice Dez/1992 = 1. Reajuste das parcelas durante a obra (contrato, cláusula 7ª a).'),
+        ('IGP-M', N'IGP-M (Índice Geral de Preços - Mercado)', N'FGV - IBRE', CAST(4 AS TINYINT),
+         N'Reajuste depois da certidão de construção (habite-se), continuando o reajuste anterior (contrato, cláusula 7ª b).')
+     ) v (CODIGO, NOME, FONTE, CASAS, OBS)
+WHERE NOT EXISTS (SELECT 1 FROM CAD.Indice i WHERE i.CODIGO = v.CODIGO);
+
+INSERT INTO CAD.Indice_Valor (ID_INDICE, MES, VARIACAO_PERC, NUMERO_INDICE, ORIGEM, OBSERVACAO, USUARIO_CRIACAO)
+SELECT i.ID_INDICE, v.MES, v.VAR, v.NUM, 'INFORMADO', v.OBS, N'instalacao'
+FROM CAD.Indice i
+CROSS JOIN (VALUES
+        (CAST('2025-12-01' AS DATE), CAST(NULL AS DECIMAL(9,4)), CAST(4253.55 AS DECIMAL(18,6)), N'Deduzido (acumulado no ano de 2026 e grupo "Orion Dez2025" do Access); confirmar com a tabela da FGV.'),
+        ('2026-01-01', 0.63, 4280.34, N'Tabela INCC-M 2026 da Renata (06/12/2026).'),
+        ('2026-02-01', 0.34, 4294.90, N'Tabela INCC-M 2026 da Renata (06/12/2026).'),
+        ('2026-03-01', 0.36, 4310.36, N'Tabela INCC-M 2026 da Renata (06/12/2026).'),
+        ('2026-04-01', 1.04, 4355.18, N'Tabela INCC-M 2026 da Renata (06/12/2026).'),
+        ('2026-05-01', 0.77, 4388.72, N'Tabela INCC-M 2026 da Renata (06/12/2026).'),
+        ('2026-06-01', 0.85, 4426.02, N'Tabela INCC-M 2026 da Renata (06/12/2026).'),
+        ('2026-07-01', 0.62, 4453.47, N'Tabela INCC-M 2026 da Renata (06/12/2026).'),
+        ('2026-08-01', 0.85, 4491.32, N'Tabela INCC-M 2026 da Renata (06/12/2026).'),
+        ('2026-09-01', 0.25, 4502.55, N'Tabela INCC-M 2026 da Renata (06/12/2026).'),
+        ('2026-10-01', 0.35, 4518.31, N'Tabela INCC-M 2026 da Renata (06/12/2026).'),
+        ('2026-11-01', 0.30, 4531.86, N'Tabela INCC-M 2026 da Renata (06/12/2026).')
+     ) v (MES, VAR, NUM, OBS)
+WHERE i.CODIGO = 'INCC-M'
+  AND NOT EXISTS (SELECT 1 FROM CAD.Indice_Valor x WHERE x.ID_INDICE = i.ID_INDICE AND x.MES = v.MES);
+GO
+
+-- =============================================================================
+-- Arquivo: sql/objetos/FIN/Carga_FIN_Parametro.sql
+-- =============================================================================
+/*******************************************************************************
+  Objeto      : carga dos parâmetros do financeiro em [SIS].[Parametro]
+  Autor       : Celso de Freitas
+  Refatorado  : Claude
+  Criação     : 25/11/2026
+  Descrição   : Trava de datas (aprovada em 18/11/2026) e proteções contra
+                erro de digitação nos lançamentos (P17, aprovado em 25/11/2026).
+                Regras FIN_REGRA_*: AVISO (pede confirmação, que fica
+                registrada), BLOQUEIO (não deixa gravar) ou NAO (desligada).
+                Só insere o que falta (regra 39): nunca sobrescreve o valor
+                que a CMJ já alterou. NIVEL_MINIMO e OPCOES são da instalação
+                e são acertados sempre. Os parâmetros de uso têm NIVEL_MINIMO
+                1 (os dois administradores alteram em "Parâmetros de uso").
+  Changelog:
+    v1.0 (25/11/2026) - Criação (etapa 04f).
+    v1.1 (25/11/2026) - Etapa 04f2a: parâmetros da lista (dias "a vencer",
+                        situação e visão ao abrir, canceladas em "todas").
+    v1.2 (26/11/2026) - Etapa 04f2c (P27): regras das pendências automáticas
+                        FIN_PEND_* (todas só para lançamentos em aberto;
+                        data de corte e valor do anexo alteráveis pela
+                        administradora, pedido do Celso em 26/11/2026).
+    v1.3 (26/11/2026) - Etapa 04g: baixa (juros, multa, carência, cálculo
+                        no a pagar, limite de desconto) e fechamento de caixa
+                        (tipos de conta, aviso na transferência entre
+                        empresas). Aprovado pelo Celso em 26/11/2026.
+    v1.4 (27/11/2026) - Etapa 04g2: BANCO_EXTRATO_MAX_DIAS (período máximo do
+                        extrato) e FIN_CAIXA_FECHAMENTO_ATRASO_DIAS (dias sem
+                        fechar o caixa até a conta aparecer como atrasada).
+    v1.5 (27/11/2026) - Etapa 04g3: FIN_BAIXA_FORMA_PADRAO (forma de pagamento
+                        que a janela de baixa já traz escolhida). Aprovado
+                        pelo Celso em 27/11/2026.
+    v1.6 (30/11/2026) - Etapa 04i1 (conciliação pelo OFX, aprovada pelo
+                        Celso em 30/11/2026): BANCO_OFX_TAMANHO_MAX_KB,
+                        BANCO_CONCILIA_DIAS_TOLERANCIA,
+                        BANCO_CONCILIA_AUTOMATICA e
+                        BANCO_CONCILIA_ATRASO_DIAS (aviso de conta sem
+                        conciliar, sugestão 3 aprovada).
+    v1.7 (02/12/2026) - Etapa 04i4 (lançar pela linha e regras, aprovado pelo
+                        Celso em 02/12/2026): BANCO_LIQUIDACAO_TEXTOS (aviso
+                        de liquidação de cobrança ao lançar pela linha) e
+                        BANCO_REGRA_LANCAR_AUTOMATICO (regras marcadas lançam
+                        sozinhas; nasce N).
+    v1.8 (05/12/2026) - P01 (feriados e dias úteis, aprovado pelo Celso em
+                        05/12/2026): FIN_VENC_NAO_UTIL_PAGAR e
+                        FIN_VENC_NAO_UTIL_RECEBER (vencimento em dia sem
+                        expediente bancário vai para o próximo dia útil).
+    v1.9 (06/12/2026) - P02e1 (geração automática das ocorrências mensais,
+                        decisões do Celso de 06/12/2026):
+                        FIN_OCORRENCIA_AUTO_ATIVA (nasce N), _DIAS_ANTES (5),
+                        _MESES_FRENTE (1) e _GRUPO (SISTEMA_AVISO).
+    v2.0 (06/12/2026) - P33a2 (reajuste das parcelas de venda; padrões até a
+                        Renata responder o questionário P33a):
+                        FIN_REAJUSTE_MESES_APOS_INDICE (2),
+                        FIN_REAJUSTE_VENCIDAS (N), FIN_REAJUSTE_CASAS_FATOR (8)
+                        e FIN_REAJUSTE_TIPO_PARCELA (ACCESS).
+    v2.1 (06/12/2026) - P33b1 (livro caixa contábil; padrões como o Access até
+                        a Renata responder o questionário P33b): FIN_LIVRO_MODO
+                        (INTEGRADOS; REAL = movimento real das contas, escolha
+                        do Celso 06/12/2026), FIN_LIVRO_CAIXA_CONTABIL (Caixa
+                        contábil), FIN_LIVRO_SO_CENTRO_CONTABIL (S),
+                        FIN_LIVRO_INCLUI_SO_CONTABIL (S) e FIN_LIVRO_MAX_DIAS
+                        (400).
+    v2.2 (06/12/2026) - P33b2 (entregas do livro caixa): FIN_LIVRO_ENTREGA_GRUPO
+                        (CONTABILIDADE), FIN_LIVRO_AVISO_GRUPO (SISTEMA_AVISO)
+                        e FIN_LIVRO_CONFERIR_MESES (12).
+    v2.3 (06/12/2026) - P33b3: FIN_LIVRO_PLANILHA_ARQUIVO (UNICO = um arquivo com
+                        o resumo e uma aba por empresa; POR_EMPRESA = um arquivo
+                        por empresa).
+    v2.5 (07/12/2026) - P02f3b (respostas da Renata, questionário P33b):
+                        FIN_LIVRO_INCLUI_SO_CONTABIL = N, FIN_LIVRO_PLANILHA_ARQUIVO
+                        = POR_EMPRESA e FIN_LIVRO_PLANILHA_COLUNAS (as do Access).
+    v2.4 (07/12/2026) - P02f3a (respostas da Renata, questionário P33a):
+                        FIN_REAJUSTE_VENCIDAS = S (vencidas não pagas também
+                        reajustam) e FIN_REAJUSTE_TIPO_PARCELA = ARRUMADO.
+*******************************************************************************/
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
+DROP TABLE IF EXISTS #CargaParametro;
+
+SELECT v.CHAVE, v.VALOR, v.TIPO, v.DESCRICAO, v.NIVEL, v.OPCOES
+INTO #CargaParametro
+FROM (VALUES
+        (CAST('FIN_TRAVA_DATAS_ATIVA' AS VARCHAR(60)), CAST(N'S' AS NVARCHAR(4000)), CAST('SN' AS VARCHAR(10)),
+         CAST(N'Liga a trava de datas dos lançamentos (datas muito antigas ou futuras são recusadas; quem tem a permissão "Lançar fora da trava de datas" grava informando o motivo).' AS NVARCHAR(400)),
+         CAST(1 AS TINYINT), CAST(N'' AS NVARCHAR(200))),
+        ('FIN_DIAS_TOLERANCIA_MES_ANTERIOR', N'5', 'INTEIRO',
+         N'Data anterior ao 1º dia do mês atual é recusada, menos até este dia do mês, quando o mês anterior ainda é aceito.', 1, N''),
+        ('FIN_EMISSAO_DIAS_FUTURO', N'0', 'INTEIRO',
+         N'Quantos dias no futuro a data de emissão do documento pode ter (0 = não pode ser futura).', 1, N''),
+        ('FIN_BAIXA_DIAS_FUTURO', N'0', 'INTEIRO',
+         N'Quantos dias no futuro a data de pagamento, recebimento, transferência ou movimento bancário pode ter (0 = não pode ser futura).', 1, N''),
+        ('FIN_VENCIMENTO_ANOS_FUTURO', N'35', 'INTEIRO',
+         N'Até quantos anos à frente um vencimento pode ser lançado.', 1, N''),
+        ('FIN_DATA_AVISO_DIAS', N'3', 'INTEIRO',
+         N'Data de emissão (ou vencimento no passado) a mais destes dias de hoje, mesmo dentro do permitido: a tela pede para confirmar a data.', 1, N''),
+        ('FIN_REGRA_DUPLIC_DOCUMENTO', N'BLOQUEIO', 'TEXTO',
+         N'Mesmo parceiro e mesmo número de documento já lançado (no mesmo tipo, a pagar ou a receber). Vale para documento com número.', 1, N'AVISO;BLOQUEIO;NAO'),
+        ('FIN_REGRA_DUPLIC_VALOR', N'AVISO', 'TEXTO',
+         N'Possível duplicidade: mesmo parceiro, mesmo valor de parcela e vencimento próximo (dias em FIN_DUPLIC_VALOR_DIAS).', 1, N'AVISO;BLOQUEIO;NAO'),
+        ('FIN_DUPLIC_VALOR_DIAS', N'5', 'INTEIRO',
+         N'Diferença de dias no vencimento para considerar possível duplicidade.', 1, N''),
+        ('FIN_REGRA_VALOR_FORA_PADRAO', N'AVISO', 'TEXTO',
+         N'Valor fora do padrão: maior que FIN_VALOR_FORA_PADRAO_VEZES vezes a média dos lançamentos do mesmo parceiro e conta do plano.', 1, N'AVISO;BLOQUEIO;NAO'),
+        ('FIN_VALOR_FORA_PADRAO_VEZES', N'3', 'DECIMAL',
+         N'Quantas vezes acima da média o valor precisa estar para o aviso de valor fora do padrão.', 1, N''),
+        ('FIN_VALOR_FORA_PADRAO_MIN_HIST', N'3', 'INTEIRO',
+         N'Quantos lançamentos anteriores (mesmo parceiro e conta) são necessários para calcular a média do valor fora do padrão.', 1, N''),
+        ('FIN_VALOR_FORA_PADRAO_MESES', N'12', 'INTEIRO',
+         N'Quantos meses para trás entram na média do valor fora do padrão.', 1, N''),
+        ('FIN_REGRA_VENC_ANTES_EMISSAO', N'AVISO', 'TEXTO',
+         N'Vencimento de alguma parcela antes da data de emissão do documento.', 1, N'AVISO;BLOQUEIO;NAO'),
+        ('FIN_REGRA_COMPETENCIA_DISTANTE', N'AVISO', 'TEXTO',
+         N'Mês de competência distante do mês de emissão (mais que FIN_COMPETENCIA_MESES meses).', 1, N'AVISO;BLOQUEIO;NAO'),
+        ('FIN_COMPETENCIA_MESES', N'3', 'INTEIRO',
+         N'Diferença máxima, em meses, entre a competência e a emissão antes do aviso.', 1, N''),
+        ('FIN_REGRA_TIPO_PARCEIRO', N'AVISO', 'TEXTO',
+         N'Parceiro sem o tipo Fornecedor (contas a pagar) ou Cliente (contas a receber); o aviso oferece marcar o tipo.', 1, N'AVISO;BLOQUEIO;NAO'),
+        ('FIN_REGRA_TIPO_CONTA', N'AVISO', 'TEXTO',
+         N'Conta do plano de receita usada em contas a pagar, ou de despesa em contas a receber.', 1, N'AVISO;BLOQUEIO;NAO'),
+        ('FIN_LISTA_POR_PAGINA', N'100', 'INTEIRO',
+         N'Quantas linhas por página nas listas de contas a pagar e a receber.', 1, N''),
+        ('FIN_LISTA_DIAS_A_VENCER', N'7', 'INTEIRO',
+         N'Quantos dias à frente contam como "a vencer" no contador e no filtro das listas de contas a pagar e a receber.', 1, N''),
+        ('FIN_LISTA_SITUACAO_INICIAL', N'EM_ABERTO', 'TEXTO',
+         N'Situação já escolhida ao abrir as listas de contas a pagar e a receber (TODAS = sem filtro).', 1, N'EM_ABERTO;VENCIDA;HOJE;A_VENCER;TODAS'),
+        ('FIN_LISTA_VISAO_INICIAL', N'PARCELA', 'TEXTO',
+         N'Visão ao abrir as listas: PARCELA (uma linha por vencimento) ou LANCAMENTO (uma linha por lançamento).', 1, N'PARCELA;LANCAMENTO'),
+        ('FIN_LISTA_OCULTA_CANCELADAS', N'S', 'SN',
+         N'S = a situação "Todas" não mostra as parcelas canceladas (aparecem só escolhendo "Cancelada").', 1, N''),
+        ('FIN_PEND_SEM_CENTRO', N'S', 'SN',
+         N'Pendência automática: lançamento em aberto sem centro de custo.', 1, N''),
+        ('FIN_PEND_SEM_PLANO', N'S', 'SN',
+         N'Pendência automática: lançamento em aberto sem conta do plano de contas.', 1, N''),
+        ('FIN_PEND_SEM_DOCUMENTO', N'P', 'TEXTO',
+         N'Pendência automática: lançamento em aberto sem número de documento. P = só contas a pagar, R = só a receber, A = ambos, N = desligada.', 1, N'P;R;A;N'),
+        ('FIN_PEND_PAGAR_SEM_ANEXO_VALOR', N'1000.00', 'DECIMAL',
+         N'Pendência automática: conta a pagar em aberto com valor total acima deste, sem nenhum anexo (nota, boleto, contrato). 0 = desligada.', 1, N''),
+        ('FIN_PEND_RECEBER_NAO_APTO', N'S', 'SN',
+         N'Pendência automática: conta a receber em aberto de parceiro com o cadastro não apto para cobrança (falta CPF/CNPJ, endereço completo ou e-mail de cobrança).', 1, N''),
+        ('FIN_PEND_VENCIDA_DIAS', N'30', 'INTEIRO',
+         N'Pendência automática: parcela em aberto vencida há mais destes dias. 0 = desligada.', 1, N''),
+        ('FIN_PEND_A_PARTIR_DE', N'2022-01-01', 'DATA',
+         N'As pendências automáticas só olham os lançamentos em aberto com emissão a partir desta data. 01/01/2022 (início dos dados migrados) = todos.', 1, N''),
+        ('FIN_BAIXA_MULTA_PERC', N'2.00', 'DECIMAL',
+         N'Baixa com atraso: multa sugerida, em % do saldo da parcela (uma vez). 0 = sem multa.', 1, N''),
+        ('FIN_BAIXA_JUROS_MES_PERC', N'1.00', 'DECIMAL',
+         N'Baixa com atraso: juros sugeridos, em % ao mês, proporcionais aos dias de atraso (pro rata). 0 = sem juros.', 1, N''),
+        ('FIN_BAIXA_CARENCIA_DIAS', N'0', 'INTEIRO',
+         N'Baixa: dias depois do vencimento sem multa nem juros. Passou da carência, conta desde o vencimento.', 1, N''),
+        ('FIN_BAIXA_CALCULA_PAGAR', N'N', 'SN',
+         N'Calcular juros e multa também nas contas a pagar (N = o valor informado pelo fornecedor é digitado).', 1, N''),
+        ('FIN_BAIXA_DESCONTO_LIMITE_PERC', N'5.00', 'DECIMAL',
+         N'Desconto máximo na baixa a receber, em % do saldo da parcela. Acima disso, só com a ação "Desconto acima do limite" e motivo. 0 = sem limite.', 1, N''),
+        ('FIN_CAIXA_FECHAMENTO_TIPOS', N'CAIXA', 'TEXTO',
+         N'Tipos de conta que usam o fechamento de caixa, separados por vírgula (CAIXA, CORRENTE, POUPANCA, APLICACAO, PERMUTA). Vazio = nenhum.', 1, N''),
+        ('FIN_TRANSF_ENTRE_EMPRESAS', N'AVISO', 'TEXTO',
+         N'Transferência entre contas de empresas diferentes do grupo: AVISO (pede confirmação), BLOQUEIO (não deixa) ou NAO (sem aviso).', 1, N'AVISO;BLOQUEIO;NAO'),
+        ('BANCO_EXTRATO_MAX_DIAS', N'400', 'INTEIRO',
+         N'Extrato da conta: período máximo de uma consulta, em dias.', 1, N''),
+        ('FIN_CAIXA_FECHAMENTO_ATRASO_DIAS', N'1', 'INTEIRO',
+         N'Fechamento de caixa: dias com movimento sem fechar até a conta aparecer como "fechamento atrasado". 0 = não avisa.', 1, N''),
+        ('FIN_BAIXA_FORMA_PADRAO', N'PIX', 'TEXTO',
+         N'Janela de baixa: forma de pagamento que já vem escolhida (o usuário pode trocar).', 1, N'PIX;BOLETO;TED;DOC;DEBITO;DINHEIRO;CHEQUE;PERMUTA;CARTAO;OUTRA'),
+        ('BANCO_OFX_TAMANHO_MAX_KB', N'5120', 'INTEIRO',
+         N'Conciliação: tamanho máximo de cada arquivo OFX importado, em KB.', 1, N''),
+        ('BANCO_CONCILIA_DIAS_TOLERANCIA', N'3', 'INTEIRO',
+         N'Conciliação: diferença máxima de dias entre a data do extrato e a do movimento do sistema para formar um par (mesmo valor).', 1, N''),
+        ('BANCO_CONCILIA_AUTOMATICA', N'S', 'SN',
+         N'Conciliação: conciliar sozinho na importação quando houver um único par possível (N = tudo vira sugestão para o usuário confirmar).', 1, N''),
+        ('BANCO_CONCILIA_ATRASO_DIAS', N'7', 'INTEIRO',
+         N'Conciliação: dias com movimento sem conciliar até a conta aparecer como "conciliação atrasada" na tela de saldos. 0 = não avisa.', 1, N''),
+        ('BANCO_LIQUIDACAO_TEXTOS', N'LIQ.COBRANCA,RECEB. COB', 'TEXTO',
+         N'Conciliação: trechos do histórico do extrato (separados por vírgula) que indicam liquidação de cobrança (crédito agrupado das parcelas). Ao lançar uma linha assim, o sistema avisa para usar "Procurar outros movimentos" e não duplicar a receita.', 1, N''),
+        ('BANCO_REGRA_LANCAR_AUTOMATICO', N'N', 'SN',
+         N'Conciliação: S = as regras de classificação marcadas "lançar sozinho" criam o lançamento já baixado e conciliado na importação (só quando não há aviso). N = as regras só sugerem.', 1, N''),
+        ('FIN_VENC_NAO_UTIL_PAGAR', N'PROXIMO', 'TEXTO',
+         N'Contas a pagar: vencimento que cai em sábado, domingo ou feriado bancário. PROXIMO = próximo dia útil; ANTERIOR = dia útil anterior; MANTER = fica na data.', 1, N'PROXIMO;ANTERIOR;MANTER'),
+        ('FIN_VENC_NAO_UTIL_RECEBER', N'PROXIMO', 'TEXTO',
+         N'Contas a receber: vencimento que cai em sábado, domingo ou feriado bancário. PROXIMO = próximo dia útil; ANTERIOR = dia útil anterior; MANTER = fica na data.', 1, N'PROXIMO;ANTERIOR;MANTER'),
+        ('FIN_OCORRENCIA_AUTO_ATIVA', N'N', 'SN',
+         N'Ocorrências mensais: S = a rotina diária "Ocorrências mensais: gerar" lança sozinha as ocorrências marcadas "geração automática". Nasce N: ligue na virada do Access, para não lançar em dobro.', 1, N''),
+        ('FIN_OCORRENCIA_AUTO_DIAS_ANTES', N'5', 'INTEIRO',
+         N'Ocorrências mensais: quantos dias antes da virada do mês a geração automática já lança o(s) mês(es) seguinte(s).', 1, N''),
+        ('FIN_OCORRENCIA_AUTO_MESES_FRENTE', N'1', 'INTEIRO',
+         N'Ocorrências mensais: quantos meses à frente a geração automática lança (1 = só o mês seguinte; máximo 12). Os meses mais distantes aparecem na agenda como previsão.', 1, N''),
+        ('FIN_OCORRENCIA_AUTO_GRUPO', N'SISTEMA_AVISO', 'TEXTO',
+         N'Ocorrências mensais: grupo de e-mail que recebe o resumo da geração automática e o alerta das ocorrências recusadas (Sistema › E-mails › Grupos de e-mail).', 1, N''),
+        ('FIN_REAJUSTE_MESES_APOS_INDICE', N'2', 'INTEIRO',
+         N'Reajuste das parcelas de venda: o índice de um mês reajusta as parcelas que vencem a partir de quantos meses depois (2 = o INCC-M de novembro, aplicado em dezembro, vale para os vencimentos a partir de janeiro).', 1, N''),
+        ('FIN_REAJUSTE_VENCIDAS', N'S', 'SN',
+         N'Reajuste das parcelas de venda: S = reajusta também as parcelas vencidas e não pagas (como o Access fazia); N = vencida fica com o valor do mês do vencimento (contrato, cláusula 7ª).', 1, N''),
+        ('FIN_REAJUSTE_CASAS_FATOR', N'8', 'INTEIRO',
+         N'Reajuste das parcelas de venda: casas decimais do fator (número-índice do mês ÷ número-índice da data-base). O valor da parcela fica sempre com 2 casas.', 1, N''),
+        ('FIN_REAJUSTE_TIPO_PARCELA', N'ARRUMADO', 'TEXTO',
+         N'Planilha das parcelas: ACCESS = tipo de parcela como veio do Access; ARRUMADO = nome padrão (Mensal, Semestral, Anual, Chaves, Aporte, Entrada, Reserva) com o número.', 1, N'ACCESS;ARRUMADO'),
+        ('FIN_LIVRO_MODO', N'INTEGRADOS', 'TEXTO',
+         N'Livro caixa contábil: INTEGRADOS = como o "Extrato Movimento Contábil" do Access (só lançamentos com integração, empresa do lançamento, transferências só do lado do Caixa contábil); REAL = tudo o que passou nas contas da empresa (bate com o extrato do banco).', 1, N'INTEGRADOS;REAL'),
+        ('FIN_LIVRO_CAIXA_CONTABIL', N'Caixa contábil', 'TEXTO',
+         N'Livro caixa contábil (modo INTEGRADOS): nome das contas que fazem o papel do caixa contábil (os antigos créditos e débitos soltos do Access); as transferências entram só do lado dessas contas.', 1, N''),
+        ('FIN_LIVRO_SO_CENTRO_CONTABIL', N'S', 'SN',
+         N'Livro caixa contábil (modo INTEGRADOS): S = só lançamentos de centros de custo marcados como contábeis (como as obras "Contábil" do Access); N = todos os centros.', 1, N''),
+        ('FIN_LIVRO_INCLUI_SO_CONTABIL', N'N', 'SN',
+         N'Livro caixa contábil (modo INTEGRADOS): N = só os de integração completa (os "só contábil" servem à relação das notas fiscais pelo valor integral; o livro mostra as parcelas quando pagas); S = os "só contábil" também entram.', 1, N''),
+        ('FIN_LIVRO_MAX_DIAS', N'400', 'INTEIRO',
+         N'Livro caixa contábil: período máximo de uma consulta, em dias.', 1, N''),
+        ('FIN_LIVRO_ENTREGA_GRUPO', N'CONTABILIDADE', 'TEXTO',
+         N'Livro caixa contábil: grupo de e-mail da contabilidade (Sistema › E-mails › Grupos de e-mail); quem já vem como destinatário no envio do livro pelo sistema.', 1, N''),
+        ('FIN_LIVRO_AVISO_GRUPO', N'SISTEMA_AVISO', 'TEXTO',
+         N'Livro caixa contábil: grupo de e-mail que recebe o aviso de livro alterado depois de entregue à contabilidade.', 1, N''),
+        ('FIN_LIVRO_CONFERIR_MESES', N'12', 'INTEIRO',
+         N'Livro caixa contábil: quantos meses para trás a rotina diária confere se alguma entrega ficou desatualizada.', 1, N''),
+        ('FIN_LIVRO_PLANILHA_ARQUIVO', N'POR_EMPRESA', 'TEXTO',
+         N'Livro caixa contábil, planilha de todas as empresas: UNICO = um arquivo .xlsx com a aba Resumo e uma aba por empresa; POR_EMPRESA = um arquivo .xlsx por empresa (no download vêm juntos num .zip; no e-mail, um anexo por empresa).', 1, N'UNICO;POR_EMPRESA'),
+        ('FIN_LIVRO_PLANILHA_COLUNAS', N'DATA,HISTORICO_PADRAO,DOCUMENTO,COMPLEMENTO,PARCEIRO,DEBITO,CREDITO', 'TEXTO',
+         N'Livro caixa contábil: colunas da planilha de cada empresa, na ordem, separadas por vírgula. Podem ser: DATA (data do pagamento), CONTA, HISTORICO_PADRAO (histórico), DOCUMENTO, COMPLEMENTO (texto do lançamento), PARCELA, PARCEIRO, PLANO, CODIGO_CONTABIL, CENTRO, DEBITO (saída), CREDITO (entrada), SALDO. Padrão = as do Access.', 1, N'')
+     ) v (CHAVE, VALOR, TIPO, DESCRICAO, NIVEL, OPCOES);
+
+INSERT INTO SIS.Parametro (CHAVE, VALOR, VALOR_PADRAO, TIPO, DESCRICAO, ID_MODULO, EDITAVEL_ADMIN, NIVEL_MINIMO, OPCOES)
+SELECT c.CHAVE, c.VALOR, c.VALOR, c.TIPO, c.DESCRICAO, m.ID_MODULO, 1, c.NIVEL, c.OPCOES
+FROM #CargaParametro c
+INNER JOIN SIS.Modulo m ON m.CODIGO = 'FIN'
+WHERE NOT EXISTS (SELECT 1 FROM SIS.Parametro p WHERE p.CHAVE = c.CHAVE);
+
+UPDATE p
+   SET p.NIVEL_MINIMO = c.NIVEL, p.OPCOES = c.OPCOES, p.DESCRICAO = c.DESCRICAO, p.VALOR_PADRAO = c.VALOR
+FROM SIS.Parametro p
+INNER JOIN #CargaParametro c ON c.CHAVE = p.CHAVE
+WHERE p.NIVEL_MINIMO <> c.NIVEL OR p.OPCOES <> c.OPCOES OR p.DESCRICAO <> c.DESCRICAO OR p.VALOR_PADRAO <> c.VALOR;
+
+-- Parâmetros de uso de outras etapas que os dois administradores também alteram
+UPDATE p
+   SET p.NIVEL_MINIMO = 1
+FROM SIS.Parametro p
+WHERE p.CHAVE IN ('CENTRO_ENCERRADO_BLOQUEIA')
+  AND p.NIVEL_MINIMO <> 1;
+
+DROP TABLE IF EXISTS #CargaParametro;
+GO
+
+PRINT N'Pacote p02f3 concluído sem erro.';
+GO
+
+SET NOEXEC OFF;
+GO

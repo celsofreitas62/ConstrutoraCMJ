@@ -9,6 +9,8 @@
                (variação → o sistema calcula o número; ou o número oficial da
                FGV), com prévia do número antes de gravar, histórico e Exportar.
                Regras e permissão em CAD_Indice_*.
+               P02f3f (08/12/2026): "Configurar índice" (ALTERAR): casas do
+               número-índice calculado, por índice (CAD_Indice_Gravar).
    ========================================================================== */
 'use strict';
 
@@ -24,6 +26,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   $('botao-informar').hidden = !acoes.has('INCLUIR');
   $('botao-exportar').hidden = !acoes.has('EXPORTAR');
+  $('botao-configurar').hidden = !acoes.has('ALTERAR');
 
   const atual = () => indices.find((i) => String(i.ID_INDICE) === $('indice').value) || indices[0] || {};
 
@@ -89,7 +92,8 @@ document.addEventListener('DOMContentLoaded', async () => {
       Util.el('strong', null, ind.CODIGO || ''),
       Util.el('span', null, ult ? 'Último mês: ' + mesBr(ult.MES) + ' = ' + num(ult.NUMERO_INDICE, casas) : 'Sem meses cadastrados'),
       Util.el('span', null, ult ? 'Próximo a informar: ' + mesBr(ult.PROXIMO_MES) : ''),
-      Util.el('span', null, 'Parcelas de venda neste índice: ' + (ind.QTD_PARCELAS ?? 0)));
+      Util.el('span', null, 'Parcelas de venda neste índice: ' + (ind.QTD_PARCELAS ?? 0)),
+      Util.el('span', null, 'Casas no cálculo: ' + casas));
   }
 
   // --------------------------------------------------------------- informar
@@ -180,6 +184,65 @@ document.addEventListener('DOMContentLoaded', async () => {
     (linha ? variacao : mes).focus();
   }
 
+  // ------------------------------------------------------- configurar índice
+  function configurar() {
+    const ind = atual();
+    if (!ind.ID_INDICE) return;
+    const j = document.createElement('dialog');
+    j.className = 'janela';
+    j.setAttribute('aria-label', 'Configurar ' + (ind.CODIGO || 'o índice'));
+    const topo = Util.el('div', 'janela-topo');
+    topo.append(Util.el('h2', null, 'Configurar ' + (ind.CODIGO || 'o índice')));
+    const form = Util.el('form');
+    const grade = Util.el('div', 'grade');
+    form.append(grade);
+    const casas = document.createElement('select');
+    for (let n = 0; n <= 6; n++) casas.append(new Option(n + (n === 1 ? ' casa' : ' casas') + ' (ex.: ' + num(4531.8644, n) + ')', String(n)));
+    casas.value = String(ind.CASAS_CALCULO ?? 4);
+    const lab = Util.el('label', 'campo s-2', 'Casas no cálculo *');
+    lab.dataset.dica = 'Casas decimais do número-índice que o sistema calcula pela variação do mês. Vale para os próximos meses calculados; os já gravados não mudam. O fator do reajuste tem o seu parâmetro (FIN_REAJUSTE_CASAS_FATOR).';
+    lab.append(casas);
+    grade.append(lab);
+    const aviso = Util.el('div', 'aviso-faixa', 'Vale para os próximos meses calculados pela variação; os meses já gravados não mudam.');
+    form.append(aviso);
+    const barra = Util.el('div', 'janela-botoes');
+    const cancelar = Util.el('button', 'botao', 'Cancelar');
+    cancelar.type = 'button';
+    const hist = Util.el('button', 'botao', 'Histórico');
+    hist.type = 'button';
+    hist.dataset.dica = 'Mostra quem mudou a configuração deste índice, e quando.';
+    const gravar = Util.el('button', 'botao botao-principal', 'Gravar');
+    gravar.type = 'submit';
+    gravar.dataset.dica = 'Grava a configuração (pede confirmação). Atalho: Ctrl+S.';
+    barra.append(cancelar, hist, gravar);
+    form.append(barra);
+    j.append(topo, form);
+    document.body.append(j);
+    const fechar = () => { j.close(); j.remove(); };
+    cancelar.addEventListener('click', fechar);
+    j.addEventListener('cancel', (e) => { e.preventDefault(); fechar(); });
+    hist.addEventListener('click', () => {
+      const area = Util.el('div');
+      form.after(area);
+      hist.disabled = true;
+      Historico.criar(area, { item: 'CAD_INDICE', tabela: 'CAD.Indice', id: ind.ID_INDICE, nomeRegistro: 'Índice', podeDesfazer: false }).carregar();
+    });
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const n = Number(casas.value);
+      if (!(await Mensagens.confirmar('Gravar a configuração?', 'O ' + (ind.CODIGO || 'índice') + ' passa a calcular o número-índice com ' + n + (n === 1 ? ' casa' : ' casas') + '. Os meses já gravados não mudam.', 'Gravar'))) return;
+      const r = await Api.post('/api/cad/indices/configuracao', { idIndice: ind.ID_INDICE, casasCalculo: n });
+      if (!(await Mensagens.tratar(r, { foco: casas }))) return;
+      fechar();
+      await Mensagens.concluido(r.mensagem || 'Configuração gravada.');
+      await carregarIndices();
+      await carregar();
+    });
+    j.addEventListener('keydown', (e) => { if (e.ctrlKey && (e.key === 's' || e.key === 'S')) { e.preventDefault(); gravar.click(); } });
+    j.showModal();
+    casas.focus();
+  }
+
   // --------------------------------------------------------------- histórico
   function abrirHistorico(l) {
     const janela = document.createElement('dialog');
@@ -207,6 +270,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   // ------------------------------------------------------------------ eventos
   $('botao-informar').addEventListener('click', () => informar(null));
+  $('botao-configurar').addEventListener('click', configurar);
   $('botao-exportar').addEventListener('click', () => {
     const ind = atual();
     Util.exportarCsv('Indice_' + (ind.CODIGO || ''), ['Mês', 'Variação do mês (%)', 'Número-índice', 'Origem', 'Acumulado no ano (%)', 'Acumulado 12 meses (%)', 'Observação'],

@@ -18,6 +18,7 @@ using SistemaCMJ.Api.Infra;
 
 namespace SistemaCMJ.Api.Endpoints;
 
+public sealed record IndiceConfigPedido(int? IdIndice, int? CasasCalculo);
 public sealed record IndiceValorPedido(int? IdIndice, string? Mes, decimal? VariacaoPerc, decimal? NumeroIndice, string? Observacao, bool SomenteConferir = false);
 
 public sealed record ReajustePedido(string? MesIndice, int? IdIndice, int? IdEmpresa, bool SomenteConferir = true);
@@ -31,6 +32,7 @@ public static class ReajusteEndpoints
         app.MapGet("/api/cad/indices", Indices);
         app.MapGet("/api/cad/indices/valores", IndiceValores);
         app.MapPost("/api/cad/indices/valores", IndiceGravar);
+        app.MapPost("/api/cad/indices/configuracao", IndiceConfigurar);
         app.MapPost("/api/fin/reajuste/aplicar", Aplicar);
         app.MapGet("/api/fin/reajuste", Listar);
         app.MapPost("/api/fin/reajuste/{id:int}/desfazer", Desfazer);
@@ -71,6 +73,23 @@ public static class ReajusteEndpoints
                 ["Meses"] = meses ?? 36
             }, usuario, http.RequestAborted);
             return Resposta.Ok(linhas);
+        });
+
+    /// <summary>P02f3f: configuração do índice pela tela (casas do número-índice calculado).</summary>
+    private static Task<IResult> IndiceConfigurar(IndiceConfigPedido p, HttpContext http, Banco banco, ILogger<Program> logger) =>
+        Resposta.Rodar(http, banco, logger, async () =>
+        {
+            var usuario = http.Usuario();
+            if (p.IdIndice is not > 0) return Resposta.Atencao("Escolha o índice.");
+            if (p.CasasCalculo is null) return Resposta.Atencao("Escolha as casas no cálculo.");
+            var linha = await banco.ExecutarUmaLinhaAsync("CAD.CAD_Indice_Gravar", new Dictionary<string, object?>
+            {
+                ["IdUsuario"] = usuario.IdUsuario,
+                ["IdIndice"] = p.IdIndice,
+                ["CasasCalculo"] = p.CasasCalculo
+            }, usuario, http.RequestAborted);
+            if (!linha.Bool("SUCESSO")) return Resposta.Atencao(linha.Texto("MENSAGEM"));
+            return Resposta.Ok(linha, linha.Texto("MENSAGEM"));
         });
 
     private static Task<IResult> IndiceGravar(IndiceValorPedido p, HttpContext http, Banco banco, ILogger<Program> logger) =>
