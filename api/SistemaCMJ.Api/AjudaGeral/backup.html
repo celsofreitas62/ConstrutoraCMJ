@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <title>Backup e restauração (técnico)</title>
   <meta name="gerado-por" content="api/ferramentas/montar_ajuda.py a partir de docs/ajuda_geral/60_backup.md (NÃO EDITAR)">
-  <meta name="fonte-hash" content="db73dc71ffd5439e">
+  <meta name="fonte-hash" content="7bb575b65a9638a5">
 </head>
 <body>
 <p>A tela <strong>Sistema › Backups › Backups e restauração</strong> é o lado do usuário (ajuda "?" dela). Esta página é o lado técnico.</p>
@@ -71,7 +71,7 @@
 </table>
 <ul>
 <li>Pasta: parâmetro <code>BACKUP_PASTA</code> (na CMJ, <code>D:\SisCMJ_Backup</code>, no HD de 1 TB). Limpeza: <code>BACKUP_DIAS_MANTER</code> dias. <strong>Nunca</strong> apaga o último completo nem os logs depois dele.</li>
-<li>Nuvem: <code>BACKUP_PASTA_EXTERNA</code> (pasta sincronizada com o Google Drive), guardando <code>BACKUP_NUVEM_MANTER</code> completos. Vai <strong>sem senha</strong> (o Express não cifra backup; decisão do Celso de 20/11/2026).</li>
+<li>Nuvem: <code>BACKUP_PASTA_EXTERNA</code> (pasta sincronizada com o Google Drive; na CMJ <code>C:\SisCMJ\Backup</code>), em subpastas por período criadas pelo sistema (<code>BACKUP_NUVEM_SUBPASTA</code>, padrão <code>AAAA_MM</code> = 2027_01), guardando <code>BACKUP_NUVEM_MANTER</code> completos contando todas as subpastas (padrão 31 = o último mês; a empresa decide na tela de parâmetros, assim como <code>BACKUP_DIAS_MANTER</code>); logs na nuvem só com <code>BACKUP_NUVEM_LOGS</code> = S (padrão N: o completo das 23h basta). Subpastas do período que ficam vazias são apagadas; outras pastas não. A restauração pela tela lê só a <code>BACKUP_PASTA</code>. Vai <strong>sem senha</strong> (o Express não cifra backup; decisão do Celso de 20/11/2026).</li>
 </ul>
 <h2>Restauração pela tela, por dentro</h2>
 <ol>

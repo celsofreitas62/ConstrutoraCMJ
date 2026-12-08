@@ -1,8 +1,8 @@
 ﻿/*******************************************************************************
-  Arquivo     : SISTEMACMJ_MIGRACAO_Instalacao.sql   (MIGRACAO v1.5)
+  Arquivo     : SISTEMACMJ_MIGRACAO_Instalacao.sql   (MIGRACAO v1.6)
   Autor       : Celso de Freitas
   Refatorado  : Claude
-  Gerado em   : 28/11/2026 por sql/ferramentas/montar_migracao.py, juntando
+  Gerado em   : 08/12/2026 por sql/ferramentas/montar_migracao.py, juntando
                 os arquivos de sql/objetos/MIG dos pacotes homologados (03c_mig,
                 03c2 e 03c2b). NAO EDITAR: corrigir o arquivo do objeto e gerar de
                 novo.
@@ -13,7 +13,7 @@
                 casos resolvidos terminarem. Idempotente.
   Pre-requisito: banco SISTEMACMJ com o MASTER ja rodado.
   Como rodar  : SSMS > Arquivo > Abrir > este arquivo > conferir o banco > F5.
-  Objetos     : 25 arquivos.
+  Objetos     : 32 arquivos.
 *******************************************************************************/
 IF DB_NAME() <> N'SISTEMACMJ'
 BEGIN
@@ -27,7 +27,7 @@ BEGIN
     SET NOEXEC ON;
 END;
 GO
-PRINT N'MIGRACAO v1.5: inicio em ' + DB_NAME() + N' (' + CONVERT(NVARCHAR(30), SYSDATETIME(), 120) + N').';
+PRINT N'MIGRACAO v1.6: inicio em ' + DB_NAME() + N' (' + CONVERT(NVARCHAR(30), SYSDATETIME(), 120) + N').';
 GO
 
 -- -----------------------------------------------------------------------------
@@ -48,6 +48,8 @@ GO
 
   Changelog:
     v1.0 (17/11/2026) - Criação (etapa 03c, ensaio da migração).
+    v1.1 (05/12/2026) - P02c: Access_Ocorrencias (tabela "Ocorrencias Mensais")
+                        e Access_Ocorrencias_AnoMes (último ano/mês gerado).
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -303,6 +305,57 @@ IF OBJECT_ID(N'[MIG].[Carga_Log]', N'U') IS NULL
         DT_CARGA      DATETIME2(0)   NOT NULL CONSTRAINT DF_Carga_Log_DT DEFAULT (SYSDATETIME())
     );
 GO
+
+IF OBJECT_ID(N'[MIG].[Access_Ocorrencias]', N'U') IS NULL
+    CREATE TABLE [MIG].[Access_Ocorrencias]
+    (
+        [NumMovimento] NVARCHAR(1000) NULL,
+        [EmpVinculada] NVARCHAR(1000) NULL,
+        [CodigoParceiro] NVARCHAR(1000) NULL,
+        [CodHistorico] NVARCHAR(1000) NULL,
+        [DataMovto] NVARCHAR(1000) NULL,
+        [ValorDebito] NVARCHAR(1000) NULL,
+        [ValorCredito] NVARCHAR(1000) NULL,
+        [Complemento] NVARCHAR(1000) NULL,
+        [Plano3] NVARCHAR(1000) NULL,
+        [ContaFinanceira] NVARCHAR(1000) NULL,
+        [Confirmado] NVARCHAR(1000) NULL,
+        [Integracao] NVARCHAR(1000) NULL,
+        [DataPagto] NVARCHAR(1000) NULL,
+        [DataVencto] NVARCHAR(1000) NULL,
+        [MovPagtoLote] NVARCHAR(1000) NULL,
+        [SelPagtoLote] NVARCHAR(1000) NULL,
+        [Observacao] NVARCHAR(1000) NULL,
+        [NumDoc] NVARCHAR(1000) NULL,
+        [CodImovel] NVARCHAR(1000) NULL,
+        [AgrupadorVenda] NVARCHAR(1000) NULL,
+        [ClassificacaoVenda] NVARCHAR(1000) NULL,
+        [SofreReajuste] NVARCHAR(1000) NULL,
+        [IndiceReajuste] NVARCHAR(1000) NULL,
+        [CodAtribuiParceiro] NVARCHAR(1000) NULL,
+        [CodAtribuiEmpresa] NVARCHAR(1000) NULL,
+        [CodAnteriorParceiro] NVARCHAR(1000) NULL,
+        [CodAnteriorEmpresa] NVARCHAR(1000) NULL,
+        [Efetuado] NVARCHAR(1000) NULL,
+        [LinkVenda] NVARCHAR(1000) NULL,
+        [PagoAntecipado] NVARCHAR(1000) NULL,
+        [ValorReajustado] NVARCHAR(1000) NULL,
+        [ReferenteNotaFiscal] NVARCHAR(1000) NULL,
+        [PagamentoLote] NVARCHAR(1000) NULL,
+        [PadraoRelatorio] NVARCHAR(1000) NULL,
+        [SomenteIntegracao] NVARCHAR(1000) NULL,
+        [DiaVencimento] NVARCHAR(1000) NULL,
+        [EmitirCheque] NVARCHAR(1000) NULL
+    );
+GO
+
+IF OBJECT_ID(N'[MIG].[Access_Ocorrencias_AnoMes]', N'U') IS NULL
+    CREATE TABLE [MIG].[Access_Ocorrencias_AnoMes]
+    (
+        [UltimoAnoGerado] NVARCHAR(1000) NULL,
+        [UltimoMesGerado] NVARCHAR(1000) NULL
+    );
+GO
 GO
 
 -- -----------------------------------------------------------------------------
@@ -324,13 +377,17 @@ GO
 
   Changelog:
     v1.0 (17/11/2026) - Criação (etapa 03c, ensaio da migração).
+    v1.1 (05/12/2026) - P02c: ocorrências mensais (Access_Ocorrencias e
+                        Access_Ocorrencias_AnoMes) e @Somente (só as tabelas
+                        da lista, separadas por vírgula; vazio = todas).
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
 GO
 
 CREATE OR ALTER PROCEDURE [MIG].[MIG_Carga_Processar]
-    @Pasta  NVARCHAR(260) = N'C:\SistemaCMJ\legado\dados_brutos'
+    @Pasta    NVARCHAR(260) = N'C:\SistemaCMJ\legado\dados_brutos',
+    @Somente  NVARCHAR(400) = NULL
 AS
 BEGIN
     SET NOCOUNT ON;
@@ -358,7 +415,13 @@ BEGIN
         (N'Access_Plano2', N'Plano2.csv'),
         (N'Access_Plano3', N'Plano3.csv'),
         (N'Access_Historico', N'Historico.csv'),
-        (N'Access_Imoveis', N'Imoveis.csv');
+        (N'Access_Imoveis', N'Imoveis.csv'),
+        (N'Access_Ocorrencias', N'Ocorrencias Mensais.csv'),
+        (N'Access_Ocorrencias_AnoMes', N'AnoMes Ocorrencias Mensais.csv');
+
+    IF NULLIF(LTRIM(RTRIM(ISNULL(@Somente, N''))), N'') IS NOT NULL
+        DELETE l FROM @Lista l
+        WHERE l.TABELA NOT IN (SELECT LTRIM(RTRIM(s.value)) FROM STRING_SPLIT(@Somente, N',') s);
 
     DECLARE @Ordem INT = 0;
     WHILE 1 = 1
@@ -426,6 +489,8 @@ GO
     v1.1 (17/11/2026) - Corte em parâmetro (@Corte, padrão 01/01/2022, decisão
                         do Celso) e contrato de venda inteiro no sistema novo.
     v1.2 (19/11/2026) - Índice por (ORIGEM, NUM), para a tela de casos.
+    v1.3 (06/12/2026) - DROP das #temp no CATCH só com XACT_STATE() <> -1 (regra
+                        19; a transação condenada não aceita escrita).
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -587,7 +652,10 @@ BEGIN
         ORDER BY m.DESTINO;
     END TRY
     BEGIN CATCH
-        DROP TABLE IF EXISTS #U;
+        IF XACT_STATE() <> -1
+        BEGIN
+            DROP TABLE IF EXISTS #U;
+        END;
         IF XACT_STATE() <> -1
             INSERT INTO SIS.Log_Erro (ROTINA, ETAPA, NUMERO_ERRO, MENSAGEM, LINHA, DT_ERRO)
             VALUES (@NomeProc, @EtapaAtual, ERROR_NUMBER(), ERROR_MESSAGE(), ERROR_LINE(), SYSDATETIME());
@@ -1147,6 +1215,8 @@ GO
                         (MIG.fn_MIG_Endereco_Separar, regra aprovada pelo
                         Celso); o não reconhecido fica inteiro no logradouro,
                         com o número vazio (pendência da Renata).
+    v1.3 (06/12/2026) - DROP das #temp no CATCH só com XACT_STATE() <> -1 (regra
+                        19; a transação condenada não aceita escrita).
 
   Homologação (LOCAL):
     -- EXEC MIG.MIG_Cadastros_Processar;
@@ -1743,8 +1813,11 @@ BEGIN
     END TRY
     BEGIN CATCH
         IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;
-        DROP TABLE IF EXISTS #UsoCentro, #UsoConta, #UsoPessoa, #UsoPlano, #UsoPlanoTotal, #Emp, #Cta, #Pes, #Ctt, #CC,
-                             #Hist, #P3, #Grupo, #SubNum, #SubDest, #ContaDest, #Mapa;
+        IF XACT_STATE() <> -1
+        BEGIN
+            DROP TABLE IF EXISTS #UsoCentro, #UsoConta, #UsoPessoa, #UsoPlano, #UsoPlanoTotal, #Emp, #Cta, #Pes, #Ctt, #CC,
+                                 #Hist, #P3, #Grupo, #SubNum, #SubDest, #ContaDest, #Mapa;
+        END;
         IF XACT_STATE() <> -1
             INSERT INTO SIS.Log_Erro (ROTINA, ETAPA, NUMERO_ERRO, MENSAGEM, LINHA, DT_ERRO)
             VALUES (@NomeProc, @EtapaAtual, ERROR_NUMBER(), ERROR_MESSAGE(), ERROR_LINE(), SYSDATETIME());
@@ -2651,6 +2724,8 @@ GO
                         a fase 5): vínculo da parcela (LinkVenda), contrato
                         (imóvel + cliente), documento e o imóvel,
                         a obra e o cliente com os nomes do Access.
+    v1.8 (06/12/2026) - DROP das #temp no CATCH só com XACT_STATE() <> -1 (regra
+                        19; a transação condenada não aceita escrita).
 
   Homologação (LOCAL):
     -- EXEC MIG.MIG_Movimento_Transformar;                 -- prévia
@@ -3348,7 +3423,10 @@ BEGIN
     END TRY
     BEGIN CATCH
         IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;
-        DROP TABLE IF EXISTS #L, #U, #CentroAdm, #Caixa, #CxContabil, #T, #TR, #MapLote, #MapLanc, #MapParc, #Mov, #MapMov, #MapTr, #Hist, #Dec, #CasoNovo, #Rev, #Sel, #Ab;
+        IF XACT_STATE() <> -1
+        BEGIN
+            DROP TABLE IF EXISTS #L, #U, #CentroAdm, #Caixa, #CxContabil, #T, #TR, #MapLote, #MapLanc, #MapParc, #Mov, #MapMov, #MapTr, #Hist, #Dec, #CasoNovo, #Rev, #Sel, #Ab;
+        END;
         IF XACT_STATE() <> -1
             INSERT INTO SIS.Log_Erro (ROTINA, ETAPA, NUMERO_ERRO, MENSAGEM, LINHA, DT_ERRO)
             VALUES (@NomeProc, @EtapaAtual, ERROR_NUMBER(), ERROR_MESSAGE(), ERROR_LINE(), SYSDATETIME());
@@ -4355,6 +4433,9 @@ GO
 
   Changelog:
     v1.0 (18/11/2026) - Criação (etapa 03c2, tela de casos da migração).
+    v1.1 (07/12/2026) - P34: código curto SIS-0021 (o mesmo da
+                        Carga_SIS_Tela_Codigo; a migração é instalada depois do
+                        MASTER e a tela só existe aqui).
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -4383,6 +4464,665 @@ INNER JOIN SIS.Item i ON i.CODIGO = 'MIG_CASOS'
 INNER JOIN SIS.Acao a ON a.CODIGO = v.ACAO
 WHERE NOT EXISTS (SELECT 1 FROM SIS.Item_Acao ia WHERE ia.ID_ITEM = i.ID_ITEM AND ia.ID_ACAO = a.ID_ACAO);
 GO
+
+-- P34 (v1.1): código curto fixo da tela (igual ao da Carga_SIS_Tela_Codigo)
+IF COL_LENGTH(N'SIS.Item', N'CODIGO_CURTO') IS NOT NULL
+    EXEC (N'UPDATE i SET i.CODIGO_CURTO = ''SIS-0021'', i.DT_ALTERACAO = SYSDATETIME(), i.USUARIO_ALTERACAO = N''carga P34''
+            FROM SIS.Item i WHERE i.CODIGO = ''MIG_CASOS'' AND i.CODIGO_CURTO = '''';');
+GO
+GO
+
+-- -----------------------------------------------------------------------------
+-- Arquivo: sql/objetos/MIG/MIG.MIG_Ocorrencias_Processar.sql
+-- -----------------------------------------------------------------------------
+/*******************************************************************************
+  Objeto      : [MIG].[MIG_Ocorrencias_Processar]
+  Autor       : Celso de Freitas
+  Refatorado  : Claude
+  Criação     : 05/12/2026
+  Descrição   : Migração das ocorrências mensais do Access (P02c; aprovado pelo
+                Celso em 05/12/2026) de MIG.Access_Ocorrencias para
+                FIN.Ocorrencia, com os mesmos de-paras da migração do movimento:
+                  centro  = DePara_Plano (imóvel da conta) ou DePara_Centro
+                            (EmpVinculada); empresa vem do centro;
+                  parceiro, conta bancária, histórico padrão = CODIGO_ACCESS
+                            (conta 1/2/3/9 do Access não é banco: sem conta
+                            prevista);
+                  conta do plano = DePara_Plano (Plano3);
+                  tipo   = débito → a pagar, crédito → a receber;
+                  integração = SomenteIntegracao → SO_CONTABIL,
+                            Integracao → COMPLETA, senão NENHUMA;
+                  dia do vencimento = DiaVencimento (fora de 1..31: dia do
+                            DataVencto, senão 10, com aviso);
+                  início = mês do DataMovto; COMPETENCIA_ACCESS_ATE =
+                            último ano/mês gerado pelo Access
+                            (Access_Ocorrencias_AnoMes): nada até ele é gerado
+                            de novo.
+                Situação: com parceiro, centro ou conta do plano desativados =
+                ENCERRADA (motivo da migração); sem de-para = NÃO MIGRA (fica na
+                lista para a Renata). CODIGO_ACCESS = NumMovimento.
+                @Executar = 0 (padrão): só a prévia. @Executar = 1: grava tudo ou
+                nada; pode rodar de novo (na virada, com o Access novo): inclui
+                as novas e atualiza só as que ninguém alterou no sistema.
+                Devolve a lista (uma linha por ocorrência do Access).
+                Respostas da CMJ (v1.2, P02c2): MIG.Ocorrencia_Resposta encerra
+                (CONTINUA = 0), muda de centro (CENTRO_DESTINO: centro, empresa
+                e a conta bancária mais usada pelas ocorrências daquele centro)
+                e marca o valor estimado (VALOR_ESTIMADO).
+                Schema MIG: só migração, não entra no MASTER.
+
+  Changelog:
+    v1.0 (05/12/2026) - Criação (P02c).
+    v1.2 (06/12/2026) - P02c2: aplica as respostas da Renata
+                        (MIG.Ocorrencia_Resposta) e grava VALOR_ESTIMADO.
+
+  Homologação (LOCAL):
+    -- EXEC MIG.MIG_Carga_Processar @Somente = N'Access_Ocorrencias,Access_Ocorrencias_AnoMes';
+    -- EXEC MIG.MIG_Ocorrencias_Processar @Executar = 0;
+*******************************************************************************/
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
+CREATE OR ALTER PROCEDURE [MIG].[MIG_Ocorrencias_Processar]
+    @Executar  BIT = 0
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET XACT_ABORT ON;
+
+    DECLARE @NomeProc   NVARCHAR(128) = N'[MIG].[MIG_Ocorrencias_Processar]';
+    DECLARE @EtapaAtual VARCHAR(100)  = 'Leitura';
+    DECLARE @IdSistema  INT, @Usuario NVARCHAR(100), @AccessAte DATE, @QtdIncluidas INT = 0, @QtdAtualizadas INT = 0;
+
+    DROP TABLE IF EXISTS #O;
+
+    BEGIN TRY
+        SELECT @IdSistema = u.ID_USUARIO FROM SIS.Usuario u WHERE u.LOGIN = 'sistema';
+        SET @Usuario = ISNULL(SIS.fn_SIS_Usuario_Login(@IdSistema), N'migracao');
+
+        SELECT TOP (1) @AccessAte = DATEFROMPARTS(a.ANO, a.MES, 1)
+        FROM (SELECT TRY_CONVERT(INT, x.UltimoAnoGerado) AS ANO, TRY_CONVERT(INT, x.UltimoMesGerado) AS MES FROM MIG.Access_Ocorrencias_AnoMes x) a
+        WHERE a.ANO BETWEEN 2000 AND 2100 AND a.MES BETWEEN 1 AND 12
+        ORDER BY a.ANO DESC, a.MES DESC;
+
+        SELECT TRY_CONVERT(INT, a.NumMovimento)                                                     AS NUM,
+               TRY_CONVERT(INT, a.EmpVinculada)                                                     AS EV,
+               TRY_CONVERT(INT, a.CodigoParceiro)                                                   AS PAR,
+               TRY_CONVERT(INT, a.CodHistorico)                                                     AS HIST,
+               TRY_CONVERT(INT, a.Plano3)                                                           AS P3,
+               TRY_CONVERT(INT, a.ContaFinanceira)                                                  AS CONTA,
+               TRY_CONVERT(DATE, LEFT(a.DataMovto, 10))                                             AS DM,
+               TRY_CONVERT(DATE, LEFT(a.DataVencto, 10))                                            AS DV,
+               ISNULL(TRY_CONVERT(DECIMAL(18,2), a.ValorDebito), 0)                                 AS DEB,
+               ISNULL(TRY_CONVERT(DECIMAL(18,2), a.ValorCredito), 0)                                AS CRE,
+               LEFT(LTRIM(RTRIM(ISNULL(a.Complemento, N''))), 200)                                  AS COMPL,
+               LEFT(LTRIM(RTRIM(ISNULL(a.Observacao, N''))), 2000)                                  AS OBS,
+               LEFT(LTRIM(RTRIM(ISNULL(a.NumDoc, N''))), 40)                                        AS DOC,
+               CASE WHEN a.SomenteIntegracao = N'True' THEN 'SO_CONTABIL' WHEN a.Integracao = N'True' THEN 'COMPLETA' ELSE 'NENHUMA' END AS INTEGRACAO,
+               TRY_CONVERT(INT, a.DiaVencimento)                                                    AS DIA_ACCESS,
+               CAST(NULL AS CHAR(1)) AS TIPO, CAST(0 AS DECIMAL(18,2)) AS VALOR, CAST(NULL AS TINYINT) AS DIA,
+               CAST(NULL AS INT) AS ID_CENTRO, CAST(NULL AS INT) AS ID_EMPRESA, CAST(NULL AS INT) AS ID_PESSOA, CAST(NULL AS INT) AS ID_PLANO,
+               CAST(NULL AS INT) AS ID_CONTA, CAST(NULL AS INT) AS ID_HIST, CAST(N'' AS NVARCHAR(80)) AS DESCRICAO, CAST(NULL AS DATE) AS INICIO,
+               CAST('' AS VARCHAR(10)) AS STATUS, CAST(N'' AS NVARCHAR(400)) AS MOTIVO, CAST(N'' AS NVARCHAR(400)) AS AVISO,
+               CAST(NULL AS INT) AS ID_OCORRENCIA, CAST(0 AS BIT) AS ALTERADA_NO_SISTEMA, CAST(0 AS BIT) AS ESTIMADO
+        INTO #O
+        FROM MIG.Access_Ocorrencias a;
+
+        SET @EtapaAtual = 'De-paras';
+        UPDATE o
+           SET o.TIPO       = CASE WHEN o.DEB > 0 AND o.CRE = 0 THEN 'P' WHEN o.CRE > 0 AND o.DEB = 0 THEN 'R' END,
+               o.VALOR      = CASE WHEN o.DEB > 0 THEN o.DEB ELSE o.CRE END,
+               o.DIA        = CASE WHEN o.DIA_ACCESS BETWEEN 1 AND 31 THEN o.DIA_ACCESS WHEN o.DV IS NOT NULL THEN DAY(o.DV) ELSE 10 END,
+               o.AVISO      = CASE WHEN o.DIA_ACCESS BETWEEN 1 AND 31 THEN N''
+                                   ELSE N'Sem dia do vencimento no Access: usado o dia ' + CAST(CASE WHEN o.DV IS NOT NULL THEN DAY(o.DV) ELSE 10 END AS NVARCHAR(2)) + N'.' END,
+               o.ID_CENTRO  = COALESCE(dp.ID_CENTRO_CUSTO, dc.ID_CENTRO_CUSTO),
+               o.ID_PESSOA  = p.ID_PESSOA,
+               o.ID_PLANO   = dp.ID_PLANO_CONTA,
+               o.ID_CONTA   = CASE WHEN o.CONTA IN (1, 2, 3, 9) THEN NULL ELSE k.ID_CONTA END,
+               o.ID_HIST    = h.ID_HISTORICO_PADRAO,
+               o.INICIO     = CASE WHEN o.DM IS NULL THEN CAST('20000101' AS DATE) ELSE DATEFROMPARTS(YEAR(o.DM), MONTH(o.DM), 1) END
+        FROM #O o
+        LEFT JOIN MIG.DePara_Centro dc ON dc.CODIGO_VINCULADA = o.EV
+        LEFT JOIN MIG.DePara_Plano dp  ON dp.PLANO3_ACCESS = o.P3
+        LEFT JOIN CAD.Pessoa p         ON p.CODIGO_ACCESS = o.PAR AND o.PAR > 1
+        LEFT JOIN BANCO.Conta k        ON k.CODIGO_ACCESS = o.CONTA
+        OUTER APPLY (SELECT TOP (1) x.ID_HISTORICO_PADRAO
+                     FROM MIG.Access_Historico ah
+                     INNER JOIN FIN.Historico_Padrao x ON x.CODIGO_ACCESS = TRY_CONVERT(INT, ah.CodHistorico)
+                                                       OR x.DESCRICAO = LEFT(LTRIM(RTRIM(ISNULL(ah.Descricao, N''))), 80)
+                     WHERE TRY_CONVERT(INT, ah.CodHistorico) = o.HIST
+                     ORDER BY CASE WHEN x.CODIGO_ACCESS = o.HIST THEN 0 ELSE 1 END) h;
+
+        UPDATE o SET o.ID_EMPRESA = c.ID_EMPRESA FROM #O o INNER JOIN CAD.Centro_Custo c ON c.ID_CENTRO_CUSTO = o.ID_CENTRO;
+
+        UPDATE o
+           SET o.DESCRICAO = LEFT(COALESCE(NULLIF(o.COMPL, N''), NULLIF(hp.DESCRICAO, N''), v.DESCRICAO, N'Ocorrência ' + CAST(o.NUM AS NVARCHAR(10)))
+                                  + ISNULL(N' - ' + NULLIF(p.NOME, N''), N''), 80)
+        FROM #O o
+        LEFT JOIN FIN.Historico_Padrao hp ON hp.ID_HISTORICO_PADRAO = o.ID_HIST
+        LEFT JOIN CAD.vw_CAD_Plano_Conta v ON v.ID_PLANO_CONTA = o.ID_PLANO
+        LEFT JOIN CAD.Pessoa p ON p.ID_PESSOA = o.ID_PESSOA;
+
+        SET @EtapaAtual = 'Situação';
+        UPDATE o
+           SET o.STATUS = 'NAO_MIGRA',
+               o.MOTIVO = CASE WHEN o.NUM IS NULL THEN N'Número da ocorrência inválido.'
+                               WHEN o.TIPO IS NULL THEN N'Sem valor (ou com débito e crédito ao mesmo tempo).'
+                               WHEN o.ID_CENTRO IS NULL THEN N'Empresa vinculada do Access sem centro de custo no sistema.'
+                               WHEN o.ID_PLANO IS NULL THEN N'Conta do plano do Access (Plano3) sem correspondente no sistema.'
+                               ELSE N'Parceiro do Access não encontrado no sistema.' END
+        FROM #O o
+        WHERE o.NUM IS NULL OR o.TIPO IS NULL OR o.ID_CENTRO IS NULL OR o.ID_PLANO IS NULL OR o.ID_PESSOA IS NULL;
+
+        UPDATE o
+           SET o.STATUS = 'ENCERRADA',
+               o.MOTIVO = LEFT(N'Migração: ' + STUFF(CASE WHEN p.ATIVO = 0 THEN N', parceiro desativado' ELSE N'' END
+                                                    + CASE WHEN c.ATIVO = 0 THEN N', centro de custo desativado' ELSE N'' END
+                                                    + CASE WHEN pc.ATIVO = 0 THEN N', conta do plano desativada' ELSE N'' END, 1, 2, N'') + N'.', 400)
+        FROM #O o
+        INNER JOIN CAD.Pessoa p ON p.ID_PESSOA = o.ID_PESSOA
+        INNER JOIN CAD.Centro_Custo c ON c.ID_CENTRO_CUSTO = o.ID_CENTRO
+        INNER JOIN CAD.Plano_Conta pc ON pc.ID_PLANO_CONTA = o.ID_PLANO
+        WHERE o.STATUS = '' AND (p.ATIVO = 0 OR c.ATIVO = 0 OR pc.ATIVO = 0);
+
+        UPDATE #O SET STATUS = 'ATIVA' WHERE STATUS = '';
+
+        -- Respostas da CMJ (P02c2)
+        SET @EtapaAtual = 'Respostas da CMJ';
+        IF OBJECT_ID(N'MIG.Ocorrencia_Resposta', N'U') IS NOT NULL
+        BEGIN
+            -- muda de centro: centro, empresa e a conta mais usada pelas ocorrências do centro novo
+            UPDATE o
+               SET o.ID_CENTRO  = c.ID_CENTRO_CUSTO,
+                   o.ID_EMPRESA = c.ID_EMPRESA,
+                   o.ID_CONTA   = (SELECT TOP (1) x.ID_CONTA FROM #O x
+                                   WHERE x.ID_CENTRO = c.ID_CENTRO_CUSTO AND x.ID_CONTA IS NOT NULL AND x.STATUS = 'ATIVA'
+                                   GROUP BY x.ID_CONTA ORDER BY COUNT(*) DESC, x.ID_CONTA),
+                   o.AVISO      = LTRIM(o.AVISO + N' Conferência da CMJ: mudou para o centro ' + c.CODIGO + N'.')
+            FROM #O o
+            INNER JOIN MIG.Ocorrencia_Resposta r ON r.CODIGO_ACCESS = o.NUM
+            INNER JOIN CAD.Centro_Custo c ON c.CODIGO = r.CENTRO_DESTINO
+            WHERE r.CENTRO_DESTINO IS NOT NULL AND o.STATUS = 'ATIVA';
+
+            UPDATE o
+               SET o.STATUS = 'ENCERRADA',
+                   o.MOTIVO = LEFT(N'Conferência da CMJ (06/12/2026): não continua.' + ISNULL(N' ' + NULLIF(r.OBSERVACAO, N''), N''), 400)
+            FROM #O o
+            INNER JOIN MIG.Ocorrencia_Resposta r ON r.CODIGO_ACCESS = o.NUM
+            WHERE r.CONTINUA = 0 AND r.CENTRO_DESTINO IS NULL AND o.STATUS = 'ATIVA';
+
+            UPDATE o SET o.ESTIMADO = 1
+            FROM #O o INNER JOIN MIG.Ocorrencia_Resposta r ON r.CODIGO_ACCESS = o.NUM
+            WHERE r.VALOR_ESTIMADO = 1;
+        END;
+        UPDATE #O SET ID_CONTA = NULL, AVISO = LTRIM(AVISO + N' Conta bancária do Access desativada: ficou sem conta prevista.')
+        WHERE ID_CONTA IS NOT NULL AND NOT EXISTS (SELECT 1 FROM BANCO.Conta k WHERE k.ID_CONTA = #O.ID_CONTA AND k.ATIVO = 1);
+
+        UPDATE o SET o.ID_OCORRENCIA = x.ID_OCORRENCIA,
+                     o.ALTERADA_NO_SISTEMA = CASE WHEN x.DT_ALTERACAO IS NOT NULL OR x.QTD_GERADAS > 0 THEN 1 ELSE 0 END
+        FROM #O o INNER JOIN FIN.Ocorrencia x ON x.CODIGO_ACCESS = o.NUM;
+
+        -- Gravação (tudo-ou-nada)
+        IF ISNULL(@Executar, 0) = 1
+        BEGIN
+            SET @EtapaAtual = 'Gravação';
+            EXEC SIS.SIS_Contexto_Gravar @IdUsuario = @IdSistema, @Origem = N'MIGRACAO';
+            BEGIN TRANSACTION;
+
+            INSERT INTO FIN.Ocorrencia (DESCRICAO, TIPO, ID_EMPRESA, ID_CENTRO_CUSTO, ID_PESSOA, ID_PLANO_CONTA, ID_HISTORICO_PADRAO, ID_CONTA_PREVISTA,
+                                        DOCUMENTO, HISTORICO, OBSERVACAO, INTEGRACAO, VALOR, VALOR_ESTIMADO, FREQUENCIA, DIA_VENCIMENTO, MESES_VENCIMENTO,
+                                        AJUSTE_DIA_UTIL, COMPETENCIA_INICIO, ATUALIZA_VALOR, GERACAO_AUTOMATICA, SITUACAO, MOTIVO_SITUACAO,
+                                        COMPETENCIA_ACCESS_ATE, ULTIMA_COMPETENCIA, CODIGO_ACCESS, USUARIO_CRIACAO)
+            SELECT o.DESCRICAO, o.TIPO, o.ID_EMPRESA, o.ID_CENTRO, o.ID_PESSOA, o.ID_PLANO, o.ID_HIST, o.ID_CONTA,
+                   o.DOC, o.COMPL, o.OBS, o.INTEGRACAO, o.VALOR, o.ESTIMADO, 'MENSAL', o.DIA, 0,
+                   'PARAMETRO', o.INICIO, 1, 1, o.STATUS, CASE WHEN o.STATUS = 'ENCERRADA' THEN o.MOTIVO ELSE N'' END,
+                   CASE WHEN @AccessAte >= o.INICIO THEN @AccessAte END, CASE WHEN @AccessAte >= o.INICIO THEN @AccessAte END, o.NUM, @Usuario
+            FROM #O o
+            WHERE o.STATUS IN ('ATIVA', 'ENCERRADA') AND o.ID_OCORRENCIA IS NULL;
+            SET @QtdIncluidas = @@ROWCOUNT;
+
+            UPDATE x
+               SET x.DESCRICAO = o.DESCRICAO, x.TIPO = o.TIPO, x.ID_EMPRESA = o.ID_EMPRESA, x.ID_CENTRO_CUSTO = o.ID_CENTRO, x.ID_PESSOA = o.ID_PESSOA,
+                   x.ID_PLANO_CONTA = o.ID_PLANO, x.ID_HISTORICO_PADRAO = o.ID_HIST, x.ID_CONTA_PREVISTA = o.ID_CONTA, x.DOCUMENTO = o.DOC,
+                   x.HISTORICO = o.COMPL, x.OBSERVACAO = o.OBS, x.INTEGRACAO = o.INTEGRACAO, x.VALOR = o.VALOR, x.VALOR_ESTIMADO = o.ESTIMADO, x.DIA_VENCIMENTO = o.DIA,
+                   x.COMPETENCIA_INICIO = o.INICIO, x.SITUACAO = o.STATUS, x.MOTIVO_SITUACAO = CASE WHEN o.STATUS = 'ENCERRADA' THEN o.MOTIVO ELSE N'' END,
+                   x.COMPETENCIA_ACCESS_ATE = CASE WHEN @AccessAte >= o.INICIO THEN @AccessAte END,
+                   x.ULTIMA_COMPETENCIA = CASE WHEN @AccessAte >= o.INICIO THEN @AccessAte END
+            FROM FIN.Ocorrencia x
+            INNER JOIN #O o ON o.ID_OCORRENCIA = x.ID_OCORRENCIA
+            WHERE o.STATUS IN ('ATIVA', 'ENCERRADA') AND o.ALTERADA_NO_SISTEMA = 0;
+            SET @QtdAtualizadas = @@ROWCOUNT;
+
+            COMMIT TRANSACTION;
+
+            UPDATE o SET o.ID_OCORRENCIA = x.ID_OCORRENCIA FROM #O o INNER JOIN FIN.Ocorrencia x ON x.CODIGO_ACCESS = o.NUM WHERE o.ID_OCORRENCIA IS NULL;
+        END;
+
+        SELECT o.NUM AS NUM_ACCESS, o.ID_OCORRENCIA, o.STATUS, o.MOTIVO, o.AVISO, o.TIPO, o.DESCRICAO, ISNULL(p.NOME, N'') AS PARCEIRO,
+               o.VALOR, o.DIA, ISNULL(CONVERT(NVARCHAR(30), c.CODIGO) + N' - ' + c.DESCRICAO, N'') AS CENTRO_CUSTO,
+               ISNULL(CONVERT(NVARCHAR(12), v.CODIGO) + N' - ' + v.DESCRICAO, N'') AS PLANO_CONTA, ISNULL(k.DESCRICAO, N'') AS CONTA_PREVISTA,
+               o.DOC AS DOCUMENTO, o.COMPL AS COMPLEMENTO, o.INICIO, @AccessAte AS ACCESS_ATE, o.ALTERADA_NO_SISTEMA, o.ESTIMADO AS VALOR_ESTIMADO,
+               @QtdIncluidas AS QTD_INCLUIDAS, @QtdAtualizadas AS QTD_ATUALIZADAS
+        FROM #O o
+        LEFT JOIN CAD.Pessoa p ON p.ID_PESSOA = o.ID_PESSOA
+        LEFT JOIN CAD.Centro_Custo c ON c.ID_CENTRO_CUSTO = o.ID_CENTRO
+        LEFT JOIN CAD.vw_CAD_Plano_Conta v ON v.ID_PLANO_CONTA = o.ID_PLANO
+        LEFT JOIN BANCO.Conta k ON k.ID_CONTA = o.ID_CONTA
+        ORDER BY CASE o.STATUS WHEN 'NAO_MIGRA' THEN 0 WHEN 'ENCERRADA' THEN 1 ELSE 2 END, o.TIPO, o.DESCRICAO;
+
+        DROP TABLE IF EXISTS #O;
+    END TRY
+    BEGIN CATCH
+        IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;
+        IF XACT_STATE() <> -1
+        BEGIN
+            DROP TABLE IF EXISTS #O;
+            INSERT INTO SIS.Log_Erro (ROTINA, ETAPA, NUMERO_ERRO, MENSAGEM, LINHA, DT_ERRO)
+            VALUES (@NomeProc, @EtapaAtual, ERROR_NUMBER(), ERROR_MESSAGE(), ERROR_LINE(), SYSDATETIME());
+        END;
+        THROW;
+    END CATCH;
+END;
+GO
+GO
+
+-- -----------------------------------------------------------------------------
+-- Arquivo: sql/objetos/MIG/MIG.Ocorrencia_Resposta.sql
+-- -----------------------------------------------------------------------------
+/*******************************************************************************
+  Objeto      : [MIG].[Ocorrencia_Resposta]
+  Autor       : Celso de Freitas
+  Refatorado  : Claude
+  Criação     : 06/12/2026
+  Descrição   : Respostas da CMJ (Renata) à conferência das ocorrências mensais
+                do Access (P02c2; documento
+                CashBookCMJ/Ocorrencias_Mensais/Conferencia_Ocorrencias_Mensais_CMJ_P02cRESPONDIDO.docx,
+                06/12/2026). Uma linha por ocorrência com resposta diferente de
+                "continua como está": CONTINUA = 0 e sem centro de destino
+                encerra; CENTRO_DESTINO = código do centro de custo para onde a
+                ocorrência muda ("Mudar para empresa 68-Opera": continua no
+                centro novo, com a conta bancária que as outras ocorrências
+                daquele centro usam); VALOR_ESTIMADO = 1 marca o valor como
+                estimado ("Preciso lembrar que tenho que pagar essa despesa.
+                Não atualizo o valor em ocorrências"). Lida pela
+                MIG.MIG_Ocorrencias_Processar (v1.2). Schema MIG: só migração,
+                não entra no MASTER.
+  Changelog:
+    v1.0 (06/12/2026) - Criação (P02c2).
+*******************************************************************************/
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
+IF OBJECT_ID(N'MIG.Ocorrencia_Resposta', N'U') IS NULL
+BEGIN
+    CREATE TABLE [MIG].[Ocorrencia_Resposta]
+    (
+        CODIGO_ACCESS    INT            NOT NULL,
+        CONTINUA         BIT            NOT NULL,
+        CENTRO_DESTINO   VARCHAR(20)    NULL,
+        VALOR_ESTIMADO   BIT            NOT NULL CONSTRAINT DF_Ocorrencia_Resposta_ESTIMADO DEFAULT (0),
+        OBSERVACAO       NVARCHAR(400)  NOT NULL CONSTRAINT DF_Ocorrencia_Resposta_OBS DEFAULT (N''),
+        FONTE            NVARCHAR(200)  NOT NULL CONSTRAINT DF_Ocorrencia_Resposta_FONTE DEFAULT (N''),
+        DT_CRIACAO       DATETIME2(0)   NOT NULL CONSTRAINT DF_Ocorrencia_Resposta_DT DEFAULT (SYSDATETIME()),
+        CONSTRAINT PK_Ocorrencia_Resposta PRIMARY KEY (CODIGO_ACCESS)
+    );
+END;
+GO
+GO
+
+-- -----------------------------------------------------------------------------
+-- Arquivo: sql/objetos/MIG/Carga_MIG_Ocorrencia_Resposta.sql
+-- -----------------------------------------------------------------------------
+/*******************************************************************************
+  Objeto      : carga de [MIG].[Ocorrencia_Resposta]
+  Autor       : Celso de Freitas
+  Refatorado  : Claude
+  Criação     : 06/12/2026
+  Descrição   : Respostas da Renata (06/12/2026) à conferência das 135
+                ocorrências mensais (P02c2): 32 linhas diferentes de "Sim" sem
+                observação: 3 encerram, 4 mudam para o centro 68 (Opera) e
+                25 ficam com o valor estimado. Idempotente: apaga e carrega de
+                novo (é da migração, não do usuário).
+  Changelog:
+    v1.0 (06/12/2026) - Criação (P02c2).
+*******************************************************************************/
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
+DELETE FROM MIG.Ocorrencia_Resposta;
+
+INSERT INTO MIG.Ocorrencia_Resposta (CODIGO_ACCESS, CONTINUA, CENTRO_DESTINO, VALOR_ESTIMADO, OBSERVACAO, FONTE)
+SELECT v.N, v.C, v.D, v.E, v.O, N'Conferencia_Ocorrencias_Mensais_CMJ_P02cRESPONDIDO.docx (Renata, 06/12/2026)'
+FROM (VALUES
+        (1041, 0, '68', 0, N'Mudar para empresa 68-Opera'),
+        (971, 0, '68', 0, N'Mudar para empresa 68-Opera'),
+        (941, 1, NULL, 1, N'Preciso lembrar que tenho que pagar essa despesa. Não atualizo o valor  em ocorrências'),
+        (1062, 1, NULL, 1, N'Preciso lembrar que tenho que pagar essa despesa. Não atualizo o valor  em ocorrências'),
+        (927, 1, NULL, 1, N'Preciso lembrar que tenho que pagar essa despesa. Não atualizo o valor  em ocorrências'),
+        (949, 1, NULL, 1, N'Preciso lembrar que tenho que pagar essa despesa. Não atualizo o valor  em ocorrências'),
+        (943, 1, NULL, 1, N'Preciso lembrar que tenho que pagar essa despesa. Não atualizo o valor  em ocorrências'),
+        (993, 1, NULL, 1, N'Preciso lembrar que tenho que pagar essa despesa. Não atualizo o valor  em ocorrências'),
+        (944, 1, NULL, 1, N'Preciso lembrar que tenho que pagar essa despesa. Não atualizo o valor  em ocorrências'),
+        (950, 1, NULL, 1, N'Preciso lembrar que tenho que pagar essa despesa. Não atualizo o valor  em ocorrências'),
+        (947, 1, NULL, 1, N'Preciso lembrar que tenho que pagar essa despesa. Não atualizo o valor  em ocorrências'),
+        (948, 1, NULL, 1, N'Preciso lembrar que tenho que pagar essa despesa. Não atualizo o valor  em ocorrências'),
+        (1022, 1, NULL, 1, N'Preciso lembrar que tenho que pagar essa despesa. Não atualizo o valor  em ocorrências.'),
+        (1040, 0, '68', 0, N'Mudar para empresa 68-Opera'),
+        (970, 0, '68', 0, N'Mudar para empresa 68-Opera'),
+        (1077, 0, NULL, 0, N''),
+        (1021, 1, NULL, 1, N'Preciso lembrar que tenho que pagar essa despesa. Não atualizo o valor  em ocorrências.'),
+        (1014, 1, NULL, 1, N'Preciso lembrar que tenho que pagar essa despesa. Não atualizo o valor  em ocorrências.'),
+        (988, 1, NULL, 1, N'Preciso lembrar que tenho que pagar essa despesa. Não atualizo o valor  em ocorrências.'),
+        (1019, 1, NULL, 1, N'Preciso lembrar que tenho que pagar essa despesa. Não atualizo o valor  em ocorrências.'),
+        (992, 1, NULL, 1, N'Preciso lembrar que tenho que pagar essa despesa. Não atualizo o valor  em ocorrências.'),
+        (1004, 1, NULL, 1, N'Preciso lembrar que tenho que pagar essa despesa. Não atualizo o valor  em ocorrências.'),
+        (999, 1, NULL, 1, N'Preciso lembrar que tenho que pagar essa despesa. Não atualizo o valor  em ocorrências.'),
+        (987, 1, NULL, 1, N'Preciso lembrar que tenho que pagar essa despesa. Não atualizo o valor  em ocorrências.'),
+        (1028, 1, NULL, 1, N'Preciso lembrar que tenho que pagar essa despesa. Não atualizo o valor  em ocorrências.'),
+        (989, 1, NULL, 1, N'Preciso lembrar que tenho que pagar essa despesa. Não atualizo o valor  em ocorrências.'),
+        (1024, 0, NULL, 0, N''),
+        (1082, 1, NULL, 1, N'Preciso lembrar que tenho que pagar essa despesa. Não atualizo o valor  em ocorrências.'),
+        (1076, 0, NULL, 0, N''),
+        (840, 1, NULL, 1, N'Preciso lembrar que tenho que pagar essa despesa. Não atualizo o valor  em ocorrências.'),
+        (13, 1, NULL, 1, N'Preciso lembrar que tenho que pagar essa despesa. Não atualizo o valor  em ocorrências.'),
+        (495, 1, NULL, 1, N'Preciso lembrar que tenho que pagar essa despesa. Não atualizo o valor  em ocorrências.')
+     ) v (N, C, D, E, O);
+GO
+GO
+
+-- -----------------------------------------------------------------------------
+-- Arquivo: sql/objetos/MIG/MIG.DePara_Reajuste_Grupo.sql
+-- -----------------------------------------------------------------------------
+/*******************************************************************************
+  Objeto      : [MIG].[DePara_Reajuste_Grupo]
+  Autor       : Celso de Freitas
+  Refatorado  : Claude
+  Criação     : 06/12/2026
+  Descrição   : De-para dos "índices" do Access (que na prática são grupos de
+                data-base dos contratos: "Opera Jul.24", "INCC-M out26"...) para
+                o índice do sistema, o mês e o número-índice da data-base
+                (P33a1). Os números foram deduzidos do valor atual das parcelas
+                em aberto (valor ÷ valor original = fator do último reajuste do
+                Access, feito com out/26 = 4.518,31) e vão para a Renata
+                conferir (questionário P33a, pergunta 1); CONFERIDO = 1 quando
+                ela confirmar. Lida pela MIG.MIG_Reajuste_Processar.
+                Schema MIG: só migração, não entra no MASTER.
+  Changelog:
+    v1.0 (06/12/2026) - Criação (P33a1).
+*******************************************************************************/
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
+IF OBJECT_ID(N'MIG.DePara_Reajuste_Grupo', N'U') IS NULL
+BEGIN
+    CREATE TABLE [MIG].[DePara_Reajuste_Grupo]
+    (
+        GRUPO_ACCESS        INT            NOT NULL,
+        NOME_ACCESS         NVARCHAR(60)   NOT NULL,
+        CODIGO_INDICE       VARCHAR(20)    NOT NULL CONSTRAINT DF_DePara_Reajuste_INDICE DEFAULT ('INCC-M'),
+        MES_BASE            DATE           NULL,
+        NUMERO_INDICE_BASE  DECIMAL(18,6)  NULL,
+        CONFERIDO           BIT            NOT NULL CONSTRAINT DF_DePara_Reajuste_CONFERIDO DEFAULT (0),
+        OBSERVACAO          NVARCHAR(400)  NOT NULL CONSTRAINT DF_DePara_Reajuste_OBS DEFAULT (N''),
+        CONSTRAINT PK_DePara_Reajuste_Grupo PRIMARY KEY (GRUPO_ACCESS)
+    );
+END;
+GO
+GO
+
+-- -----------------------------------------------------------------------------
+-- Arquivo: sql/objetos/MIG/Carga_MIG_DePara_Reajuste_Grupo.sql
+-- -----------------------------------------------------------------------------
+/*******************************************************************************
+  Objeto      : carga de [MIG].[DePara_Reajuste_Grupo]
+  Autor       : Celso de Freitas
+  Refatorado  : Claude
+  Criação     : 06/12/2026
+  Descrição   : Grupos de data-base do Access com parcelas de venda em aberto
+                (P33a1, LOCAL com o Access de 28/11/2026): mês pelo nome do grupo
+                (quando dá) e número-índice deduzido do valor atual das parcelas.
+                CONFERIDO = 0 até a Renata responder o questionário P33a (os
+                números conferidos com a tabela dela de 2026 já vêm 1).
+                Idempotente: apaga e carrega de novo (é da migração).
+  Changelog:
+    v1.0 (06/12/2026) - Criação (P33a1).
+    v1.1 (07/12/2026) - P02f3a: respostas da Renata (questionário P33a): grupos 16 e 61
+                        com data-base 10/2023; todos conferidos; grupo 41 fica fora
+                        do reajuste automático (só reajusta quando pedem; processo judicial).
+*******************************************************************************/
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
+DELETE FROM MIG.DePara_Reajuste_Grupo;
+
+INSERT INTO MIG.DePara_Reajuste_Grupo (GRUPO_ACCESS, NOME_ACCESS, CODIGO_INDICE, MES_BASE, NUMERO_INDICE_BASE, CONFERIDO, OBSERVACAO)
+VALUES
+    (16, N'INCC-M',         'INCC-M', '2023-10-01', 3757.03, 1, N'Data-base 10/2023 (Renata, questionário P33a).'),
+    (61, N'Orion Revenda1', 'INCC-M', '2023-10-01', 3757.03, 1, N'Data-base 10/2023, mesmo número do grupo 16 (Renata).'),
+    (44, N'Orion Maio24',   'INCC-M', '2024-05-01', 3833.94, 1, N''),
+    (51, N'Opera Jul.24',   'INCC-M', '2024-07-01', 3896.2883, 1, N'Conferido no exemplo da Renata de nov/2026 (3.896,2883).'),
+    (52, N'Opera Out.24',   'INCC-M', '2024-10-01', 3971.58, 1, N''),
+    (53, N'Opera Jan.25',   'INCC-M', '2025-01-01', 4037.87, 1, N''),
+    (54, N'Opera Fev.25',   'INCC-M', '2025-02-01', 4058.44, 1, N'Deduzido das parcelas reajustadas; 5 parcelas nunca reajustadas (pergunta 6).'),
+    (55, N'Opera Abr.25',   'INCC-M', '2025-04-01', 4097.92, 1, N''),
+    (56, N'Opera Mai.25',   'INCC-M', '2025-05-01', 4108.57, 1, N''),
+    (59, N'Orion Maio25',   'INCC-M', '2025-05-01', 4108.57, 1, N'Mesmo número do grupo 56.'),
+    (58, N'Opera Jun.25',   'INCC-M', '2025-06-01', 4148.01, 1, N''),
+    (60, N'Orion Dez2025',  'INCC-M', '2025-12-01', 4253.55, 1, N''),
+    (62, N'INCC M jan26',   'INCC-M', '2026-01-01', 4280.34, 1, N'Igual à tabela INCC-M 2026 da Renata.'),
+    (63, N'INCC M Fev26',   'INCC-M', '2026-02-01', 4294.90, 1, N'Igual à tabela INCC-M 2026 da Renata.'),
+    (64, N'INCC-M jun26',   'INCC-M', '2026-06-01', 4426.02, 1, N'Igual à tabela INCC-M 2026 da Renata.'),
+    (66, N'INCC-M out26',   'INCC-M', '2026-10-01', 4518.31, 1, N'Igual à tabela INCC-M 2026 da Renata; ainda sem reajuste.'),
+    (41, N'INCC26',         'INCC-M', NULL,         NULL,    1, N'Uma parcela vencida em 2025 (Maui): fora do reajuste automático; só reajusta quando pedem (processo judicial; Renata, pergunta 7).');
+GO
+GO
+
+-- -----------------------------------------------------------------------------
+-- Arquivo: sql/objetos/MIG/MIG.MIG_Reajuste_Processar.sql
+-- -----------------------------------------------------------------------------
+/*******************************************************************************
+  Objeto      : [MIG].[MIG_Reajuste_Processar]
+  Autor       : Celso de Freitas
+  Refatorado  : Claude
+  Criação     : 06/12/2026
+  Descrição   : Migração dos dados de reajuste das parcelas de venda em aberto
+                (P33a1): para cada parcela a receber ABERTA ou PARCIAL que veio
+                de venda do Access (FIN.Lancamento_Venda_Access, movimento
+                atual), grava FIN.Parcela_Reajuste com:
+                  VALOR_BASE      = ValorOriginalImovel (2 casas);
+                  SOFRE_REAJUSTE  = SofreReajuste do Access, e o grupo precisa
+                                    ter número-índice da data-base no de-para
+                                    (MIG.DePara_Reajuste_Grupo); sem número,
+                                    fica de fora (SOFRE_REAJUSTE = 0, aviso);
+                  índice, mês e número-índice da data-base = do de-para;
+                  TIPO_PARCELA    = início do complemento ("Mensal", "Chaves"...);
+                  NUMERO/QTD      = do NumDoc ("Parcela 16/32");
+                  ULTIMO_FATOR    = valor atual ÷ valor original (o que o Access
+                                    já aplicou) e ULTIMO_MES_INDICE =
+                                    @MesUltimoReajusteAccess (padrão out/2026).
+                AVISO: valor atual diferente de valor original × (out/26 ÷ base)
+                em mais de R$ 0,50 (as diferenças de centavos vêm das casas do
+                número-índice da base e do valor original do Access).
+                @Executar = 0 (padrão): só a prévia. @Executar = 1: grava tudo ou
+                nada; pode rodar de novo: inclui as novas e atualiza só as que o
+                sistema ainda não reajustou (DT_ULTIMO_REAJUSTE nulo).
+                Devolve uma linha por parcela (SITUACAO OK, FORA ou AVISO).
+                Schema MIG: só migração, não entra no MASTER.
+  Changelog:
+    v1.0 (06/12/2026) - Criação (P33a1).
+  Homologação (LOCAL):
+    -- EXEC MIG.MIG_Reajuste_Processar @Executar = 0;
+*******************************************************************************/
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
+CREATE OR ALTER PROCEDURE [MIG].[MIG_Reajuste_Processar]
+    @Executar                 BIT  = 0,
+    @MesUltimoReajusteAccess  DATE = '2026-10-01'
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET XACT_ABORT ON;
+
+    DECLARE @NomeProc   NVARCHAR(128) = N'[MIG].[MIG_Reajuste_Processar]';
+    DECLARE @EtapaAtual VARCHAR(100)  = 'Leitura';
+    DECLARE @IdSistema  INT, @Usuario NVARCHAR(100), @Incluidas INT = 0, @Atualizadas INT = 0;
+
+    DROP TABLE IF EXISTS #R;
+
+    BEGIN TRY
+        SELECT @IdSistema = u.ID_USUARIO FROM SIS.Usuario u WHERE u.LOGIN = 'sistema';
+        SET @Usuario = ISNULL(SIS.fn_SIS_Usuario_Login(@IdSistema), N'migracao');
+
+        SELECT p.ID_PARCELA, va.ID_LANCAMENTO, va.CODIGO_ACCESS, va.CONTRATO, va.CLIENTE, va.IMOVEL, va.OBRA, p.DT_VENCIMENTO, p.VALOR AS VALOR_ATUAL,
+               TRY_CONVERT(INT, a.IndiceReajuste)                                                     AS GRUPO,
+               CAST(CASE WHEN a.SofreReajuste = N'True' THEN 1 ELSE 0 END AS BIT)                     AS SR_ACCESS,
+               CAST(ROUND(TRY_CONVERT(DECIMAL(18,6), a.ValorOriginalImovel), 2) AS DECIMAL(18,2))     AS VALOR_BASE,
+               LEFT(LTRIM(RTRIM(LEFT(ISNULL(a.Complemento, N''), CHARINDEX(N' - ', ISNULL(a.Complemento, N'') + N' - ') - 1))), 30) AS TIPO_PARCELA,
+               LTRIM(RTRIM(ISNULL(a.NumDoc, N'')))                                                    AS NUMDOC,
+               CAST(NULL AS SMALLINT) AS NUMERO, CAST(NULL AS SMALLINT) AS QTD,
+               CAST(NULL AS INT) AS ID_INDICE, CAST(NULL AS DATE) AS MES_BASE, CAST(NULL AS DECIMAL(18,6)) AS NUMERO_BASE,
+               CAST(0 AS BIT) AS SOFRE, CAST('OK' AS VARCHAR(6)) AS SITUACAO, CAST(N'' AS NVARCHAR(400)) AS AVISO,
+               CAST(0 AS BIT) AS EXISTE, CAST(0 AS BIT) AS REAJUSTADA_NO_SISTEMA
+        INTO #R
+        FROM FIN.Lancamento_Venda_Access va
+        INNER JOIN FIN.Lancamento l ON l.ID_LANCAMENTO = va.ID_LANCAMENTO
+        INNER JOIN FIN.Parcela p    ON p.ID_LANCAMENTO = l.ID_LANCAMENTO
+        INNER JOIN MIG.Access_Movimento a ON TRY_CONVERT(INT, a.NumMovimento) = va.CODIGO_ACCESS
+        WHERE va.ORIGEM_ACCESS = 'ACCESS_MOVTO'
+          AND l.TIPO = 'R' AND l.SITUACAO = 'ATIVO' AND l.DT_EXCLUSAO IS NULL
+          AND p.SITUACAO IN ('ABERTA', 'PARCIAL');
+
+        SET @EtapaAtual = 'De-paras';
+        -- "Parcela 16/32" -> 16 e 32
+        UPDATE r
+           SET r.NUMERO = TRY_CONVERT(SMALLINT, LTRIM(RTRIM(SUBSTRING(x.T, 1, CHARINDEX('/', x.T + '/') - 1)))),
+               r.QTD    = TRY_CONVERT(SMALLINT, LTRIM(RTRIM(SUBSTRING(x.T, CHARINDEX('/', x.T + '/') + 1, 10))))
+        FROM #R r
+        CROSS APPLY (SELECT LTRIM(REPLACE(r.NUMDOC, N'Parcela', N'')) AS T) x
+        WHERE r.NUMDOC LIKE N'Parcela%/%';
+
+        UPDATE r
+           SET r.ID_INDICE   = i.ID_INDICE,
+               r.MES_BASE    = d.MES_BASE,
+               r.NUMERO_BASE = d.NUMERO_INDICE_BASE
+        FROM #R r
+        INNER JOIN MIG.DePara_Reajuste_Grupo d ON d.GRUPO_ACCESS = r.GRUPO
+        LEFT JOIN CAD.Indice i ON i.CODIGO = d.CODIGO_INDICE;
+
+        UPDATE #R
+           SET SOFRE = CASE WHEN SR_ACCESS = 1 AND ID_INDICE IS NOT NULL AND NUMERO_BASE > 0 AND VALOR_BASE > 0 THEN 1 ELSE 0 END;
+
+        UPDATE #R
+           SET SITUACAO = 'FORA',
+               AVISO = CASE WHEN SR_ACCESS = 0 THEN N'No Access a parcela não sofre reajuste (valor fixo).'
+                            WHEN VALOR_BASE IS NULL OR VALOR_BASE <= 0 THEN N'Sem valor original no Access.'
+                            WHEN GRUPO IS NULL OR NOT EXISTS (SELECT 1 FROM MIG.DePara_Reajuste_Grupo d WHERE d.GRUPO_ACCESS = #R.GRUPO)
+                                 THEN N'Grupo de data-base do Access sem de-para (' + ISNULL(CAST(GRUPO AS NVARCHAR(10)), N'vazio') + N').'
+                            ELSE N'Grupo de data-base sem número-índice (aguardando a Renata).' END
+        WHERE SOFRE = 0;
+
+        UPDATE #R SET VALOR_BASE = VALOR_ATUAL WHERE VALOR_BASE IS NULL OR VALOR_BASE <= 0;
+
+        UPDATE #R
+           SET SITUACAO = 'AVISO',
+               AVISO = N'Valor atual não bate com o original × fator do grupo (diferença de '
+                     + FORMAT(ABS(VALOR_ATUAL - ROUND(VALOR_BASE * (4518.31 / NUMERO_BASE), 2)), 'N2', 'pt-BR') + N').'
+        WHERE SOFRE = 1 AND ABS(VALOR_ATUAL - ROUND(VALOR_BASE * (CAST(4518.31 AS DECIMAL(18,6)) / NUMERO_BASE), 2)) > 0.50
+          AND @MesUltimoReajusteAccess = '2026-10-01';
+
+        UPDATE r SET r.EXISTE = 1, r.REAJUSTADA_NO_SISTEMA = CASE WHEN x.DT_ULTIMO_REAJUSTE IS NOT NULL THEN 1 ELSE 0 END
+        FROM #R r INNER JOIN FIN.Parcela_Reajuste x ON x.ID_PARCELA = r.ID_PARCELA;
+
+        IF ISNULL(@Executar, 0) = 1
+        BEGIN
+            SET @EtapaAtual = 'Gravação';
+            EXEC SIS.SIS_Contexto_Gravar @IdUsuario = @IdSistema, @Origem = N'MIGRACAO';
+            BEGIN TRANSACTION;
+
+            INSERT INTO FIN.Parcela_Reajuste (ID_PARCELA, SOFRE_REAJUSTE, ID_INDICE, MES_BASE, NUMERO_INDICE_BASE, VALOR_BASE, TIPO_PARCELA,
+                                              NUMERO_PARCELA, QTD_PARCELAS, GRUPO_ACCESS, ULTIMO_MES_INDICE, ULTIMO_FATOR, OBSERVACAO, USUARIO_CRIACAO)
+            SELECT r.ID_PARCELA, r.SOFRE, r.ID_INDICE, r.MES_BASE, r.NUMERO_BASE, r.VALOR_BASE, r.TIPO_PARCELA,
+                   r.NUMERO, r.QTD, r.GRUPO, CASE WHEN r.SOFRE = 1 THEN @MesUltimoReajusteAccess END,
+                   CASE WHEN r.VALOR_BASE > 0 THEN CAST(r.VALOR_ATUAL / r.VALOR_BASE AS DECIMAL(18,8)) END,
+                   LEFT(N'Migração do Access.' + CASE WHEN r.AVISO <> N'' THEN N' ' + r.AVISO ELSE N'' END, 400), @Usuario
+            FROM #R r
+            WHERE r.EXISTE = 0;
+            SET @Incluidas = @@ROWCOUNT;
+
+            UPDATE x
+               SET x.SOFRE_REAJUSTE = r.SOFRE, x.ID_INDICE = r.ID_INDICE, x.MES_BASE = r.MES_BASE, x.NUMERO_INDICE_BASE = r.NUMERO_BASE,
+                   x.VALOR_BASE = r.VALOR_BASE, x.TIPO_PARCELA = r.TIPO_PARCELA, x.NUMERO_PARCELA = r.NUMERO, x.QTD_PARCELAS = r.QTD,
+                   x.GRUPO_ACCESS = r.GRUPO, x.ULTIMO_MES_INDICE = CASE WHEN r.SOFRE = 1 THEN @MesUltimoReajusteAccess END,
+                   x.ULTIMO_FATOR = CASE WHEN r.VALOR_BASE > 0 THEN CAST(r.VALOR_ATUAL / r.VALOR_BASE AS DECIMAL(18,8)) END,
+                   x.OBSERVACAO = LEFT(N'Migração do Access.' + CASE WHEN r.AVISO <> N'' THEN N' ' + r.AVISO ELSE N'' END, 400),
+                   x.DT_ALTERACAO = SYSDATETIME(), x.USUARIO_ALTERACAO = @Usuario
+            FROM FIN.Parcela_Reajuste x
+            INNER JOIN #R r ON r.ID_PARCELA = x.ID_PARCELA
+            WHERE r.EXISTE = 1 AND r.REAJUSTADA_NO_SISTEMA = 0
+              AND (x.SOFRE_REAJUSTE <> r.SOFRE OR ISNULL(x.ID_INDICE, 0) <> ISNULL(r.ID_INDICE, 0) OR ISNULL(x.MES_BASE, '19000101') <> ISNULL(r.MES_BASE, '19000101')
+                   OR ISNULL(x.NUMERO_INDICE_BASE, 0) <> ISNULL(r.NUMERO_BASE, 0) OR x.VALOR_BASE <> r.VALOR_BASE OR x.TIPO_PARCELA <> r.TIPO_PARCELA
+                   OR ISNULL(x.NUMERO_PARCELA, 0) <> ISNULL(r.NUMERO, 0) OR ISNULL(x.QTD_PARCELAS, 0) <> ISNULL(r.QTD, 0));
+            SET @Atualizadas = @@ROWCOUNT;
+
+            COMMIT TRANSACTION;
+        END;
+
+        SELECT r.SITUACAO, r.AVISO, r.ID_PARCELA, r.ID_LANCAMENTO, r.CODIGO_ACCESS, r.CONTRATO, r.CLIENTE, r.IMOVEL, r.OBRA, r.DT_VENCIMENTO,
+               r.TIPO_PARCELA, r.NUMERO, r.QTD, r.GRUPO, r.MES_BASE, r.NUMERO_BASE, r.VALOR_BASE, r.VALOR_ATUAL,
+               CAST(CASE WHEN r.VALOR_BASE > 0 THEN r.VALOR_ATUAL / r.VALOR_BASE END AS DECIMAL(18,8)) AS FATOR_ATUAL,
+               r.SOFRE AS SOFRE_REAJUSTE, r.EXISTE, r.REAJUSTADA_NO_SISTEMA, @Incluidas AS QTD_INCLUIDAS, @Atualizadas AS QTD_ATUALIZADAS
+        FROM #R r
+        ORDER BY CASE r.SITUACAO WHEN 'FORA' THEN 0 WHEN 'AVISO' THEN 1 ELSE 2 END, r.OBRA, r.CLIENTE, r.DT_VENCIMENTO;
+
+        DROP TABLE IF EXISTS #R;
+    END TRY
+    BEGIN CATCH
+        IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;
+        IF XACT_STATE() <> -1
+        BEGIN
+            DROP TABLE IF EXISTS #R;
+            INSERT INTO SIS.Log_Erro (ROTINA, ETAPA, NUMERO_ERRO, MENSAGEM, LINHA, DT_ERRO)
+            VALUES (@NomeProc, @EtapaAtual, ERROR_NUMBER(), ERROR_MESSAGE(), ERROR_LINE(), SYSDATETIME());
+        END;
+        THROW;
+    END CATCH;
+END;
+GO
+GO
+
+-- -----------------------------------------------------------------------------
+-- Arquivo: sql/objetos/MIG/Carga_MIG_Empresa_Livro_Contabil.sql
+-- -----------------------------------------------------------------------------
+/*******************************************************************************
+  Objeto      : carga de [CAD].[Empresa].LIVRO_CONTABIL (migração da CMJ)
+  Autor       : Celso de Freitas
+  Refatorado  : Claude
+  Criação     : 08/12/2026
+  Descrição   : Empresas da CMJ que vão para a contabilidade e controlam saldo
+                contábil (livro caixa contábil), decisão do Celso de 07/12/2026
+                com as respostas da Renata (questionário P33b): Construtora
+                Marcilio Judice, Holding Judice e Filhos, Orion, Opera e Music =
+                1; as demais = 0. Pelo CNPJ. Depois a administradora muda na
+                ficha da empresa. Idempotente.
+  Changelog:
+    v1.0 (08/12/2026) - Criação (P02f3e).
+*******************************************************************************/
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
+UPDATE e
+   SET e.LIVRO_CONTABIL = CASE WHEN e.CNPJ IN ('25686528000197', '27546995000147', '52095394000102', '56304064000130', '68542803000101') THEN 1 ELSE 0 END
+FROM CAD.Empresa e
+WHERE e.LIVRO_CONTABIL <> CASE WHEN e.CNPJ IN ('25686528000197', '27546995000147', '52095394000102', '56304064000130', '68542803000101') THEN 1 ELSE 0 END;
+GO
 GO
 
 -- -----------------------------------------------------------------------------
@@ -4393,7 +5133,7 @@ IF DATABASE_PRINCIPAL_ID(N'rl_sistemacmj_api') IS NOT NULL
     GRANT EXECUTE ON SCHEMA::[MIG] TO [rl_sistemacmj_api];
 GO
 
-PRINT N'MIGRACAO v1.5 concluida sem erro.';
+PRINT N'MIGRACAO v1.6 concluida sem erro.';
 GO
 
 SET NOEXEC OFF;

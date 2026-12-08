@@ -4,11 +4,11 @@
   <meta charset="utf-8">
   <title>Instalação no servidor</title>
   <meta name="gerado-por" content="api/ferramentas/montar_ajuda.py a partir de docs/ajuda_geral/10_instalacao.md (NÃO EDITAR)">
-  <meta name="fonte-hash" content="d497a5e132583c58">
+  <meta name="fonte-hash" content="32856fd6f94168e8">
 </head>
 <body>
 <p>Esta página é o <strong>roteiro de instalação</strong> (<code>docs/Roteiro_Instalacao_Servidor.md</code>) mostrado dentro do sistema. Ele é a fonte única: qualquer correção é feita no roteiro e a página é gerada de novo.</p>
-<p>Versão 1.2 (22/11/2026, conversa 03h: atualização em um clique, item 14). Versão 1.1 (22/11/2026, conversa 03e). Versão 1.0 de 20/11/2026 (03d2), escrita a partir do ensaio no notebook; v1.1 com os achados do ensaio num Windows limpo (máquina virtual, 3d-C). <strong>Manter atualizado a cada mudança no instalador, no MASTER ou no modo de trabalhar.</strong></p>
+<p>Versão 1.3 (22/11/2026, conversa 04a: um usuário por pessoa pela tela de Usuários, item 8). Versão 1.2 (22/11/2026, conversa 03h: atualização em um clique, item 14). Versão 1.1 (22/11/2026, conversa 03e). Versão 1.0 de 20/11/2026 (03d2), escrita a partir do ensaio no notebook; v1.1 com os achados do ensaio num Windows limpo (máquina virtual, 3d-C). <strong>Manter atualizado a cada mudança no instalador, no MASTER ou no modo de trabalhar.</strong></p>
 <p>Quem executa: <strong>Celso</strong>, como administrador do servidor. Tempo estimado: <strong>2 a 3 horas</strong> na primeira instalação (sem a migração do Access, que é a virada, fase 8).</p>
 <p>Convenções: <code>[ ]</code> = marcar quando feito. <strong>⚠️</strong> = ponto em que um erro dá trabalho para desfazer.</p>
 <h2>Regras de ouro (pedido do Celso, 22/11/2026)</h2>
@@ -16,6 +16,7 @@
 <li><strong>Ensaiar toda versão nova na máquina virtual antes de levar à CMJ.</strong> Leva uns 10 minutos com os scripts prontos (como fazer: item 14).</li>
 <li><strong>Pedir IP fixo e rede Privada ao técnico como pré-requisito</strong>, antes de marcar o dia da instalação (item 1). Sem isso, os usuários podem não conseguir entrar no sistema.</li>
 <li><strong>Guardar a chave do BitLocker do servidor junto com a chave da licença.</strong> As duas são as "chaves de casa" do sistema: sem a do BitLocker, uma troca de placa ou de disco pode deixar o banco e os backups ilegíveis; sem a da licença, não se gera licença nova. Lugar: gerenciador de senhas do Celso + cópia no Google Drive dele (como a chave da licença) e uma cópia impressa guardada pela CMJ (item 2).</li>
+<li><strong>A VM do ensaio tem as mesmas ferramentas do servidor</strong> (02/12/2026, achado da 2.9): o servidor da CMJ tem o sqlcmd novo (go-sqlcmd, winget) e a VM tinha o antigo; o <code>atualizar.ps1</code> passou nas VMs e falhou na CMJ. Desde a v1.4 o MASTER não usa mais o sqlcmd, mas qualquer mudança no <code>atualizar.ps1</code> ou no instalador passa pela VM antes da CMJ.</li>
 </ol>
 <hr>
 <h2>0. Visão geral</h2>
@@ -114,19 +115,22 @@
 <li>CNPJ da CMJ para a licença: <strong>25.686.528/0001-97</strong> (Construtora Marcílio Judice Ltda.).</li>
 </ul>
 </li>
+<li>☐ <strong>Levantamento do servidor</strong> (desde 28/11/2026, P28a): no servidor, <code>instalacao\levantamento_servidor.cmd</code> do pacote (ou da pasta do projeto) › Executar como administrador. Só lê, não muda nada; grava <code>levantamento_&lt;computador&gt;_&lt;data&gt;.txt</code> com os pontos de atenção (IP por DHCP, rede Pública, falta de D:, BitLocker, SQL já instalado, .NET, sqlcmd, saída HTTPS e SMTP 587, antivírus). Resolver os pontos antes de marcar o dia.</li>
 <li>☐ Forma de levar o pacote ao servidor: pasta do Google Drive ou cópia pela rede/acesso remoto (pen drive não é usado).</li>
 </ul>
 <h2>2. Preparar o servidor (Windows 11 Pro; Ryzen 5, 16 GB, SSD 240 GB + HD 1 TB)</h2>
 <ul>
 <li>☐ Windows atualizado (Windows Update até não ter mais nada) e reiniciado.</li>
 <li>☐ Entrar com um usuário <strong>administrador</strong>.</li>
+<li>☐ <strong>Conta de administrador própria do Celso</strong> (pedido do Celso, 28/11/2026): criar no servidor uma conta local de administrador só para o sistema (ex.: <code>AdminCMJ</code>, como na VM), com senha forte guardada no gerenciador de senhas, e fazer <strong>toda a instalação por ela</strong> (o SQL Server grava como administrador quem instala). Assim o acesso ao SQL, às tarefas e às pastas não depende da senha de uma funcionária.</li>
+<li>☐ ⚠️ <strong>Usuário do Windows sem senha</strong> (achado em 28/11/2026: o servidor da CMJ entra sem senha): combinar com a CMJ uma senha para o usuário do dia a dia (e bloqueio de tela). Servidor com dados de clientes (LGPD) e acesso remoto ligado não pode ficar sem senha.</li>
 <li>☐ <strong>Nome do computador</strong> definitivo (ex.: <code>SERVIDOR-CMJ</code>). ⚠️ Trocar o nome depois exige refazer o certificado (instalador de novo) e o atalho dos usuários.</li>
 <li>☐ <strong>IP fixo</strong> (no Windows ou reserva no roteador, com o técnico). Anotar: IP <strong><em>_</em></strong>_____. Fazer <strong>antes</strong> do instalador (item 6): o certificado grava os IPs do servidor.</li>
 <li>☐ <strong>Rede como Privada</strong> (Configurações › Rede e Internet › a conexão › Tipo de perfil de rede › <strong>Rede privada</strong>). O Windows marca rede nova como <strong>Pública</strong>, e aí o firewall não deixa os usuários entrarem (achado no ensaio 3d-C; o instalador v1.6 para com aviso se encontrar rede Pública).</li>
 <li>☐ <strong>O nome do servidor é achado na rede?</strong> De outro computador da CMJ, abrir o Prompt de Comando e rodar <code>ping &lt;nome do servidor&gt;</code>. Se responder, os usuários usam o nome. Se der "não pôde encontrar o host" (comum em rede pequena; aconteceu no ensaio), usar o <strong>IP fixo</strong> no item 6 (<code>-EnderecoUsuarios &lt;IP fixo&gt;</code>) ou pedir ao técnico para cadastrar o nome no roteador/DNS. Anotar a escolha: <strong><em>_</em></strong>_____.</li>
 <li>☐ Energia: <strong>nunca suspender nem hibernar</strong> (Configurações › Sistema › Energia); o disco não desliga. Ligar sozinho depois de falta de luz, se a placa permitir (BIOS).</li>
 <li>☐ Discos: SSD = Windows, SQL Server e banco; <strong>HD de 1 TB = backups, na pasta <code>D:\SisCMJ_Backup</code></strong> (decidido pelo Celso em 20/11/2026). Backup em outro disco protege contra a falha do SSD. Conferir a letra do HD no servidor; se não for <code>D:</code>, ajustar no parâmetro <code>BACKUP_PASTA</code> (item 5).</li>
-<li>☐ Google Drive para computador já instalado e sincronizando de madrugada (informação da CMJ). Anotar a pasta que sincroniza: <strong><em>_</em></strong>_____ (ex.: <code>G:\Meu Drive\SisCMJ_Backup</code> ou uma pasta espelhada). Vai no parâmetro <code>BACKUP_PASTA_EXTERNA</code> (cópia <strong>sem senha</strong>, decisão de 20/11/2026).</li>
+<li>☐ Google Drive para computador já instalado e sincronizando de madrugada (informação da CMJ). ⚠️ <strong>Não usar a unidade <code>G:</code></strong> do Drive no <code>BACKUP_PASTA_EXTERNA</code> (achado no levantamento da CMJ, 28/11/2026): o backup roda pela conta <strong>SYSTEM</strong>, que não enxerga o <code>G:</code> (ele só existe para quem está logado), e a cópia falharia todo dia. Usar uma <strong>pasta comum no disco</strong>, por exemplo <strong><code>D:\SisCMJ_Backup\Nuvem</code></strong>, e no Google Drive para computador (Preferências › Meu computador › Adicionar pasta) mandar <strong>sincronizar essa pasta</strong> com o Drive. O Drive só envia enquanto algum usuário estiver logado no servidor. Anotar: <strong><em>_</em></strong>_____. Vai no parâmetro <code>BACKUP_PASTA_EXTERNA</code> (cópia <strong>sem senha</strong>, decisão de 20/11/2026).</li>
 <li>☐ <strong>BitLocker</strong>: o Windows 11 pode criptografar o C: (e discos novos) sozinho (achado no ensaio 3d-C). Conferir em Configurações › Privacidade e segurança › Criptografia do dispositivo (ou Gerenciamento de Disco: "BitLocker Criptografado"). Se estiver ligado: <strong>guardar a chave de recuperação junto com a chave da licença</strong> (regra de ouro 3: gerenciador de senhas e Google Drive do Celso, e cópia impressa com a CMJ); sem ela, uma troca de placa ou de disco pode deixar o banco e os backups ilegíveis.</li>
 <li>☐ Antivírus: se houver um além do Defender, excluir a pasta do banco do SQL e a pasta de backups da varredura em tempo real (pedir ao técnico).</li>
 </ul>
@@ -162,9 +166,18 @@
 </ul>
 <pre><code class="language-sql">-- Ajustar os valores entre aspas e rodar (F5). Conferir com o SELECT do fim.
 UPDATE SIS.Parametro SET VALOR = N'D:\SisCMJ_Backup'                  WHERE CHAVE = 'BACKUP_PASTA';          -- HD de 1 TB
-UPDATE SIS.Parametro SET VALOR = N'&lt;pasta sincronizada com o Drive&gt;'  WHERE CHAVE = 'BACKUP_PASTA_EXTERNA';  -- vazio = não copia
+UPDATE SIS.Parametro SET VALOR = N'D:\SisCMJ_Backup\Nuvem'           WHERE CHAVE = 'BACKUP_PASTA_EXTERNA';  -- pasta comum sincronizada pelo Drive (nunca G:); vazio = não copia
 UPDATE SIS.Parametro SET VALOR = N'celsofreitas62@gmail.com'          WHERE CHAVE = 'EMAIL_ADMIN_ALERTA';    -- avisos de backup e restauração
 SELECT CHAVE, VALOR FROM SIS.Parametro WHERE CHAVE LIKE 'BACKUP%' OR CHAVE = 'EMAIL_ADMIN_ALERTA' ORDER BY CHAVE;
+</code></pre>
+<ul>
+<li>☐ <strong>Instalação de teste (homologação, P28, desde a 2.8)</strong>: marcar o banco como TESTE (faixa "AMBIENTE DE TESTE" nas telas e todos os e-mails desviados para a lista, com "[TESTE]" e as dicas de configuração). <strong>Na virada (instalação oficial) não rodar este bloco</strong>: o <code>AMBIENTE</code> fica PRODUCAO.</li>
+</ul>
+<p>⚠️ Achados do ensaio na VM (28/11/2026): o SSMS abre no banco <code>master</code> (por isso a 1ª linha <code>USE SISTEMACMJ;</code>); os e-mails vão <strong>sem</strong> os sinais <code>&lt; &gt;</code> (com eles o endereço é inválido e nenhum e-mail sai). Depois, F5 no navegador e conferir a faixa amarela, também no login.</p>
+<pre><code class="language-sql">USE SISTEMACMJ;
+UPDATE SIS.Parametro SET VALOR = N'TESTE'                                 WHERE CHAVE = 'AMBIENTE';
+UPDATE SIS.Parametro SET VALOR = N'&lt;e-mail da CMJ&gt;; &lt;e-mail do Celso&gt;'   WHERE CHAVE = 'AMBIENTE_TESTE_EMAILS';  -- os dois de teste (decisão de 26/11/2026)
+SELECT CHAVE, VALOR FROM SIS.Parametro WHERE CHAVE LIKE 'AMBIENTE%' ORDER BY CHAVE;
 </code></pre>
 <p>Outros parâmetros de backup (padrões): 7 dias guardados na pasta, 1 completo na nuvem, avisos de atraso (26 h completo, 3 h log, 8 dias teste), motivo da restauração com 10 letras.</p>
 <h2>6. Instalar o serviço</h2>
@@ -190,8 +203,9 @@ SELECT CHAVE, VALOR FROM SIS.Parametro WHERE CHAVE LIKE 'BACKUP%' OR CHAVE = 'EM
 <h2>8. Primeiro acesso</h2>
 <ul>
 <li>☐ ⚠️ Digitar sempre o endereço <strong>com <code>https://</code></strong>: sem ele o navegador tenta <code>http</code> e mostra "não enviou dados" (ERR_EMPTY_RESPONSE), parecendo que o sistema caiu (achado no ensaio 3d-C). O atalho dos usuários (item 10) já vai com <code>https://</code>.</li>
-<li>☐ No servidor: <strong><code>https://localhost:5443/instalacao.html</code></strong>. Definir as senhas de <strong><code>celso</code></strong> (administrador geral, nível 2) e <strong><code>admin</code></strong> (administrador da CMJ, nível 1: Renata, por enquanto com este login). Só funciona enquanto os administradores não têm senha.</li>
+<li>☐ No servidor: <strong><code>https://localhost:5443/instalacao.html</code></strong>. Definir as senhas de <strong><code>celso</code></strong> (administrador geral, nível 2) e <strong><code>admin</code></strong> (administrador da CMJ, nível 1). Só funciona enquanto os administradores não têm senha.</li>
 <li>☐ Entrar em <code>https://localhost:5443</code> como <code>celso</code> e conferir o menu.</li>
+<li>☐ <strong>Um usuário por pessoa</strong> (desde a 1.9): em <strong>Sistema › Segurança › Usuários</strong>, incluir <strong><code>renata</code></strong> (perfil Administrador) e quem mais for usar, cada um com o seu perfil (Financeiro, Consulta ou outro criado em Perfis e permissões). Cada usuário nasce com a senha provisória padrão (<code>@12345</code>, parâmetro <code>SENHA_PROVISORIA_PADRAO</code>), que vale <strong>24 horas</strong>: passar pessoalmente e pedir para entrar no mesmo dia. O <code>admin</code> fica guardado só para emergência (senha no gerenciador de senhas).</li>
 </ul>
 <h2>9. E-mail do sistema</h2>
 <p>Decisão de 20/11/2026: até a CMJ ter o e-mail do domínio próprio, <strong>tudo sai pelo Gmail <code>construtora.m.judice@gmail.com</code></strong> (conta Interna). O Hotmail não é usado para envio (a Microsoft exige OAuth2).</p>
@@ -223,6 +237,9 @@ SELECT CHAVE, VALOR FROM SIS.Parametro WHERE CHAVE LIKE 'BACKUP%' OR CHAVE = 'EM
 <li>☐ Registrar no diário (<code>docs/DIARIO_DECISOES.md</code>): data, versão, nome e IP do servidor, pastas, o que fugiu do roteiro.</li>
 </ul>
 <h2>12. Acesso de fora (VPN)</h2>
+<blockquote>
+<p><strong>02/12/2026: decidido testar o NetBird</strong> (nuvem, plano gratuito até 5 usuários). O Tailscale foi deixado de lado: o plano grátis dele não vale para empresa. Roteiro em <code>docs/NetBird_Modulo1_Servidor.md</code>. No servidor: <code>instalacao\configurar_netbird_servidor.cmd</code> (como administrador). Ele acrescenta <code>100.64.0.0/10</code> às redes permitidas e <code>servidor.netbird.cloud</code> aos nomes extras, na regra do firewall e no <code>instalacao.json</code>, e refaz o certificado (sistema fora do ar de 1 a 2 minutos). Celso não é usuário do NetBird: faz a manutenção pelo AnyDesk.</p>
+</blockquote>
 <p>Decidido em 19/11/2026 (P08): <strong>VPN</strong> para a Renata (home office) e, depois da virada, para os proprietários (celular: módulo pago à parte). Depende das respostas do técnico (WireGuard no roteador ou no servidor). Quando estiver pronto:</p>
 <ul>
 <li>☐ Rodar o instalador de novo com <code>-RedesPermitidas LocalSubnet,&lt;rede da VPN&gt;</code> (ex.: <code>10.8.0.0/24</code>) e, se o endereço pela VPN for outro, <code>-NomesExtras</code>.</li>
@@ -261,7 +278,7 @@ SELECT CHAVE, VALOR FROM SIS.Parametro WHERE CHAVE LIKE 'BACKUP%' OR CHAVE = 'EM
 <li>confere <code>/api/saude</code> (situação ok e as versões novas, até 1 minuto);</li>
 <li>registra no banco (<code>SIS.Atualizacao</code>: versões, tempo fora do ar, resultado e a nota da versão) e faz um backup completo da versão nova.</li>
 <li>⚠️ <strong>Se algo falhar</strong> depois de parar o sistema: <strong>volta sozinho</strong> (restaura o backup de segurança, se o MASTER chegou a rodar; recoloca o programa anterior; religa e confere) e termina com <strong>ATUALIZAÇÃO DESFEITA</strong> e o motivo; o aviso vai também por e-mail (<code>EMAIL_ADMIN_ALERTA</code>). <strong>ATUALIZAÇÃO COM ERRO</strong> = nem a volta funcionou: o Celso resolve pelo SSMS com o backup de segurança e o <code>programa_anterior</code>.</li>
-<li>Precisa do <strong><code>sqlcmd</code></strong> no servidor; sem ele, para antes de mexer em qualquer coisa e avisa (instalar o sqlcmd ou levar no pacote em <code>ferramentas\sqlcmd.exe</code>).</li>
+<li><strong>Desde a v1.4 (02/12/2026) o MASTER roda pela conexão .NET</strong> (a mesma do backup e do sistema), separado nos <code>GO</code>; <strong>o <code>sqlcmd</code> não é mais necessário</strong> (o go-sqlcmd do winget não conecta no <code>.\SQL2025</code> por memória compartilhada). A saída do MASTER continua em <code>instalacao\master_&lt;data&gt;.txt</code>, com o lote e a linha de um erro.</li>
 <li>Registro: <code>instalacao\atualizacao_&lt;data&gt;.log</code> do pacote (cópia em <code>C:\ProgramData\SisCMJ\logs</code>) e a saída do MASTER em <code>instalacao\master_&lt;data&gt;.txt</code>.</li>
 <li>Pelo Terminal (PowerShell) como administrador: entrar na pasta do pacote (<code>cd C:\SisCMJ_Instalacao\SisCMJ_&lt;versão&gt;_&lt;data&gt;</code>) e rodar <strong><code>.\atualizar.cmd</code></strong> (o PowerShell exige o <code>.\</code> antes do nome).</li>
 <li>Ensaio da volta (só na VM): <code>.\atualizar.cmd -EnsaioFalha MASTER</code> ou <code>-EnsaioFalha SAUDE</code> (ensaiado em 22/11/2026: volta OK).</li>

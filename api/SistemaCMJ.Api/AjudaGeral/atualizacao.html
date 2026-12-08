@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <title>Atualização de versão</title>
   <meta name="gerado-por" content="api/ferramentas/montar_ajuda.py a partir de docs/ajuda_geral/40_atualizacao.md (NÃO EDITAR)">
-  <meta name="fonte-hash" content="0768ffbcaef38899">
+  <meta name="fonte-hash" content="e19ea57900f248c1">
 </head>
 <body>
 <h2>A regra das versões</h2>
@@ -41,7 +41,7 @@
 <li>confere <code>/api/saude</code> (situação ok e as versões novas, até 1 minuto);</li>
 <li>registra no banco (<code>SIS.Atualizacao</code>: versões, tempo fora do ar, resultado e a nota da versão) e faz um backup completo da versão nova.</li>
 <li>⚠️ <strong>Se algo falhar</strong> depois de parar o sistema: <strong>volta sozinho</strong> (restaura o backup de segurança, se o MASTER chegou a rodar; recoloca o programa anterior; religa e confere) e termina com <strong>ATUALIZAÇÃO DESFEITA</strong> e o motivo; o aviso vai também por e-mail (<code>EMAIL_ADMIN_ALERTA</code>). <strong>ATUALIZAÇÃO COM ERRO</strong> = nem a volta funcionou: o Celso resolve pelo SSMS com o backup de segurança e o <code>programa_anterior</code>.</li>
-<li>Precisa do <strong><code>sqlcmd</code></strong> no servidor; sem ele, para antes de mexer em qualquer coisa e avisa (instalar o sqlcmd ou levar no pacote em <code>ferramentas\sqlcmd.exe</code>).</li>
+<li><strong>Desde a v1.4 (02/12/2026) o MASTER roda pela conexão .NET</strong> (a mesma do backup e do sistema), separado nos <code>GO</code>; <strong>o <code>sqlcmd</code> não é mais necessário</strong> (o go-sqlcmd do winget não conecta no <code>.\SQL2025</code> por memória compartilhada). A saída do MASTER continua em <code>instalacao\master_&lt;data&gt;.txt</code>, com o lote e a linha de um erro.</li>
 <li>Registro: <code>instalacao\atualizacao_&lt;data&gt;.log</code> do pacote (cópia em <code>C:\ProgramData\SisCMJ\logs</code>) e a saída do MASTER em <code>instalacao\master_&lt;data&gt;.txt</code>.</li>
 <li>Pelo Terminal (PowerShell) como administrador: entrar na pasta do pacote (<code>cd C:\SisCMJ_Instalacao\SisCMJ_&lt;versão&gt;_&lt;data&gt;</code>) e rodar <strong><code>.\atualizar.cmd</code></strong> (o PowerShell exige o <code>.\</code> antes do nome).</li>
 <li>Ensaio da volta (só na VM): <code>.\atualizar.cmd -EnsaioFalha MASTER</code> ou <code>-EnsaioFalha SAUDE</code> (ensaiado em 22/11/2026: volta OK).</li>
