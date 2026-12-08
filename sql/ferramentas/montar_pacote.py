@@ -294,7 +294,7 @@ ORDEM_P36 = ['objetos/SIS/Carga_SIS_Preferencia.sql']
 ORDEM_P02F6A = ['objetos/SIS/Carga_SIS_Parametro.sql']
 ORDEM_P02F4 = ['objetos/SIS/Carga_SIS_Versao_Nota.sql', 'objetos/SIS/Carga_SIS_Versao.sql']
 ORDEM_P02F3E_MIG = ['objetos/MIG/Carga_MIG_Empresa_Livro_Contabil.sql']
-ORDEM_P02F3 = ['objetos/CAD/CAD.Empresa.sql', 'objetos/CAD/CAD.CAD_Empresa_Gravar.sql', 'objetos/CAD/CAD.CAD_Empresa_Obter.sql', 'objetos/FIN/FIN.fn_FIN_Livro_Aberturas.sql', 'objetos/CAD/CAD.CAD_Indice_Gravar.sql', 'objetos/FIN/FIN.fn_FIN_Livro_Linhas.sql', 'objetos/FIN/FIN.FIN_Livro_Caixa_Listar.sql', 'objetos/CAD/Carga_CAD_Indice.sql', 'objetos/FIN/Carga_FIN_Parametro.sql']
+ORDEM_P02F3 = ['objetos/CAD/CAD.Empresa.sql', 'objetos/CAD/CAD.CAD_Empresa_Gravar.sql', 'objetos/CAD/CAD.CAD_Empresa_Obter.sql', 'objetos/FIN/FIN.fn_FIN_Livro_Aberturas.sql', 'objetos/CAD/CAD.CAD_Indice_Gravar.sql', 'objetos/FIN/FIN.fn_FIN_Livro_Linhas.sql', 'objetos/FIN/FIN.FIN_Livro_Caixa_Listar.sql', 'objetos/FIN/FIN.FIN_Livro_Entrega_Conferir_Processar.sql', 'objetos/CAD/Carga_CAD_Indice.sql', 'objetos/FIN/Carga_FIN_Parametro.sql']
 ORDEM_P34A = ['objetos/SIS/SIS.Modulo.sql', 'objetos/SIS/SIS.Item.sql', 'objetos/SIS/SIS.Item_Ficha.sql',
               'objetos/SIS/SIS.SIS_Menu_Listar.sql', 'objetos/SIS/SIS.SIS_Ficha_Listar.sql',
               'objetos/SIS/SIS.SIS_Modulo_Listar.sql', 'objetos/SIS/Carga_SIS_Tela_Codigo.sql']

@@ -4,7 +4,7 @@ Fonte única das notas de cada versão (o que foi corrigido e o que é novo), em
 O `api\publicar.cmd` copia a seção da versão do pacote para `NOTAS_DA_VERSAO.txt`; o `atualizar.cmd` mostra e grava no banco (`SIS.Atualizacao`), base da futura tela **Sistema › Versões** (pedido P22).
 **Regra**: toda versão nova ganha a sua seção aqui **antes** de publicar (o publicar recusa pacote sem nota). Título da seção = versão do banco (`## 1.8 (22/11/2026)`). Itens começam por **Novo:**, **Melhoria:** ou **Correção:**.
 
-## 3.1 (07/12/2026)
+## 3.1 (08/12/2026)
 - Novo: **código de cada tela** (por exemplo, **FIN-0008** = Livro caixa contábil), em cinza ao lado do caminho; clicar copia. Para pedir uma melhoria ou avisar um problema, basta informar o código. Ele aparece também na janela de erro, no rodapé do que for impresso e no título da ajuda.
 - Novo: a **busca do topo** abre a tela pelo código (**FIN-0008** ou só **fin8**) ou por parte do nome (**livro caixa**), só entre as telas que o usuário pode abrir. A busca de clientes e documentos continua para depois.
 - Melhoria (GERAL): a tela **Sistema › Módulos e telas** mostra e procura pelo código de cada tela.
@@ -17,6 +17,7 @@ O `api\publicar.cmd` copia a seção da versão do pacote para `NOTAS_DA_VERSAO.
 - Novo: **Financeiro › Reajuste das parcelas de venda**: prévia e reajuste das parcelas em aberto pelo índice do mês (vencidas e a vencer, como no Access), com desfazer, histórico e a **planilha do mês seguinte** em Excel, uma por empresa. A parcela em processo judicial (Maui) fica fora do reajuste automático.
 - Novo: **Financeiro › Livro caixa contábil**: o livro de cada empresa (como o Extrato Movimento Contábil do Access: só os lançamentos integrados), resumo com os saldos, impressão, **planilha em Excel por empresa** com as colunas do Access (data do pagamento, histórico, documento, complemento, parceiro, débito e crédito), saldos de abertura e o **registro das entregas ao contador** (em mãos ou por e-mail), com aviso quando uma entrega fica desatualizada.
 - Novo: no livro caixa, a **contrapartida** dos pagamentos feitos pelo banco e o **suprimento de caixa** dos pagamentos sem nota fiscal (cheque ou saque com cartão) passam a ser gerados sozinhos, a partir da data da virada.
+- Novo: no dia **7** de cada mês, se o livro caixa do mês anterior de alguma empresa ainda não foi registrado como entregue ao contador, sai um **e-mail de aviso** (o dia fica no parâmetro FIN_LIVRO_ENTREGA_DIA_LIMITE).
 - Novo: na ficha da empresa, a marcação **Vai para a contabilidade (livro caixa contábil)** (administrador): só as empresas marcadas entram no livro caixa. Construtora, Holding, Orion, Opera e Music já vêm marcadas.
 - Melhoria (GERAL): o **backup diário das 23h** também é copiado para a pasta do Google Drive da CMJ, separado por **ano_mês**; quanto tempo guardar (no servidor e no Google Drive) é decisão da empresa, na tela de parâmetros (padrão: 7 dias no servidor e o último mês no Google Drive).
 - Correção: na tela do livro caixa, trocar de empresa logo depois de mostrar "Todas" podia deixar o livro de "Todas" no lugar e recusar a entrega.

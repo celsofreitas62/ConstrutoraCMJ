@@ -45,48 +45,51 @@ DROP TABLE IF EXISTS #CargaNota;
 SELECT v.VERSAO, SIS.fn_SIS_Versao_Numero(v.VERSAO) AS VERSAO_NUMERO, v.DT_VERSAO, v.ORDEM, v.TIPO, v.PUBLICO, v.TEXTO, v.TEXTO_HTML
 INTO #CargaNota
 FROM (VALUES
-       (CAST('3.1' AS VARCHAR(20)), CAST('2026-12-07' AS DATE), CAST(1 AS SMALLINT), CAST('NOVO' AS VARCHAR(10)), CAST('TODOS' AS VARCHAR(10)),
+       (CAST('3.1' AS VARCHAR(20)), CAST('2026-12-08' AS DATE), CAST(1 AS SMALLINT), CAST('NOVO' AS VARCHAR(10)), CAST('TODOS' AS VARCHAR(10)),
          CAST(N'código de cada tela (por exemplo, FIN-0008 = Livro caixa contábil), em cinza ao lado do caminho; clicar copia. Para pedir uma melhoria ou avisar um problema, basta informar o código. Ele aparece também na janela de erro, no rodapé do que for impresso e no título da ajuda.' AS NVARCHAR(2000)), CAST(N'<b>código de cada tela</b> (por exemplo, <b>FIN-0008</b> = Livro caixa contábil), em cinza ao lado do caminho; clicar copia. Para pedir uma melhoria ou avisar um problema, basta informar o código. Ele aparece também na janela de erro, no rodapé do que for impresso e no título da ajuda.' AS NVARCHAR(4000)))
-      ,('3.1', '2026-12-07', 2, 'NOVO', 'TODOS',
+      ,('3.1', '2026-12-08', 2, 'NOVO', 'TODOS',
          N'a busca do topo abre a tela pelo código (FIN-0008 ou só fin8) ou por parte do nome (livro caixa), só entre as telas que o usuário pode abrir. A busca de clientes e documentos continua para depois.',
          N'a <b>busca do topo</b> abre a tela pelo código (<b>FIN-0008</b> ou só <b>fin8</b>) ou por parte do nome (<b>livro caixa</b>), só entre as telas que o usuário pode abrir. A busca de clientes e documentos continua para depois.')
-      ,('3.1', '2026-12-07', 3, 'MELHORIA', 'TODOS',
+      ,('3.1', '2026-12-08', 3, 'MELHORIA', 'TODOS',
          N'a tela Sistema › Módulos e telas mostra e procura pelo código de cada tela.',
          N'a tela <b>Sistema › Módulos e telas</b> mostra e procura pelo código de cada tela.')
-      ,('3.1', '2026-12-07', 4, 'MELHORIA', 'TODOS',
+      ,('3.1', '2026-12-08', 4, 'MELHORIA', 'TODOS',
          N'na digitação, o Enter passa para o próximo campo (como o Tab) em todas as fichas e janelas; no último campo ele vai ao botão Gravar, sem gravar. Quem preferir o jeito antigo desliga em ⚙ Minhas preferências › Digitação.',
          N'na digitação, o <b>Enter passa para o próximo campo</b> (como o Tab) em todas as fichas e janelas; no último campo ele vai ao botão Gravar, sem gravar. Quem preferir o jeito antigo desliga em <b>⚙ Minhas preferências › Digitação</b>.')
-      ,('3.1', '2026-12-07', 5, 'NOVO', 'TODOS',
+      ,('3.1', '2026-12-08', 5, 'NOVO', 'TODOS',
          N'a tela inicial mostra a projeção das ocorrências mensais: os meses das contas que se repetem e ainda não foram lançados aparecem como Projeção (linha roxa), entram nos totais e no saldo previsto e abrem a ficha da ocorrência. A caixa Incluir projeção liga e desliga, e a escolha fica gravada nas preferências.',
          N'a <b>tela inicial mostra a projeção das ocorrências mensais</b>: os meses das contas que se repetem e ainda não foram lançados aparecem como <b>Projeção</b> (linha roxa), entram nos totais e no saldo previsto e abrem a ficha da ocorrência. A caixa <b>Incluir projeção</b> liga e desliga, e a escolha fica gravada nas preferências.')
-      ,('3.1', '2026-12-07', 6, 'CORRECAO', 'TODOS',
+      ,('3.1', '2026-12-08', 6, 'CORRECAO', 'TODOS',
          N'ao trocar de período depressa na tela inicial, os totais de um período anterior podiam aparecer no lugar dos certos.',
          N'ao trocar de período depressa na tela inicial, os totais de um período anterior podiam aparecer no lugar dos certos.')
-      ,('3.1', '2026-12-07', 7, 'NOVO', 'TODOS',
+      ,('3.1', '2026-12-08', 7, 'NOVO', 'TODOS',
          N'Cadastros › Feriados: feriados fixos, móveis (pela Páscoa) e de data única, por cidade ou de banco; o sistema monta sozinho o calendário de dias úteis e avisa por e-mail quando ele estiver acabando. Os vencimentos que caem em fim de semana ou feriado podem ser ajustados para o dia útil.',
          N'<b>Cadastros › Feriados</b>: feriados fixos, móveis (pela Páscoa) e de data única, por cidade ou de banco; o sistema monta sozinho o calendário de <b>dias úteis</b> e avisa por e-mail quando ele estiver acabando. Os vencimentos que caem em fim de semana ou feriado podem ser ajustados para o dia útil.')
-      ,('3.1', '2026-12-07', 8, 'NOVO', 'TODOS',
+      ,('3.1', '2026-12-08', 8, 'NOVO', 'TODOS',
          N'Financeiro › Ocorrências mensais (contas que se repetem: aluguel, salários, impostos…): cadastro com a regra de repetição, prévia dos meses e lançamento em contas a pagar/receber; as do Access já vêm migradas. Uma rotina diária lança sozinha as que chegaram e avisa por e-mail o que lançou e o que não conseguiu; o valor da ocorrência pode ser atualizado na baixa.',
          N'<b>Financeiro › Ocorrências mensais</b> (contas que se repetem: aluguel, salários, impostos…): cadastro com a regra de repetição, prévia dos meses e lançamento em contas a pagar/receber; as do Access já vêm migradas. Uma rotina diária lança sozinha as que chegaram e avisa por e-mail o que lançou e o que não conseguiu; o valor da ocorrência pode ser atualizado na baixa.')
-      ,('3.1', '2026-12-07', 9, 'NOVO', 'TODOS',
+      ,('3.1', '2026-12-08', 9, 'NOVO', 'TODOS',
          N'Cadastros › Índices de reajuste (INCC-M e IGP-M): todo mês se digita a variação publicada e o sistema calcula o número-índice com 4 casas, como a CMJ faz à mão. O botão Configurar índice (administrador) muda as casas de cada índice.',
          N'<b>Cadastros › Índices de reajuste</b> (INCC-M e IGP-M): todo mês se digita a variação publicada e o sistema calcula o número-índice com <b>4 casas</b>, como a CMJ faz à mão. O botão <b>Configurar índice</b> (administrador) muda as casas de cada índice.')
-      ,('3.1', '2026-12-07', 10, 'NOVO', 'TODOS',
+      ,('3.1', '2026-12-08', 10, 'NOVO', 'TODOS',
          N'Financeiro › Reajuste das parcelas de venda: prévia e reajuste das parcelas em aberto pelo índice do mês (vencidas e a vencer, como no Access), com desfazer, histórico e a planilha do mês seguinte em Excel, uma por empresa. A parcela em processo judicial (Maui) fica fora do reajuste automático.',
          N'<b>Financeiro › Reajuste das parcelas de venda</b>: prévia e reajuste das parcelas em aberto pelo índice do mês (vencidas e a vencer, como no Access), com desfazer, histórico e a <b>planilha do mês seguinte</b> em Excel, uma por empresa. A parcela em processo judicial (Maui) fica fora do reajuste automático.')
-      ,('3.1', '2026-12-07', 11, 'NOVO', 'TODOS',
+      ,('3.1', '2026-12-08', 11, 'NOVO', 'TODOS',
          N'Financeiro › Livro caixa contábil: o livro de cada empresa (como o Extrato Movimento Contábil do Access: só os lançamentos integrados), resumo com os saldos, impressão, planilha em Excel por empresa com as colunas do Access (data do pagamento, histórico, documento, complemento, parceiro, débito e crédito), saldos de abertura e o registro das entregas ao contador (em mãos ou por e-mail), com aviso quando uma entrega fica desatualizada.',
          N'<b>Financeiro › Livro caixa contábil</b>: o livro de cada empresa (como o Extrato Movimento Contábil do Access: só os lançamentos integrados), resumo com os saldos, impressão, <b>planilha em Excel por empresa</b> com as colunas do Access (data do pagamento, histórico, documento, complemento, parceiro, débito e crédito), saldos de abertura e o <b>registro das entregas ao contador</b> (em mãos ou por e-mail), com aviso quando uma entrega fica desatualizada.')
-      ,('3.1', '2026-12-07', 12, 'NOVO', 'TODOS',
+      ,('3.1', '2026-12-08', 12, 'NOVO', 'TODOS',
          N'no livro caixa, a contrapartida dos pagamentos feitos pelo banco e o suprimento de caixa dos pagamentos sem nota fiscal (cheque ou saque com cartão) passam a ser gerados sozinhos, a partir da data da virada.',
          N'no livro caixa, a <b>contrapartida</b> dos pagamentos feitos pelo banco e o <b>suprimento de caixa</b> dos pagamentos sem nota fiscal (cheque ou saque com cartão) passam a ser gerados sozinhos, a partir da data da virada.')
-      ,('3.1', '2026-12-07', 13, 'NOVO', 'TODOS',
+      ,('3.1', '2026-12-08', 13, 'NOVO', 'TODOS',
+         N'no dia 7 de cada mês, se o livro caixa do mês anterior de alguma empresa ainda não foi registrado como entregue ao contador, sai um e-mail de aviso (o dia fica no parâmetro FIN_LIVRO_ENTREGA_DIA_LIMITE).',
+         N'no dia <b>7</b> de cada mês, se o livro caixa do mês anterior de alguma empresa ainda não foi registrado como entregue ao contador, sai um <b>e-mail de aviso</b> (o dia fica no parâmetro FIN_LIVRO_ENTREGA_DIA_LIMITE).')
+      ,('3.1', '2026-12-08', 14, 'NOVO', 'TODOS',
          N'na ficha da empresa, a marcação Vai para a contabilidade (livro caixa contábil) (administrador): só as empresas marcadas entram no livro caixa. Construtora, Holding, Orion, Opera e Music já vêm marcadas.',
          N'na ficha da empresa, a marcação <b>Vai para a contabilidade (livro caixa contábil)</b> (administrador): só as empresas marcadas entram no livro caixa. Construtora, Holding, Orion, Opera e Music já vêm marcadas.')
-      ,('3.1', '2026-12-07', 14, 'MELHORIA', 'TODOS',
+      ,('3.1', '2026-12-08', 15, 'MELHORIA', 'TODOS',
          N'o backup diário das 23h também é copiado para a pasta do Google Drive da CMJ, separado por ano_mês; quanto tempo guardar (no servidor e no Google Drive) é decisão da empresa, na tela de parâmetros (padrão: 7 dias no servidor e o último mês no Google Drive).',
          N'o <b>backup diário das 23h</b> também é copiado para a pasta do Google Drive da CMJ, separado por <b>ano_mês</b>; quanto tempo guardar (no servidor e no Google Drive) é decisão da empresa, na tela de parâmetros (padrão: 7 dias no servidor e o último mês no Google Drive).')
-      ,('3.1', '2026-12-07', 15, 'CORRECAO', 'TODOS',
+      ,('3.1', '2026-12-08', 16, 'CORRECAO', 'TODOS',
          N'na tela do livro caixa, trocar de empresa logo depois de mostrar "Todas" podia deixar o livro de "Todas" no lugar e recusar a entrega.',
          N'na tela do livro caixa, trocar de empresa logo depois de mostrar "Todas" podia deixar o livro de "Todas" no lugar e recusar a entrega.')
       ,('3.0', '2026-12-05', 1, 'NOVO', 'TODOS',
