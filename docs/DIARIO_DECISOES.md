@@ -360,3 +360,4 @@
 - **08/12/2026** (P02f): o Celso decidiu que **todos os módulos e telas desenvolvidos até agora entram habilitados**, no teste e no definitivo (é a parte básica do sistema); os módulos mais avançados (vendas e outros) ele decide caso a caso se libera. Substitui a regra de as telas novas chegarem desligadas na CMJ.
 - **08/12/2026** (P02f3e): campo `LIVRO_CONTABIL` no cadastro da empresa (só administrador; nova empresa = 1); as 5 da CMJ marcadas pela migração (CNPJ).
 - **08/12/2026** (P02f): a geração automática das ocorrências mensais (`FIN_OCORRENCIA_AUTO_ATIVA`) também liga já no teste da CMJ ("o banco é só teste e ele rodando já é um teste por si só").
+- **08/12/2026** (P02f5): o Celso decidiu pular o ensaio na VM (2.9 → 3.1) e publicar a 3.1 com a data de 08/12/2026; aviso do livro caixa não entregue no dia 7 incluído na versão.
