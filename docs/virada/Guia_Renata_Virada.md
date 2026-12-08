@@ -25,6 +25,11 @@ Para: Renata (administradora do sistema). A "virada" é o dia em que a CMJ deixa
 - [Renata e Celso] Ligar a geração automática das ocorrências mensais (Sistema › Parâmetros de uso, FIN_OCORRENCIA_AUTO_ATIVA = S). Só no dia da virada: antes disso o Access ainda lança as contas do mês e ficaria em dobro.
 - [Renata e Celso] Decidir a data a partir da qual as pendências automáticas dos lançamentos passam a valer (Sistema › Parâmetros de uso, FIN_PEND_A_PARTIR_DE): a data da virada (só o que for lançado no SisCMJ) ou 01/01/2022 (todo o movimento migrado).
 
+- [Celso] No banco definitivo: `FIN_LIVRO_AUTO_DESDE` = dia da virada (contrapartida e suprimento de caixa automáticos no livro caixa a partir dele), `FIN_OCORRENCIA_AUTO_ATIVA` = S, backup na nuvem em `C:\SisCMJ\Backup` (31 completos, ou o que a CMJ decidir) e todas as telas desenvolvidas habilitadas (como o script `instalacao\teste_cmj\P02f_Habilitar_3_1_Teste.sql` fez no teste).
+- [Renata] Dar a permissão do reajuste (Financeiro › Reajuste: gerar e desfazer) só para ela e para a Danielle.
+- [Renata] Dinheiro em espécie: usar uma conta de caixa só, do escritório (o cofre), para os recebimentos em dinheiro e as despesas pagas com ele; a Danielle autoriza as retiradas e a Renata lança e decide se vai para a contabilidade; contar o dinheiro no Fechamento de caixa (Bancos › Caixa).
+- [Renata] Lançar os pagamentos de obra sem nota fiscal sem integração contábil, com a forma "Cheque" (ou "Cartão" no saque) e o número do cheque: o livro caixa mostra o suprimento de caixa sozinho.
+
 ## Na primeira semana depois da virada
 
 - [Renata] Mostrar aos usuários o código de cada tela (em cinza ao lado do caminho, por exemplo FIN-0008) e pedir que informem esse código ao pedir uma melhoria ou avisar um problema; mostrar também a busca do topo, que abre a tela pelo código ou pelo nome. Avisar que o Enter passa para o próximo campo, como no Access (quem preferir desliga em ⚙ Minhas preferências › Digitação).

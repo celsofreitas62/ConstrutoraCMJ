@@ -3,6 +3,7 @@
 Gera os documentos do teste da CMJ (P28f) na pasta Testes_SisCMJ\<data>.
 v1.1 - 30/11/2026 - Claude, para o Celso (larguras de coluna fixas; linhas altas no caderno de achados).
 v1.2 - 02/12/2026 - 04i5: documento 06 = roteiro da conciliacao bancaria (versao 2.9); OFX saiu da lista do que falta.
+v1.3 - 08/12/2026 - P02f4: documento 07 = roteiro de teste da versao 3.1 (Renata).
 Uso: python gerar_documentos_teste.py <pasta_raiz_SistemaCMJ> <dd-mm-aaaa> [01,02,...]
 Nao sobrescreve arquivo que ja exista (a Renata pode ter preenchido).
 """
@@ -412,9 +413,62 @@ def conciliacao():
     gravar(d, '01_Roteiro_Conciliacao_Bancaria_v2.9.docx')
 
 
+def versao31():
+    """Roteiro de teste da versao 3.1 (etapa P02f4)."""
+    global VERSAO
+    VERSAO = '3.1'
+    d = novo()
+    d.add_heading('SisCMJ – Roteiro de teste da versão 3.1', 0)
+    d.add_paragraph(f'Para: Renata. Preparado em {DATA_BR}. '
+                    'A versão 3.1 traz feriados e dias úteis, ocorrências mensais, índices e reajuste das parcelas, '
+                    'o livro caixa contábil, o código de cada tela e o Enter passando de campo. '
+                    'Todas as telas já vêm ligadas. Siga os blocos na ordem que preferir; não precisa fazer tudo no mesmo dia. '
+                    'Na coluna da direita escreva "OK" ou o que aconteceu. Os achados vão para o caderno 03_Anotacoes_de_Achados da pasta 30-11-2026.')
+    d.add_heading('Antes de começar', level=1)
+    itens(d, [
+        'Confirme no alto da tela a versão v3.1 e a faixa "AMBIENTE DE TESTE". Clique em v3.1 para ler as novidades.',
+        'Cada tela mostra um código em cinza ao lado do caminho (ex.: FIN-0008). Ao anotar um achado, escreva o código da tela.',
+        'Em qualquer tela, o "?" abre a ajuda da tela.',
+    ])
+    bloco(d, '1. Código das telas, busca e Enter', [
+        'Na busca do topo, digite fin8 e tecle Enter: deve abrir o Livro caixa contábil. Digite "reajuste": deve listar a tela do reajuste.',
+        'Abra uma ficha (ex.: um parceiro) e vá preenchendo com Enter: o cursor passa de campo em campo e, no último, vai ao botão Gravar sem gravar.',
+        'Se preferir o jeito antigo, desligue em ⚙ Minhas preferências › Digitação e confira que o Enter volta a gravar (depois ligue de novo, se quiser).',
+    ], '1')
+    bloco(d, '2. Feriados e dias úteis (Cadastros › Feriados)', [
+        'Confira os feriados de 2027 (nacionais, móveis como Carnaval e Corpus Christi, e os de Poços de Caldas). Falta algum? Inclua.',
+        'Abra uma conta a pagar com vencimento num sábado ou feriado e veja se o sistema avisa ou ajusta para o dia útil.',
+    ], '2')
+    bloco(d, '3. Ocorrências mensais (Financeiro › Ocorrências mensais)', [
+        'Confira a lista: as contas que se repetem vieram do Access (aluguel, salários, impostos…)? Valor, dia e conta do plano estão certos?',
+        'Abra uma ocorrência e veja a prévia dos próximos meses.',
+        'A geração automática está ligada: nos próximos dias confira o e-mail do que foi lançado e se as contas aparecem em Contas a pagar.',
+        'Na tela inicial, marque "Incluir projeção": os meses ainda não lançados aparecem em roxo como Projeção.',
+    ], '3')
+    bloco(d, '4. Índices e reajuste (Cadastros › Índices de reajuste; Financeiro › Reajuste)', [
+        'Em Índices, confira a tabela do INCC-M de 2026. Use "+ Informar o mês" com a variação de novembro (se ainda não estiver) e veja o número calculado com 4 casas antes de gravar.',
+        'Em Configurar índice, confira "4 casas" (não precisa mudar).',
+        'Em Reajuste, faça a prévia do mês: confira 3 a 5 parcelas com a sua conta manual (valor original × índice do mês ÷ índice da data-base). Anote se algum centavo não bater.',
+        'Grave o reajuste, baixe a planilha do mês seguinte (uma por empresa) e confira as colunas. Depois use "Reajustes feitos" › Desfazer, com o motivo, e veja os valores voltarem.',
+        'Confira que a parcela do Maui (processo judicial) não entra no reajuste.',
+    ], '4')
+    bloco(d, '5. Livro caixa contábil (Financeiro › Livro caixa contábil)', [
+        'Escolha outubro/2026 e Mostrar. Só as 5 empresas devem aparecer (Construtora, Holding, Orion, Opera e Music). Compare o saldo final com o Access de 31/10/2026.',
+        'Veja novembro/2026: o que são as transferências do "Caixa contábil"? Anote o que não fizer sentido.',
+        'Baixe a planilha: vem um arquivo por empresa com Data pagamento, Histórico, Número documento, Complemento, Parceiro, Valor débito e Valor crédito.',
+        'Faça um pagamento novo no teste pelo banco (com integração contábil) e veja no livro a linha "Pagamento pelo banco" (contrapartida). Faça outro sem integração, com cheque: deve aparecer "Suprimento de caixa".',
+        'Na aba Entregas, registre uma entrega "em mãos" ao contador e depois cancele com o motivo.',
+        'Na ficha de uma empresa (Cadastros › Empresas), veja a marcação "Vai para a contabilidade".',
+    ], '5')
+    d.add_heading('6. Ao terminar', level=1)
+    d.add_paragraph('Diga ao Celso, numa frase, o que achou de cada parte e salve este arquivo. '
+                    'Erros e pedidos vão para o caderno de achados, com o código da tela.')
+    gravar(d, '01_Roteiro_Teste_Versao_3.1.docx')
+
+
 if __name__ == '__main__':
     os.makedirs(PASTA, exist_ok=True)
     quais = sys.argv[3].split(',') if len(sys.argv) > 3 else ['01', '02', '03', '04', '05']
-    for q, f in [('01', primeiros_passos), ('02', roteiro), ('03', achados), ('04', questionario), ('05', criterios), ('06', conciliacao)]:
+    for q, f in [('01', primeiros_passos), ('02', roteiro), ('03', achados), ('04', questionario), ('05', criterios), ('06', conciliacao), ('07', versao31)]:
         if q in quais:
             f()
