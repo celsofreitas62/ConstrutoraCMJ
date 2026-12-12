@@ -4,6 +4,15 @@ Fonte única das notas de cada versão (o que foi corrigido e o que é novo), em
 O `api\publicar.cmd` copia a seção da versão do pacote para `NOTAS_DA_VERSAO.txt`; o `atualizar.cmd` mostra e grava no banco (`SIS.Atualizacao`), base da futura tela **Sistema › Versões** (pedido P22).
 **Regra**: toda versão nova ganha a sua seção aqui **antes** de publicar (o publicar recusa pacote sem nota). Título da seção = versão do banco (`## 1.8 (22/11/2026)`). Itens começam por **Novo:**, **Melhoria:** ou **Correção:**.
 
+## 3.2 (12/12/2026)
+- Novo: na ficha da conta a pagar e a receber, o campo **Contabilidade**: **Integra** (vai para a contabilidade e para o livro caixa), **Só contábil** ou **Não integra** (por exemplo, pagamento sem nota fiscal).
+- Novo: na aba Parcelas, o vencimento que cai em **sábado, domingo ou feriado bancário** ganha um aviso ("Cai em sábado. Usar 14/12") e o botão **Ajustar todas**, pela regra da empresa (próximo dia útil ou dia útil anterior).
+- Melhoria: o **livro caixa contábil** começa com o **saldo de 31/10/2026** de cada empresa (o mesmo do Access e do contador) e, de novembro até a virada, mostra as **mesmas linhas do Access**, inclusive a contrapartida dos pagamentos feitos pelo banco. Depois da virada, as linhas vêm do SisCMJ e a contrapartida é gerada sozinha.
+- Melhoria: os lançamentos **só contábil** pagos também entram no livro caixa, como no Access.
+- Correção: o **suprimento de caixa** (pagamento sem nota fiscal em cheque) vai para o livro da **empresa da conta do cheque** e não mostra mais o nome do parceiro.
+- Correção: no **reajuste das parcelas de venda**, o índice de novembro passa a valer a partir das parcelas de **dezembro** (antes, de janeiro).
+- Correção (GERAL): num banco restaurado de outro computador, anexar arquivos, o histórico, o desfazer e a lixeira falhavam (dono do banco); a restauração de teste agora acerta isso sozinha.
+
 ## 3.1 (08/12/2026)
 - Novo: **código de cada tela** (por exemplo, **FIN-0008** = Livro caixa contábil), em cinza ao lado do caminho; clicar copia. Para pedir uma melhoria ou avisar um problema, basta informar o código. Ele aparece também na janela de erro, no rodapé do que for impresso e no título da ajuda.
 - Novo: a **busca do topo** abre a tela pelo código (**FIN-0008** ou só **fin8**) ou por parte do nome (**livro caixa**), só entre as telas que o usuário pode abrir. A busca de clientes e documentos continua para depois.

@@ -1,8 +1,8 @@
 ﻿/*******************************************************************************
-  Arquivo     : SISTEMACMJ_MIGRACAO_Instalacao.sql   (MIGRACAO v1.6)
+  Arquivo     : SISTEMACMJ_MIGRACAO_Instalacao.sql   (MIGRACAO v1.7)
   Autor       : Celso de Freitas
   Refatorado  : Claude
-  Gerado em   : 08/12/2026 por sql/ferramentas/montar_migracao.py, juntando
+  Gerado em   : 12/12/2026 por sql/ferramentas/montar_migracao.py, juntando
                 os arquivos de sql/objetos/MIG dos pacotes homologados (03c_mig,
                 03c2 e 03c2b). NAO EDITAR: corrigir o arquivo do objeto e gerar de
                 novo.
@@ -13,7 +13,7 @@
                 casos resolvidos terminarem. Idempotente.
   Pre-requisito: banco SISTEMACMJ com o MASTER ja rodado.
   Como rodar  : SSMS > Arquivo > Abrir > este arquivo > conferir o banco > F5.
-  Objetos     : 32 arquivos.
+  Objetos     : 34 arquivos.
 *******************************************************************************/
 IF DB_NAME() <> N'SISTEMACMJ'
 BEGIN
@@ -27,7 +27,7 @@ BEGIN
     SET NOEXEC ON;
 END;
 GO
-PRINT N'MIGRACAO v1.6: inicio em ' + DB_NAME() + N' (' + CONVERT(NVARCHAR(30), SYSDATETIME(), 120) + N').';
+PRINT N'MIGRACAO v1.7: inicio em ' + DB_NAME() + N' (' + CONVERT(NVARCHAR(30), SYSDATETIME(), 120) + N').';
 GO
 
 -- -----------------------------------------------------------------------------
@@ -5126,6 +5126,213 @@ GO
 GO
 
 -- -----------------------------------------------------------------------------
+-- Arquivo: sql/objetos/MIG/Carga_MIG_DePara_Livro.sql
+-- -----------------------------------------------------------------------------
+/*******************************************************************************
+  Objeto      : [MIG].[DePara_Livro] e carga
+  Autor       : Celso de Freitas
+  Refatorado  : Claude
+  Criação     : 12/12/2026
+  Descrição   : Livro caixa contábil na migração (P02g M2b2, aprovado pelo Celso
+                em 12/12/2026): qual EmpVinculada do Access é o livro de cada
+                empresa (pelo CNPJ) e o saldo oficial do livro na data de corte
+                (saldos de 31/10/2026 da Renata, conferidos com o contador;
+                valor vazio = calculado do Access pela mesma regra do
+                "Extrato Movimento Contábil"). Regra descoberta em 12/12/2026:
+                o livro da empresa = linhas integradas e pagas da sua
+                EmpVinculada, em todas as contas (confere ao centavo na
+                Holding, Orion e Opera em 31/10/2026).
+                Só insere ou acerta as linhas desta carga.
+  Changelog:
+    v1.0 (12/12/2026) - Criação (P02g M2b2).
+*******************************************************************************/
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
+IF OBJECT_ID(N'[MIG].[DePara_Livro]', N'U') IS NULL
+BEGIN
+    CREATE TABLE [MIG].[DePara_Livro]
+    (
+        CODIGO_VINCULADA  INT            NOT NULL CONSTRAINT PK_DePara_Livro PRIMARY KEY,
+        CNPJ              VARCHAR(14)    NOT NULL,
+        DT_CORTE          DATE           NOT NULL,
+        SALDO_CORTE       DECIMAL(18,2)  NULL,
+        OBSERVACAO        NVARCHAR(200)  NOT NULL CONSTRAINT DF_DePara_Livro_OBS DEFAULT (N'')
+    );
+END;
+GO
+
+MERGE MIG.DePara_Livro AS d
+USING (VALUES
+    (6,  '25686528000197', CAST('2026-10-31' AS DATE), CAST(1259769.69 AS DECIMAL(18,2)), N'Construtora: saldo da Renata (Access calcula 1.255.011,83)'),
+    (62, '27546995000147', CAST('2026-10-31' AS DATE), CAST(178210.07 AS DECIMAL(18,2)),  N'Holding: saldo da Renata'),
+    (75, '52095394000102', CAST('2026-10-31' AS DATE), CAST(1993227.48 AS DECIMAL(18,2)), N'Orion: saldo da Renata'),
+    (77, '56304064000130', CAST('2026-10-31' AS DATE), CAST(1709872.97 AS DECIMAL(18,2)), N'Opera: saldo da Renata'),
+    (78, '68542803000101', CAST('2026-10-31' AS DATE), CAST(NULL AS DECIMAL(18,2)),       N'Music: sem saldo informado; calculado do Access')
+) AS v (CODIGO_VINCULADA, CNPJ, DT_CORTE, SALDO_CORTE, OBSERVACAO)
+ON d.CODIGO_VINCULADA = v.CODIGO_VINCULADA
+WHEN MATCHED AND (d.CNPJ <> v.CNPJ OR d.DT_CORTE <> v.DT_CORTE OR ISNULL(d.SALDO_CORTE, -1) <> ISNULL(v.SALDO_CORTE, -1) OR d.OBSERVACAO <> v.OBSERVACAO)
+    THEN UPDATE SET d.CNPJ = v.CNPJ, d.DT_CORTE = v.DT_CORTE, d.SALDO_CORTE = v.SALDO_CORTE, d.OBSERVACAO = v.OBSERVACAO
+WHEN NOT MATCHED
+    THEN INSERT (CODIGO_VINCULADA, CNPJ, DT_CORTE, SALDO_CORTE, OBSERVACAO) VALUES (v.CODIGO_VINCULADA, v.CNPJ, v.DT_CORTE, v.SALDO_CORTE, v.OBSERVACAO);
+GO
+GO
+
+-- -----------------------------------------------------------------------------
+-- Arquivo: sql/objetos/MIG/MIG.MIG_Livro_Processar.sql
+-- -----------------------------------------------------------------------------
+/*******************************************************************************
+  Objeto      : [MIG].[MIG_Livro_Processar]
+  Autor       : Celso de Freitas
+  Refatorado  : Claude
+  Criação     : 12/12/2026
+  Descrição   : Livro caixa contábil na migração (P02g M2b2, aprovado pelo Celso
+                em 12/12/2026). Para cada empresa de MIG.DePara_Livro:
+                1) saldo de abertura (FIN.Livro_Abertura, ORIGEM MIGRACAO, da
+                   empresa) no dia seguinte ao corte = SALDO_CORTE (saldo oficial
+                   da Renata) ou, se vazio, o calculado do Access;
+                2) FIN.Livro_Linha_Migrada = linhas do livro do Access depois
+                   do corte até @MigradoAte (integradas e pagas da EmpVinculada;
+                   conta pelo CODIGO_ACCESS, contas de sistema e sem de-para =
+                   "Caixa contábil" da empresa; parceiro e histórico pelo
+                   código do Access; SomenteIntegracao = SO_CONTABIL);
+                3) parâmetros FIN_LIVRO_MIGRADO_ATE = @MigradoAte e
+                   FIN_LIVRO_AUTO_DESDE = @MigradoAte + 1.
+                Devolve a conferência por empresa e mês (Access × livro) e
+                por empresa (saldo do Access no corte × saldo usado).
+                @MigradoAte vazio = último pagamento do Access até hoje.
+                @Simular = 1: só a conferência (desfaz tudo). Refaz do zero a
+                cada rodada. Saldo de abertura INFORMADO pela administradora
+                não é trocado (aviso na conferência).
+  Changelog:
+    v1.0 (12/12/2026) - Criação (P02g M2b2).
+  Homologação (LOCAL):
+    -- EXEC MIG.MIG_Livro_Processar @Simular = 1;
+*******************************************************************************/
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
+CREATE OR ALTER PROCEDURE [MIG].[MIG_Livro_Processar]
+    @MigradoAte  DATE = NULL,
+    @Simular     BIT  = 0
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET XACT_ABORT ON;
+
+    DECLARE @NomeProc   NVARCHAR(128) = N'[MIG].[MIG_Livro_Processar]';
+    DECLARE @EtapaAtual VARCHAR(100)  = 'Empresas';
+    DECLARE @Caixa      NVARCHAR(60)  = ISNULL(NULLIF(LTRIM(RTRIM(SIS.fn_SIS_Parametro('FIN_LIVRO_CAIXA_CONTABIL'))), N''), N'Caixa contábil');
+
+    BEGIN TRY
+        DROP TABLE IF EXISTS #E;
+        SELECT d.CODIGO_VINCULADA, d.DT_CORTE, d.SALDO_CORTE, e.ID_EMPRESA,
+               (SELECT TOP 1 k.ID_CONTA FROM BANCO.Conta k WHERE k.ID_EMPRESA = e.ID_EMPRESA AND k.DESCRICAO = @Caixa ORDER BY k.ID_CONTA) AS ID_CAIXA
+        INTO #E
+        FROM MIG.DePara_Livro d
+        INNER JOIN CAD.Empresa e ON e.CNPJ = d.CNPJ;
+
+        IF EXISTS (SELECT 1 FROM #E WHERE ID_CAIXA IS NULL)
+            THROW 50001, N'Empresa do livro sem a conta "Caixa contábil" (rode a migração do movimento antes).', 1;
+
+        SET @EtapaAtual = 'Linhas do Access';
+        DROP TABLE IF EXISTS #A;
+        SELECT TRY_CONVERT(INT, t.NumMovimento) AS NUM, TRY_CONVERT(INT, t.EmpVinculada) AS VINC,
+               TRY_CONVERT(DATE, t.DataPagto) AS DATA,
+               CAST(ROUND(ISNULL(TRY_CONVERT(DECIMAL(18,4), t.ValorCredito), 0) - ISNULL(TRY_CONVERT(DECIMAL(18,4), t.ValorDebito), 0), 2) AS DECIMAL(18,2)) AS VALOR,
+               ISNULL(TRY_CONVERT(DECIMAL(18,4), t.ValorCredito), 0) - ISNULL(TRY_CONVERT(DECIMAL(18,4), t.ValorDebito), 0) AS VALOR4,
+               TRY_CONVERT(INT, t.ContaFinanceira) AS CONTA_ACCESS, TRY_CONVERT(INT, t.CodigoParceiro) AS PARCEIRO_ACCESS,
+               TRY_CONVERT(INT, t.CodHistorico) AS HIST_ACCESS,
+               CAST(LEFT(ISNULL(t.NumDoc, N''), 40) AS NVARCHAR(40)) AS DOCUMENTO,
+               CAST(LEFT(ISNULL(t.Complemento, N''), 300) AS NVARCHAR(300)) AS COMPLEMENTO,
+               CAST(CASE WHEN t.SomenteIntegracao = 'True' THEN 'SO_CONTABIL' ELSE 'COMPLETA' END AS VARCHAR(12)) AS INTEGRACAO,
+               t.F
+        INTO #A
+        FROM (SELECT NumMovimento, EmpVinculada, DataPagto, ValorCredito, ValorDebito, ContaFinanceira, CodigoParceiro, CodHistorico, NumDoc, Complemento, SomenteIntegracao, Integracao, 1 AS F
+              FROM MIG.Access_Movimento
+              UNION ALL
+              SELECT NumMovimento, EmpVinculada, DataPagto, ValorCredito, ValorDebito, ContaFinanceira, CodigoParceiro, CodHistorico, NumDoc, Complemento, SomenteIntegracao, Integracao, 2
+              FROM MIG.Access_ArquivoMorto) t
+        WHERE t.Integracao = 'True' AND TRY_CONVERT(DATE, t.DataPagto) IS NOT NULL
+          AND TRY_CONVERT(INT, t.EmpVinculada) IN (SELECT CODIGO_VINCULADA FROM #E);
+
+        IF @MigradoAte IS NULL
+            SELECT @MigradoAte = MAX(a.DATA) FROM #A a WHERE a.F = 1 AND a.DATA <= CAST(SYSDATETIME() AS DATE);
+        IF @MigradoAte IS NULL
+            THROW 50001, N'Não há linhas do livro no Access.', 1;
+
+        BEGIN TRANSACTION;
+
+        SET @EtapaAtual = 'Linhas migradas';
+        DELETE g FROM FIN.Livro_Linha_Migrada g WHERE g.ID_EMPRESA IN (SELECT ID_EMPRESA FROM #E);
+
+        INSERT INTO FIN.Livro_Linha_Migrada (ID_EMPRESA, ID_CONTA, DATA, VALOR, ID_PESSOA, DOCUMENTO, HISTORICO_PADRAO, COMPLEMENTO, INTEGRACAO, NUM_ACCESS)
+        SELECT e.ID_EMPRESA, ISNULL(k.ID_CONTA, e.ID_CAIXA), a.DATA, a.VALOR, p.ID_PESSOA, a.DOCUMENTO,
+               CAST(LEFT(ISNULL(h.Descricao, N''), 80) AS NVARCHAR(80)), a.COMPLEMENTO, a.INTEGRACAO, a.NUM
+        FROM #A a
+        INNER JOIN #E e ON e.CODIGO_VINCULADA = a.VINC
+        LEFT  JOIN BANCO.Conta k ON k.CODIGO_ACCESS = a.CONTA_ACCESS
+        OUTER APPLY (SELECT TOP 1 x.ID_PESSOA FROM CAD.Pessoa x WHERE x.CODIGO_ACCESS = a.PARCEIRO_ACCESS ORDER BY x.ID_PESSOA) p
+        OUTER APPLY (SELECT TOP 1 y.Descricao FROM MIG.Access_Historico y WHERE TRY_CONVERT(INT, y.CodHistorico) = a.HIST_ACCESS) h
+        WHERE a.F = 1 AND a.DATA > e.DT_CORTE AND a.DATA <= @MigradoAte AND a.VALOR <> 0;
+
+        SET @EtapaAtual = 'Saldo de abertura';
+        DELETE b FROM FIN.Livro_Abertura b
+        WHERE b.ORIGEM = 'MIGRACAO' AND b.ID_CONTA IS NULL AND b.ID_EMPRESA IN (SELECT ID_EMPRESA FROM #E);
+
+        INSERT INTO FIN.Livro_Abertura (ID_EMPRESA, ID_CONTA, DT_ABERTURA, VALOR, ORIGEM, OBSERVACAO)
+        SELECT e.ID_EMPRESA, NULL, DATEADD(DAY, 1, e.DT_CORTE),
+               ISNULL(e.SALDO_CORTE, CAST(ROUND(ISNULL((SELECT SUM(a.VALOR4) FROM #A a WHERE a.VINC = e.CODIGO_VINCULADA AND a.DATA <= e.DT_CORTE), 0), 2) AS DECIMAL(18,2))),
+               'MIGRACAO',
+               CAST(N'Saldo do livro em ' + CONVERT(NVARCHAR(10), e.DT_CORTE, 103) + N' (migração do Access'
+                    + CASE WHEN e.SALDO_CORTE IS NULL THEN N', calculado)' ELSE N', saldo oficial)' END AS NVARCHAR(400))
+        FROM #E e
+        WHERE NOT EXISTS (SELECT 1 FROM FIN.Livro_Abertura b WHERE b.ID_EMPRESA = e.ID_EMPRESA AND b.ID_CONTA IS NULL);
+
+        SET @EtapaAtual = 'Parâmetros';
+        UPDATE SIS.Parametro SET VALOR = CONVERT(NVARCHAR(10), @MigradoAte, 23) WHERE CHAVE = 'FIN_LIVRO_MIGRADO_ATE';
+        UPDATE SIS.Parametro SET VALOR = CONVERT(NVARCHAR(10), DATEADD(DAY, 1, @MigradoAte), 23) WHERE CHAVE = 'FIN_LIVRO_AUTO_DESDE';
+
+        SET @EtapaAtual = 'Conferência';
+        SELECT CONVERT(CHAR(10), @MigradoAte, 23) AS MIGRADO_ATE,
+               e.ID_EMPRESA, e.CODIGO_VINCULADA,
+               CAST(ROUND(ISNULL((SELECT SUM(a.VALOR4) FROM #A a WHERE a.VINC = e.CODIGO_VINCULADA AND a.DATA <= e.DT_CORTE), 0), 2) AS DECIMAL(18,2)) AS SALDO_CORTE_ACCESS,
+               b.VALOR AS SALDO_ABERTURA_USADO, b.ORIGEM AS ORIGEM_ABERTURA,
+               (SELECT COUNT(*) FROM FIN.Livro_Linha_Migrada g WHERE g.ID_EMPRESA = e.ID_EMPRESA) AS LINHAS_MIGRADAS,
+               CAST(b.VALOR + ISNULL((SELECT SUM(g.VALOR) FROM FIN.Livro_Linha_Migrada g WHERE g.ID_EMPRESA = e.ID_EMPRESA), 0) AS DECIMAL(18,2)) AS SALDO_LIVRO_FIM,
+               CAST(ROUND(ISNULL((SELECT SUM(a.VALOR4) FROM #A a WHERE a.VINC = e.CODIGO_VINCULADA AND a.DATA <= @MigradoAte), 0), 2) AS DECIMAL(18,2)) AS SALDO_ACCESS_FIM
+        FROM #E e
+        LEFT JOIN FIN.Livro_Abertura b ON b.ID_EMPRESA = e.ID_EMPRESA AND b.ID_CONTA IS NULL
+        ORDER BY e.ID_EMPRESA;
+
+        SELECT e.ID_EMPRESA, FORMAT(a.DATA, 'yyyy-MM') AS MES,
+               CAST(SUM(a.VALOR) AS DECIMAL(18,2)) AS ACCESS_MES,
+               CAST(ISNULL((SELECT SUM(g.VALOR) FROM FIN.Livro_Linha_Migrada g
+                            WHERE g.ID_EMPRESA = e.ID_EMPRESA AND FORMAT(g.DATA, 'yyyy-MM') = FORMAT(a.DATA, 'yyyy-MM')), 0) AS DECIMAL(18,2)) AS LIVRO_MES
+        FROM #A a INNER JOIN #E e ON e.CODIGO_VINCULADA = a.VINC
+        WHERE a.F = 1 AND a.DATA > e.DT_CORTE AND a.DATA <= @MigradoAte
+        GROUP BY e.ID_EMPRESA, FORMAT(a.DATA, 'yyyy-MM')
+        ORDER BY 1, 2;
+
+        IF @Simular = 1 ROLLBACK TRANSACTION; ELSE COMMIT TRANSACTION;
+
+        DROP TABLE IF EXISTS #A;
+        DROP TABLE IF EXISTS #E;
+    END TRY
+    BEGIN CATCH
+        IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;
+        IF ERROR_NUMBER() <> 50001
+            INSERT INTO SIS.Log_Erro (ROTINA, ETAPA, NUMERO_ERRO, MENSAGEM, LINHA, DT_ERRO)
+            VALUES (@NomeProc, @EtapaAtual, ERROR_NUMBER(), ERROR_MESSAGE(), ERROR_LINE(), SYSDATETIME());
+        THROW;
+    END CATCH;
+END;
+GO
+GO
+
+-- -----------------------------------------------------------------------------
 -- Permissao da API (papel rl_sistemacmj_api, criado no MASTER) nas rotinas do
 -- MIG: a tela "Casos da migracao" roda pelo servico. Sai junto com o MIG.
 -- -----------------------------------------------------------------------------
@@ -5133,7 +5340,7 @@ IF DATABASE_PRINCIPAL_ID(N'rl_sistemacmj_api') IS NOT NULL
     GRANT EXECUTE ON SCHEMA::[MIG] TO [rl_sistemacmj_api];
 GO
 
-PRINT N'MIGRACAO v1.6 concluida sem erro.';
+PRINT N'MIGRACAO v1.7 concluida sem erro.';
 GO
 
 SET NOEXEC OFF;

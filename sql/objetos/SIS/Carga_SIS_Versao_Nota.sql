@@ -9,7 +9,7 @@
                 Sincroniza a tabela com o .md (as notas são do sistema, não da
                 CMJ): inclui o que falta, acerta o texto do que mudou e tira o
                 item que saiu do .md. Idempotente.
-                Versões no arquivo: 3.1, 3.0, 2.9, 2.8, 2.7, 2.6, 2.5, 2.4, 2.3, 2.2, 2.1, 2.0, 1.9, 1.8.
+                Versões no arquivo: 3.2, 3.1, 3.0, 2.9, 2.8, 2.7, 2.6, 2.5, 2.4, 2.3, 2.2, 2.1, 2.0, 1.9, 1.8.
   Changelog:
     v1.0 (23/11/2026) - Criação (etapa 04c, P22).
 *******************************************************************************/
@@ -21,8 +21,29 @@ DROP TABLE IF EXISTS #CargaNota;
 SELECT v.VERSAO, SIS.fn_SIS_Versao_Numero(v.VERSAO) AS VERSAO_NUMERO, v.DT_VERSAO, v.ORDEM, v.TIPO, v.PUBLICO, v.TEXTO, v.TEXTO_HTML
 INTO #CargaNota
 FROM (VALUES
-       (CAST('3.1' AS VARCHAR(20)), CAST('2026-12-08' AS DATE), CAST(1 AS SMALLINT), CAST('NOVO' AS VARCHAR(10)), CAST('TODOS' AS VARCHAR(10)),
-         CAST(N'código de cada tela (por exemplo, FIN-0008 = Livro caixa contábil), em cinza ao lado do caminho; clicar copia. Para pedir uma melhoria ou avisar um problema, basta informar o código. Ele aparece também na janela de erro, no rodapé do que for impresso e no título da ajuda.' AS NVARCHAR(2000)), CAST(N'<b>código de cada tela</b> (por exemplo, <b>FIN-0008</b> = Livro caixa contábil), em cinza ao lado do caminho; clicar copia. Para pedir uma melhoria ou avisar um problema, basta informar o código. Ele aparece também na janela de erro, no rodapé do que for impresso e no título da ajuda.' AS NVARCHAR(4000)))
+       (CAST('3.2' AS VARCHAR(20)), CAST('2026-12-12' AS DATE), CAST(1 AS SMALLINT), CAST('NOVO' AS VARCHAR(10)), CAST('TODOS' AS VARCHAR(10)),
+         CAST(N'na ficha da conta a pagar e a receber, o campo Contabilidade: Integra (vai para a contabilidade e para o livro caixa), Só contábil ou Não integra (por exemplo, pagamento sem nota fiscal).' AS NVARCHAR(2000)), CAST(N'na ficha da conta a pagar e a receber, o campo <b>Contabilidade</b>: <b>Integra</b> (vai para a contabilidade e para o livro caixa), <b>Só contábil</b> ou <b>Não integra</b> (por exemplo, pagamento sem nota fiscal).' AS NVARCHAR(4000)))
+      ,('3.2', '2026-12-12', 2, 'NOVO', 'TODOS',
+         N'na aba Parcelas, o vencimento que cai em sábado, domingo ou feriado bancário ganha um aviso ("Cai em sábado. Usar 14/12") e o botão Ajustar todas, pela regra da empresa (próximo dia útil ou dia útil anterior).',
+         N'na aba Parcelas, o vencimento que cai em <b>sábado, domingo ou feriado bancário</b> ganha um aviso ("Cai em sábado. Usar 14/12") e o botão <b>Ajustar todas</b>, pela regra da empresa (próximo dia útil ou dia útil anterior).')
+      ,('3.2', '2026-12-12', 3, 'MELHORIA', 'TODOS',
+         N'o livro caixa contábil começa com o saldo de 31/10/2026 de cada empresa (o mesmo do Access e do contador) e, de novembro até a virada, mostra as mesmas linhas do Access, inclusive a contrapartida dos pagamentos feitos pelo banco. Depois da virada, as linhas vêm do SisCMJ e a contrapartida é gerada sozinha.',
+         N'o <b>livro caixa contábil</b> começa com o <b>saldo de 31/10/2026</b> de cada empresa (o mesmo do Access e do contador) e, de novembro até a virada, mostra as <b>mesmas linhas do Access</b>, inclusive a contrapartida dos pagamentos feitos pelo banco. Depois da virada, as linhas vêm do SisCMJ e a contrapartida é gerada sozinha.')
+      ,('3.2', '2026-12-12', 4, 'MELHORIA', 'TODOS',
+         N'os lançamentos só contábil pagos também entram no livro caixa, como no Access.',
+         N'os lançamentos <b>só contábil</b> pagos também entram no livro caixa, como no Access.')
+      ,('3.2', '2026-12-12', 5, 'CORRECAO', 'TODOS',
+         N'o suprimento de caixa (pagamento sem nota fiscal em cheque) vai para o livro da empresa da conta do cheque e não mostra mais o nome do parceiro.',
+         N'o <b>suprimento de caixa</b> (pagamento sem nota fiscal em cheque) vai para o livro da <b>empresa da conta do cheque</b> e não mostra mais o nome do parceiro.')
+      ,('3.2', '2026-12-12', 6, 'CORRECAO', 'TODOS',
+         N'no reajuste das parcelas de venda, o índice de novembro passa a valer a partir das parcelas de dezembro (antes, de janeiro).',
+         N'no <b>reajuste das parcelas de venda</b>, o índice de novembro passa a valer a partir das parcelas de <b>dezembro</b> (antes, de janeiro).')
+      ,('3.2', '2026-12-12', 7, 'CORRECAO', 'TODOS',
+         N'num banco restaurado de outro computador, anexar arquivos, o histórico, o desfazer e a lixeira falhavam (dono do banco); a restauração de teste agora acerta isso sozinha.',
+         N'num banco restaurado de outro computador, anexar arquivos, o histórico, o desfazer e a lixeira falhavam (dono do banco); a restauração de teste agora acerta isso sozinha.')
+      ,('3.1', '2026-12-08', 1, 'NOVO', 'TODOS',
+         N'código de cada tela (por exemplo, FIN-0008 = Livro caixa contábil), em cinza ao lado do caminho; clicar copia. Para pedir uma melhoria ou avisar um problema, basta informar o código. Ele aparece também na janela de erro, no rodapé do que for impresso e no título da ajuda.',
+         N'<b>código de cada tela</b> (por exemplo, <b>FIN-0008</b> = Livro caixa contábil), em cinza ao lado do caminho; clicar copia. Para pedir uma melhoria ou avisar um problema, basta informar o código. Ele aparece também na janela de erro, no rodapé do que for impresso e no título da ajuda.')
       ,('3.1', '2026-12-08', 2, 'NOVO', 'TODOS',
          N'a busca do topo abre a tela pelo código (FIN-0008 ou só fin8) ou por parte do nome (livro caixa), só entre as telas que o usuário pode abrir. A busca de clientes e documentos continua para depois.',
          N'a <b>busca do topo</b> abre a tela pelo código (<b>FIN-0008</b> ou só <b>fin8</b>) ou por parte do nome (<b>livro caixa</b>), só entre as telas que o usuário pode abrir. A busca de clientes e documentos continua para depois.')

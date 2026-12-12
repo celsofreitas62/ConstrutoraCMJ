@@ -1,8 +1,8 @@
 ﻿/*******************************************************************************
-  Arquivo     : SISTEMACMJ_MASTER_Instalacao.sql   (MASTER v3.1)
+  Arquivo     : SISTEMACMJ_MASTER_Instalacao.sql   (MASTER v3.2)
   Autor       : Celso de Freitas
   Refatorado  : Claude
-  Gerado em   : 08/12/2026 por sql/ferramentas/montar_master.py, juntando os
+  Gerado em   : 12/12/2026 por sql/ferramentas/montar_master.py, juntando os
                 arquivos de sql/objetos aprovados (pacotes 02a a p30d), sem o schema
                 MIG (regra 60). NAO EDITAR ESTE ARQUIVO: corrigir o arquivo do
                 objeto e gerar o MASTER de novo.
@@ -18,7 +18,7 @@
                 rl_sistemacmj_api (roteiro de instalacao; a senha nao fica em
                 arquivo).
   Como rodar  : SSMS > Arquivo > Abrir > este arquivo > conferir o banco > F5.
-  Objetos     : 412 arquivos.
+  Objetos     : 414 arquivos.
 *******************************************************************************/
 -- =============================================================================
 -- 1. CONFERENCIA DO BANCO
@@ -29,7 +29,7 @@ BEGIN
     SET NOEXEC ON;
 END;
 GO
-PRINT N'MASTER v3.1: inicio da instalacao em ' + DB_NAME() + N' (' + CONVERT(NVARCHAR(30), SYSDATETIME(), 120) + N').';
+PRINT N'MASTER v3.2: inicio da instalacao em ' + DB_NAME() + N' (' + CONVERT(NVARCHAR(30), SYSDATETIME(), 120) + N').';
 GO
 
 -- =============================================================================
@@ -5310,6 +5310,61 @@ END;
 GO
 GO
 
+-- -----------------------------------------------------------------------------
+-- Arquivo: sql/objetos/FIN/FIN.Livro_Linha_Migrada.sql
+-- -----------------------------------------------------------------------------
+/*******************************************************************************
+  Objeto      : [FIN].[Livro_Linha_Migrada]
+  Autor       : Celso de Freitas
+  Refatorado  : Claude
+  Criação     : 12/12/2026
+  Descrição   : Linhas do livro caixa contábil trazidas do Access para o período
+                entre o saldo de abertura da migração e o último dia do Access
+                migrado (P02g M2b, aprovado pelo Celso em 12/12/2026). No modo
+                INTEGRADOS, até FIN_LIVRO_MIGRADO_ATE o livro mostra estas
+                linhas (iguais ao "Extrato Movimento Contábil" do Access: todas
+                as linhas integradas e pagas da empresa, inclusive as
+                contrapartidas dos pagamentos em lote) no lugar das baixas e
+                transferências do SisCMJ; depois dessa data valem as linhas do
+                SisCMJ e as automáticas. Preenchida só pela migração
+                (MIG.MIG_Livro_Processar); refeita a cada rodada.
+                HISTORICO_PADRAO: descrição do histórico do Access;
+                COMPLEMENTO: complemento do Access.
+  Changelog:
+    v1.0 (12/12/2026) - Criação (P02g M2b1).
+*******************************************************************************/
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
+IF OBJECT_ID(N'[FIN].[Livro_Linha_Migrada]', N'U') IS NULL
+BEGIN
+    CREATE TABLE [FIN].[Livro_Linha_Migrada]
+    (
+        ID_LINHA           BIGINT         IDENTITY(1,1) NOT NULL,
+        ID_EMPRESA         INT            NOT NULL,
+        ID_CONTA           INT            NOT NULL,
+        DATA               DATE           NOT NULL,
+        VALOR              DECIMAL(18,2)  NOT NULL,
+        ID_PESSOA          INT            NULL,
+        ID_PLANO_CONTA     INT            NULL,
+        ID_CENTRO_CUSTO    INT            NULL,
+        DOCUMENTO          NVARCHAR(40)   NOT NULL CONSTRAINT DF_Livro_Linha_Migrada_DOCUMENTO DEFAULT (N''),
+        HISTORICO_PADRAO   NVARCHAR(80)   NOT NULL CONSTRAINT DF_Livro_Linha_Migrada_HP        DEFAULT (N''),
+        COMPLEMENTO        NVARCHAR(300)  NOT NULL CONSTRAINT DF_Livro_Linha_Migrada_COMPL     DEFAULT (N''),
+        INTEGRACAO         VARCHAR(12)    NOT NULL CONSTRAINT DF_Livro_Linha_Migrada_INTEG     DEFAULT ('COMPLETA'),
+        NUM_ACCESS         INT            NULL,
+        DT_CRIACAO         DATETIME2(0)   NOT NULL CONSTRAINT DF_Livro_Linha_Migrada_DT_CRIACAO DEFAULT (SYSDATETIME()),
+        CONSTRAINT PK_Livro_Linha_Migrada         PRIMARY KEY CLUSTERED (ID_LINHA),
+        CONSTRAINT FK_Livro_Linha_Migrada_Empresa FOREIGN KEY (ID_EMPRESA) REFERENCES [CAD].[Empresa] (ID_EMPRESA),
+        CONSTRAINT FK_Livro_Linha_Migrada_Conta   FOREIGN KEY (ID_CONTA)   REFERENCES [BANCO].[Conta] (ID_CONTA),
+        CONSTRAINT CK_Livro_Linha_Migrada_INTEG   CHECK (INTEGRACAO IN ('COMPLETA', 'SO_CONTABIL'))
+    );
+    CREATE INDEX IX_Livro_Linha_Migrada_EMPRESA_DATA ON [FIN].[Livro_Linha_Migrada] (ID_EMPRESA, DATA);
+END;
+GO
+GO
+
 -- =============================================================================
 -- 5. FUNCTIONS
 -- =============================================================================
@@ -8826,6 +8881,13 @@ GO
     v1.1 (08/12/2026) - P02f3c: linhas automáticas CONTRAPARTIDA e SUPRIMENTO
                         (parâmetros lidos aqui; a assinatura da função não muda);
                         P02f3e: só empresas com CAD.Empresa.LIVRO_CONTABIL = 1.
+    v1.3 (12/12/2026) - P02g M2b1: no modo INTEGRADOS, até FIN_LIVRO_MIGRADO_ATE
+                        o livro usa as linhas trazidas do Access
+                        (FIN.Livro_Linha_Migrada, ORIGEM MIGRACAO) no lugar das
+                        linhas do SisCMJ (aprovado pelo Celso em 12/12/2026).
+    v1.2 (12/12/2026) - P02g (teste da Renata): a linha de SUPRIMENTO entra no
+                        livro da empresa da CONTA do cheque (não da empresa do
+                        lançamento) e sem o parceiro.
 
   Homologação (LOCAL):
     -- SELECT TOP 50 * FROM FIN.fn_FIN_Livro_Linhas(29, '2026-10-31', 'INTEGRADOS', N'Caixa contábil', 1, 1) ORDER BY DATA DESC;
@@ -8853,7 +8915,8 @@ RETURN
                CAST(CASE WHEN UPPER(ISNULL(SIS.fn_SIS_Parametro('FIN_LIVRO_SUPRIMENTO'), N'S')) = N'S' THEN 1 ELSE 0 END AS BIT) AS SUPRIMENTO,
                CAST(N',' + REPLACE(UPPER(ISNULL(SIS.fn_SIS_Parametro('FIN_LIVRO_SUPRIMENTO_FORMAS'), N'CHEQUE,CARTAO')), N' ', N'') + N',' AS NVARCHAR(200)) AS FORMAS,
                CAST(ISNULL(NULLIF(SIS.fn_SIS_Parametro('FIN_LIVRO_CONTRAPARTIDA_TEXTO'), N''), N'Pagamento pelo banco') AS NVARCHAR(100)) AS TEXTO_CONTRAPARTIDA,
-               CAST(ISNULL(NULLIF(SIS.fn_SIS_Parametro('FIN_LIVRO_SUPRIMENTO_TEXTO'), N''), N'Suprimento de caixa') AS NVARCHAR(100)) AS TEXTO_SUPRIMENTO
+               CAST(ISNULL(NULLIF(SIS.fn_SIS_Parametro('FIN_LIVRO_SUPRIMENTO_TEXTO'), N''), N'Suprimento de caixa') AS NVARCHAR(100)) AS TEXTO_SUPRIMENTO,
+               TRY_CONVERT(DATE, NULLIF(LTRIM(RTRIM(SIS.fn_SIS_Parametro('FIN_LIVRO_MIGRADO_ATE'))), N''), 23) AS MIGRADO_ATE
     ),
     Base AS
     (
@@ -8894,12 +8957,15 @@ RETURN
         UNION ALL
 
         -- Linhas automáticas (P02f3c): contrapartida e suprimento de caixa
-        SELECT l.ID_EMPRESA, b.ID_CONTA, b.DT_PAGAMENTO,
+        -- v1.2 (P02g): suprimento vai para a empresa da conta do cheque, sem parceiro
+        SELECT CASE WHEN l.INTEGRACAO = 'NENHUMA' THEN ISNULL(k.ID_EMPRESA, l.ID_EMPRESA) ELSE l.ID_EMPRESA END,
+               b.ID_CONTA, b.DT_PAGAMENTO,
                CAST(CASE WHEN l.INTEGRACAO = 'NENHUMA' THEN 'SUPRIMENTO' ELSE 'CONTRAPARTIDA' END AS VARCHAR(15)),
                b.ID_BAIXA, l.ID_LANCAMENTO, b.ID_PARCELA,
                CAST(NULL AS BIGINT), b.ID_MOVIMENTO,
                CAST(l.TIPO AS CHAR(1)),
-               l.ID_PESSOA, l.ID_PLANO_CONTA, l.ID_CENTRO_CUSTO,
+               CASE WHEN l.INTEGRACAO = 'NENHUMA' THEN CAST(NULL AS INT) ELSE l.ID_PESSOA END,
+               l.ID_PLANO_CONTA, l.ID_CENTRO_CUSTO,
                CAST(ISNULL(NULLIF(m.DOCUMENTO, N''), ISNULL(l.DOCUMENTO, N'')) AS NVARCHAR(40)),
                CAST(CASE WHEN l.INTEGRACAO = 'NENHUMA'
                          THEN r.TEXTO_SUPRIMENTO + N' – ' + k.DESCRICAO
@@ -8927,13 +8993,41 @@ RETURN
           AND b.DT_PAGAMENTO <= @DtAte
           AND l.TIPO = 'P'
           AND k.TIPO IN ('CORRENTE', 'POUPANCA', 'APLICACAO')
-          AND (@IdEmpresa IS NULL OR l.ID_EMPRESA = @IdEmpresa)
+          AND (@IdEmpresa IS NULL
+               OR (l.INTEGRACAO <> 'NENHUMA' AND l.ID_EMPRESA = @IdEmpresa)
+               OR (l.INTEGRACAO = 'NENHUMA' AND ISNULL(k.ID_EMPRESA, l.ID_EMPRESA) = @IdEmpresa))
           AND (   (r.CONTRAPARTIDA = 1
                    AND (l.INTEGRACAO = 'COMPLETA' OR (l.INTEGRACAO = 'SO_CONTABIL' AND ISNULL(@IncluiSoContabil, 1) = 1))
                    AND (ISNULL(@SoCentroContabil, 1) = 0 OR ISNULL(cc.CONTABIL, 1) = 1))
                OR (r.SUPRIMENTO = 1
                    AND l.INTEGRACAO = 'NENHUMA'
                    AND CHARINDEX(N',' + b.FORMA + N',', r.FORMAS) > 0))
+
+        UNION ALL
+
+        -- v1.3 (P02g M2b1): linhas do livro trazidas do Access até FIN_LIVRO_MIGRADO_ATE
+        SELECT g.ID_EMPRESA, g.ID_CONTA, g.DATA,
+               CAST('MIGRACAO' AS VARCHAR(15)),
+               CAST(NULL AS BIGINT), CAST(NULL AS BIGINT), CAST(NULL AS BIGINT), CAST(NULL AS BIGINT), CAST(NULL AS BIGINT),
+               CAST(CASE WHEN g.VALOR < 0 THEN 'P' ELSE 'R' END AS CHAR(1)),
+               g.ID_PESSOA, g.ID_PLANO_CONTA, g.ID_CENTRO_CUSTO,
+               CAST(g.DOCUMENTO AS NVARCHAR(40)),
+               CAST(g.HISTORICO_PADRAO + N' – ' + g.COMPLEMENTO AS NVARCHAR(400)),
+               g.VALOR,
+               CAST(0 AS BIT),
+               CAST(g.INTEGRACAO AS VARCHAR(12)),
+               CAST(NULL AS INT),
+               CAST(NULL AS BIGINT),
+               CAST(1 AS TINYINT),
+               g.ID_LINHA
+        FROM FIN.Livro_Linha_Migrada g WITH (NOLOCK)
+        CROSS JOIN Regras r
+        WHERE @Modo <> 'REAL'
+          AND r.MIGRADO_ATE IS NOT NULL
+          AND g.DATA <= r.MIGRADO_ATE
+          AND g.DATA <= @DtAte
+          AND (@IdEmpresa IS NULL OR g.ID_EMPRESA = @IdEmpresa)
+          AND (g.INTEGRACAO = 'COMPLETA' OR ISNULL(@IncluiSoContabil, 1) = 1)
 
         UNION ALL
 
@@ -8970,13 +9064,15 @@ RETURN
                      ELSE CASE WHEN ab.DT_ABERTURA IS NULL OR x.DATA >= ab.DT_ABERTURA THEN 1 ELSE 0 END
                 END AS BIT) AS CONTA_SALDO
     FROM Base x
-
+    CROSS JOIN Regras rg
     INNER JOIN CAD.Empresa le WITH (NOLOCK) ON le.ID_EMPRESA = x.ID_EMPRESA AND le.LIVRO_CONTABIL = 1
     INNER JOIN BANCO.Conta k WITH (NOLOCK) ON k.ID_CONTA = x.ID_CONTA
     OUTER APPLY (SELECT TOP 1 a.DT_ABERTURA
                  FROM FIN.Livro_Abertura a WITH (NOLOCK)
                  WHERE a.ID_EMPRESA = x.ID_EMPRESA AND (a.ID_CONTA = x.ID_CONTA OR a.ID_CONTA IS NULL)
-                 ORDER BY CASE WHEN a.ID_CONTA IS NULL THEN 1 ELSE 0 END) ab;
+                 ORDER BY CASE WHEN a.ID_CONTA IS NULL THEN 1 ELSE 0 END) ab
+    -- v1.3: no período migrado (até FIN_LIVRO_MIGRADO_ATE) valem só as linhas do Access
+    WHERE NOT (@Modo <> 'REAL' AND rg.MIGRADO_ATE IS NOT NULL AND x.ORIGEM <> 'MIGRACAO' AND x.DATA <= rg.MIGRADO_ATE);
 GO
 GO
 
@@ -34542,6 +34638,8 @@ GO
     v1.1 (07/12/2026) - P02f3b: coluna HISTORICO_PADRAO (histórico padrão do
                         lançamento, o "Histórico" do Access; o HISTORICO é o complemento);
                         nas linhas automáticas (P02f3c), o texto da contrapartida/suprimento.
+    v1.2 (12/12/2026) - P02g M2b1: linhas MIGRACAO (do Access): HISTORICO_PADRAO
+                        e complemento separados do texto da linha.
 
   Homologação (LOCAL):
     -- EXEC FIN.FIN_Livro_Caixa_Listar @IdUsuario = 2, @IdEmpresa = 29, @DtDe = '2026-10-01', @DtAte = '2026-10-31';
@@ -34671,8 +34769,10 @@ BEGIN
                CAST(ISNULL(CONVERT(NVARCHAR(12), pc.CODIGO) + N' ' + pc.DESCRICAO, N'') AS NVARCHAR(200)) AS PLANO,
                CAST(ISNULL(pc.CONTA_CONTABIL_REF, '') AS VARCHAR(30)) AS CONTA_CONTABIL_REF,
                CAST(ISNULL(cc.DESCRICAO, N'') AS NVARCHAR(200)) AS CENTRO,
-               CAST(CASE WHEN p.ORIGEM = 'TRANSFERENCIA' AND p.HISTORICO = N'' THEN N'Transferência' ELSE p.HISTORICO END AS NVARCHAR(400)) AS HISTORICO,
-               CAST(CASE WHEN p.ORIGEM IN ('CONTRAPARTIDA', 'SUPRIMENTO') THEN LEFT(p.HISTORICO, CHARINDEX(N' – ', p.HISTORICO + N' – ') - 1)
+               CAST(CASE WHEN p.ORIGEM = 'TRANSFERENCIA' AND p.HISTORICO = N'' THEN N'Transferência'
+                         WHEN p.ORIGEM = 'MIGRACAO' THEN SUBSTRING(p.HISTORICO, CHARINDEX(N' – ', p.HISTORICO + N' – ') + 3, 400)
+                         ELSE p.HISTORICO END AS NVARCHAR(400)) AS HISTORICO,
+               CAST(CASE WHEN p.ORIGEM IN ('CONTRAPARTIDA', 'SUPRIMENTO', 'MIGRACAO') THEN LEFT(p.HISTORICO, CHARINDEX(N' – ', p.HISTORICO + N' – ') - 1)
                          ELSE ISNULL(hp.DESCRICAO, N'') END AS NVARCHAR(80)) AS HISTORICO_PADRAO,
                CAST(ISNULL(ko.DESCRICAO, N'') AS NVARCHAR(60)) AS OUTRA_CONTA,
                CAST(CASE WHEN p.ORIGEM <> 'ABERTURA' AND p.VALOR > 0 THEN p.VALOR ELSE 0 END AS DECIMAL(18,2)) AS ENTRADA,
@@ -35817,6 +35917,89 @@ BEGIN
             INSERT INTO SIS.Log_Erro (ROTINA, ETAPA, NUMERO_ERRO, MENSAGEM, LINHA, DT_ERRO)
             VALUES (@NomeProc, @EtapaAtual, ERROR_NUMBER(), ERROR_MESSAGE(), ERROR_LINE(), SYSDATETIME());
         SELECT CAST(0 AS BIT) AS SUCESSO, N'Não foi possível gravar a configuração do índice. O erro foi registrado para análise.' AS MENSAGEM;
+    END CATCH;
+END;
+GO
+GO
+
+-- -----------------------------------------------------------------------------
+-- Arquivo: sql/objetos/FIN/FIN.FIN_Vencimento_Conferir.sql
+-- -----------------------------------------------------------------------------
+/*******************************************************************************
+  Objeto      : [FIN].[FIN_Vencimento_Conferir]
+  Autor       : Celso de Freitas
+  Refatorado  : Claude
+  Criação     : 12/12/2026
+  Descrição   : Confere os vencimentos digitados na ficha do lançamento (P02g,
+                teste da Renata, item 2.2): para cada data diz se é dia útil
+                bancário, o motivo quando não é (sábado, domingo ou o nome do
+                feriado) e a data sugerida pela regra do parâmetro
+                FIN_VENC_NAO_UTIL_PAGAR (@Tipo P) ou FIN_VENC_NAO_UTIL_RECEBER
+                (@Tipo R): PROXIMO, ANTERIOR ou MANTER (MANTER = não avisa).
+                Só leitura. @Datas = datas aaaa-mm-dd separadas por vírgula
+                (até 360). Permissão: VER em FIN_PAGAR / FIN_RECEBER.
+                Padrão "Listar": THROW 50001.
+  Changelog:
+    v1.0 (12/12/2026) - Criação (P02g M3a).
+  Homologação (LOCAL):
+    -- EXEC FIN.FIN_Vencimento_Conferir @IdUsuario = 2, @Tipo = 'P', @Datas = '2026-12-25,2026-12-26,2026-12-28';
+*******************************************************************************/
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
+CREATE OR ALTER PROCEDURE [FIN].[FIN_Vencimento_Conferir]
+    @IdUsuario  INT,
+    @Tipo       CHAR(1),
+    @Datas      VARCHAR(4000)
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    DECLARE @NomeProc   NVARCHAR(128) = N'[FIN].[FIN_Vencimento_Conferir]';
+    DECLARE @EtapaAtual VARCHAR(100)  = 'Permissão';
+    DECLARE @Regra      VARCHAR(8);
+
+    BEGIN TRY
+        SET @Tipo = UPPER(ISNULL(@Tipo, ''));
+        IF @Tipo NOT IN ('P', 'R')
+            THROW 50001, N'Tipo de lançamento inválido.', 1;
+        IF SIS.fn_SIS_Tem_Permissao(@IdUsuario, CASE WHEN @Tipo = 'P' THEN 'FIN_PAGAR' ELSE 'FIN_RECEBER' END, 'VER') = 0
+            THROW 50001, N'Você não tem permissão para ver estes lançamentos.', 1;
+
+        SET @Regra = UPPER(LTRIM(RTRIM(CAST(ISNULL(SIS.fn_SIS_Parametro(
+                         CASE WHEN @Tipo = 'P' THEN 'FIN_VENC_NAO_UTIL_PAGAR' ELSE 'FIN_VENC_NAO_UTIL_RECEBER' END), N'') AS VARCHAR(8)))));
+        IF @Regra NOT IN ('PROXIMO', 'ANTERIOR', 'MANTER') SET @Regra = 'PROXIMO';
+
+        SET @EtapaAtual = 'Consulta';
+        WITH D AS
+        (
+            SELECT DISTINCT TOP (360) TRY_CONVERT(DATE, LTRIM(RTRIM(s.value)), 23) AS DT
+            FROM STRING_SPLIT(ISNULL(@Datas, ''), ',') s
+            WHERE TRY_CONVERT(DATE, LTRIM(RTRIM(s.value)), 23) IS NOT NULL
+        )
+        SELECT CONVERT(CHAR(10), d.DT, 23)                                          AS DATA,
+               SIS.fn_SIS_Dia_Util(d.DT, 'BANCO')                                   AS UTIL,
+               CAST(@Regra AS VARCHAR(8))                                           AS REGRA,
+               CONVERT(CHAR(10), SIS.fn_SIS_Dia_Util_Ajustar(d.DT, 'BANCO', CASE WHEN @Regra = 'MANTER' THEN 'PROXIMO' ELSE @Regra END), 23) AS SUGERIDA,
+               CAST(CASE WHEN SIS.fn_SIS_Dia_Util(d.DT, 'BANCO') = 1 THEN N''
+                         WHEN f.DESCRICAO IS NOT NULL THEN f.DESCRICAO
+                         WHEN DATEDIFF(DAY, '19000107', d.DT) % 7 = 0 THEN N'domingo'
+                         WHEN DATEDIFF(DAY, '19000107', d.DT) % 7 = 6 THEN N'sábado'
+                         ELSE N'dia sem expediente bancário' END AS NVARCHAR(120)) AS MOTIVO
+        FROM D d
+        OUTER APPLY (SELECT TOP 1 x.DESCRICAO
+                     FROM SIS.fn_SIS_Feriado_Datas(YEAR(d.DT), YEAR(d.DT)) x
+                     WHERE x.DT = d.DT AND x.BANCO_FECHA = 1
+                     ORDER BY x.DESCRICAO) f
+        ORDER BY d.DT;
+    END TRY
+    BEGIN CATCH
+        IF ERROR_NUMBER() = 50001 THROW;
+        IF XACT_STATE() <> -1
+            INSERT INTO SIS.Log_Erro (ROTINA, ETAPA, NUMERO_ERRO, MENSAGEM, LINHA, DT_ERRO)
+            VALUES (@NomeProc, @EtapaAtual, ERROR_NUMBER(), ERROR_MESSAGE(), ERROR_LINE(), SYSDATETIME());
+        THROW 50001, N'Não foi possível conferir os vencimentos. O erro foi registrado para análise.', 1;
     END CATCH;
 END;
 GO
@@ -38065,7 +38248,7 @@ GO
                 Sincroniza a tabela com o .md (as notas são do sistema, não da
                 CMJ): inclui o que falta, acerta o texto do que mudou e tira o
                 item que saiu do .md. Idempotente.
-                Versões no arquivo: 3.1, 3.0, 2.9, 2.8, 2.7, 2.6, 2.5, 2.4, 2.3, 2.2, 2.1, 2.0, 1.9, 1.8.
+                Versões no arquivo: 3.2, 3.1, 3.0, 2.9, 2.8, 2.7, 2.6, 2.5, 2.4, 2.3, 2.2, 2.1, 2.0, 1.9, 1.8.
   Changelog:
     v1.0 (23/11/2026) - Criação (etapa 04c, P22).
 *******************************************************************************/
@@ -38077,8 +38260,29 @@ DROP TABLE IF EXISTS #CargaNota;
 SELECT v.VERSAO, SIS.fn_SIS_Versao_Numero(v.VERSAO) AS VERSAO_NUMERO, v.DT_VERSAO, v.ORDEM, v.TIPO, v.PUBLICO, v.TEXTO, v.TEXTO_HTML
 INTO #CargaNota
 FROM (VALUES
-       (CAST('3.1' AS VARCHAR(20)), CAST('2026-12-08' AS DATE), CAST(1 AS SMALLINT), CAST('NOVO' AS VARCHAR(10)), CAST('TODOS' AS VARCHAR(10)),
-         CAST(N'código de cada tela (por exemplo, FIN-0008 = Livro caixa contábil), em cinza ao lado do caminho; clicar copia. Para pedir uma melhoria ou avisar um problema, basta informar o código. Ele aparece também na janela de erro, no rodapé do que for impresso e no título da ajuda.' AS NVARCHAR(2000)), CAST(N'<b>código de cada tela</b> (por exemplo, <b>FIN-0008</b> = Livro caixa contábil), em cinza ao lado do caminho; clicar copia. Para pedir uma melhoria ou avisar um problema, basta informar o código. Ele aparece também na janela de erro, no rodapé do que for impresso e no título da ajuda.' AS NVARCHAR(4000)))
+       (CAST('3.2' AS VARCHAR(20)), CAST('2026-12-12' AS DATE), CAST(1 AS SMALLINT), CAST('NOVO' AS VARCHAR(10)), CAST('TODOS' AS VARCHAR(10)),
+         CAST(N'na ficha da conta a pagar e a receber, o campo Contabilidade: Integra (vai para a contabilidade e para o livro caixa), Só contábil ou Não integra (por exemplo, pagamento sem nota fiscal).' AS NVARCHAR(2000)), CAST(N'na ficha da conta a pagar e a receber, o campo <b>Contabilidade</b>: <b>Integra</b> (vai para a contabilidade e para o livro caixa), <b>Só contábil</b> ou <b>Não integra</b> (por exemplo, pagamento sem nota fiscal).' AS NVARCHAR(4000)))
+      ,('3.2', '2026-12-12', 2, 'NOVO', 'TODOS',
+         N'na aba Parcelas, o vencimento que cai em sábado, domingo ou feriado bancário ganha um aviso ("Cai em sábado. Usar 14/12") e o botão Ajustar todas, pela regra da empresa (próximo dia útil ou dia útil anterior).',
+         N'na aba Parcelas, o vencimento que cai em <b>sábado, domingo ou feriado bancário</b> ganha um aviso ("Cai em sábado. Usar 14/12") e o botão <b>Ajustar todas</b>, pela regra da empresa (próximo dia útil ou dia útil anterior).')
+      ,('3.2', '2026-12-12', 3, 'MELHORIA', 'TODOS',
+         N'o livro caixa contábil começa com o saldo de 31/10/2026 de cada empresa (o mesmo do Access e do contador) e, de novembro até a virada, mostra as mesmas linhas do Access, inclusive a contrapartida dos pagamentos feitos pelo banco. Depois da virada, as linhas vêm do SisCMJ e a contrapartida é gerada sozinha.',
+         N'o <b>livro caixa contábil</b> começa com o <b>saldo de 31/10/2026</b> de cada empresa (o mesmo do Access e do contador) e, de novembro até a virada, mostra as <b>mesmas linhas do Access</b>, inclusive a contrapartida dos pagamentos feitos pelo banco. Depois da virada, as linhas vêm do SisCMJ e a contrapartida é gerada sozinha.')
+      ,('3.2', '2026-12-12', 4, 'MELHORIA', 'TODOS',
+         N'os lançamentos só contábil pagos também entram no livro caixa, como no Access.',
+         N'os lançamentos <b>só contábil</b> pagos também entram no livro caixa, como no Access.')
+      ,('3.2', '2026-12-12', 5, 'CORRECAO', 'TODOS',
+         N'o suprimento de caixa (pagamento sem nota fiscal em cheque) vai para o livro da empresa da conta do cheque e não mostra mais o nome do parceiro.',
+         N'o <b>suprimento de caixa</b> (pagamento sem nota fiscal em cheque) vai para o livro da <b>empresa da conta do cheque</b> e não mostra mais o nome do parceiro.')
+      ,('3.2', '2026-12-12', 6, 'CORRECAO', 'TODOS',
+         N'no reajuste das parcelas de venda, o índice de novembro passa a valer a partir das parcelas de dezembro (antes, de janeiro).',
+         N'no <b>reajuste das parcelas de venda</b>, o índice de novembro passa a valer a partir das parcelas de <b>dezembro</b> (antes, de janeiro).')
+      ,('3.2', '2026-12-12', 7, 'CORRECAO', 'TODOS',
+         N'num banco restaurado de outro computador, anexar arquivos, o histórico, o desfazer e a lixeira falhavam (dono do banco); a restauração de teste agora acerta isso sozinha.',
+         N'num banco restaurado de outro computador, anexar arquivos, o histórico, o desfazer e a lixeira falhavam (dono do banco); a restauração de teste agora acerta isso sozinha.')
+      ,('3.1', '2026-12-08', 1, 'NOVO', 'TODOS',
+         N'código de cada tela (por exemplo, FIN-0008 = Livro caixa contábil), em cinza ao lado do caminho; clicar copia. Para pedir uma melhoria ou avisar um problema, basta informar o código. Ele aparece também na janela de erro, no rodapé do que for impresso e no título da ajuda.',
+         N'<b>código de cada tela</b> (por exemplo, <b>FIN-0008</b> = Livro caixa contábil), em cinza ao lado do caminho; clicar copia. Para pedir uma melhoria ou avisar um problema, basta informar o código. Ele aparece também na janela de erro, no rodapé do que for impresso e no título da ajuda.')
       ,('3.1', '2026-12-08', 2, 'NOVO', 'TODOS',
          N'a busca do topo abre a tela pelo código (FIN-0008 ou só fin8) ou por parte do nome (livro caixa), só entre as telas que o usuário pode abrir. A busca de clientes e documentos continua para depois.',
          N'a <b>busca do topo</b> abre a tela pelo código (<b>FIN-0008</b> ou só <b>fin8</b>) ou por parte do nome (<b>livro caixa</b>), só entre as telas que o usuário pode abrir. A busca de clientes e documentos continua para depois.')
@@ -38558,6 +38762,12 @@ GO
     v2.3 (06/12/2026) - P33b3: FIN_LIVRO_PLANILHA_ARQUIVO (UNICO = um arquivo com
                         o resumo e uma aba por empresa; POR_EMPRESA = um arquivo
                         por empresa).
+    v2.9 (12/12/2026) - P02g M2b1: FIN_LIVRO_INCLUI_SO_CONTABIL = S (como o
+                        Access; troca o N antigo) e FIN_LIVRO_MIGRADO_ATE
+                        (período do livro trazido do Access).
+    v2.8 (12/12/2026) - P02g: FIN_REAJUSTE_MESES_APOS_INDICE = 1 (índice de
+                        novembro vale a partir das parcelas de dezembro; decisão
+                        do Celso, teste da Renata); troca o valor antigo 2.
     v2.7 (08/12/2026) - P02f5: FIN_LIVRO_ENTREGA_DIA_LIMITE (7).
     v2.6 (08/12/2026) - P02f3c (respostas da Renata, P33b e P35): FIN_LIVRO_AUTO_DESDE,
                         FIN_LIVRO_CONTRAPARTIDA(_TEXTO), FIN_LIVRO_SUPRIMENTO(_FORMAS,
@@ -38683,8 +38893,8 @@ FROM (VALUES
          N'Ocorrências mensais: quantos meses à frente a geração automática lança (1 = só o mês seguinte; máximo 12). Os meses mais distantes aparecem na agenda como previsão.', 1, N''),
         ('FIN_OCORRENCIA_AUTO_GRUPO', N'SISTEMA_AVISO', 'TEXTO',
          N'Ocorrências mensais: grupo de e-mail que recebe o resumo da geração automática e o alerta das ocorrências recusadas (Sistema › E-mails › Grupos de e-mail).', 1, N''),
-        ('FIN_REAJUSTE_MESES_APOS_INDICE', N'2', 'INTEIRO',
-         N'Reajuste das parcelas de venda: o índice de um mês reajusta as parcelas que vencem a partir de quantos meses depois (2 = o INCC-M de novembro, aplicado em dezembro, vale para os vencimentos a partir de janeiro).', 1, N''),
+        ('FIN_REAJUSTE_MESES_APOS_INDICE', N'1', 'INTEIRO',
+         N'Reajuste das parcelas de venda: o índice de um mês reajusta as parcelas que vencem a partir de quantos meses depois (1 = o INCC-M de novembro vale para os vencimentos a partir de dezembro; 2 = a partir de janeiro).', 1, N''),
         ('FIN_REAJUSTE_VENCIDAS', N'S', 'SN',
          N'Reajuste das parcelas de venda: S = reajusta também as parcelas vencidas e não pagas (como o Access fazia); N = vencida fica com o valor do mês do vencimento (contrato, cláusula 7ª).', 1, N''),
         ('FIN_REAJUSTE_CASAS_FATOR', N'8', 'INTEIRO',
@@ -38697,8 +38907,10 @@ FROM (VALUES
          N'Livro caixa contábil (modo INTEGRADOS): nome das contas que fazem o papel do caixa contábil (os antigos créditos e débitos soltos do Access); as transferências entram só do lado dessas contas.', 1, N''),
         ('FIN_LIVRO_SO_CENTRO_CONTABIL', N'S', 'SN',
          N'Livro caixa contábil (modo INTEGRADOS): S = só lançamentos de centros de custo marcados como contábeis (como as obras "Contábil" do Access); N = todos os centros.', 1, N''),
-        ('FIN_LIVRO_INCLUI_SO_CONTABIL', N'N', 'SN',
-         N'Livro caixa contábil (modo INTEGRADOS): N = só os de integração completa (os "só contábil" servem à relação das notas fiscais pelo valor integral; o livro mostra as parcelas quando pagas); S = os "só contábil" também entram.', 1, N''),
+        ('FIN_LIVRO_INCLUI_SO_CONTABIL', N'S', 'SN',
+         N'Livro caixa contábil (modo INTEGRADOS): S = os lançamentos "só contábil" pagos também entram (como no Access); N = só os de integração completa.', 1, N''),
+        ('FIN_LIVRO_MIGRADO_ATE', N'', 'TEXTO',
+         N'Livro caixa contábil (modo INTEGRADOS): até esta data (AAAA-MM-DD) o livro mostra as linhas trazidas do Access na migração, iguais ao Access; depois dela, as do SisCMJ. Preenchido pela migração. Vazio = não há período migrado.', 2, N''),
         ('FIN_LIVRO_MAX_DIAS', N'400', 'INTEIRO',
          N'Livro caixa contábil: período máximo de uma consulta, em dias.', 1, N''),
         ('FIN_LIVRO_ENTREGA_GRUPO', N'CONTABILIDADE', 'TEXTO',
@@ -38738,6 +38950,12 @@ UPDATE p
 FROM SIS.Parametro p
 INNER JOIN #CargaParametro c ON c.CHAVE = p.CHAVE
 WHERE p.NIVEL_MINIMO <> c.NIVEL OR p.OPCOES <> c.OPCOES OR p.DESCRICAO <> c.DESCRICAO OR p.VALOR_PADRAO <> c.VALOR;
+
+-- v2.8 (P02g, decisão do Celso 12/12/2026): o índice de novembro reajusta a partir de dezembro.
+-- Troca só o valor antigo de fábrica (2); se a CMJ já escolheu outro, fica.
+UPDATE SIS.Parametro SET VALOR = N'1' WHERE CHAVE = 'FIN_REAJUSTE_MESES_APOS_INDICE' AND VALOR = N'2';
+-- v2.9 (P02g M2b, aprovado pelo Celso 12/12/2026): o livro do Access inclui os "só contábil" pagos.
+UPDATE SIS.Parametro SET VALOR = N'S' WHERE CHAVE = 'FIN_LIVRO_INCLUI_SO_CONTABIL' AND VALOR = N'N';
 
 -- Parâmetros de uso de outras etapas que os dois administradores também alteram
 UPDATE p
@@ -39511,19 +39729,21 @@ GO
                       2.8 (28/11/2026) instalação de teste na CMJ: ambiente de teste (faixa, e-mails desviados com dicas de configuração) e referência da venda do Access nos lançamentos migrados (P28; etapas P28b a P28d).
                       2.9 (02/12/2026) conciliação pelo OFX: importar o extrato, conciliação automática com sugestões, confirmar/desfazer/ignorar, lançar pela linha e regras de classificação aprendidas (etapas 04i a 04i5).
                       3.0 (05/12/2026) tela Sistema › Módulos e telas: ligar e desligar com motivo e histórico, dependências entre módulos, tela só para usuários de teste e aviso de telas novas (P30).
+                      3.1 (08/12/2026) feriados, ocorrências mensais, índices e reajuste, livro caixa contábil, código das telas, Enter, backup por mês (P02f).
+                      3.2 (12/12/2026) ajustes do teste da Renata: integração na ficha, vencimento em dia útil, livro caixa igual ao Access desde 31/10, suprimento e reajuste (P02g).
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
 GO
 
-DECLARE @Versao VARCHAR(20) = '3.1';
+DECLARE @Versao VARCHAR(20) = '3.2';
 INSERT INTO SIS.Versao_Banco (VERSAO, ORIGEM)
 VALUES (@Versao, CASE WHEN DB_NAME() LIKE N'%[_]LOCAL' THEN 'PACOTE_LOCAL' ELSE 'MASTER' END);
 PRINT N'Versão do banco registrada: ' + @Versao;
 GO
 GO
 
-PRINT N'MASTER v3.1 concluido sem erro.';
+PRINT N'MASTER v3.2 concluido sem erro.';
 GO
 
 SET NOEXEC OFF;
