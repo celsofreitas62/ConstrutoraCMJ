@@ -1,4 +1,4 @@
-<!doctype html>
+﻿<!doctype html>
 <html lang="pt-BR">
 <head>
   <meta charset="utf-8">
@@ -62,6 +62,13 @@
               <label data-dica="Número da nota fiscal, do boleto ou do contrato. Opcional. O sistema avisa se o mesmo número já foi lançado para o mesmo parceiro." class="campo">Documento
                 <input id="documento" maxlength="40" autocomplete="off">
               </label>
+              <label data-dica="Integra = vai para a contabilidade e para o livro caixa. Só contábil = só para a contabilidade (não mexe no custo). Não integra = não vai para a contabilidade (ex.: pagamento sem nota fiscal; pago em cheque, entra no livro caixa como suprimento de caixa)." class="campo">Contabilidade
+                <select id="integracao">
+                  <option value="COMPLETA">Integra</option>
+                  <option value="SO_CONTABIL">Só contábil</option>
+                  <option value="NENHUMA">Não integra</option>
+                </select>
+              </label>
               <div class="campo marcacoes">
                 <label data-dica="Marque quando ainda é só uma previsão (valor ou data podem mudar). Aparece como &quot;previsão&quot; na lista." class="marcacao"><input type="checkbox" id="previsao"> É só previsão</label>
               </div>
@@ -109,6 +116,7 @@
           <section class="painel-aba" role="tabpanel" id="painel-parcelas" aria-labelledby="aba-parcelas" hidden>
             <div class="barra-lista">
               <span class="suave" id="parcelas-explica">Vencimento e valor de cada parcela. A numeração segue a ordem de vencimento ao gravar. Parcela com baixa não muda.</span>
+              <span class="faixa-venc" id="faixa-venc" hidden><span id="faixa-venc-texto"></span> <button type="button" class="botao botao-pequeno" id="botao-ajustar-venc" data-dica="Troca o vencimento das parcelas sem baixa que caem em sábado, domingo ou feriado bancário pela data sugerida (regra do parâmetro).">Ajustar todas</button></span>
               <button data-dica="Abre a janela de baixa com as parcelas marcadas na primeira coluna (Ctrl+S grava a baixa)." type="button" class="botao botao-principal" id="botao-baixar-marcadas" hidden>Baixar marcadas</button>
               <button data-dica="Acrescenta uma parcela em branco no fim (preencha o vencimento e o valor)." type="button" class="botao botao-contorno" id="botao-mais-parcela">+ Parcela</button>
             </div>

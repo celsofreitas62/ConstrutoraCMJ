@@ -1,4 +1,4 @@
-/* =============================================================================
+﻿/* =============================================================================
    SistemaCMJ - js/fin/lancamento.js
    Autor     : Celso de Freitas
    Refatorado: Claude
@@ -26,6 +26,10 @@
                janela Baixa.estornar com data, motivo e prévia).
                04h2: ?voltar=/ (vem da agenda da tela inicial): o Voltar, o
                Esc e o fim de uma exclusão devolvem à agenda, no mesmo ponto.
+               P02g (12/12/2026, teste da Renata): campo Contabilidade
+               (Integra / Só contábil / Não integra) e aviso de vencimento em
+               sábado, domingo ou feriado bancário (GET /api/fin/lancamentos/
+               vencimentos), com "Usar dd/mm" por parcela e "Ajustar todas".
    ========================================================================== */
 'use strict';
 
@@ -156,6 +160,37 @@ document.addEventListener('DOMContentLoaded', async () => {
     todas.disabled = !validas.length;
   }
 
+  // ---------- Vencimento em dia sem expediente bancário (P02g M3b) ----------
+  const infoVenc = new Map();   // 'aaaa-mm-dd' -> { UTIL, REGRA, SUGERIDA, MOTIVO }
+  let pedidoVenc = 0;
+  const dataCurta = (iso) => iso ? iso.substring(8, 10) + '/' + iso.substring(5, 7) : '';
+  const vencProblema = (p) => {
+    const i = infoVenc.get(Util.dataIso(p.vencimento));
+    return (!p.travada && i && !i.UTIL && i.REGRA !== 'MANTER' && i.SUGERIDA && i.SUGERIDA !== Util.dataIso(p.vencimento)) ? i : null;
+  };
+  async function conferirVencimentos() {
+    const faltam = [...new Set(parcelas.map((p) => Util.dataIso(p.vencimento)).filter((d) => d && !infoVenc.has(d)))];
+    if (faltam.length) {
+      const meu = ++pedidoVenc;
+      const r = await Api.get('/api/fin/lancamentos/vencimentos', { tipo, datas: faltam.join(',') });
+      if (meu !== pedidoVenc || !r.sucesso || !Array.isArray(r.dados)) return;
+      r.dados.forEach((d) => infoVenc.set(d.DATA, d));
+      faltam.forEach((d) => { if (!infoVenc.has(d)) infoVenc.set(d, { UTIL: true }); });
+      desenharParcelas();
+      return;
+    }
+    const problemas = parcelas.filter((p) => vencProblema(p));
+    $('faixa-venc').hidden = !problemas.length || !podeEditar;
+    $('faixa-venc-texto').textContent = problemas.length === 1
+      ? '1 parcela vence em dia sem expediente bancário.'
+      : problemas.length + ' parcelas vencem em dia sem expediente bancário.';
+  }
+  $('botao-ajustar-venc').addEventListener('click', () => {
+    let n = 0;
+    parcelas.forEach((p) => { const i = vencProblema(p); if (i) { p.vencimento = i.SUGERIDA; n++; } });
+    if (n) { sujo = true; desenharParcelas(); Mensagens.sucesso(n + (n === 1 ? ' vencimento ajustado' : ' vencimentos ajustados') + ' para dia útil. Confira e grave.'); }
+  });
+
   function desenharParcelas() {
     const corpo = $('linhas-parcelas');
     corpo.replaceChildren();
@@ -192,6 +227,16 @@ document.addEventListener('DOMContentLoaded', async () => {
         atualizarSoma();
       });
       const tdVenc = Util.el('td'); tdVenc.append(venc);
+      const prob = podeEditar ? vencProblema(p) : null;
+      if (prob) {
+        const aviso = Util.el('div', 'aviso-venc', 'Cai em ' + prob.MOTIVO + '. ');
+        const usar = Util.el('button', 'botao-link', 'Usar ' + dataCurta(prob.SUGERIDA));
+        usar.type = 'button';
+        usar.dataset.dica = 'Troca este vencimento pelo ' + (prob.REGRA === 'ANTERIOR' ? 'dia útil anterior' : 'próximo dia útil') + ' (regra do parâmetro).';
+        usar.addEventListener('click', () => { p.vencimento = prob.SUGERIDA; sujo = true; desenharParcelas(); });
+        aviso.append(usar);
+        tdVenc.append(aviso);
+      }
       const tdValor = Util.el('td'); tdValor.append(valor);
       const tdSit = Util.el('td');
       if (p.id) tdSit.append(Util.el('span', 'situacao situacao-' + String(p.situacao || 'aberta').toLowerCase(), textoSituacao(p.situacao)));
@@ -229,6 +274,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     $('aba-parcelas').textContent = 'Parcelas' + (parcelas.length ? ' (' + parcelas.length + ')' : '');
     atualizarMarcadas();
     atualizarSoma();
+    conferirVencimentos();
   }
 
   function atualizarSoma() {
@@ -424,6 +470,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     $('documento').value = copia ? '' : (l.DOCUMENTO || '');
     $('observacao').value = l.OBSERVACAO || '';
     $('previsao').checked = !!l.PREVISAO;
+    $('integracao').value = ['COMPLETA', 'SO_CONTABIL', 'NENHUMA'].includes(l.INTEGRACAO) ? l.INTEGRACAO : 'COMPLETA';
     $('dtEmissao').value = copia ? hojeIso() : Util.dataIso(l.DT_EMISSAO);
     $('dtCompetencia').value = copia ? '' : Util.dataIso(l.DT_COMPETENCIA).substring(0, 7);
     $('valorTotal').value = Util.moeda(l.VALOR_TOTAL);
@@ -545,7 +592,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       documento: $('documento').value, historico: $('historico').value, observacao: $('observacao').value,
       dtEmissao: $('dtEmissao').value || null, dtCompetencia: $('dtCompetencia').value || null,
       valorTotal: Util.lerMoeda($('valorTotal').value), previsao: $('previsao').checked,
-      integracao: lanc ? lanc.INTEGRACAO : null,
+      integracao: $('integracao').value || 'COMPLETA',
       parcelas: parcelas.map((p) => ({ id: p.id || null, vencimento: p.vencimento || null, valor: typeof p.valor === 'number' ? p.valor : null, idContaPrevista: p.idContaPrevista || null }))
     };
   }

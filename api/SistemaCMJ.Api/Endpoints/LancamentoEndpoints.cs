@@ -1,4 +1,4 @@
-// =============================================================================
+﻿// =============================================================================
 //  SistemaCMJ.Api - Endpoints/LancamentoEndpoints.cs
 //  Autor     : Celso de Freitas
 //  Refatorado: Claude
@@ -57,6 +57,7 @@ public static class LancamentoEndpoints
         app.MapGet("/api/fin/lancamentos", Listar);
         app.MapGet("/api/fin/lancamentos/padroes", Padroes);
         app.MapGet("/api/fin/lancamentos/resumo", Resumo);
+        app.MapGet("/api/fin/lancamentos/vencimentos", Vencimentos);
         app.MapGet("/api/fin/lancamentos/{id:long}", Obter);
         app.MapPost("/api/fin/lancamentos", Gravar);
         app.MapPost("/api/fin/lancamentos/conferir", Conferir);
@@ -155,6 +156,21 @@ public static class LancamentoEndpoints
                 ["Tipo"] = Banco.Cortar(tipo.Trim().ToUpperInvariant(), 1)
             }, usuario, http.RequestAborted);
             return Resposta.Ok(linha);
+        });
+
+    // P02g M3a (12/12/2026): confere se os vencimentos caem em dia útil bancário
+    // (sábado, domingo ou feriado) e devolve a data sugerida pela regra do parâmetro.
+    private static Task<IResult> Vencimentos(string tipo, string? datas, HttpContext http, Banco banco, ILogger<Program> logger) =>
+        Resposta.Rodar(http, banco, logger, async () =>
+        {
+            var usuario = http.Usuario();
+            var linhas = await banco.ExecutarAsync("FIN.FIN_Vencimento_Conferir", new Dictionary<string, object?>
+            {
+                ["IdUsuario"] = usuario.IdUsuario,
+                ["Tipo"] = Banco.Cortar(tipo.Trim().ToUpperInvariant(), 1),
+                ["Datas"] = Banco.Cortar(datas?.Trim() ?? "", 4000)
+            }, usuario, http.RequestAborted);
+            return Resposta.Ok(linhas);
         });
 
     private static Task<IResult> Gravar(LancamentoPedido p, HttpContext http, Banco banco, ILogger<Program> logger) =>
