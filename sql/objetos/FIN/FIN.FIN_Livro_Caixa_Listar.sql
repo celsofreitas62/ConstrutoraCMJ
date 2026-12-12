@@ -24,6 +24,8 @@
     v1.1 (07/12/2026) - P02f3b: coluna HISTORICO_PADRAO (histórico padrão do
                         lançamento, o "Histórico" do Access; o HISTORICO é o complemento);
                         nas linhas automáticas (P02f3c), o texto da contrapartida/suprimento.
+    v1.2 (12/12/2026) - P02g M2b1: linhas MIGRACAO (do Access): HISTORICO_PADRAO
+                        e complemento separados do texto da linha.
 
   Homologação (LOCAL):
     -- EXEC FIN.FIN_Livro_Caixa_Listar @IdUsuario = 2, @IdEmpresa = 29, @DtDe = '2026-10-01', @DtAte = '2026-10-31';
@@ -153,8 +155,10 @@ BEGIN
                CAST(ISNULL(CONVERT(NVARCHAR(12), pc.CODIGO) + N' ' + pc.DESCRICAO, N'') AS NVARCHAR(200)) AS PLANO,
                CAST(ISNULL(pc.CONTA_CONTABIL_REF, '') AS VARCHAR(30)) AS CONTA_CONTABIL_REF,
                CAST(ISNULL(cc.DESCRICAO, N'') AS NVARCHAR(200)) AS CENTRO,
-               CAST(CASE WHEN p.ORIGEM = 'TRANSFERENCIA' AND p.HISTORICO = N'' THEN N'Transferência' ELSE p.HISTORICO END AS NVARCHAR(400)) AS HISTORICO,
-               CAST(CASE WHEN p.ORIGEM IN ('CONTRAPARTIDA', 'SUPRIMENTO') THEN LEFT(p.HISTORICO, CHARINDEX(N' – ', p.HISTORICO + N' – ') - 1)
+               CAST(CASE WHEN p.ORIGEM = 'TRANSFERENCIA' AND p.HISTORICO = N'' THEN N'Transferência'
+                         WHEN p.ORIGEM = 'MIGRACAO' THEN SUBSTRING(p.HISTORICO, CHARINDEX(N' – ', p.HISTORICO + N' – ') + 3, 400)
+                         ELSE p.HISTORICO END AS NVARCHAR(400)) AS HISTORICO,
+               CAST(CASE WHEN p.ORIGEM IN ('CONTRAPARTIDA', 'SUPRIMENTO', 'MIGRACAO') THEN LEFT(p.HISTORICO, CHARINDEX(N' – ', p.HISTORICO + N' – ') - 1)
                          ELSE ISNULL(hp.DESCRICAO, N'') END AS NVARCHAR(80)) AS HISTORICO_PADRAO,
                CAST(ISNULL(ko.DESCRICAO, N'') AS NVARCHAR(60)) AS OUTRA_CONTA,
                CAST(CASE WHEN p.ORIGEM <> 'ABERTURA' AND p.VALOR > 0 THEN p.VALOR ELSE 0 END AS DECIMAL(18,2)) AS ENTRADA,

@@ -44,6 +44,10 @@
     v1.1 (08/12/2026) - P02f3c: linhas automáticas CONTRAPARTIDA e SUPRIMENTO
                         (parâmetros lidos aqui; a assinatura da função não muda);
                         P02f3e: só empresas com CAD.Empresa.LIVRO_CONTABIL = 1.
+    v1.3 (12/12/2026) - P02g M2b1: no modo INTEGRADOS, até FIN_LIVRO_MIGRADO_ATE
+                        o livro usa as linhas trazidas do Access
+                        (FIN.Livro_Linha_Migrada, ORIGEM MIGRACAO) no lugar das
+                        linhas do SisCMJ (aprovado pelo Celso em 12/12/2026).
     v1.2 (12/12/2026) - P02g (teste da Renata): a linha de SUPRIMENTO entra no
                         livro da empresa da CONTA do cheque (não da empresa do
                         lançamento) e sem o parceiro.
@@ -74,7 +78,8 @@ RETURN
                CAST(CASE WHEN UPPER(ISNULL(SIS.fn_SIS_Parametro('FIN_LIVRO_SUPRIMENTO'), N'S')) = N'S' THEN 1 ELSE 0 END AS BIT) AS SUPRIMENTO,
                CAST(N',' + REPLACE(UPPER(ISNULL(SIS.fn_SIS_Parametro('FIN_LIVRO_SUPRIMENTO_FORMAS'), N'CHEQUE,CARTAO')), N' ', N'') + N',' AS NVARCHAR(200)) AS FORMAS,
                CAST(ISNULL(NULLIF(SIS.fn_SIS_Parametro('FIN_LIVRO_CONTRAPARTIDA_TEXTO'), N''), N'Pagamento pelo banco') AS NVARCHAR(100)) AS TEXTO_CONTRAPARTIDA,
-               CAST(ISNULL(NULLIF(SIS.fn_SIS_Parametro('FIN_LIVRO_SUPRIMENTO_TEXTO'), N''), N'Suprimento de caixa') AS NVARCHAR(100)) AS TEXTO_SUPRIMENTO
+               CAST(ISNULL(NULLIF(SIS.fn_SIS_Parametro('FIN_LIVRO_SUPRIMENTO_TEXTO'), N''), N'Suprimento de caixa') AS NVARCHAR(100)) AS TEXTO_SUPRIMENTO,
+               TRY_CONVERT(DATE, NULLIF(LTRIM(RTRIM(SIS.fn_SIS_Parametro('FIN_LIVRO_MIGRADO_ATE'))), N''), 23) AS MIGRADO_ATE
     ),
     Base AS
     (
@@ -163,6 +168,32 @@ RETURN
 
         UNION ALL
 
+        -- v1.3 (P02g M2b1): linhas do livro trazidas do Access até FIN_LIVRO_MIGRADO_ATE
+        SELECT g.ID_EMPRESA, g.ID_CONTA, g.DATA,
+               CAST('MIGRACAO' AS VARCHAR(15)),
+               CAST(NULL AS BIGINT), CAST(NULL AS BIGINT), CAST(NULL AS BIGINT), CAST(NULL AS BIGINT), CAST(NULL AS BIGINT),
+               CAST(CASE WHEN g.VALOR < 0 THEN 'P' ELSE 'R' END AS CHAR(1)),
+               g.ID_PESSOA, g.ID_PLANO_CONTA, g.ID_CENTRO_CUSTO,
+               CAST(g.DOCUMENTO AS NVARCHAR(40)),
+               CAST(g.HISTORICO_PADRAO + N' – ' + g.COMPLEMENTO AS NVARCHAR(400)),
+               g.VALOR,
+               CAST(0 AS BIT),
+               CAST(g.INTEGRACAO AS VARCHAR(12)),
+               CAST(NULL AS INT),
+               CAST(NULL AS BIGINT),
+               CAST(1 AS TINYINT),
+               g.ID_LINHA
+        FROM FIN.Livro_Linha_Migrada g WITH (NOLOCK)
+        CROSS JOIN Regras r
+        WHERE @Modo <> 'REAL'
+          AND r.MIGRADO_ATE IS NOT NULL
+          AND g.DATA <= r.MIGRADO_ATE
+          AND g.DATA <= @DtAte
+          AND (@IdEmpresa IS NULL OR g.ID_EMPRESA = @IdEmpresa)
+          AND (g.INTEGRACAO = 'COMPLETA' OR ISNULL(@IncluiSoContabil, 1) = 1)
+
+        UNION ALL
+
         -- Movimentos que não são baixa
         SELECT k.ID_EMPRESA, m.ID_CONTA, m.DT_MOVIMENTO,
                CAST(m.TIPO AS VARCHAR(15)),
@@ -196,11 +227,13 @@ RETURN
                      ELSE CASE WHEN ab.DT_ABERTURA IS NULL OR x.DATA >= ab.DT_ABERTURA THEN 1 ELSE 0 END
                 END AS BIT) AS CONTA_SALDO
     FROM Base x
-
+    CROSS JOIN Regras rg
     INNER JOIN CAD.Empresa le WITH (NOLOCK) ON le.ID_EMPRESA = x.ID_EMPRESA AND le.LIVRO_CONTABIL = 1
     INNER JOIN BANCO.Conta k WITH (NOLOCK) ON k.ID_CONTA = x.ID_CONTA
     OUTER APPLY (SELECT TOP 1 a.DT_ABERTURA
                  FROM FIN.Livro_Abertura a WITH (NOLOCK)
                  WHERE a.ID_EMPRESA = x.ID_EMPRESA AND (a.ID_CONTA = x.ID_CONTA OR a.ID_CONTA IS NULL)
-                 ORDER BY CASE WHEN a.ID_CONTA IS NULL THEN 1 ELSE 0 END) ab;
+                 ORDER BY CASE WHEN a.ID_CONTA IS NULL THEN 1 ELSE 0 END) ab
+    -- v1.3: no período migrado (até FIN_LIVRO_MIGRADO_ATE) valem só as linhas do Access
+    WHERE NOT (@Modo <> 'REAL' AND rg.MIGRADO_ATE IS NOT NULL AND x.ORIGEM <> 'MIGRACAO' AND x.DATA <= rg.MIGRADO_ATE);
 GO

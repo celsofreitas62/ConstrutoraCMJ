@@ -66,6 +66,9 @@
     v2.3 (06/12/2026) - P33b3: FIN_LIVRO_PLANILHA_ARQUIVO (UNICO = um arquivo com
                         o resumo e uma aba por empresa; POR_EMPRESA = um arquivo
                         por empresa).
+    v2.9 (12/12/2026) - P02g M2b1: FIN_LIVRO_INCLUI_SO_CONTABIL = S (como o
+                        Access; troca o N antigo) e FIN_LIVRO_MIGRADO_ATE
+                        (período do livro trazido do Access).
     v2.8 (12/12/2026) - P02g: FIN_REAJUSTE_MESES_APOS_INDICE = 1 (índice de
                         novembro vale a partir das parcelas de dezembro; decisão
                         do Celso, teste da Renata); troca o valor antigo 2.
@@ -208,8 +211,10 @@ FROM (VALUES
          N'Livro caixa contábil (modo INTEGRADOS): nome das contas que fazem o papel do caixa contábil (os antigos créditos e débitos soltos do Access); as transferências entram só do lado dessas contas.', 1, N''),
         ('FIN_LIVRO_SO_CENTRO_CONTABIL', N'S', 'SN',
          N'Livro caixa contábil (modo INTEGRADOS): S = só lançamentos de centros de custo marcados como contábeis (como as obras "Contábil" do Access); N = todos os centros.', 1, N''),
-        ('FIN_LIVRO_INCLUI_SO_CONTABIL', N'N', 'SN',
-         N'Livro caixa contábil (modo INTEGRADOS): N = só os de integração completa (os "só contábil" servem à relação das notas fiscais pelo valor integral; o livro mostra as parcelas quando pagas); S = os "só contábil" também entram.', 1, N''),
+        ('FIN_LIVRO_INCLUI_SO_CONTABIL', N'S', 'SN',
+         N'Livro caixa contábil (modo INTEGRADOS): S = os lançamentos "só contábil" pagos também entram (como no Access); N = só os de integração completa.', 1, N''),
+        ('FIN_LIVRO_MIGRADO_ATE', N'', 'TEXTO',
+         N'Livro caixa contábil (modo INTEGRADOS): até esta data (AAAA-MM-DD) o livro mostra as linhas trazidas do Access na migração, iguais ao Access; depois dela, as do SisCMJ. Preenchido pela migração. Vazio = não há período migrado.', 2, N''),
         ('FIN_LIVRO_MAX_DIAS', N'400', 'INTEIRO',
          N'Livro caixa contábil: período máximo de uma consulta, em dias.', 1, N''),
         ('FIN_LIVRO_ENTREGA_GRUPO', N'CONTABILIDADE', 'TEXTO',
@@ -253,6 +258,8 @@ WHERE p.NIVEL_MINIMO <> c.NIVEL OR p.OPCOES <> c.OPCOES OR p.DESCRICAO <> c.DESC
 -- v2.8 (P02g, decisão do Celso 12/12/2026): o índice de novembro reajusta a partir de dezembro.
 -- Troca só o valor antigo de fábrica (2); se a CMJ já escolheu outro, fica.
 UPDATE SIS.Parametro SET VALOR = N'1' WHERE CHAVE = 'FIN_REAJUSTE_MESES_APOS_INDICE' AND VALOR = N'2';
+-- v2.9 (P02g M2b, aprovado pelo Celso 12/12/2026): o livro do Access inclui os "só contábil" pagos.
+UPDATE SIS.Parametro SET VALOR = N'S' WHERE CHAVE = 'FIN_LIVRO_INCLUI_SO_CONTABIL' AND VALOR = N'N';
 
 -- Parâmetros de uso de outras etapas que os dois administradores também alteram
 UPDATE p
