@@ -2726,6 +2726,9 @@ GO
                         a obra e o cliente com os nomes do Access.
     v1.8 (06/12/2026) - DROP das #temp no CATCH só com XACT_STATE() <> -1 (regra
                         19; a transação condenada não aceita escrita).
+    v1.9 (12/12/2026) - P02g (ensaio limpo da virada): antes de apagar a carga
+                        anterior, apaga reajustes (FIN.Reajuste_Item, FIN.Parcela_Reajuste)
+                        e pendências dos lançamentos da migração (a rodada pode ser refeita).
 
   Homologação (LOCAL):
     -- EXEC MIG.MIG_Movimento_Transformar;                 -- prévia
@@ -3237,6 +3240,19 @@ BEGIN
         SET @EtapaAtual = 'Gravação: limpeza da carga anterior';
         BEGIN TRANSACTION;
 
+        -- v1.9 (P02g): o que as rotinas seguintes (reajuste, pendências) gravaram
+        -- nas parcelas e lançamentos da migração sai antes, para a rodada poder ser refeita
+        DELETE i FROM FIN.Reajuste_Item i
+        INNER JOIN FIN.Parcela p ON p.ID_PARCELA = i.ID_PARCELA
+        INNER JOIN FIN.Lancamento l ON l.ID_LANCAMENTO = p.ID_LANCAMENTO
+        WHERE l.ORIGEM = 'MIGRACAO';
+        DELETE r FROM FIN.Parcela_Reajuste r
+        INNER JOIN FIN.Parcela p ON p.ID_PARCELA = r.ID_PARCELA
+        INNER JOIN FIN.Lancamento l ON l.ID_LANCAMENTO = p.ID_LANCAMENTO
+        WHERE l.ORIGEM = 'MIGRACAO';
+        DELETE d FROM FIN.Lancamento_Pendencia d
+        INNER JOIN FIN.Lancamento l ON l.ID_LANCAMENTO = d.ID_LANCAMENTO
+        WHERE l.ORIGEM = 'MIGRACAO';
         DELETE b FROM FIN.Baixa b
         INNER JOIN FIN.Parcela p ON p.ID_PARCELA = b.ID_PARCELA
         INNER JOIN FIN.Lancamento l ON l.ID_LANCAMENTO = p.ID_LANCAMENTO
