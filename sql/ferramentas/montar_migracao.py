@@ -26,15 +26,17 @@
 #                     (MIG.Ocorrencia_Resposta e carga, MIG_Ocorrencias_Processar v1.2).
 # v1.8 (06/12/2026) - P33a1: dados de reajuste das parcelas de venda
 #                     (MIG.DePara_Reajuste_Grupo e carga, MIG_Reajuste_Processar).
+#   v1.7 (12/12/2026) - P02g M2b2: livro caixa da migracao (MIG.DePara_Livro e carga,
+#                     MIG_Livro_Processar: saldo de abertura no corte e linhas do Access).
 # Uso: python3 sql/ferramentas/montar_migracao.py   (SISTEMACMJ_SQL = pasta sql)
 import os, datetime
 BASE = os.environ.get('SISTEMACMJ_SQL', os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
-VERSAO = '1.6'
+VERSAO = '1.7'
 src = open(os.path.join(BASE, 'ferramentas', 'montar_pacote.py'), encoding='utf-8').read()
 ns = {}
 exec(src.split('PARTE = sys.argv')[0], ns)
 ordem = []
-for k in ['ORDEM_03C_MIG', 'ORDEM_03C2', 'ORDEM_03C2B', 'ORDEM_04D2', 'ORDEM_P02C', 'ORDEM_P02C2', 'ORDEM_P33A1_MIG', 'ORDEM_P02F3E_MIG']:
+for k in ['ORDEM_03C_MIG', 'ORDEM_03C2', 'ORDEM_03C2B', 'ORDEM_04D2', 'ORDEM_P02C', 'ORDEM_P02C2', 'ORDEM_P33A1_MIG', 'ORDEM_P02F3E_MIG', 'ORDEM_P02G_MIG']:
     for f in ns[k]:
         if '/MIG/' in f and f not in ordem:
             ordem.append(f)
