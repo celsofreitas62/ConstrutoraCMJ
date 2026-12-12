@@ -44,6 +44,9 @@
     v1.1 (08/12/2026) - P02f3c: linhas automáticas CONTRAPARTIDA e SUPRIMENTO
                         (parâmetros lidos aqui; a assinatura da função não muda);
                         P02f3e: só empresas com CAD.Empresa.LIVRO_CONTABIL = 1.
+    v1.2 (12/12/2026) - P02g (teste da Renata): a linha de SUPRIMENTO entra no
+                        livro da empresa da CONTA do cheque (não da empresa do
+                        lançamento) e sem o parceiro.
 
   Homologação (LOCAL):
     -- SELECT TOP 50 * FROM FIN.fn_FIN_Livro_Linhas(29, '2026-10-31', 'INTEGRADOS', N'Caixa contábil', 1, 1) ORDER BY DATA DESC;
@@ -112,12 +115,15 @@ RETURN
         UNION ALL
 
         -- Linhas automáticas (P02f3c): contrapartida e suprimento de caixa
-        SELECT l.ID_EMPRESA, b.ID_CONTA, b.DT_PAGAMENTO,
+        -- v1.2 (P02g): suprimento vai para a empresa da conta do cheque, sem parceiro
+        SELECT CASE WHEN l.INTEGRACAO = 'NENHUMA' THEN ISNULL(k.ID_EMPRESA, l.ID_EMPRESA) ELSE l.ID_EMPRESA END,
+               b.ID_CONTA, b.DT_PAGAMENTO,
                CAST(CASE WHEN l.INTEGRACAO = 'NENHUMA' THEN 'SUPRIMENTO' ELSE 'CONTRAPARTIDA' END AS VARCHAR(15)),
                b.ID_BAIXA, l.ID_LANCAMENTO, b.ID_PARCELA,
                CAST(NULL AS BIGINT), b.ID_MOVIMENTO,
                CAST(l.TIPO AS CHAR(1)),
-               l.ID_PESSOA, l.ID_PLANO_CONTA, l.ID_CENTRO_CUSTO,
+               CASE WHEN l.INTEGRACAO = 'NENHUMA' THEN CAST(NULL AS INT) ELSE l.ID_PESSOA END,
+               l.ID_PLANO_CONTA, l.ID_CENTRO_CUSTO,
                CAST(ISNULL(NULLIF(m.DOCUMENTO, N''), ISNULL(l.DOCUMENTO, N'')) AS NVARCHAR(40)),
                CAST(CASE WHEN l.INTEGRACAO = 'NENHUMA'
                          THEN r.TEXTO_SUPRIMENTO + N' – ' + k.DESCRICAO
@@ -145,7 +151,9 @@ RETURN
           AND b.DT_PAGAMENTO <= @DtAte
           AND l.TIPO = 'P'
           AND k.TIPO IN ('CORRENTE', 'POUPANCA', 'APLICACAO')
-          AND (@IdEmpresa IS NULL OR l.ID_EMPRESA = @IdEmpresa)
+          AND (@IdEmpresa IS NULL
+               OR (l.INTEGRACAO <> 'NENHUMA' AND l.ID_EMPRESA = @IdEmpresa)
+               OR (l.INTEGRACAO = 'NENHUMA' AND ISNULL(k.ID_EMPRESA, l.ID_EMPRESA) = @IdEmpresa))
           AND (   (r.CONTRAPARTIDA = 1
                    AND (l.INTEGRACAO = 'COMPLETA' OR (l.INTEGRACAO = 'SO_CONTABIL' AND ISNULL(@IncluiSoContabil, 1) = 1))
                    AND (ISNULL(@SoCentroContabil, 1) = 0 OR ISNULL(cc.CONTABIL, 1) = 1))
