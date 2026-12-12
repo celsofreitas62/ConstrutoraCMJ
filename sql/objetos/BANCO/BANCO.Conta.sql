@@ -13,6 +13,8 @@
     v1.0 (16/11/2026) - Criação (etapa 03a).
     v1.1 (22/11/2026) - Etapa 04b (P20): DT_EXCLUSAO e USUARIO_EXCLUSAO
                         (lixeira: preenchidas = registro na lixeira).
+    v1.3 (12/12/2026) - P02g: FK_Conta_Pessoa_Padrao só depois que CAD.Pessoa
+                        existe (o MASTER do zero falhava: BANCO vem antes de CAD).
     v1.2 (02/12/2026) - Etapa 04i4: ID_PESSOA_PADRAO (parceiro que já vem
                         escolhido ao lançar uma linha do extrato sem regra,
                         normalmente o próprio banco, para tarifas e IOF).
@@ -65,6 +67,9 @@ IF COL_LENGTH(N'BANCO.Conta', N'USUARIO_EXCLUSAO') IS NULL
     ALTER TABLE [BANCO].[Conta] ADD USUARIO_EXCLUSAO NVARCHAR(100) NULL;
 GO
 IF COL_LENGTH(N'BANCO.Conta', N'ID_PESSOA_PADRAO') IS NULL
-    ALTER TABLE [BANCO].[Conta] ADD ID_PESSOA_PADRAO INT NULL
-        CONSTRAINT FK_Conta_Pessoa_Padrao FOREIGN KEY REFERENCES [CAD].[Pessoa] (ID_PESSOA);
+    ALTER TABLE [BANCO].[Conta] ADD ID_PESSOA_PADRAO INT NULL;
+GO
+-- v1.3: a FK só quando CAD.Pessoa já existe (instalação do zero: o CAD.Pessoa.sql cria depois)
+IF OBJECT_ID(N'[CAD].[Pessoa]', N'U') IS NOT NULL AND OBJECT_ID(N'[BANCO].[FK_Conta_Pessoa_Padrao]', N'F') IS NULL
+    ALTER TABLE [BANCO].[Conta] ADD CONSTRAINT FK_Conta_Pessoa_Padrao FOREIGN KEY (ID_PESSOA_PADRAO) REFERENCES [CAD].[Pessoa] (ID_PESSOA);
 GO

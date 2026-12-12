@@ -14,6 +14,9 @@
     v1.0 (16/11/2026) - Criação (etapa 03a).
     v1.1 (22/11/2026) - Etapa 04b (P20): DT_EXCLUSAO e USUARIO_EXCLUSAO
                         (lixeira: preenchidas = registro na lixeira).
+    v1.3 (12/12/2026) - P02g: FK do plano padrão só se CAD.Plano_Conta já existe
+                        (no zero, o CAD.Plano_Conta.sql cria depois); cria aqui a
+                        FK_Conta_Pessoa_Padrao do BANCO.Conta (o BANCO vem antes).
     v1.2 (25/11/2026) - Etapa 04d: ID_PLANO_CONTA_PADRAO e ID_CENTRO_CUSTO_PADRAO (P17, vêm no lançamento).
 *******************************************************************************/
 SET ANSI_NULLS ON;
@@ -87,9 +90,15 @@ GO
 IF COL_LENGTH(N'CAD.Pessoa', N'ID_CENTRO_CUSTO_PADRAO') IS NULL
     ALTER TABLE [CAD].[Pessoa] ADD ID_CENTRO_CUSTO_PADRAO INT NULL;
 GO
-IF OBJECT_ID(N'[CAD].[FK_Pessoa_Plano_Conta_Padrao]', N'F') IS NULL
+IF OBJECT_ID(N'[CAD].[Plano_Conta]', N'U') IS NOT NULL AND OBJECT_ID(N'[CAD].[FK_Pessoa_Plano_Conta_Padrao]', N'F') IS NULL
     ALTER TABLE [CAD].[Pessoa] ADD CONSTRAINT FK_Pessoa_Plano_Conta_Padrao FOREIGN KEY (ID_PLANO_CONTA_PADRAO) REFERENCES [CAD].[Plano_Conta] (ID_PLANO_CONTA);
 GO
 IF OBJECT_ID(N'[CAD].[FK_Pessoa_Centro_Custo_Padrao]', N'F') IS NULL
     ALTER TABLE [CAD].[Pessoa] ADD CONSTRAINT FK_Pessoa_Centro_Custo_Padrao FOREIGN KEY (ID_CENTRO_CUSTO_PADRAO) REFERENCES [CAD].[Centro_Custo] (ID_CENTRO_CUSTO);
+GO
+GO
+-- P02g: FK do BANCO.Conta para o parceiro padrão (no MASTER do zero o BANCO.Conta vem antes)
+IF OBJECT_ID(N'[BANCO].[Conta]', N'U') IS NOT NULL AND COL_LENGTH(N'BANCO.Conta', N'ID_PESSOA_PADRAO') IS NOT NULL
+   AND OBJECT_ID(N'[BANCO].[FK_Conta_Pessoa_Padrao]', N'F') IS NULL
+    ALTER TABLE [BANCO].[Conta] ADD CONSTRAINT FK_Conta_Pessoa_Padrao FOREIGN KEY (ID_PESSOA_PADRAO) REFERENCES [CAD].[Pessoa] (ID_PESSOA);
 GO
