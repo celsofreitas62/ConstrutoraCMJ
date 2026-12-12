@@ -10,11 +10,13 @@
                    primeiro backup, AUTO_CLOSE desligado);
                 2) AMBIENTE = TESTE e a lista de e-mails de teste montada com o
                    que já está cadastrado (grupo VERSAO_AVISO + EMAIL_TESTE);
-                3) pastas de backup (D:\SisCMJ_Backup e D:\SisCMJ_Backup\Nuvem) e
+                3) pastas de backup (D:\SisCMJ_Backup e C:\SisCMJ\Backup) e
                    EMAIL_ADMIN_ALERTA = EMAIL_TESTE;
                 4) desativa os usuários de teste do notebook (claude,
                    claude.teste, teste.automatico, teste.tela04a).
+                5) (v1.1) dono do banco = sa quando o dono veio do notebook.
                 Pode rodar de novo (só acerta).
+  Versão      : 1.1 (12/12/2026) - dono do banco (erro 15517 nos anexos).
   Como rodar  : SSMS > Arquivo > Abrir > este arquivo > F5 (o próprio script
                 entra no banco SISTEMACMJ). Conferir o resultado no fim.
 *******************************************************************************/
@@ -31,6 +33,12 @@ IF NOT EXISTS (SELECT 1 FROM msdb.dbo.backupset b WHERE b.database_name = N'SIST
     ALTER DATABASE [SISTEMACMJ] SET RECOVERY SIMPLE;
 ALTER DATABASE [SISTEMACMJ] SET AUTO_CLOSE OFF;
 GO
+-- v1.1 (12/12/2026): o banco restaurado do notebook fica com o dono do notebook, que não existe
+-- no servidor; as rotinas com EXECUTE AS OWNER (anexos, histórico, desfazer, lixeira) falham com o
+-- erro 15517. O dono passa a ser o sa (vale mesmo com o login sa desabilitado).
+IF NOT EXISTS (SELECT 1 FROM sys.databases d INNER JOIN sys.server_principals p ON p.sid = d.owner_sid WHERE d.name = N'SISTEMACMJ')
+    ALTER AUTHORIZATION ON DATABASE::[SISTEMACMJ] TO [sa];
+GO
 
 DECLARE @Teste NVARCHAR(4000) = LTRIM(RTRIM(ISNULL(SIS.fn_SIS_Parametro('EMAIL_TESTE'), N'')));
 DECLARE @Lista NVARCHAR(4000);
@@ -45,7 +53,7 @@ FROM (SELECT DISTINCT LTRIM(RTRIM(d.EMAIL)) AS EMAIL
 UPDATE SIS.Parametro SET VALOR = N'TESTE'                      WHERE CHAVE = 'AMBIENTE';
 UPDATE SIS.Parametro SET VALOR = ISNULL(@Lista, N'')           WHERE CHAVE = 'AMBIENTE_TESTE_EMAILS';
 UPDATE SIS.Parametro SET VALOR = N'D:\SisCMJ_Backup'           WHERE CHAVE = 'BACKUP_PASTA';
-UPDATE SIS.Parametro SET VALOR = N'D:\SisCMJ_Backup\Nuvem'     WHERE CHAVE = 'BACKUP_PASTA_EXTERNA';
+UPDATE SIS.Parametro SET VALOR = N'C:\SisCMJ\Backup'           WHERE CHAVE = 'BACKUP_PASTA_EXTERNA';  -- v1.1: pasta que sincroniza com o Google Drive da CMJ
 UPDATE SIS.Parametro SET VALOR = @Teste                        WHERE CHAVE = 'EMAIL_ADMIN_ALERTA' AND @Teste <> N'';
 
 UPDATE SIS.Usuario SET ATIVO = 0

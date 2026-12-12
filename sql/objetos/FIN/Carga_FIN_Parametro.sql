@@ -66,6 +66,9 @@
     v2.3 (06/12/2026) - P33b3: FIN_LIVRO_PLANILHA_ARQUIVO (UNICO = um arquivo com
                         o resumo e uma aba por empresa; POR_EMPRESA = um arquivo
                         por empresa).
+    v2.8 (12/12/2026) - P02g: FIN_REAJUSTE_MESES_APOS_INDICE = 1 (índice de
+                        novembro vale a partir das parcelas de dezembro; decisão
+                        do Celso, teste da Renata); troca o valor antigo 2.
     v2.7 (08/12/2026) - P02f5: FIN_LIVRO_ENTREGA_DIA_LIMITE (7).
     v2.6 (08/12/2026) - P02f3c (respostas da Renata, P33b e P35): FIN_LIVRO_AUTO_DESDE,
                         FIN_LIVRO_CONTRAPARTIDA(_TEXTO), FIN_LIVRO_SUPRIMENTO(_FORMAS,
@@ -191,8 +194,8 @@ FROM (VALUES
          N'Ocorrências mensais: quantos meses à frente a geração automática lança (1 = só o mês seguinte; máximo 12). Os meses mais distantes aparecem na agenda como previsão.', 1, N''),
         ('FIN_OCORRENCIA_AUTO_GRUPO', N'SISTEMA_AVISO', 'TEXTO',
          N'Ocorrências mensais: grupo de e-mail que recebe o resumo da geração automática e o alerta das ocorrências recusadas (Sistema › E-mails › Grupos de e-mail).', 1, N''),
-        ('FIN_REAJUSTE_MESES_APOS_INDICE', N'2', 'INTEIRO',
-         N'Reajuste das parcelas de venda: o índice de um mês reajusta as parcelas que vencem a partir de quantos meses depois (2 = o INCC-M de novembro, aplicado em dezembro, vale para os vencimentos a partir de janeiro).', 1, N''),
+        ('FIN_REAJUSTE_MESES_APOS_INDICE', N'1', 'INTEIRO',
+         N'Reajuste das parcelas de venda: o índice de um mês reajusta as parcelas que vencem a partir de quantos meses depois (1 = o INCC-M de novembro vale para os vencimentos a partir de dezembro; 2 = a partir de janeiro).', 1, N''),
         ('FIN_REAJUSTE_VENCIDAS', N'S', 'SN',
          N'Reajuste das parcelas de venda: S = reajusta também as parcelas vencidas e não pagas (como o Access fazia); N = vencida fica com o valor do mês do vencimento (contrato, cláusula 7ª).', 1, N''),
         ('FIN_REAJUSTE_CASAS_FATOR', N'8', 'INTEIRO',
@@ -246,6 +249,10 @@ UPDATE p
 FROM SIS.Parametro p
 INNER JOIN #CargaParametro c ON c.CHAVE = p.CHAVE
 WHERE p.NIVEL_MINIMO <> c.NIVEL OR p.OPCOES <> c.OPCOES OR p.DESCRICAO <> c.DESCRICAO OR p.VALOR_PADRAO <> c.VALOR;
+
+-- v2.8 (P02g, decisão do Celso 12/12/2026): o índice de novembro reajusta a partir de dezembro.
+-- Troca só o valor antigo de fábrica (2); se a CMJ já escolheu outro, fica.
+UPDATE SIS.Parametro SET VALOR = N'1' WHERE CHAVE = 'FIN_REAJUSTE_MESES_APOS_INDICE' AND VALOR = N'2';
 
 -- Parâmetros de uso de outras etapas que os dois administradores também alteram
 UPDATE p
