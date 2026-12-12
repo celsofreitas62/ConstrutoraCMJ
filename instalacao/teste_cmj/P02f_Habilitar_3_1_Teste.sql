@@ -3,6 +3,7 @@
   Autor       : Celso de Freitas
   Refatorado  : Claude
   Criação     : 08/12/2026
+  Versão      : 1.1 (12/12/2026) - BACKUP_PASTA_EXTERNA troca também o valor antigo D:\SisCMJ_Backup\Nuvem (achado da implantação de 09/12/2026).
   Quando      : depois do atualizar.cmd da versão 3.1, no SSMS do servidor.
   O que faz   : decisões do Celso de 08/12/2026:
                   - todos os módulos e telas desenvolvidos até aqui HABILITADOS
@@ -45,7 +46,7 @@ WHERE m.CODIGO IN ('CAD', 'FIN', 'BANCO', 'SIS') AND i.TIPO = 'TELA' AND i.ATIVO
 
 UPDATE SIS.Parametro SET VALOR = N'S' WHERE CHAVE = 'FIN_OCORRENCIA_AUTO_ATIVA' AND VALOR <> N'S';
 UPDATE SIS.Parametro SET VALOR = CONVERT(NVARCHAR(10), CAST(SYSDATETIME() AS DATE), 23) WHERE CHAVE = 'FIN_LIVRO_AUTO_DESDE' AND VALOR = N'';
-UPDATE SIS.Parametro SET VALOR = N'C:\SisCMJ\Backup' WHERE CHAVE = 'BACKUP_PASTA_EXTERNA' AND VALOR = N'';
+UPDATE SIS.Parametro SET VALOR = N'C:\SisCMJ\Backup' WHERE CHAVE = 'BACKUP_PASTA_EXTERNA' AND VALOR IN (N'', N'D:\SisCMJ_Backup\Nuvem');  -- v1.1: troca também o valor antigo da instalação (achado de 09/12/2026)
 UPDATE SIS.Parametro SET VALOR = N'31' WHERE CHAVE = 'BACKUP_NUVEM_MANTER' AND VALOR = N'1';
 
 UPDATE e
