@@ -1,6 +1,6 @@
 # Roteiro do dia da virada (fase 8) – SisCMJ na CMJ
 
-Versão 1.0 (13/12/2026, P44). Para: Celso. **Rascunho para aprovar**: os scripts e o pacote da virada são gerados quando o Celso avisar que é a versão da virada (decisão de 13/12/2026). O que a Renata faz e confere está no guia dela (`docs/virada/Guia_Renata_Virada.md`); a decisão de virar segue os **Critérios de aprovação da virada** (`Testes_SisCMJ/14-12-2026/03_Criterios_de_Aprovacao_da_Virada.docx`).
+Versão 1.0 (13/12/2026, P44). Para: Celso. **Aprovado pelo Celso em 13/12/2026, 15h03** ("sobre o roteiro tudo bem"): os scripts e o pacote da virada são gerados quando o Celso avisar que é a versão da virada (decisão de 13/12/2026). O que a Renata faz e confere está no guia dela (`docs/virada/Guia_Renata_Virada.md`); a decisão de virar segue os **Critérios de aprovação da virada** (`Testes_SisCMJ/14-12-2026/03_Criterios_de_Aprovacao_da_Virada.docx`).
 
 **Ideia geral** (a mesma do "ensaio limpo" de 12/12/2026, que já foi feito e conferido): o banco de teste é **trocado** por um banco novo, montado no notebook a partir do Access do último dia (MASTER do zero + migração completa), conferido, levado ao servidor e ligado como **definitivo** (sem a faixa TESTE). O Access fica guardado, só para consulta.
 
