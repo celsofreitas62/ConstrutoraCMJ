@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <title>Ajuda: Valor atualizado das parcelas</title>
+</head>
+<body>
+  <p><strong>Para que serve:</strong> saber quanto as parcelas em aberto de um lançamento a receber valem numa data, com a correção pelo índice, a multa e os juros. Por exemplo, quando o advogado pede o valor atualizado de uma parcela em processo judicial. <strong>É só simulação</strong>: nada muda no lançamento, na parcela nem no reajuste automático.</p>
+  <h2>Como usar</h2>
+  <ul>
+    <li>Na ficha do lançamento a receber, clique em <strong>Valor atualizado</strong>. O cálculo já sai para hoje, com as parcelas vencidas.</li>
+    <li>Troque, se precisar, a <strong>data do cálculo</strong>, a <strong>multa</strong> e os <strong>juros</strong> (vêm dos Parâmetros de uso e mudam só para este cálculo), marque ou desmarque <strong>Só as vencidas</strong> e clique em <strong>Calcular</strong>.</li>
+    <li><strong>Saídas</strong>: baixe o PDF para mandar ao advogado, o Excel, ou envie por e-mail.</li>
+  </ul>
+  <h2>Como o valor é calculado</h2>
+  <ul>
+    <li><strong>Saldo</strong>: o que falta receber da parcela.</li>
+    <li><strong>Correção</strong>: saldo × (número-índice do mês que vale na data do cálculo ÷ número-índice do mês de partida), como no reajuste. O mês de partida é o último reajuste aplicado na parcela; sem ele, a data-base; para parcela fora do reajuste automático, o índice que valia no vencimento. Em <strong>Corrigir a partir de</strong> dá para escolher outro mês para todas as parcelas.</li>
+    <li><strong>Multa</strong>: % sobre o saldo corrigido, uma vez. <strong>Juros</strong>: % ao mês, simples, por dia (mês de 30 dias), sobre o saldo corrigido, desde o vencimento. Os dois só depois da carência dos Parâmetros de uso.</li>
+    <li><strong>Total</strong> = saldo corrigido + multa + juros.</li>
+  </ul>
+  <h2>Cuidados</h2>
+  <ul>
+    <li>Se faltar o número-índice de algum mês, a tela avisa e a parcela fica sem correção: cadastre o índice em Cadastros › Índices ou use "Corrigir a partir de".</li>
+    <li>Confira com o advogado se o contrato ou a decisão do processo mandam outro índice, outra multa ou outros juros.</li>
+  </ul>
+</body>
+</html>

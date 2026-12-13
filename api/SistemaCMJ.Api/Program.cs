@@ -143,6 +143,7 @@ LivroCaixaEndpoints.Mapear(app);
 SaidaEndpoints.Mapear(app);
 CustoEndpoints.Mapear(app);
 NotaFiscalEndpoints.Mapear(app);
+ValorAtualizadoEndpoints.Mapear(app);
 BaixaEndpoints.Mapear(app);
 CaixaEndpoints.Mapear(app);
 ConciliacaoEndpoints.Mapear(app);

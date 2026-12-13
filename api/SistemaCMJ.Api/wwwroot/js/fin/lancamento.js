@@ -566,6 +566,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
   }
   $('botao-copiar').hidden = !idLancamento || !acoes.has('INCLUIR') || !!(lanc && lanc.NA_LIXEIRA);
+  $('botao-valor-atualizado').hidden = !idLancamento || tipo !== 'R';  // P44e: simulação do valor atualizado
   atualizarCabecalho();
   mostrarFaixa();
   desenharParcelas();
@@ -696,6 +697,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     location.replace(lista);
   });
   $('botao-copiar').addEventListener('click', () => sair('/fin/lancamento.html?tipo=' + tipo + '&copiar=' + encodeURIComponent(idLancamento)));
+  $('botao-valor-atualizado').addEventListener('click', () => sair('/fin/valor-atualizado.html?id=' + encodeURIComponent(idLancamento)));
 
   async function sair(destino) {
     if (sujo && podeEditar && !(await Mensagens.confirmar('Descartar alterações?', 'Há alterações que ainda não foram gravadas. Elas serão perdidas.', 'Descartar'))) return;

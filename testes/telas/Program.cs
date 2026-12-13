@@ -59,6 +59,8 @@
 //                29) notas fiscais recebidas (P44b): Orion nov/2026, total, PDF.
 //                30) troca de senha (P44g1): dicas fixas abaixo dos campos e regras da senha
 //                   conferidas enquanto digita (sem gravar).
+//                31) valor atualizado (P44e): botão na ficha de um lançamento a receber vencido, cálculo,
+//                   quadro e PDF (só simulação).
 //              Resultado: uma linha por conferência, "RESULTADO: OK" ou
 //              "RESULTADO: FALHAS (n)" no fim; código de saída = falhas.
 //              Foto da tela em cada falha em %LOCALAPPDATA%\SistemaCMJ\testes_telas.
@@ -2282,6 +2284,48 @@ foreach (var (rota, oque) in new[] { ("/api/cad/consulta/cep/37701000", "consult
         Linha(motivo30.Length == 0, "troca de senha: " + fixas30 + " dica(s) fixa(s), regras " + ok30a + " e " + ok30b + " de " + total30 + ", mostrar senhas (sem gravar)", motivo30);
     }
     catch (Exception erro) { await Foto("falha_troca_senha_p44g1"); Linha(false, "troca de senha (passo: " + passo30 + ")", erro.Message.Split('\n')[0]); }
+}
+
+// ---------------------------------------------------------------- 31) Valor atualizado das parcelas (P44e, 13/12/2026)
+// Só leitura: acha um lançamento a receber com parcela vencida, abre a ficha, clica em "Valor atualizado", confere o quadro
+// (total = soma da coluna Total) e baixa o PDF (Valor_atualizado_teste.pdf em pastaSaida).
+{
+    errosJs.Clear();
+    errosApi.Clear();
+    var passo31 = "achar lancamento";
+    try
+    {
+        var pastaSaida31 = config.TryGetProperty("pastaSaida", out var ps31) ? ps31.GetString()! : pastaFotos;
+        await pagina.GotoAsync(endereco + "/", new() { WaitUntil = WaitUntilState.NetworkIdle, Timeout = 30000 });
+        var id31 = await pagina.EvaluateAsync<long>(@"async () => {
+            const r = await fetch('/api/fin/lancamentos?tipo=R&visao=PARCELA&situacao=VENCIDA');
+            const j = await r.json();
+            const l = (j.dados || []).find(x => x.ID_LANCAMENTO);
+            return l ? l.ID_LANCAMENTO : 0; }");
+        if (id31 == 0) throw new Exception("nenhum lancamento a receber vencido");
+        passo31 = "ficha";
+        await pagina.GotoAsync(endereco + "/fin/lancamento.html?tipo=R&id=" + id31, new() { WaitUntil = WaitUntilState.NetworkIdle, Timeout = 30000 });
+        await pagina.Locator("#botao-valor-atualizado").ClickAsync();
+        await pagina.WaitForURLAsync("**/fin/valor-atualizado.html?id=" + id31, new() { Timeout = 30000 });
+        passo31 = "calculo";
+        await pagina.Locator("#quadro").WaitForAsync(new() { State = WaitForSelectorState.Visible, Timeout = 30000 });
+        var lin31 = await pagina.Locator("#linhas tr:not(:has(td.vazio))").CountAsync();
+        if (lin31 < 1) throw new Exception("nenhuma parcela no calculo");
+        var tot31 = await pagina.Locator("#q-total").InnerTextAsync();
+        var soma31 = await pagina.EvaluateAsync<double>("() => [...document.querySelectorAll('#linhas tr')].reduce((s, tr) => { const c = tr.cells[8]; return c ? s + Number(c.textContent.replace(/\\./g, '').replace(',', '.')) : s; }, 0)");
+        var totNum31 = double.Parse(tot31.Replace("R$", "").Replace(".", "").Replace(",", ".").Trim(), System.Globalization.CultureInfo.InvariantCulture);
+        if (Math.Abs(totNum31 - soma31) > 0.05) throw new Exception("total " + tot31 + " diferente da soma " + soma31);
+        await Foto("visual_valor_atualizado");
+        passo31 = "PDF";
+        await pagina.Locator("#botao-saidas").ClickAsync();
+        var d31 = await pagina.RunAndWaitForDownloadAsync(() => pagina.Locator(".menu-saidas-item", new() { HasText = "Baixar PDF" }).ClickAsync(), new() { Timeout = 60000 });
+        var pdf31 = Path.Combine(pastaSaida31, "Valor_atualizado_teste.pdf");
+        await d31.SaveAsAsync(pdf31);
+        if (new FileInfo(pdf31).Length < 1000) throw new Exception("PDF invalido");
+        var motivo31 = errosJs.Count > 0 ? "erro de JavaScript: " + errosJs[0] : (errosApi.Count > 0 ? "API respondeu " + errosApi[0] : "");
+        Linha(motivo31.Length == 0, "valor atualizado: lancamento " + id31 + ", " + lin31 + " parcela(s), total " + tot31 + ", PDF (so simulacao)", motivo31);
+    }
+    catch (Exception erro) { await Foto("falha_valor_atualizado_p44e"); Linha(false, "valor atualizado (passo: " + passo31 + ")", erro.Message.Split('\n')[0]); }
 }
 
 // ---------------------------------------------------------------- Fim
