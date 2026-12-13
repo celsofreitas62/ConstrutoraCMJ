@@ -28,6 +28,11 @@
                         e o saldo previsto na tela inicial).
     v1.9 (05/12/2026) - P02b: GERAR (gerar e desfazer os lotes das ocorrências
                         mensais).
+    v2.0 (13/12/2026) - P39a (P42, menu "Saídas"): IMPRIMIR (imprimir pelo
+                        menu Saídas); EXPORTAR passa a se chamar "Exportar
+                        (Excel ou PDF)" (só o nome, nos bancos já instalados
+                        também). IMPRIMIR e ENVIAR entram nas telas com
+                        EXPORTAR pela Carga_SIS_Saida_Acoes.
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -40,7 +45,7 @@ FROM (VALUES
         ('INCLUIR',          N'Incluir',                     20),
         ('ALTERAR',          N'Alterar',                     30),
         ('EXCLUIR',          N'Excluir / cancelar registro', 40),
-        ('EXPORTAR',         N'Exportar para Excel',         50),
+        ('EXPORTAR',         N'Exportar (Excel ou PDF)',     50),
         ('IMPORTAR',         N'Importar arquivo',            60),
         ('BAIXAR',           N'Baixar (pagar/receber)',      70),
         ('ESTORNAR',         N'Estornar',                    80),
@@ -62,7 +67,8 @@ FROM (VALUES
         ('DESCONTO_LIMITE', N'Desconto na baixa acima do limite (com motivo)', 230),
         ('AJUSTE_CAIXA',     N'Ajustar a diferença no fechamento de caixa', 240),
         ('VER_TOTAIS',       N'Ver totais e saldos (tela inicial)', 250),
-        ('GERAR',            N'Gerar (ocorrências mensais, lotes)', 260)
+        ('GERAR',            N'Gerar (ocorrências mensais, lotes)', 260),
+        ('IMPRIMIR',         N'Imprimir',                    55)
      ) v (CODIGO, NOME, ORDEM)
 WHERE NOT EXISTS (SELECT 1 FROM SIS.Acao a WHERE a.CODIGO = v.CODIGO);
 GO
@@ -71,4 +77,8 @@ UPDATE a
    SET a.NOME = N'Excluir (vai para a lixeira) / cancelar', a.DT_ALTERACAO = SYSDATETIME(), a.USUARIO_ALTERACAO = N'instalacao'
 FROM SIS.Acao a
 WHERE a.CODIGO = 'EXCLUIR' AND a.NOME = N'Excluir / cancelar registro';
+GO
+
+-- v2.0: nome novo do EXPORTAR também nos bancos já instalados (só o nome; regra 39)
+UPDATE SIS.Acao SET NOME = N'Exportar (Excel ou PDF)' WHERE CODIGO = 'EXPORTAR' AND NOME = N'Exportar para Excel';
 GO

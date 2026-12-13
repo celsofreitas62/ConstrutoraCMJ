@@ -69,6 +69,8 @@
                         BACKUP_NUVEM_MANTER com padrão 31 (o último mês), conta
                         todas as subpastas (só metadados nos bancos já
                         instalados; o valor nunca é mexido).
+    v2.9 (13/12/2026) - P39a (P42, menu "Saídas"): SAIDA_PDF_MAX_LINHAS,
+                        SAIDA_EMAIL_MAX_DESTINATARIOS e SAIDA_EMAIL_CONTA.
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -232,7 +234,13 @@ FROM (VALUES
         ('CALENDARIO_AVISO_ANOS', N'5', 'INTEIRO',
          N'Calendário de dias úteis: avisa por e-mail (rotina mensal) e na tela de Feriados quando o calendário pronto tiver menos que estes anos à frente. 0 = não avisa.', 'SIS', 1),
         ('CALENDARIO_AVISO_GRUPO', N'SISTEMA_AVISO', 'TEXTO',
-         N'Grupo de e-mail que recebe o aviso do calendário de dias úteis (falha da rotina ou calendário curto).', 'SIS', 1)
+         N'Grupo de e-mail que recebe o aviso do calendário de dias úteis (falha da rotina ou calendário curto).', 'SIS', 1),
+        ('SAIDA_PDF_MAX_LINHAS', N'3000', 'INTEIRO',
+         N'Menu Saídas: máximo de linhas num PDF ou numa impressão. Acima disso o sistema pede para usar o Excel ou filtrar mais (PDF muito grande demora e ninguém lê).', 'SIS', 1),
+        ('SAIDA_EMAIL_MAX_DESTINATARIOS', N'10', 'INTEIRO',
+         N'Menu Saídas: máximo de destinatários (Para + Cópia) num envio por e-mail.', 'SIS', 1),
+        ('SAIDA_EMAIL_CONTA', N'INTERNA', 'TEXTO',
+         N'Menu Saídas: conta de e-mail que envia os arquivos (INTERNA ou EXTERNA, as contas da configuração do e-mail).', 'SIS', 0)
      ) v (CHAVE, VALOR, TIPO, DESCRICAO, MODULO, EDITAVEL_ADMIN)
 INNER JOIN SIS.Modulo m ON m.CODIGO = v.MODULO
 WHERE NOT EXISTS (SELECT 1 FROM SIS.Parametro p WHERE p.CHAVE = v.CHAVE);
