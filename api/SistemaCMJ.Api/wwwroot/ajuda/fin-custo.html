@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <title>Ajuda: Custo por empresa/obra</title>
+</head>
+<body>
+  <p><strong>Para que serve:</strong> ver quanto já foi gasto (despesas pagas) numa obra ou empresa, até o fim do período e dentro dele, com cada pagamento e o acumulado. É o relatório "Custo empresa fornec." do Access (Relatórios › Mais relatórios), normalmente tirado no fechamento do mês.</p>
+  <h2>Como usar</h2>
+  <ul>
+    <li>Escolha a <strong>Empresa</strong> e a <strong>Obra / centro de custo</strong> (ou "Todas") e o <strong>período</strong> (o campo Mês preenche do dia 1 ao último dia). A tela já abre no mês anterior.</li>
+    <li>Clique em <strong>Mostrar</strong>. O quadro mostra o <strong>Anterior</strong> (tudo o que foi pago antes do período, desde o começo da obra), o que foi pago <strong>No período</strong> e o <strong>Total</strong>.</li>
+    <li><strong>Analítico</strong>: um pagamento por linha (fornecedor, documento, data do movimento, vencimento, pagamento, valor e <strong>acumulado</strong>, que começa no Anterior). Clique numa linha do sistema para abrir o lançamento.</li>
+    <li><strong>Sintético</strong>: os mesmos valores somados por conta do plano, com o total de cada grupo (mão de obra, fundação, acabamentos...).</li>
+    <li>A <strong>busca</strong> só esconde linhas do analítico: o Anterior, o Total e o acumulado continuam contando tudo.</li>
+    <li><strong>Saídas</strong>: imprimir, baixar em PDF ou Excel ou enviar por e-mail a aba que está aberta, com os filtros e o quadro no cabeçalho.</li>
+  </ul>
+  <h2>De onde vêm os valores</h2>
+  <ul>
+    <li>Entram as despesas pagas das contas a pagar com obra/centro de custo, pela data do pagamento. Ficam de fora os lançamentos "só contábil" e as contas de receita, como no Access.</li>
+    <li>Até a data indicada no aviso da tela, os pagamentos vêm do Access (trazidos na migração) e ficam iguais ao relatório antigo, com o "saldo inicial de despesas" da obra. Depois dessa data, vêm das baixas feitas no sistema.</li>
+    <li>O valor de cada pagamento é o que foi pago pela despesa (com juros e multa, menos desconto); um estorno entra negativo e anula o pagamento.</li>
+  </ul>
+  <h2>Cuidados</h2>
+  <ul>
+    <li>Só aparecem os botões e as saídas que o seu usuário pode usar.</li>
+    <li>O período máximo do relatório fica em Parâmetros de uso (FIN_CUSTO_MAX_DIAS).</li>
+  </ul>
+</body>
+</html>

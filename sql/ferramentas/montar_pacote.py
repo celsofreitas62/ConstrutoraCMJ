@@ -326,7 +326,7 @@ ORDEM_P39A = ['objetos/SIS/SIS.Saida.sql', 'objetos/SIS/SIS.SIS_Saida_Obter.sql'
               'objetos/SIS/SIS.SIS_Saida_Destinatarios_Listar.sql', 'objetos/SIS/Carga_SIS_Parametro.sql', 'objetos/SIS/Carga_SIS_Acao.sql',
               'objetos/SIS/Carga_SIS_Saida_Acoes.sql']
 ORDEM_P39B = ['objetos/FIN/FIN.Custo_Linha_Migrada.sql', 'objetos/FIN/FIN.fn_FIN_Custo_Linhas.sql', 'objetos/FIN/FIN.FIN_Custo_Resumo.sql',
-              'objetos/FIN/FIN.FIN_Custo_Listar.sql', 'objetos/FIN/Carga_FIN_Parametro.sql', 'objetos/FIN/Carga_FIN_Item.sql',
+              'objetos/FIN/FIN.FIN_Custo_Listar.sql', 'objetos/FIN/FIN.FIN_Custo_Alvos_Listar.sql', 'objetos/FIN/Carga_FIN_Parametro.sql', 'objetos/FIN/Carga_FIN_Item.sql',
               'objetos/SIS/Carga_SIS_Tela_Codigo.sql', 'objetos/SIS/Carga_SIS_Saida_Acoes.sql']
 ORDEM_P39B_MIG = ['objetos/MIG/MIG.MIG_Custo_Processar.sql']
 PARTE = sys.argv[1] if len(sys.argv) > 1 else '02a'

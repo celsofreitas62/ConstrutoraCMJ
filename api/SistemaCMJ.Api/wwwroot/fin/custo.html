@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SistemaCMJ – Custo por empresa/obra</title>
+  <link rel="stylesheet" href="/css/app.css">
+  <script src="/js/api.js" defer></script>
+  <script src="/js/mensagens.js" defer></script>
+  <script src="/js/dicas.js" defer></script>
+  <script src="/js/layout.js" defer></script>
+  <script src="/js/saidas.js" defer></script>
+  <script src="/js/fin/custo.js" defer></script>
+</head>
+<body data-tela="fin/custo.html" data-ajuda="fin-custo" data-exige-tela>
+  <header class="topo" id="topo"></header>
+  <div class="corpo">
+    <nav class="menu" id="menu"></nav>
+    <main class="conteudo">
+      <div class="cabecalho">
+        <div class="cabecalho-titulo">
+          <div class="caminho" id="caminho">Financeiro › Custo por empresa/obra</div>
+          <h1>Custo por empresa/obra</h1>
+        </div>
+        <button type="button" class="botao" id="botao-saidas" hidden>Saídas ▾</button>
+        <button type="button" class="botao botao-ajuda" id="botao-ajuda" aria-label="Ajuda desta tela">?</button>
+      </div>
+
+      <form class="cartao filtros" id="filtros" role="search">
+        <label data-dica="Empresa. &quot;Todas&quot; soma todas as empresas (escolha uma obra para ver só ela)." class="campo f-1">Empresa
+          <select id="empresa"><option value="">Todas</option></select>
+        </label>
+        <label data-dica="Obra ou centro de custo. &quot;Todas&quot; soma todas as obras da empresa escolhida. É a &quot;Posição da empresa&quot; do Access." class="campo f-1">Obra / centro de custo
+          <select id="centro"><option value="">Todas</option></select>
+        </label>
+        <label data-dica="Escolha o mês para preencher o período de uma vez (do dia 1 ao último dia). Normalmente o relatório é tirado no fechamento do mês." class="campo">Mês
+          <input type="month" id="mes">
+        </label>
+        <label data-dica="Primeiro dia do período, pela data do pagamento. O que foi pago antes entra no &quot;Anterior&quot;." data-obrigatorio class="campo">De *
+          <input type="date" id="de" required>
+        </label>
+        <label data-dica="Último dia do período, pela data do pagamento." data-obrigatorio class="campo">Até *
+          <input type="date" id="ate" required>
+        </label>
+        <button data-dica="Busca as despesas pagas da empresa ou obra no período." type="submit" class="botao botao-principal" id="botao-mostrar">Mostrar</button>
+        <label data-dica="Digite parte do fornecedor, do documento, do histórico ou da conta do plano. Só esconde linhas: o Anterior, o Total e o acumulado continuam contando tudo." class="campo f-3">Fornecedor, documento, histórico ou conta
+          <input type="search" id="busca" maxlength="100" autocomplete="off">
+        </label>
+      </form>
+
+      <div class="contadores" id="quadro" aria-live="polite" hidden>
+        <div class="contador" data-dica="Despesas pagas antes do início do período (desde o começo da obra, com o saldo inicial de despesas do Access).">
+          <span class="contador-rotulo">Anterior</span><span class="contador-valor numero" id="valor-anterior"></span>
+        </div>
+        <div class="contador" data-dica="Despesas pagas dentro do período escolhido.">
+          <span class="contador-rotulo">No período</span><span class="contador-valor numero" id="valor-periodo"></span><span class="contador-qtd" id="qtd-periodo"></span>
+        </div>
+        <div class="contador" data-dica="Anterior + No período: custo acumulado até o fim do período.">
+          <span class="contador-rotulo">Total</span><span class="contador-valor numero" id="valor-total"></span>
+        </div>
+      </div>
+      <div class="aviso-faixa" id="aviso-migrado" role="note" hidden></div>
+
+      <div class="abas" role="tablist" aria-label="Visões do relatório">
+        <button type="button" class="aba" role="tab" id="aba-analitico" aria-controls="painel-analitico" aria-selected="true">Analítico (por pagamento)</button>
+        <button type="button" class="aba" role="tab" id="aba-sintetico" aria-controls="painel-sintetico" aria-selected="false" tabindex="-1">Sintético (por conta do plano)</button>
+      </div>
+
+      <div class="area-lista">
+        <div class="cartao" id="painel-analitico" role="tabpanel" aria-labelledby="aba-analitico">
+          <div class="rolagem">
+            <table class="tabela tabela-larga tabela-lancamentos">
+              <thead>
+                <tr>
+                  <th scope="col">Fornecedor</th>
+                  <th scope="col">Documento</th>
+                  <th scope="col" class="col-data">Data movto.</th>
+                  <th scope="col" class="col-data">Vencimento</th>
+                  <th scope="col" class="col-data">Pagamento</th>
+                  <th scope="col">Histórico / conta do plano</th>
+                  <th scope="col" class="numero">Valor</th>
+                  <th scope="col" class="numero" data-dica="Anterior + os pagamentos até esta linha.">Acumulado</th>
+                </tr>
+              </thead>
+              <tbody id="linhas"><tr><td class="vazio" colspan="8">Escolha a empresa ou a obra e o período e clique em Mostrar.</td></tr></tbody>
+            </table>
+          </div>
+          <div class="rodape-lista"><span id="contagem" aria-live="polite"></span><span id="legenda"></span></div>
+        </div>
+        <div class="cartao" id="painel-sintetico" role="tabpanel" aria-labelledby="aba-sintetico" hidden>
+          <div class="rolagem">
+            <table class="tabela tabela-larga tabela-lancamentos">
+              <thead>
+                <tr>
+                  <th scope="col">Conta do plano</th>
+                  <th scope="col" class="numero">Anterior</th>
+                  <th scope="col" class="numero">No período</th>
+                  <th scope="col" class="numero">Total</th>
+                </tr>
+              </thead>
+              <tbody id="sintetico"><tr><td class="vazio" colspan="4">Escolha a empresa ou a obra e o período e clique em Mostrar.</td></tr></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+</body>
+</html>

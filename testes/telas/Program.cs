@@ -53,6 +53,7 @@
 //                26) projeção das ocorrências na tela inicial (P02e3): lista, calendário,
 //                   ficha da ocorrência e volta, caixa "Incluir projeção".
 //                27) menu Saídas (P39a): menu, PDF e Excel baixados, janela do e-mail.
+//                28) custo por empresa/obra (P39c): Orion nov/2026, analítico, sintético, PDF.
 //              Resultado: uma linha por conferência, "RESULTADO: OK" ou
 //              "RESULTADO: FALHAS (n)" no fim; código de saída = falhas.
 //              Foto da tela em cada falha em %LOCALAPPDATA%\SistemaCMJ\testes_telas.
@@ -2133,6 +2134,49 @@ foreach (var (rota, oque) in new[] { ("/api/cad/consulta/cep/37701000", "consult
         Linha(motivo27.Length == 0, "menu Saidas: menu com 4 itens, PDF e Excel baixados, janela do e-mail com a lista (cancelada)", motivo27);
     }
     catch (Exception erro) { await Foto("falha_saidas_p39a"); Linha(false, "menu Saidas (passo: " + passo27 + ")", erro.Message.Split('\n')[0]); }
+}
+
+// ---------------------------------------------------------------- 28) Custo por empresa/obra (P39c, 13/12/2026)
+// Orion (obra "67 - Orion"), novembro/2026: o quadro mostra o Anterior igual ao Access (R$ 6.877.460,42), o analítico tem
+// linhas com acumulado, o sintético tem grupos, e o PDF do analítico baixa pelo menu Saídas (Custo_teste.pdf em pastaSaida).
+{
+    errosJs.Clear();
+    errosApi.Clear();
+    var passo28 = "abrir";
+    try
+    {
+        var pastaSaida28 = config.TryGetProperty("pastaSaida", out var ps28) ? ps28.GetString()! : pastaFotos;
+        await pagina.GotoAsync(endereco + "/fin/custo.html", new() { WaitUntil = WaitUntilState.NetworkIdle, Timeout = 30000 });
+        passo28 = "filtros";
+        var opcao28 = await pagina.EvaluateAsync<string>("() => { const o = [...document.querySelectorAll('#centro option')].find(x => x.textContent.startsWith('67 - Orion')); return o ? o.value : ''; }");
+        if (opcao28 == "") throw new Exception("obra 67 - Orion fora da lista");
+        await pagina.Locator("#centro").SelectOptionAsync(opcao28);
+        await pagina.Locator("#mes").FillAsync("2026-11");
+        await pagina.Locator("#mes").DispatchEventAsync("change");
+        await pagina.Locator("#botao-mostrar").ClickAsync();
+        await pagina.Locator("#quadro").WaitForAsync(new() { State = WaitForSelectorState.Visible, Timeout = 30000 });
+        var ant28 = await pagina.Locator("#valor-anterior").InnerTextAsync();
+        if (!ant28.Contains("6.877.460,42")) throw new Exception("Anterior = " + ant28);
+        var lin28 = await pagina.Locator("#linhas tr").CountAsync();
+        if (lin28 < 2) throw new Exception("analitico com " + lin28 + " linha(s)");
+        await Foto("visual_custo_analitico");
+        passo28 = "sintetico";
+        await pagina.Locator("#aba-sintetico").ClickAsync();
+        var grp28 = await pagina.Locator("#sintetico tr.linha-grupo").CountAsync();
+        if (grp28 < 1) throw new Exception("sintetico sem grupos");
+        await Foto("visual_custo_sintetico");
+        await pagina.Locator("#aba-analitico").ClickAsync();
+        passo28 = "PDF";
+        await pagina.Locator("#botao-saidas").ClickAsync();
+        var d28 = await pagina.RunAndWaitForDownloadAsync(() => pagina.Locator(".menu-saidas-item", new() { HasText = "Baixar PDF" }).ClickAsync(), new() { Timeout = 60000 });
+        var pdf28 = Path.Combine(pastaSaida28, "Custo_teste.pdf");
+        await d28.SaveAsAsync(pdf28);
+        var b28 = File.ReadAllBytes(pdf28);
+        if (b28.Length < 1000 || System.Text.Encoding.ASCII.GetString(b28, 0, 4) != "%PDF") throw new Exception("PDF invalido");
+        var motivo28 = errosJs.Count > 0 ? "erro de JavaScript: " + errosJs[0] : (errosApi.Count > 0 ? "API respondeu " + errosApi[0] : "");
+        Linha(motivo28.Length == 0, "custo por empresa/obra: Orion nov/2026 com Anterior do Access, " + (lin28) + " linha(s), " + grp28 + " grupo(s) no sintetico, PDF", motivo28);
+    }
+    catch (Exception erro) { await Foto("falha_custo_p39c"); Linha(false, "custo por empresa/obra (passo: " + passo28 + ")", erro.Message.Split('\n')[0]); }
 }
 
 // ---------------------------------------------------------------- Fim
