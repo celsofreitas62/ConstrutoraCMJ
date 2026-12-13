@@ -1,0 +1,44 @@
+﻿SisCMJ - IMPLANTAÇÃO DA VERSÃO 3.3 NA CMJ (banco de TESTE; o teste da Renata continua)
+Preparado em 13/12/2026. Abra este arquivo no Bloco de Notas. Marque [x] ao terminar cada passo.
+Tempo: cerca de 30 minutos. Não troca o banco: o que a Renata lançou no teste fica.
+
+Novidades: Financeiro > Custo por empresa/obra (FIN-0011) e o menu "Saídas" (imprimir, PDF,
+Excel, e-mail) em todas as listas.
+
+=====================================================================
+MÓDULO A - NO NOTEBOOK E TRANSFERÊNCIA PELO ANYVIEWER (10 min)
+=====================================================================
+[ ] A1. Rodar C:\SistemaCMJ\enviar_github.cmd
+[ ] A2. Avisar a Renata: o sistema de teste fica fora do ar uns 10 minutos.
+[ ] A3. AnyViewer > servidor da CMJ > "Arquivos" (esquerda = notebook; direita = servidor).
+[ ] A4. PACOTE (pasta inteira):
+        de   (notebook) C:\SisCMJ_Publicacao\SisCMJ_3.3.0_20261213_1223
+        para (servidor) C:\SisCMJ_Instalacao\
+        Conferir: C:\SisCMJ_Instalacao\SisCMJ_3.3.0_20261213_1223\atualizar.cmd
+[ ] A5. SCRIPT:
+        de   (notebook) C:\SistemaCMJ\instalacao\teste_cmj\P39_Habilitar_3_3_Teste.sql
+        e este arquivo (Implantacao_3.3_CMJ.txt)
+        para (servidor) Área de Trabalho\teste_cmj
+
+=====================================================================
+MÓDULO B - ATUALIZAR (10 min)
+=====================================================================
+[ ] B1. Terminal (Administrador):
+          cd C:\SisCMJ_Instalacao\SisCMJ_3.3.0_20261213_1223
+          .\atualizar.cmd
+[ ] B2. Esperar ATUALIZAÇÃO CONCLUÍDA (programa 3.2.0 -> 3.3.0, banco 3.2 -> 3.3).
+        Se der DESFEITA ou erro: copiar a mensagem para o Claude e PARAR aqui.
+[ ] B3. SSMS > Arquivo > Abrir > teste_cmj\P39_Habilitar_3_3_Teste.sql > F5
+        Conferir no fim:
+          Orion nov/2026: ANTERIOR 6877460.42  NO_PERIODO 291606.06  TOTAL 7169066.48
+          FIN_CUSTO / FIN-0011 / ligada
+
+=====================================================================
+MÓDULO C - CONFERÊNCIA NA TELA (10 min)
+=====================================================================
+[ ] C1. Entrar como celso: v3.3 no topo e o aviso "O que há de novo".
+[ ] C2. Financeiro > Custo por empresa/obra > Obra "67 - Orion", mês 11/2026 > Mostrar.
+        Quadro igual ao Access: Anterior 6.877.460,42 / No período 291.606,06 / Total 7.169.066,48.
+[ ] C3. Saídas > Baixar PDF (abrir e olhar) e Saídas > Baixar Excel.
+[ ] C4. Saídas > Enviar por e-mail: no teste o e-mail vai só para os endereços de teste.
+[ ] C5. Avisar a Renata que o sistema voltou e que há a tela nova para conferir com o Access.
