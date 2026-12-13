@@ -242,8 +242,10 @@ public static class RelatorioSaida
 
         var secao = doc.AddSection();
         secao.PageSetup = doc.DefaultPageSetup.Clone();
-        secao.PageSetup.PageFormat = PageFormat.A4;
-        secao.PageSetup.Orientation = paisagem ? Orientation.Landscape : Orientation.Portrait;
+        // A4 pelo tamanho da folha (largura e altura trocadas na paisagem): com Orientation.Landscape o
+        // MigraDoc desenha numa folha em pé (ensaio de 13/12/2026)
+        secao.PageSetup.PageWidth = Unit.FromCentimeter(paisagem ? 29.7 : 21.0);
+        secao.PageSetup.PageHeight = Unit.FromCentimeter(paisagem ? 21.0 : 29.7);
         secao.PageSetup.LeftMargin = Unit.FromCentimeter(1.2);
         secao.PageSetup.RightMargin = Unit.FromCentimeter(1.2);
         secao.PageSetup.TopMargin = Unit.FromCentimeter(3.0);

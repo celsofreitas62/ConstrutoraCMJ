@@ -29,6 +29,7 @@
 
   Changelog:
     v1.0 (07/12/2026) - Criação (P34a).
+    v1.1 (13/12/2026) - P39b: FIN_CUSTO = FIN-0011.
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -70,6 +71,7 @@ FROM (VALUES
         ('FIN_LIVRO_CAIXA',     'FIN-0008'),
         ('FIN_PENDENCIA_TIPO',  'FIN-0009'),
         ('FIN_ARQUIVO_MORTO',   'FIN-0010'),
+        ('FIN_CUSTO',           'FIN-0011'),
         -- Bancos
         ('BANCO_CONTA',         'BCO-0001'),
         ('BANCO_BANCO',         'BCO-0003'),
