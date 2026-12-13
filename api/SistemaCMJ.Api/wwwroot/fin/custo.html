@@ -64,6 +64,7 @@
       <div class="abas" role="tablist" aria-label="Visões do relatório">
         <button type="button" class="aba" role="tab" id="aba-analitico" aria-controls="painel-analitico" aria-selected="true">Analítico (por pagamento)</button>
         <button type="button" class="aba" role="tab" id="aba-sintetico" aria-controls="painel-sintetico" aria-selected="false" tabindex="-1">Sintético (por conta do plano)</button>
+        <button type="button" class="aba" role="tab" id="aba-plano" aria-controls="painel-plano" aria-selected="false" tabindex="-1" data-dica="Receitas, despesas e saldo da obra, com o que foi pago e recebido no período por grupo › conta › parceiro e o % de cada um (o &quot;Relatório Custos Empresa&quot; do Access).">Receitas e despesas (por plano)</button>
       </div>
 
       <div class="area-lista">
@@ -99,6 +100,39 @@
                 </tr>
               </thead>
               <tbody id="sintetico"><tr><td class="vazio" colspan="4">Escolha a empresa ou a obra e o período e clique em Mostrar.</td></tr></tbody>
+            </table>
+          </div>
+        </div>
+        <div class="cartao" id="painel-plano" role="tabpanel" aria-labelledby="aba-plano" hidden>
+          <div class="rolagem">
+            <table class="tabela tabela-posicao" id="tabela-posicao" hidden>
+              <caption class="posicao-titulo" id="posicao-titulo"></caption>
+              <thead>
+                <tr>
+                  <th scope="col"></th>
+                  <th scope="col" class="numero" data-dica="Créditos recebidos (com o saldo inicial de receitas do Access).">Receitas</th>
+                  <th scope="col" class="numero" data-dica="Débitos pagos (com o saldo inicial de despesas do Access).">Despesas</th>
+                  <th scope="col" class="numero" data-dica="Receitas menos despesas.">Saldo atual</th>
+                </tr>
+              </thead>
+              <tbody id="posicao"></tbody>
+            </table>
+          </div>
+          <div class="barra-plano">
+            <label class="marcacao" data-dica="Mostra ou esconde os parceiros dentro de cada conta do plano (os totais e os % não mudam). Vale também para as Saídas.">
+              <input type="checkbox" id="mostrar-parceiros" checked> Mostrar parceiros
+            </label>
+          </div>
+          <div class="rolagem">
+            <table class="tabela tabela-larga tabela-plano">
+              <thead>
+                <tr>
+                  <th scope="col">Grupo › conta do plano › parceiro</th>
+                  <th scope="col" class="numero">No período</th>
+                  <th scope="col" class="numero" data-dica="Receitas: % sobre as receitas do período. Despesas: % sobre as despesas do período.">%</th>
+                </tr>
+              </thead>
+              <tbody id="plano"><tr><td class="vazio" colspan="3">Escolha a empresa ou a obra e o período e clique em Mostrar.</td></tr></tbody>
             </table>
           </div>
         </div>

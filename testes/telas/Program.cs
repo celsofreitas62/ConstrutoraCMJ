@@ -53,7 +53,9 @@
 //                26) projeção das ocorrências na tela inicial (P02e3): lista, calendário,
 //                   ficha da ocorrência e volta, caixa "Incluir projeção".
 //                27) menu Saídas (P39a): menu, PDF e Excel baixados, janela do e-mail.
-//                28) custo por empresa/obra (P39c): Orion nov/2026, analítico, sintético, PDF.
+//                28) custo por empresa/obra (P39c): Orion nov/2026, analítico, sintético, PDF;
+//                   aba por plano (P44a2): posição com a receita acumulada do Access,
+//                   grupos, esconder parceiros e PDF da aba.
 //              Resultado: uma linha por conferência, "RESULTADO: OK" ou
 //              "RESULTADO: FALHAS (n)" no fim; código de saída = falhas.
 //              Foto da tela em cada falha em %LOCALAPPDATA%\SistemaCMJ\testes_telas.
@@ -2175,6 +2177,26 @@ foreach (var (rota, oque) in new[] { ("/api/cad/consulta/cep/37701000", "consult
         var grp28 = await pagina.Locator("#sintetico tr.linha-grupo").CountAsync();
         if (grp28 < 1) throw new Exception("sintetico sem grupos");
         await Foto("visual_custo_sintetico");
+        passo28 = "por plano";
+        await pagina.Locator("#aba-plano").ClickAsync();
+        var pos28 = await pagina.Locator("#posicao tr").CountAsync();
+        if (pos28 != 4) throw new Exception("posicao com " + pos28 + " linha(s)");
+        var rec28 = await pagina.Locator("#posicao tr").First.InnerTextAsync();
+        if (!rec28.Contains("9.447.244,65")) throw new Exception("receita acumulada = " + rec28);
+        var gp28 = await pagina.Locator("#plano tr.linha-grupo").CountAsync();
+        var com28 = await pagina.Locator("#plano tr").CountAsync();
+        if (gp28 < 2) throw new Exception("por plano com " + gp28 + " grupo(s)");
+        await Foto("visual_custo_plano");
+        await pagina.Locator("#mostrar-parceiros").UncheckAsync();
+        var sem28 = await pagina.Locator("#plano tr").CountAsync();
+        if (sem28 >= com28 || await pagina.Locator("#plano tr.linha-parceiro").CountAsync() > 0) throw new Exception("esconder parceiros nao funcionou");
+        await Foto("visual_custo_plano_sem_parceiros");
+        await pagina.Locator("#mostrar-parceiros").CheckAsync();
+        await pagina.Locator("#botao-saidas").ClickAsync();
+        var dp28 = await pagina.RunAndWaitForDownloadAsync(() => pagina.Locator(".menu-saidas-item", new() { HasText = "Baixar PDF" }).ClickAsync(), new() { Timeout = 60000 });
+        var pdfp28 = Path.Combine(pastaSaida28, "Custo_plano_teste.pdf");
+        await dp28.SaveAsAsync(pdfp28);
+        if (new FileInfo(pdfp28).Length < 1000) throw new Exception("PDF da aba por plano invalido");
         await pagina.Locator("#aba-analitico").ClickAsync();
         passo28 = "PDF";
         await pagina.Locator("#botao-saidas").ClickAsync();
@@ -2184,7 +2206,7 @@ foreach (var (rota, oque) in new[] { ("/api/cad/consulta/cep/37701000", "consult
         var b28 = File.ReadAllBytes(pdf28);
         if (b28.Length < 1000 || System.Text.Encoding.ASCII.GetString(b28, 0, 4) != "%PDF") throw new Exception("PDF invalido");
         var motivo28 = errosJs.Count > 0 ? "erro de JavaScript: " + errosJs[0] : (errosApi.Count > 0 ? "API respondeu " + errosApi[0] : "");
-        Linha(motivo28.Length == 0, "custo por empresa/obra: Orion nov/2026 com Anterior do Access, " + (lin28) + " linha(s), " + grp28 + " grupo(s) no sintetico, PDF", motivo28);
+        Linha(motivo28.Length == 0, "custo por empresa/obra: Orion nov/2026 com Anterior do Access, " + (lin28) + " linha(s), " + grp28 + " grupo(s) no sintetico, " + gp28 + " grupo(s) por plano (" + com28 + "/" + sem28 + " linhas com/sem parceiros), PDFs", motivo28);
     }
     catch (Exception erro) { await Foto("falha_custo_p39c"); Linha(false, "custo por empresa/obra (passo: " + passo28 + ")", erro.Message.Split('\n')[0]); }
 }

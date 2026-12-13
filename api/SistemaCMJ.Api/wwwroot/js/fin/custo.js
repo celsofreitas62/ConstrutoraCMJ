@@ -13,6 +13,12 @@
                A busca só esconde linhas (os totais continuam contando tudo).
                Saídas (imprimir, PDF, Excel, e-mail) pelo componente js/saidas.js,
                da aba aberta. Regras e permissão em FIN_Custo_*.
+               P44a2 (13/12/2026): aba "Receitas e despesas (por plano)", o
+               "Relatório Custos Empresa" do Access: quadro Receitas / Despesas /
+               Saldo atual (acumulada, no período, total e total sem permuta,
+               como o Access) e o período por grupo › conta › parceiro com o %
+               (receitas sobre as receitas do período, despesas sobre as
+               despesas); "Mostrar parceiros" liga e desliga o nível do parceiro.
    ========================================================================== */
 'use strict';
 
@@ -25,6 +31,8 @@ document.addEventListener('DOMContentLoaded', async () => {
   let resumo = null;
   let analitico = [];
   let sintetico = [];
+  let planoResumo = null;
+  let plano = [];
   let carregado = null;
 
   // ------------------------------------------------------------- abas
@@ -86,14 +94,19 @@ document.addEventListener('DOMContentLoaded', async () => {
     const q = { idEmpresa: $('empresa').value, idCentro: $('centro').value, de: $('de').value, ate: $('ate').value };
     const pedido = ++pedidoAtual;
     $('botao-mostrar').disabled = true;
-    const [rR, rA, rS] = await Promise.all([
+    const [rR, rA, rS, rPR, rP] = await Promise.all([
       Api.get('/api/fin/custo/resumo', q),
       Api.get('/api/fin/custo', { ...q, visao: 'ANALITICO' }),
-      Api.get('/api/fin/custo', { ...q, visao: 'SINTETICO' })
+      Api.get('/api/fin/custo', { ...q, visao: 'SINTETICO' }),
+      Api.get('/api/fin/custo/plano/resumo', q),
+      Api.get('/api/fin/custo/plano', q)
     ]);
     if (pedido !== pedidoAtual) return;
     $('botao-mostrar').disabled = false;
-    if (!(await Mensagens.tratar(rR, { foco: $('de') })) || !(await Mensagens.tratar(rA)) || !(await Mensagens.tratar(rS))) return;
+    if (!(await Mensagens.tratar(rR, { foco: $('de') })) || !(await Mensagens.tratar(rA)) || !(await Mensagens.tratar(rS))
+      || !(await Mensagens.tratar(rPR)) || !(await Mensagens.tratar(rP))) return;
+    planoResumo = rPR.dados || {};
+    plano = rP.dados || [];
     resumo = rR.dados || {};
     analitico = rA.dados || [];
     sintetico = rS.dados || [];
@@ -101,6 +114,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     desenharQuadro();
     desenhar();
     desenharSintetico();
+    desenharPlano();
   }
 
   // ------------------------------------------------------------- desenho
@@ -198,6 +212,124 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
   }
 
+  // ------------------------------------------------------------- receitas e despesas por plano (P44a2)
+  const linhasPosicao = () => {
+    const r = planoResumo || {};
+    return [
+      { rotulo: 'Acumulada', classe: '', v: [r.REC_ACUMULADA, r.DESP_ACUMULADA, r.SALDO_ACUMULADO] },
+      { rotulo: 'No período', classe: '', v: [r.REC_PERIODO, r.DESP_PERIODO, r.SALDO_PERIODO] },
+      { rotulo: 'Total', classe: 'linha-total', v: [r.REC_TOTAL, r.DESP_TOTAL, r.SALDO_TOTAL] },
+      { rotulo: 'Total sem permuta', classe: 'linha-sem-permuta', v: [r.REC_SEM_PERMUTA, r.DESP_SEM_PERMUTA, r.SALDO_SEM_PERMUTA],
+        dica: 'Como no Access: o total menos a permuta lançada no período (crédito − débito das contas de permuta).' }
+    ];
+  };
+
+  // grupos › contas › parceiros; % sobre as receitas ou as despesas do período (como o Access)
+  function arvorePlano() {
+    const base = { R: Number(planoResumo?.REC_PERIODO || 0), D: Number(planoResumo?.DESP_PERIODO || 0) };
+    const pct = (lado, v) => (base[lado] ? (100 * v) / base[lado] : 0);
+    const gruposP = [];
+    const mapa = new Map();
+    for (const l of plano) {
+      const chaveG = l.LADO + '|' + l.GRUPO_NUMERO + '|' + l.GRUPO;
+      if (!mapa.has(chaveG)) {
+        const g = { lado: l.LADO, nome: (l.GRUPO_NUMERO < 999 ? String(l.GRUPO_NUMERO).padStart(2, '0') + ' – ' : '') + l.GRUPO, valor: 0, contas: new Map() };
+        mapa.set(chaveG, g);
+        gruposP.push(g);
+      }
+      const g = mapa.get(chaveG);
+      const chaveC = l.CONTA_CODIGO + '|' + l.CONTA;
+      if (!g.contas.has(chaveC)) g.contas.set(chaveC, { nome: (l.CONTA_CODIGO ? l.CONTA_CODIGO + ' – ' : '') + l.CONTA, codigo: l.CONTA_CODIGO || '', valor: 0, parceiros: [] });
+      const c = g.contas.get(chaveC);
+      const v = Number(l.VALOR_EXATO || 0);
+      g.valor += v;
+      c.valor += v;
+      c.parceiros.push({ nome: l.PARCEIRO, valor: Number(l.VALOR || 0), pct: Number(l.PERCENTUAL || 0) });
+    }
+    return gruposP.map((g) => ({
+      nome: g.nome, valor: Math.round(g.valor * 100) / 100, pct: pct(g.lado, g.valor),
+      contas: [...g.contas.values()].map((c) => ({ nome: c.nome, codigo: c.codigo, valor: Math.round(c.valor * 100) / 100, pct: pct(g.lado, c.valor), parceiros: c.parceiros }))
+    }));
+  }
+  const fmtPct = (p) => Util.moeda(p) + '%';
+
+  function desenharPlano() {
+    const r = planoResumo || {};
+    $('tabela-posicao').hidden = false;
+    $('posicao-titulo').textContent = 'Posição de ' + (r.ALVO || '') + ' no período de ' + Util.data(carregado.de + 'T00:00:00') + ' a ' + Util.data(carregado.ate + 'T00:00:00');
+    const corpoP = $('posicao');
+    corpoP.replaceChildren();
+    for (const p of linhasPosicao()) {
+      const tr = Util.el('tr', p.classe);
+      const th = Util.el('th', null, p.rotulo);
+      th.scope = 'row';
+      if (p.dica) th.dataset.dica = p.dica;
+      tr.append(th);
+      p.v.forEach((v, i) => tr.append(celula('numero' + (i === 2 && Number(v) < 0 ? ' valor-negativo' : ''), Util.moeda(v))));
+      corpoP.append(tr);
+    }
+    const corpo = $('plano');
+    corpo.replaceChildren();
+    const comParceiros = $('mostrar-parceiros').checked;
+    for (const g of arvorePlano()) {
+      const tg = Util.el('tr', 'linha-grupo');
+      tg.append(celula(null, g.nome), celula('numero', Util.moeda(g.valor)), celula('numero', fmtPct(g.pct)));
+      corpo.append(tg);
+      for (const c of g.contas) {
+        const tc = Util.el('tr', 'linha-conta');
+        tc.append(celula(null, c.nome), celula('numero', Util.moeda(c.valor)), celula('numero', fmtPct(c.pct)));
+        corpo.append(tc);
+        if (!comParceiros) continue;
+        for (const p of c.parceiros) {
+          const tp = Util.el('tr', 'linha-parceiro');
+          tp.append(celula(null, p.nome), celula('numero', Util.moeda(p.valor)), celula('numero', fmtPct(p.pct)));
+          corpo.append(tp);
+        }
+      }
+    }
+    if (!plano.length) {
+      const tr = Util.el('tr');
+      const td = celula('vazio', 'Nada pago ou recebido no período.');
+      td.colSpan = 3;
+      tr.append(td);
+      corpo.append(tr);
+    }
+  }
+
+  function modeloPlano(filtros, arquivo, periodo) {
+    const r = planoResumo || {};
+    const m = (v) => 'R$ ' + Util.moeda(v);
+    const fs = [...filtros,
+      { rotulo: 'Acumulada (receitas / despesas / saldo)', valor: m(r.REC_ACUMULADA) + ' / ' + m(r.DESP_ACUMULADA) + ' / ' + m(r.SALDO_ACUMULADO) },
+      { rotulo: 'Total sem permuta (receitas / despesas / saldo)', valor: m(r.REC_SEM_PERMUTA) + ' / ' + m(r.DESP_SEM_PERMUTA) + ' / ' + m(r.SALDO_SEM_PERMUTA) }];
+    if (!$('mostrar-parceiros').checked) fs.push({ rotulo: 'Parceiros', valor: 'escondidos' });
+    const quadros = [{ rotulo: 'Receitas no período', valor: r.REC_PERIODO, tipo: 'moeda' }, { rotulo: 'Despesas no período', valor: r.DESP_PERIODO, tipo: 'moeda' },
+      { rotulo: 'Saldo no período', valor: r.SALDO_PERIODO, tipo: 'moeda' }, { rotulo: 'Receitas total', valor: r.REC_TOTAL, tipo: 'moeda' },
+      { rotulo: 'Despesas total', valor: r.DESP_TOTAL, tipo: 'moeda' }, { rotulo: 'Saldo atual total', valor: r.SALDO_TOTAL, tipo: 'moeda' }];
+    const comParceiros = $('mostrar-parceiros').checked;
+    const linhas = [];
+    const p2 = (v) => Math.round(v * 100) / 100;
+    for (const g of arvorePlano()) {
+      linhas.push({ valores: [g.nome, g.valor, p2(g.pct)], subtotal: true });
+      for (const c of g.contas) {
+        if (comParceiros) {
+          linhas.push({ valores: ['   ' + c.nome, c.valor, p2(c.pct)], subtotal: true });
+          // no Excel as linhas de subtotal não vão: o código da conta fica na linha do parceiro
+          for (const p of c.parceiros) linhas.push(['      ' + (c.codigo ? c.codigo + ' · ' : '') + p.nome, p.valor, p.pct]);
+        } else {
+          linhas.push(['   ' + c.nome, c.valor, p2(c.pct)]);
+        }
+      }
+    }
+    return {
+      titulo: 'Posição da empresa por plano de contas', subtitulo: carregado.alvo + ' · ' + periodo, arquivo: arquivo + '_plano', orientacao: 'RETRATO',
+      filtros: fs, quadros, total: false,
+      colunas: [{ titulo: 'Grupo › conta do plano › parceiro', tipo: 'texto', largura: 60 }, { titulo: 'No período', tipo: 'moeda', largura: 18, somar: false },
+        { titulo: '%', tipo: 'moeda', largura: 10, somar: false }],
+      linhas
+    };
+  }
+
   // ------------------------------------------------------------- saídas (P39a)
   function modelo() {
     if (!carregado) { Mensagens.alerta('Clique em Mostrar antes.', 'ATENCAO', { foco: $('botao-mostrar') }); return null; }
@@ -207,6 +339,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     const quadros = [{ rotulo: 'Anterior', valor: resumo.ANTERIOR, tipo: 'moeda' }, { rotulo: 'No período', valor: resumo.PERIODO, tipo: 'moeda' },
       { rotulo: 'Total', valor: resumo.TOTAL, tipo: 'moeda' }];
     const arquivo = 'Custo_' + (carregado.alvo || 'empresas') + '_' + carregado.de.substring(0, 7);
+    if (abaAtiva().id === 'aba-plano') return modeloPlano(filtros, arquivo, periodo);
     if (abaAtiva().id === 'aba-sintetico') {
       const linhas = [];
       for (const g of grupos()) {
@@ -239,5 +372,6 @@ document.addEventListener('DOMContentLoaded', async () => {
   $('de').addEventListener('change', acertarMes);
   $('ate').addEventListener('change', acertarMes);
   $('busca').addEventListener('input', Util.atrasar(desenhar));
+  $('mostrar-parceiros').addEventListener('change', () => { if (carregado) desenharPlano(); });
   $('filtros').addEventListener('submit', (e) => { e.preventDefault(); carregar(); });
 });
