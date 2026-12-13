@@ -3,24 +3,33 @@ Preparado em 12/12/2026. Abra este arquivo no Bloco de Notas. Marque [x] ao term
 Tempo: cerca de 1h30. O teste atual da Renata é TROCADO pelo banco novo (o que ela lançou no teste se perde).
 
 =====================================================================
-MÓDULO A - NO NOTEBOOK (15 min)
+MÓDULO A - NO NOTEBOOK E TRANSFERÊNCIA PELO ANYVIEWER (20 a 30 min)
 =====================================================================
 [ ] A1. Rodar C:\SistemaCMJ\enviar_github.cmd
-[ ] A2. Compactar em .zip a pasta do pacote:
-        C:\SisCMJ_Publicacao\SisCMJ_3.2.0_20261212_1808
-[ ] A3. Compactar em .zip o banco do ensaio (cerca de 860 MB; o zip fica bem menor):
-        C:\Program Files\Microsoft SQL Server\MSSQL17.SQL2025\MSSQL\Backup\SISTEMACMJ_ENSAIO_3.2_20261212.bak
-[ ] A4. Subir para o seu Google Drive: os dois .zip e a pasta C:\SistemaCMJ\instalacao\teste_cmj
-        (tem os scripts P02g_Restaurar_Ensaio_3_2.sql, P28e_Pos_Restauracao_Teste.sql,
-        P02g_Habilitar_3_2_Teste.sql e este arquivo).
-[ ] A5. Avisar a Renata: o sistema de teste fica fora do ar uns 30 minutos e volta com os dados
+[ ] A2. Avisar a Renata: o sistema de teste fica fora do ar uns 30 minutos e volta com os dados
         do Access de 12/12; ela vai receber uma senha nova.
+[ ] A3. Abrir o AnyViewer, conectar no servidor da CMJ e clicar em "Arquivos" (transferência de arquivos).
+        Lado esquerdo = notebook; lado direito = servidor.
+[ ] A4. PACOTE (pasta inteira):
+        de   (notebook) C:\SisCMJ_Publicacao\SisCMJ_3.2.0_20261212_1808
+        para (servidor) C:\SisCMJ_Instalacao\
+        Conferir no servidor: C:\SisCMJ_Instalacao\SisCMJ_3.2.0_20261212_1808\atualizar.cmd
+        (o atualizar.cmd direto dentro da pasta, sem pasta repetida).
+[ ] A5. BANCO DO ENSAIO (um arquivo de uns 860 MB; pode levar alguns minutos):
+        de   (notebook) C:\Program Files\Microsoft SQL Server\MSSQL17.SQL2025\MSSQL\Backup\SISTEMACMJ_ENSAIO_3.2_20261212.bak
+        para (servidor) C:\SisCMJ_Instalacao\
+        (Não mandar direto para a pasta do SQL: ela pede permissão de administrador. O passo C1 move.)
+        Conferir no servidor que o arquivo chegou com o mesmo tamanho (botão direito > Propriedades).
+[ ] A6. SCRIPTS (pasta inteira):
+        de   (notebook) C:\SistemaCMJ\instalacao\teste_cmj
+        para (servidor) Área de Trabalho (substituir a pasta teste_cmj que já está lá, se perguntar)
+        Deve ter: P02g_Restaurar_Ensaio_3_2.sql, P28e_Pos_Restauracao_Teste.sql,
+        P02g_Habilitar_3_2_Teste.sql e este arquivo (Implantacao_3.2_CMJ.txt).
 
 =====================================================================
 MÓDULO B - ATUALIZAR O PROGRAMA NO SERVIDOR (20 min)
 =====================================================================
-[ ] B1. Pelo AnyViewer/AnyDesk: baixar e extrair o .zip do pacote em C:\SisCMJ_Instalacao\
-        Conferir: C:\SisCMJ_Instalacao\SisCMJ_3.2.0_20261212_1808\atualizar.cmd (direto na pasta).
+[ ] B1. Conferir que o pacote está em C:\SisCMJ_Instalacao\SisCMJ_3.2.0_20261212_1808 (passo A4).
 [ ] B2. Terminal (Administrador):
           cd C:\SisCMJ_Instalacao\SisCMJ_3.2.0_20261212_1808
           .\atualizar.cmd
@@ -30,9 +39,11 @@ MÓDULO B - ATUALIZAR O PROGRAMA NO SERVIDOR (20 min)
 =====================================================================
 MÓDULO C - TROCAR O BANCO DE TESTE PELO DO ENSAIO (20 min)
 =====================================================================
-[ ] C1. Baixar e extrair o .zip do banco e copiar o arquivo
-        SISTEMACMJ_ENSAIO_3.2_20261212.bak para:
+[ ] C1. No Explorador de Arquivos do servidor, recortar o arquivo
+        C:\SisCMJ_Instalacao\SISTEMACMJ_ENSAIO_3.2_20261212.bak
+        e colar em:
         C:\Program Files\Microsoft SQL Server\MSSQL17.SQL2025\MSSQL\Backup
+        (o Windows pede para confirmar como administrador: clicar em Continuar)
 [ ] C2. Terminal (Administrador):   Stop-Service SisCMJ
 [ ] C3. SSMS > Arquivo > Abrir > teste_cmj\P02g_Restaurar_Ensaio_3_2.sql > F5
         Deve terminar com BANCO SISTEMACMJ, ONLINE, MULTI_USER e VERSAO_DO_BANCO 3.2.
