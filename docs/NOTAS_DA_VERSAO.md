@@ -4,6 +4,12 @@ Fonte única das notas de cada versão (o que foi corrigido e o que é novo), em
 O `api\publicar.cmd` copia a seção da versão do pacote para `NOTAS_DA_VERSAO.txt`; o `atualizar.cmd` mostra e grava no banco (`SIS.Atualizacao`), base da futura tela **Sistema › Versões** (pedido P22).
 **Regra**: toda versão nova ganha a sua seção aqui **antes** de publicar (o publicar recusa pacote sem nota). Título da seção = versão do banco (`## 1.8 (22/11/2026)`). Itens começam por **Novo:**, **Melhoria:** ou **Correção:**.
 
+## 3.3 (13/12/2026)
+- Novo: tela **Financeiro › Custo por empresa/obra** (FIN-0011), o relatório "Custo empresa fornec." do Access: despesas pagas da obra ou da empresa no período, com o **Anterior**, o **No período** e o **Total**; visão **analítica** (cada pagamento, com o acumulado) e **sintética** (por conta do plano). Até a virada os valores são os mesmos do Access.
+- Novo: menu **Saídas** em todas as listas e relatórios: **Imprimir**, **Baixar PDF**, **Baixar Excel** e **Enviar por e-mail** (escolhendo os destinatários: usuários, grupos de e-mail ou os contatos do parceiro, ou digitando o endereço). Sai o que está na tela, com os filtros usados.
+- Melhoria: o Excel agora é uma **planilha de verdade** (.xlsx): números e datas que dão para somar e filtrar, total e uma aba com os filtros usados (antes era um arquivo .csv).
+- Melhoria (GERAL): toda impressão, PDF, Excel e e-mail tirado pelo menu Saídas fica **registrado** (quem tirou, de qual tela, quantas linhas e para quem foi). As ações **Imprimir** e **Enviar** podem ser dadas ou tiradas por tela, em Perfis e Usuários.
+
 ## 3.2 (12/12/2026)
 - Novo: na ficha da conta a pagar e a receber, o campo **Contabilidade**: **Integra** (vai para a contabilidade e para o livro caixa), **Só contábil** ou **Não integra** (por exemplo, pagamento sem nota fiscal).
 - Novo: na aba Parcelas, o vencimento que cai em **sábado, domingo ou feriado bancário** ganha um aviso ("Cai em sábado. Usar 14/12") e o botão **Ajustar todas**, pela regra da empresa (próximo dia útil ou dia útil anterior).

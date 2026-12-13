@@ -29,6 +29,8 @@
 #                     entra depois de todas as cargas de itens (fim da parte 9), como precisa.
 # v2.7 (07/12/2026) - Etapa P02f2: pacotes p01a, p01b, p02a, p02b, p02d, p02e1, p02e2, p02e2b, p33a1, p33a2, p33a3, p33b,
 #                     p33b3 e p33b4 (feriados, ocorrencias mensais, reajuste INCC-M, livro caixa; banco 3.1), antes de p34a e p36.
+# v2.9 (13/12/2026) - P39e: pacotes p39a, p39b e p39e (menu Saidas, custo por empresa/obra; banco 3.3). Carga_SIS_Saida_Acoes no
+#                     fim da parte 9 (9.7), depois de todas as cargas de telas.
 # v1.7 (23/11/2026) - Etapa 04c: pacote 04c (versoes e notas, P22); gera antes a carga das notas (montar_notas.py).
 # Uso: python3 sql/ferramentas/montar_master.py   (SISTEMACMJ_SQL = pasta sql)
 import os, re, datetime
@@ -40,7 +42,7 @@ subprocess.run([_sys.executable, os.path.join(BASE, 'ferramentas', 'montar_notas
 src = open(os.path.join(BASE, 'ferramentas', 'montar_pacote.py'), encoding='utf-8').read()
 ns = {}
 exec(src.split('PARTE = sys.argv')[0], ns)
-PACOTES = ['ORDEM_02A', 'ORDEM_02B', 'ORDEM_02B2', 'ORDEM_02C', 'ORDEM_02D', 'ORDEM_03A', 'ORDEM_03C', 'ORDEM_03C2', 'ORDEM_03C2B', 'ORDEM_03D', 'ORDEM_03G', 'ORDEM_03H', 'ORDEM_04A', 'ORDEM_04B', 'ORDEM_04B2', 'ORDEM_04C', 'ORDEM_04C2', 'ORDEM_04D', 'ORDEM_04D2', 'ORDEM_04E', 'ORDEM_04F', 'ORDEM_04F2A', 'ORDEM_04F2C', 'ORDEM_04F2D', 'ORDEM_04F2E', 'ORDEM_04G', 'ORDEM_04G5', 'ORDEM_04H', 'ORDEM_04H4', 'ORDEM_P28B', 'ORDEM_P28C', 'ORDEM_P28D', 'ORDEM_04I', 'ORDEM_04I5', 'ORDEM_P30', 'ORDEM_P30D', 'ORDEM_P01A', 'ORDEM_P01B', 'ORDEM_P02A', 'ORDEM_P02B', 'ORDEM_P02D', 'ORDEM_P02E1', 'ORDEM_P02E2', 'ORDEM_P02E2B', 'ORDEM_P33A1', 'ORDEM_P33A2', 'ORDEM_P33A3', 'ORDEM_P33B', 'ORDEM_P33B3', 'ORDEM_P33B4', 'ORDEM_P34A', 'ORDEM_P36', 'ORDEM_P02F3', 'ORDEM_P02F4', 'ORDEM_P02G']
+PACOTES = ['ORDEM_02A', 'ORDEM_02B', 'ORDEM_02B2', 'ORDEM_02C', 'ORDEM_02D', 'ORDEM_03A', 'ORDEM_03C', 'ORDEM_03C2', 'ORDEM_03C2B', 'ORDEM_03D', 'ORDEM_03G', 'ORDEM_03H', 'ORDEM_04A', 'ORDEM_04B', 'ORDEM_04B2', 'ORDEM_04C', 'ORDEM_04C2', 'ORDEM_04D', 'ORDEM_04D2', 'ORDEM_04E', 'ORDEM_04F', 'ORDEM_04F2A', 'ORDEM_04F2C', 'ORDEM_04F2D', 'ORDEM_04F2E', 'ORDEM_04G', 'ORDEM_04G5', 'ORDEM_04H', 'ORDEM_04H4', 'ORDEM_P28B', 'ORDEM_P28C', 'ORDEM_P28D', 'ORDEM_04I', 'ORDEM_04I5', 'ORDEM_P30', 'ORDEM_P30D', 'ORDEM_P01A', 'ORDEM_P01B', 'ORDEM_P02A', 'ORDEM_P02B', 'ORDEM_P02D', 'ORDEM_P02E1', 'ORDEM_P02E2', 'ORDEM_P02E2B', 'ORDEM_P33A1', 'ORDEM_P33A2', 'ORDEM_P33A3', 'ORDEM_P33B', 'ORDEM_P33B3', 'ORDEM_P33B4', 'ORDEM_P34A', 'ORDEM_P36', 'ORDEM_P02F3', 'ORDEM_P02F4', 'ORDEM_P02G', 'ORDEM_P39A', 'ORDEM_P39B', 'ORDEM_P39E']
 ordem = []
 for k in PACOTES:
     for f in ns[k]:
@@ -62,7 +64,7 @@ def ler(p):
     return open(os.path.join(BASE, p), encoding='utf-8-sig').read().replace('\r\n', '\n')
 
 ESPECIAL = {'objetos/CAD/CAD.Empresa_Pasta_OFX.sql': 3, 'objetos/CAD/CAD.FK_Conta_Padrao.sql': 3,
-            'objetos/SIS/SIS.rl_sistemacmj_api.sql': 8.5, 'objetos/SIS/Carga_SIS_Tela_Codigo.sql': 9.8, 'objetos/SIS/Carga_SIS_Finalizar.sql': 9.9,
+            'objetos/SIS/SIS.rl_sistemacmj_api.sql': 8.5, 'objetos/SIS/Carga_SIS_Saida_Acoes.sql': 9.7, 'objetos/SIS/Carga_SIS_Tela_Codigo.sql': 9.8, 'objetos/SIS/Carga_SIS_Finalizar.sql': 9.9,
             'objetos/SIS/Carga_SIS_Versao.sql': 9.95}
 def parte(f):
     if f in ESPECIAL: return ESPECIAL[f]
@@ -79,7 +81,7 @@ def parte(f):
 
 NOMES = {2: '2. SCHEMAS', 3: '3. TABELAS E RESTRICOES', 4: '4. SEQUENCES', 5: '5. FUNCTIONS', 6: '6. VIEWS',
          7: '7. PROCEDURES', 8: '8. TRIGGERS', 8.5: '8b. SEGURANCA (papel da API)', 9: '9. PARAMETROS E CARGA INICIAL',
-         9.8: '9. (fim) CODIGO CURTO DAS TELAS (P34, depois de todas as cargas de telas)', 9.9: '9. (fim) FINALIZACAO DA INSTALACAO', 9.95: '9. (fim) REGISTRO DA VERSAO DO BANCO'}
+         9.7: '9. (fim) ACOES DE SAIDA (P39a, depois de todas as cargas de telas)', 9.8: '9. (fim) CODIGO CURTO DAS TELAS (P34, depois de todas as cargas de telas)', 9.9: '9. (fim) FINALIZACAO DA INSTALACAO', 9.95: '9. (fim) REGISTRO DA VERSAO DO BANCO'}
 grupos = {}
 for f in ordem:
     grupos.setdefault(parte(f), []).append(f)

@@ -1,8 +1,8 @@
 ﻿/*******************************************************************************
-  Arquivo     : SISTEMACMJ_MASTER_Instalacao.sql   (MASTER v3.2)
+  Arquivo     : SISTEMACMJ_MASTER_Instalacao.sql   (MASTER v3.3)
   Autor       : Celso de Freitas
   Refatorado  : Claude
-  Gerado em   : 12/12/2026 por sql/ferramentas/montar_master.py, juntando os
+  Gerado em   : 13/12/2026 por sql/ferramentas/montar_master.py, juntando os
                 arquivos de sql/objetos aprovados (pacotes 02a a p30d), sem o schema
                 MIG (regra 60). NAO EDITAR ESTE ARQUIVO: corrigir o arquivo do
                 objeto e gerar o MASTER de novo.
@@ -18,7 +18,7 @@
                 rl_sistemacmj_api (roteiro de instalacao; a senha nao fica em
                 arquivo).
   Como rodar  : SSMS > Arquivo > Abrir > este arquivo > conferir o banco > F5.
-  Objetos     : 414 arquivos.
+  Objetos     : 424 arquivos.
 *******************************************************************************/
 -- =============================================================================
 -- 1. CONFERENCIA DO BANCO
@@ -29,7 +29,7 @@ BEGIN
     SET NOEXEC ON;
 END;
 GO
-PRINT N'MASTER v3.2: inicio da instalacao em ' + DB_NAME() + N' (' + CONVERT(NVARCHAR(30), SYSDATETIME(), 120) + N').';
+PRINT N'MASTER v3.3: inicio da instalacao em ' + DB_NAME() + N' (' + CONVERT(NVARCHAR(30), SYSDATETIME(), 120) + N').';
 GO
 
 -- =============================================================================
@@ -5387,6 +5387,129 @@ END;
 GO
 GO
 
+-- -----------------------------------------------------------------------------
+-- Arquivo: sql/objetos/SIS/SIS.Saida.sql
+-- -----------------------------------------------------------------------------
+/*******************************************************************************
+  Objeto      : [SIS].[Saida]
+  Autor       : Celso de Freitas
+  Refatorado  : Claude
+  Criação     : 13/12/2026
+  Descrição   : Registro de toda saída de dados das telas (P42, conversa P39):
+                cada impressão, planilha Excel, PDF e envio por e-mail feito
+                pelo menu "Saídas" (js/saidas.js). Serve de auditoria (quem
+                tirou o quê, de qual tela, quando, quantas linhas, com quais
+                filtros e para quem foi) e atende à LGPD, porque os relatórios
+                levam dados de clientes e fornecedores.
+                ACAO   : IMPRIMIR, EXPORTAR (Excel ou PDF baixado) ou ENVIAR
+                         (e-mail com o arquivo anexado);
+                FORMATO: PDF ou XLSX;
+                ID_EMAIL: o e-mail da fila (SIS.Email_Fila) quando ACAO = ENVIAR.
+                Só a procedure SIS_Saida_Gravar escreve aqui; nada é alterado
+                nem apagado pela tela.
+  Changelog:
+    v1.0 (13/12/2026) - Criação (P39a).
+*******************************************************************************/
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
+IF OBJECT_ID(N'[SIS].[Saida]', N'U') IS NULL
+BEGIN
+    CREATE TABLE [SIS].[Saida]
+    (
+        ID_SAIDA           BIGINT         IDENTITY(1,1) NOT NULL,
+        ID_USUARIO         INT            NOT NULL,
+        ID_ITEM            INT            NOT NULL,
+        TELA               VARCHAR(200)   NOT NULL,
+        ACAO               VARCHAR(20)    NOT NULL,
+        FORMATO            VARCHAR(10)    NOT NULL,
+        TITULO             NVARCHAR(200)  NOT NULL CONSTRAINT DF_Saida_TITULO        DEFAULT (N''),
+        FILTROS            NVARCHAR(1000) NOT NULL CONSTRAINT DF_Saida_FILTROS       DEFAULT (N''),
+        QTD_LINHAS         INT            NOT NULL CONSTRAINT DF_Saida_QTD_LINHAS    DEFAULT (0),
+        ARQUIVO            NVARCHAR(200)  NOT NULL CONSTRAINT DF_Saida_ARQUIVO       DEFAULT (N''),
+        TAMANHO            BIGINT         NOT NULL CONSTRAINT DF_Saida_TAMANHO       DEFAULT (0),
+        HASH               VARCHAR(64)    NOT NULL CONSTRAINT DF_Saida_HASH          DEFAULT (''),
+        DESTINATARIOS      NVARCHAR(2000) NOT NULL CONSTRAINT DF_Saida_DESTINATARIOS DEFAULT (N''),
+        ASSUNTO            NVARCHAR(400)  NOT NULL CONSTRAINT DF_Saida_ASSUNTO       DEFAULT (N''),
+        ID_EMAIL           BIGINT         NULL,
+        DT_HORA            DATETIME2(0)   NOT NULL CONSTRAINT DF_Saida_DT_HORA       DEFAULT (SYSDATETIME()),
+        USUARIO_CRIACAO    NVARCHAR(100)  NOT NULL CONSTRAINT DF_Saida_USUARIO_CRIACAO DEFAULT (ISNULL(CONVERT(NVARCHAR(100), SESSION_CONTEXT(N'USUARIO')), SUSER_SNAME())),
+        CONSTRAINT PK_Saida          PRIMARY KEY CLUSTERED (ID_SAIDA),
+        CONSTRAINT FK_Saida_Usuario  FOREIGN KEY (ID_USUARIO) REFERENCES [SIS].[Usuario] (ID_USUARIO),
+        CONSTRAINT FK_Saida_Item     FOREIGN KEY (ID_ITEM)    REFERENCES [SIS].[Item] (ID_ITEM),
+        CONSTRAINT CK_Saida_ACAO     CHECK (ACAO IN ('IMPRIMIR', 'EXPORTAR', 'ENVIAR')),
+        CONSTRAINT CK_Saida_FORMATO  CHECK (FORMATO IN ('PDF', 'XLSX'))
+    );
+    CREATE INDEX IX_Saida_ID_USUARIO ON [SIS].[Saida] (ID_USUARIO, DT_HORA);
+    CREATE INDEX IX_Saida_ID_ITEM    ON [SIS].[Saida] (ID_ITEM, DT_HORA);
+END;
+GO
+GO
+
+-- -----------------------------------------------------------------------------
+-- Arquivo: sql/objetos/FIN/FIN.Custo_Linha_Migrada.sql
+-- -----------------------------------------------------------------------------
+/*******************************************************************************
+  Objeto      : [FIN].[Custo_Linha_Migrada]
+  Autor       : Celso de Freitas
+  Refatorado  : Claude
+  Criação     : 13/12/2026
+  Descrição   : Despesas pagas por obra/centro de custo trazidas do Access, para
+                o relatório de custo por empresa/obra (P39, o "Custo empresa
+                fornec." do Access) ficar igual ao Access até o último dia
+                migrado (mesma solução do livro caixa, P02g M2b): até
+                FIN_CUSTO_MIGRADO_ATE o relatório usa estas linhas; depois
+                dessa data, as baixas do SisCMJ.
+                TIPO_LINHA:
+                  SALDO_INICIAL : "saldo inicial de despesas" da EmpVinculada
+                                  do Access (entra sempre no "Anterior"; sem
+                                  data de pagamento);
+                  MOVIMENTO     : despesa paga do Access (Plano1 <> 1, sem
+                                  "Somente integração", débito <> 0), do
+                                  movimento e do arquivo morto.
+                Preenchida só pela migração (MIG.MIG_Custo_Processar), refeita
+                a cada rodada. PARCEIRO e PLANO guardam o texto do Access
+                quando não há de-para (o relatório mostra o texto).
+  Changelog:
+    v1.0 (13/12/2026) - Criação (P39b).
+*******************************************************************************/
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
+IF OBJECT_ID(N'[FIN].[Custo_Linha_Migrada]', N'U') IS NULL
+BEGIN
+    CREATE TABLE [FIN].[Custo_Linha_Migrada]
+    (
+        ID_LINHA           BIGINT         IDENTITY(1,1) NOT NULL,
+        TIPO_LINHA         VARCHAR(15)    NOT NULL CONSTRAINT DF_Custo_Linha_Migrada_TIPO DEFAULT ('MOVIMENTO'),
+        ID_CENTRO_CUSTO    INT            NOT NULL,
+        DT_PAGAMENTO       DATE           NULL,
+        DT_MOVIMENTO       DATE           NULL,
+        DT_VENCIMENTO      DATE           NULL,
+        VALOR              DECIMAL(18,2)  NOT NULL,
+        ID_PESSOA          INT            NULL,
+        PARCEIRO           NVARCHAR(150)  NOT NULL CONSTRAINT DF_Custo_Linha_Migrada_PARCEIRO   DEFAULT (N''),
+        DOCUMENTO          NVARCHAR(40)   NOT NULL CONSTRAINT DF_Custo_Linha_Migrada_DOCUMENTO  DEFAULT (N''),
+        ID_PLANO_CONTA     INT            NULL,
+        PLANO              NVARCHAR(200)  NOT NULL CONSTRAINT DF_Custo_Linha_Migrada_PLANO      DEFAULT (N''),
+        HISTORICO          NVARCHAR(300)  NOT NULL CONSTRAINT DF_Custo_Linha_Migrada_HISTORICO  DEFAULT (N''),
+        NUM_ACCESS         INT            NULL,
+        VINCULADA_ACCESS   INT            NULL,
+        DT_CRIACAO         DATETIME2(0)   NOT NULL CONSTRAINT DF_Custo_Linha_Migrada_DT_CRIACAO DEFAULT (SYSDATETIME()),
+        CONSTRAINT PK_Custo_Linha_Migrada          PRIMARY KEY CLUSTERED (ID_LINHA),
+        CONSTRAINT FK_Custo_Linha_Migrada_Centro   FOREIGN KEY (ID_CENTRO_CUSTO) REFERENCES [CAD].[Centro_Custo] (ID_CENTRO_CUSTO),
+        CONSTRAINT FK_Custo_Linha_Migrada_Pessoa   FOREIGN KEY (ID_PESSOA)       REFERENCES [CAD].[Pessoa] (ID_PESSOA),
+        CONSTRAINT FK_Custo_Linha_Migrada_Plano    FOREIGN KEY (ID_PLANO_CONTA)  REFERENCES [CAD].[Plano_Conta] (ID_PLANO_CONTA),
+        CONSTRAINT CK_Custo_Linha_Migrada_TIPO     CHECK (TIPO_LINHA IN ('SALDO_INICIAL', 'MOVIMENTO')),
+        CONSTRAINT CK_Custo_Linha_Migrada_DATA     CHECK (TIPO_LINHA = 'SALDO_INICIAL' OR DT_PAGAMENTO IS NOT NULL)
+    );
+    CREATE INDEX IX_Custo_Linha_Migrada_CENTRO ON [FIN].[Custo_Linha_Migrada] (ID_CENTRO_CUSTO, DT_PAGAMENTO) INCLUDE (VALOR);
+END;
+GO
+GO
+
 -- =============================================================================
 -- 5. FUNCTIONS
 -- =============================================================================
@@ -9212,6 +9335,107 @@ RETURN
            ISNULL(t.SAIDAS, 0)     AS SAIDAS,
            ISNULL(t.SALDO_FINAL, 0) AS SALDO_FINAL
     FROM T t;
+GO
+GO
+
+-- -----------------------------------------------------------------------------
+-- Arquivo: sql/objetos/FIN/FIN.fn_FIN_Custo_Linhas.sql
+-- -----------------------------------------------------------------------------
+/*******************************************************************************
+  Objeto      : [FIN].[fn_FIN_Custo_Linhas]
+  Autor       : Celso de Freitas
+  Refatorado  : Claude
+  Criação     : 13/12/2026
+  Descrição   : Fonte ÚNICA das despesas pagas por obra/centro de custo
+                (relatório de custo por empresa/obra, P39; o "Custo empresa
+                fornec." do Access). Uma linha por pagamento, até @DtAte:
+                  - ACCESS : FIN.Custo_Linha_Migrada até FIN_CUSTO_MIGRADO_ATE
+                             (linhas do Access e o saldo inicial de despesas);
+                  - SISTEMA: baixas do SisCMJ depois de FIN_CUSTO_MIGRADO_ATE
+                             (ou todas, com o parâmetro vazio) de lançamentos
+                             a pagar com centro de custo, fora os "só contábil"
+                             e as contas de receita (como o Access: Plano1 <> 1
+                             e sem "Somente integração"). Valor = o que foi
+                             pago pela despesa (principal + juros + multa +
+                             correção - desconto - abatimento; retenção e
+                             tarifa não mudam o custo); estorno entra negativo
+                             e anula a baixa.
+                Empresa = a do centro de custo. @IdEmpresa e @IdCentro vazios
+                = todos. Leitura em linha (sem efeito colateral).
+  Changelog:
+    v1.0 (13/12/2026) - Criação (P39b).
+
+  Homologação (LOCAL):
+    -- SELECT ORIGEM, COUNT(*), SUM(VALOR) FROM FIN.fn_FIN_Custo_Linhas(NULL, 54, '20261130') GROUP BY ORIGEM;
+*******************************************************************************/
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
+CREATE OR ALTER FUNCTION [FIN].[fn_FIN_Custo_Linhas] (@IdEmpresa INT, @IdCentro INT, @DtAte DATE)
+RETURNS TABLE
+AS
+RETURN
+WITH P AS (SELECT TRY_CONVERT(DATE, NULLIF(LTRIM(RTRIM(ISNULL(SIS.fn_SIS_Parametro('FIN_CUSTO_MIGRADO_ATE'), N''))), N''), 23) AS MIGRADO_ATE)
+SELECT CAST('ACCESS' AS VARCHAR(10))             AS ORIGEM,
+       m.TIPO_LINHA,
+       m.ID_CENTRO_CUSTO,
+       cc.ID_EMPRESA,
+       m.DT_PAGAMENTO,
+       m.DT_MOVIMENTO,
+       m.DT_VENCIMENTO,
+       m.VALOR,
+       m.ID_PESSOA,
+       CAST(ISNULL(pe.NOME, m.PARCEIRO) AS NVARCHAR(150)) AS PARCEIRO,
+       m.DOCUMENTO,
+       m.ID_PLANO_CONTA,
+       CAST(m.PLANO AS NVARCHAR(200))            AS PLANO_TEXTO,
+       CAST(m.HISTORICO AS NVARCHAR(300))        AS HISTORICO,
+       CAST(NULL AS BIGINT)                      AS ID_LANCAMENTO,
+       m.NUM_ACCESS,
+       m.ID_LINHA                                AS ORDEM_ID
+FROM FIN.Custo_Linha_Migrada m WITH (NOLOCK)
+CROSS JOIN P
+INNER JOIN CAD.Centro_Custo cc WITH (NOLOCK) ON cc.ID_CENTRO_CUSTO = m.ID_CENTRO_CUSTO
+LEFT  JOIN CAD.Pessoa pe WITH (NOLOCK) ON pe.ID_PESSOA = m.ID_PESSOA
+WHERE P.MIGRADO_ATE IS NOT NULL
+  AND (m.TIPO_LINHA = 'SALDO_INICIAL' OR (m.DT_PAGAMENTO <= P.MIGRADO_ATE AND m.DT_PAGAMENTO <= @DtAte))
+  AND (@IdCentro IS NULL OR m.ID_CENTRO_CUSTO = @IdCentro)
+  AND (@IdEmpresa IS NULL OR cc.ID_EMPRESA = @IdEmpresa)
+UNION ALL
+SELECT CAST('SISTEMA' AS VARCHAR(10)),
+       CAST('MOVIMENTO' AS VARCHAR(15)),
+       l.ID_CENTRO_CUSTO,
+       cc.ID_EMPRESA,
+       b.DT_PAGAMENTO,
+       l.DT_EMISSAO,
+       pa.DT_VENCIMENTO,
+       CAST(b.VALOR_PRINCIPAL + b.JUROS + b.MULTA + b.CORRECAO - b.DESCONTO - b.ABATIMENTO AS DECIMAL(18,2)),
+       l.ID_PESSOA,
+       CAST(ISNULL(pe.NOME, N'') AS NVARCHAR(150)),
+       l.DOCUMENTO,
+       l.ID_PLANO_CONTA,
+       CAST(N'' AS NVARCHAR(200)),
+       CAST(l.HISTORICO AS NVARCHAR(300)),
+       l.ID_LANCAMENTO,
+       CAST(NULL AS INT),
+       b.ID_BAIXA
+FROM FIN.Baixa b WITH (NOLOCK)
+CROSS JOIN P
+INNER JOIN FIN.Parcela pa WITH (NOLOCK)        ON pa.ID_PARCELA = b.ID_PARCELA
+INNER JOIN FIN.Lancamento l WITH (NOLOCK)      ON l.ID_LANCAMENTO = pa.ID_LANCAMENTO
+INNER JOIN CAD.Centro_Custo cc WITH (NOLOCK)   ON cc.ID_CENTRO_CUSTO = l.ID_CENTRO_CUSTO
+LEFT  JOIN CAD.Plano_Conta c WITH (NOLOCK)     ON c.ID_PLANO_CONTA = l.ID_PLANO_CONTA
+LEFT  JOIN CAD.Plano_Subgrupo s WITH (NOLOCK)  ON s.ID_PLANO_SUBGRUPO = c.ID_PLANO_SUBGRUPO
+LEFT  JOIN CAD.Plano_Grupo g WITH (NOLOCK)     ON g.ID_PLANO_GRUPO = s.ID_PLANO_GRUPO
+LEFT  JOIN CAD.Pessoa pe WITH (NOLOCK)         ON pe.ID_PESSOA = l.ID_PESSOA
+WHERE l.TIPO = 'P'
+  AND l.INTEGRACAO <> 'SO_CONTABIL'
+  AND ISNULL(g.TIPO, '') <> 'RECEITA'
+  AND b.DT_PAGAMENTO <= @DtAte
+  AND (P.MIGRADO_ATE IS NULL OR b.DT_PAGAMENTO > P.MIGRADO_ATE)
+  AND (@IdCentro IS NULL OR l.ID_CENTRO_CUSTO = @IdCentro)
+  AND (@IdEmpresa IS NULL OR cc.ID_EMPRESA = @IdEmpresa);
 GO
 GO
 
@@ -36027,6 +36251,762 @@ END;
 GO
 GO
 
+-- -----------------------------------------------------------------------------
+-- Arquivo: sql/objetos/SIS/SIS.SIS_Saida_Obter.sql
+-- -----------------------------------------------------------------------------
+/*******************************************************************************
+  Objeto      : [SIS].[SIS_Saida_Obter]
+  Autor       : Celso de Freitas
+  Refatorado  : Claude
+  Criação     : 13/12/2026
+  Descrição   : Primeiro passo de toda saída do menu "Saídas" (P42, conversa
+                P39): confere a permissão e devolve o que a API precisa para
+                montar o arquivo (cabeçalho e rodapé do padrão de relatórios).
+                @Tela  : caminho da tela no menu (SIS.Item.CAMINHO, ex.:
+                         fin/lancamentos.html); a ficha manda o caminho da
+                         lista que a abre (data-menu).
+                @Acao  : IMPRIMIR, EXPORTAR (Excel ou PDF) ou ENVIAR (e-mail).
+                Exige VER na tela e a ação pedida. Nada é gravado aqui: o
+                registro (SIS.Saida) é feito pelo SIS_Saida_Gravar depois que
+                o arquivo fica pronto.
+                Devolve 1 linha: SUCESSO, MENSAGEM, ITEM, TELA_NOME,
+                CODIGO_CURTO, USUARIO_NOME, USUARIO_EMAIL, RAZAO_SOCIAL, CNPJ,
+                SISTEMA_NOME, COR_PRINCIPAL, LOGO_ARQUIVO, IDENTIDADE_PASTA,
+                AMBIENTE_TESTE, PDF_MAX_LINHAS, EMAIL_MAX_DESTINATARIOS,
+                PASTA_ANEXOS.
+  Changelog:
+    v1.0 (13/12/2026) - Criação (P39a).
+
+  Homologação (LOCAL):
+    -- EXEC SIS.SIS_Saida_Obter @IdUsuario = 2, @Tela = 'fin/livro-caixa.html', @Acao = 'EXPORTAR';
+*******************************************************************************/
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
+CREATE OR ALTER PROCEDURE [SIS].[SIS_Saida_Obter]
+    @IdUsuario  INT,
+    @Tela       VARCHAR(200),
+    @Acao       VARCHAR(20)
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET XACT_ABORT ON;
+
+    DECLARE @NomeProc   NVARCHAR(128) = N'[SIS].[SIS_Saida_Obter]';
+    DECLARE @EtapaAtual VARCHAR(100)  = 'Validação';
+    DECLARE @Msg        NVARCHAR(400) = N'';
+    DECLARE @Item       VARCHAR(40);
+    DECLARE @TelaNome   NVARCHAR(80)  = N'';
+    DECLARE @Codigo     VARCHAR(10)   = '';
+
+    BEGIN TRY
+        SET @Tela = LOWER(LTRIM(RTRIM(ISNULL(@Tela, ''))));
+        SET @Acao = UPPER(LTRIM(RTRIM(ISNULL(@Acao, ''))));
+
+        SELECT TOP (1) @Item = i.CODIGO, @TelaNome = i.NOME, @Codigo = ISNULL(i.CODIGO_CURTO, '')
+        FROM SIS.Item i WITH (NOLOCK)
+        WHERE i.TIPO = 'TELA' AND i.ATIVO = 1 AND LOWER(i.CAMINHO) = @Tela
+        ORDER BY i.ID_ITEM;
+
+        IF @Acao NOT IN ('IMPRIMIR', 'EXPORTAR', 'ENVIAR')
+            SET @Msg = N'Saída inválida.';
+        IF @Msg = N'' AND @Item IS NULL
+            SET @Msg = N'Esta tela não tem saídas (impressão, Excel, PDF ou e-mail).';
+        IF @Msg = N'' AND SIS.fn_SIS_Tem_Permissao(@IdUsuario, @Item, 'VER') = 0
+            SET @Msg = N'Você não tem permissão para ver esta tela.';
+        IF @Msg = N'' AND SIS.fn_SIS_Tem_Permissao(@IdUsuario, @Item, @Acao) = 0
+            SET @Msg = CASE @Acao
+                           WHEN 'IMPRIMIR' THEN N'Você não tem permissão para imprimir nesta tela.'
+                           WHEN 'EXPORTAR' THEN N'Você não tem permissão para exportar (Excel ou PDF) nesta tela.'
+                           ELSE N'Você não tem permissão para enviar por e-mail nesta tela.'
+                       END;
+
+        SET @EtapaAtual = 'Resultado';
+        SELECT CAST(CASE WHEN @Msg = N'' THEN 1 ELSE 0 END AS BIT)                         AS SUCESSO,
+               CAST(@Msg AS NVARCHAR(400))                                               AS MENSAGEM,
+               CAST(ISNULL(@Item, '') AS VARCHAR(40))                                    AS ITEM,
+               CAST(ISNULL(@TelaNome, N'') AS NVARCHAR(80))                              AS TELA_NOME,
+               CAST(ISNULL(@Codigo, '') AS VARCHAR(10))                                  AS CODIGO_CURTO,
+               CAST(ISNULL(u.NOME, N'') AS NVARCHAR(100))                                AS USUARIO_NOME,
+               CAST(ISNULL(u.EMAIL, N'') AS NVARCHAR(200))                               AS USUARIO_EMAIL,
+               CAST(ISNULL(SIS.fn_SIS_Empresa_Razao_Social(), N'') AS NVARCHAR(200))     AS RAZAO_SOCIAL,
+               CAST(SIS.fn_SIS_Mascarar_CPF_CNPJ(SIS.fn_SIS_Empresa_CNPJ(), 0) AS VARCHAR(20)) AS CNPJ,
+               CAST(ISNULL(NULLIF(SIS.fn_SIS_Parametro('SISTEMA_NOME'), N''), N'SisCMJ') AS NVARCHAR(100)) AS SISTEMA_NOME,
+               CAST(ISNULL(SIS.fn_SIS_Parametro('EMPRESA_COR_PRINCIPAL'), N'') AS VARCHAR(10)) AS COR_PRINCIPAL,
+               CAST(ISNULL(SIS.fn_SIS_Parametro('EMPRESA_LOGO_HORIZONTAL'), N'') AS NVARCHAR(200)) AS LOGO_ARQUIVO,
+               CAST(ISNULL(SIS.fn_SIS_Parametro('IDENTIDADE_PASTA'), N'') AS NVARCHAR(400)) AS IDENTIDADE_PASTA,
+               CAST(CASE WHEN UPPER(LTRIM(RTRIM(ISNULL(SIS.fn_SIS_Parametro('AMBIENTE'), N'')))) = N'TESTE'
+                           OR DB_NAME() LIKE N'%[_]LOCAL' THEN 1 ELSE 0 END AS BIT)       AS AMBIENTE_TESTE,
+               CAST(ISNULL(SIS.fn_SIS_Parametro_Inteiro('SAIDA_PDF_MAX_LINHAS'), 3000) AS INT)        AS PDF_MAX_LINHAS,
+               CAST(ISNULL(SIS.fn_SIS_Parametro_Inteiro('SAIDA_EMAIL_MAX_DESTINATARIOS'), 10) AS INT) AS EMAIL_MAX_DESTINATARIOS,
+               CAST(ISNULL(SIS.fn_SIS_Parametro('ANEXO_PASTA_RAIZ'), N'') AS NVARCHAR(400)) AS PASTA_ANEXOS
+        FROM (SELECT 1 AS X) x
+        LEFT JOIN SIS.Usuario u WITH (NOLOCK) ON u.ID_USUARIO = @IdUsuario;
+    END TRY
+    BEGIN CATCH
+        IF XACT_STATE() <> -1
+            INSERT INTO SIS.Log_Erro (ROTINA, ETAPA, NUMERO_ERRO, MENSAGEM, LINHA, DT_ERRO)
+            VALUES (@NomeProc, @EtapaAtual, ERROR_NUMBER(), ERROR_MESSAGE(), ERROR_LINE(), SYSDATETIME());
+
+        SELECT CAST(0 AS BIT) AS SUCESSO,
+               CAST(N'Não foi possível preparar a saída. O erro foi registrado para análise.' AS NVARCHAR(400)) AS MENSAGEM,
+               CAST('' AS VARCHAR(40)) AS ITEM, CAST(N'' AS NVARCHAR(80)) AS TELA_NOME, CAST('' AS VARCHAR(10)) AS CODIGO_CURTO,
+               CAST(N'' AS NVARCHAR(100)) AS USUARIO_NOME, CAST(N'' AS NVARCHAR(200)) AS USUARIO_EMAIL,
+               CAST(N'' AS NVARCHAR(200)) AS RAZAO_SOCIAL, CAST('' AS VARCHAR(20)) AS CNPJ, CAST(N'' AS NVARCHAR(100)) AS SISTEMA_NOME,
+               CAST('' AS VARCHAR(10)) AS COR_PRINCIPAL, CAST(N'' AS NVARCHAR(200)) AS LOGO_ARQUIVO, CAST(N'' AS NVARCHAR(400)) AS IDENTIDADE_PASTA,
+               CAST(0 AS BIT) AS AMBIENTE_TESTE, CAST(0 AS INT) AS PDF_MAX_LINHAS, CAST(0 AS INT) AS EMAIL_MAX_DESTINATARIOS,
+               CAST(N'' AS NVARCHAR(400)) AS PASTA_ANEXOS;
+    END CATCH;
+END;
+GO
+GO
+
+-- -----------------------------------------------------------------------------
+-- Arquivo: sql/objetos/SIS/SIS.SIS_Saida_Gravar.sql
+-- -----------------------------------------------------------------------------
+/*******************************************************************************
+  Objeto      : [SIS].[SIS_Saida_Gravar]
+  Autor       : Celso de Freitas
+  Refatorado  : Claude
+  Criação     : 13/12/2026
+  Descrição   : Segundo passo de toda saída do menu "Saídas" (P42, conversa
+                P39): registra a saída em SIS.Saida e, no envio por e-mail,
+                põe o e-mail na fila com o arquivo anexado (o serviço envia).
+                Confere de novo VER e a ação na tela (@Tela = caminho do menu).
+                Envio por e-mail (@Acao = ENVIAR):
+                  - @Para e @Cc com ";" ou "," entre os endereços; todos têm
+                    de ser válidos (recusa e diz qual está errado) e no
+                    máximo SAIDA_EMAIL_MAX_DESTINATARIOS ao todo;
+                  - @CopiaParaMim = 1 põe o e-mail do usuário em cópia;
+                  - @Caminho = arquivo já gravado pela API na pasta dos
+                    anexos; nome que o destinatário vê = @Arquivo;
+                  - corpo na moldura padrão (fn_SIS_Email_HTML, rodapé
+                    externo: o e-mail pode ir para fora da empresa), com a
+                    mensagem digitada e quem enviou; conta do parâmetro
+                    SAIDA_EMAIL_CONTA;
+                  - no ambiente de teste a fila desvia para os endereços de
+                    teste (SIS_Email_Enfileirar), como todo e-mail.
+                Tudo numa transação: sem e-mail na fila, nada é registrado.
+                Devolve 1 linha: SUCESSO, MENSAGEM, ID_SAIDA, ID_EMAIL.
+  Changelog:
+    v1.0 (13/12/2026) - Criação (P39a).
+
+  Homologação (LOCAL):
+    -- EXEC SIS.SIS_Saida_Gravar @IdUsuario = 2, @Tela = 'fin/livro-caixa.html', @Acao = 'EXPORTAR', @Formato = 'XLSX',
+    --      @Titulo = N'Teste', @Filtros = N'', @QtdLinhas = 1, @Arquivo = N'Teste.xlsx', @Tamanho = 1, @Hash = '';
+*******************************************************************************/
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
+CREATE OR ALTER PROCEDURE [SIS].[SIS_Saida_Gravar]
+    @IdUsuario     INT,
+    @Tela          VARCHAR(200),
+    @Acao          VARCHAR(20),
+    @Formato       VARCHAR(10),
+    @Titulo        NVARCHAR(200),
+    @Filtros       NVARCHAR(1000) = N'',
+    @QtdLinhas     INT            = 0,
+    @Arquivo       NVARCHAR(200)  = N'',
+    @Tamanho       BIGINT         = 0,
+    @Hash          VARCHAR(64)    = '',
+    @Para          NVARCHAR(2000) = N'',
+    @Cc            NVARCHAR(2000) = N'',
+    @CopiaParaMim  BIT            = 0,
+    @Assunto       NVARCHAR(400)  = N'',
+    @Mensagem      NVARCHAR(4000) = N'',
+    @Caminho       NVARCHAR(400)  = N''
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET XACT_ABORT ON;
+
+    DECLARE @NomeProc     NVARCHAR(128) = N'[SIS].[SIS_Saida_Gravar]';
+    DECLARE @EtapaAtual   VARCHAR(100)  = 'Validação';
+    DECLARE @Msg          NVARCHAR(400) = N'';
+    DECLARE @IdItem       INT;
+    DECLARE @Item         VARCHAR(40);
+    DECLARE @TelaNome     NVARCHAR(80)  = N'';
+    DECLARE @Codigo       VARCHAR(10)   = '';
+    DECLARE @IdSaida      BIGINT;
+    DECLARE @IdEmail      BIGINT;
+    DECLARE @Max          INT;
+    DECLARE @Invalido     NVARCHAR(256);
+    DECLARE @Qtd          INT           = 0;
+    DECLARE @UsuNome      NVARCHAR(100) = N'';
+    DECLARE @UsuEmail     NVARCHAR(200) = N'';
+    DECLARE @Login        NVARCHAR(100);
+    DECLARE @Corpo        NVARCHAR(MAX);
+    DECLARE @Conteudo     NVARCHAR(MAX);
+    DECLARE @Anexos       NVARCHAR(MAX);
+    DECLARE @Conta        VARCHAR(10);
+    DECLARE @Destinos     NVARCHAR(2000) = N'';
+    DECLARE @Origem       NVARCHAR(256);
+
+    BEGIN TRY
+        SET @Tela         = LOWER(LTRIM(RTRIM(ISNULL(@Tela, ''))));
+        SET @Acao         = UPPER(LTRIM(RTRIM(ISNULL(@Acao, ''))));
+        SET @Formato      = UPPER(LTRIM(RTRIM(ISNULL(@Formato, ''))));
+        SET @Titulo       = LTRIM(RTRIM(ISNULL(@Titulo, N'')));
+        SET @Filtros      = LTRIM(RTRIM(ISNULL(@Filtros, N'')));
+        SET @QtdLinhas    = ISNULL(@QtdLinhas, 0);
+        SET @Arquivo      = LTRIM(RTRIM(ISNULL(@Arquivo, N'')));
+        SET @Tamanho      = ISNULL(@Tamanho, 0);
+        SET @Hash         = LTRIM(RTRIM(ISNULL(@Hash, '')));
+        SET @Para         = LTRIM(RTRIM(ISNULL(@Para, N'')));
+        SET @Cc           = LTRIM(RTRIM(ISNULL(@Cc, N'')));
+        SET @CopiaParaMim = ISNULL(@CopiaParaMim, 0);
+        SET @Assunto      = LTRIM(RTRIM(ISNULL(@Assunto, N'')));
+        SET @Mensagem     = LTRIM(RTRIM(ISNULL(@Mensagem, N'')));
+        SET @Caminho      = LTRIM(RTRIM(ISNULL(@Caminho, N'')));
+
+        SELECT TOP (1) @IdItem = i.ID_ITEM, @Item = i.CODIGO, @TelaNome = i.NOME, @Codigo = ISNULL(i.CODIGO_CURTO, '')
+        FROM SIS.Item i WITH (NOLOCK)
+        WHERE i.TIPO = 'TELA' AND i.ATIVO = 1 AND LOWER(i.CAMINHO) = @Tela
+        ORDER BY i.ID_ITEM;
+
+        SELECT @UsuNome = u.NOME, @UsuEmail = LTRIM(RTRIM(u.EMAIL))
+        FROM SIS.Usuario u WITH (NOLOCK)
+        WHERE u.ID_USUARIO = @IdUsuario;
+
+        IF @Acao NOT IN ('IMPRIMIR', 'EXPORTAR', 'ENVIAR') OR @Formato NOT IN ('PDF', 'XLSX')
+            SET @Msg = N'Saída inválida.';
+        IF @Msg = N'' AND @IdItem IS NULL
+            SET @Msg = N'Esta tela não tem saídas (impressão, Excel, PDF ou e-mail).';
+        IF @Msg = N'' AND SIS.fn_SIS_Tem_Permissao(@IdUsuario, @Item, 'VER') = 0
+            SET @Msg = N'Você não tem permissão para ver esta tela.';
+        IF @Msg = N'' AND SIS.fn_SIS_Tem_Permissao(@IdUsuario, @Item, @Acao) = 0
+            SET @Msg = CASE @Acao
+                           WHEN 'IMPRIMIR' THEN N'Você não tem permissão para imprimir nesta tela.'
+                           WHEN 'EXPORTAR' THEN N'Você não tem permissão para exportar (Excel ou PDF) nesta tela.'
+                           ELSE N'Você não tem permissão para enviar por e-mail nesta tela.'
+                       END;
+
+        IF @Msg <> N''
+        BEGIN
+            SELECT CAST(0 AS BIT) AS SUCESSO, CAST(@Msg AS NVARCHAR(400)) AS MENSAGEM, CAST(NULL AS BIGINT) AS ID_SAIDA, CAST(NULL AS BIGINT) AS ID_EMAIL;
+            RETURN;
+        END;
+
+        IF @Acao = 'ENVIAR'
+        BEGIN
+            SET @EtapaAtual = 'Destinatários';
+            DROP TABLE IF EXISTS #Destino;
+            CREATE TABLE #Destino (TIPO CHAR(2) NOT NULL, EMAIL NVARCHAR(256) NOT NULL);
+
+            INSERT INTO #Destino (TIPO, EMAIL)
+            SELECT d.TIPO, d.EMAIL
+            FROM (SELECT CAST('TO' AS CHAR(2)) AS TIPO, LTRIM(RTRIM(s.value)) AS EMAIL
+                  FROM STRING_SPLIT(REPLACE(@Para, N',', N';'), N';') s
+                  UNION ALL
+                  SELECT 'CC', LTRIM(RTRIM(s.value))
+                  FROM STRING_SPLIT(REPLACE(@Cc, N',', N';'), N';') s
+                  UNION ALL
+                  SELECT 'CC', @UsuEmail WHERE @CopiaParaMim = 1) d
+            WHERE d.EMAIL <> N'';
+
+            -- o mesmo endereço uma vez só (fica no "Para" se estiver nos dois)
+            ;WITH r AS (SELECT ROW_NUMBER() OVER (PARTITION BY LOWER(EMAIL) ORDER BY TIPO DESC) AS N FROM #Destino)
+            DELETE FROM r WHERE N > 1;
+
+            SET @Max = ISNULL(SIS.fn_SIS_Parametro_Inteiro('SAIDA_EMAIL_MAX_DESTINATARIOS'), 10);
+            SELECT @Qtd = COUNT(*) FROM #Destino;
+            SELECT TOP (1) @Invalido = d.EMAIL FROM #Destino d WHERE SIS.fn_SIS_Email_Valido(d.EMAIL) = 0 ORDER BY d.EMAIL;
+
+            IF NOT EXISTS (SELECT 1 FROM #Destino WHERE TIPO = 'TO')
+                SET @Msg = N'Informe pelo menos um destinatário no campo "Para".';
+            IF @Msg = N'' AND @CopiaParaMim = 1 AND SIS.fn_SIS_Email_Valido(@UsuEmail) = 0
+                SET @Msg = N'Seu usuário não tem e-mail cadastrado para receber a cópia. Desmarque "Cópia para mim" ou peça ao administrador para cadastrar o e-mail.';
+            IF @Msg = N'' AND @Invalido IS NOT NULL
+                SET @Msg = N'O endereço "' + LEFT(@Invalido, 120) + N'" não é um e-mail válido. Corrija e envie de novo.';
+            IF @Msg = N'' AND @Qtd > @Max
+                SET @Msg = N'No máximo ' + CONVERT(NVARCHAR(10), @Max) + N' destinatários por envio (você colocou ' + CONVERT(NVARCHAR(10), @Qtd) + N').';
+            IF @Msg = N'' AND (@Caminho = N'' OR @Arquivo = N'')
+                SET @Msg = N'O arquivo para anexar não foi gerado.';
+
+            IF @Msg <> N''
+            BEGIN
+                DROP TABLE IF EXISTS #Destino;
+                SELECT CAST(0 AS BIT) AS SUCESSO, CAST(@Msg AS NVARCHAR(400)) AS MENSAGEM, CAST(NULL AS BIGINT) AS ID_SAIDA, CAST(NULL AS BIGINT) AS ID_EMAIL;
+                RETURN;
+            END;
+
+            SELECT @Para = STRING_AGG(CONVERT(NVARCHAR(MAX), d.EMAIL), N'; ') FROM #Destino d WHERE d.TIPO = 'TO';
+            SELECT @Cc   = ISNULL(STRING_AGG(CONVERT(NVARCHAR(MAX), d.EMAIL), N'; '), N'') FROM #Destino d WHERE d.TIPO = 'CC';
+            SET @Destinos = LEFT(N'Para: ' + @Para + CASE WHEN @Cc <> N'' THEN N' | Cc: ' + @Cc ELSE N'' END, 2000);
+            DROP TABLE IF EXISTS #Destino;
+
+            SET @EtapaAtual = 'Montar o e-mail';
+            IF @Assunto = N'' SET @Assunto = @Titulo;
+            IF @Assunto = N'' SET @Assunto = @TelaNome;
+            SET @Conteudo =
+                  CASE WHEN @Mensagem <> N''
+                       THEN N'<p style="white-space:pre-line">' + SIS.fn_SIS_Texto_HTML(@Mensagem) + N'</p>'
+                       ELSE N'' END
+                + N'<p>Segue em anexo: <b>' + SIS.fn_SIS_Texto_HTML(@Arquivo) + N'</b>'
+                + CASE WHEN @QtdLinhas > 0 THEN N' (' + CONVERT(NVARCHAR(10), @QtdLinhas) + N' linha' + CASE WHEN @QtdLinhas = 1 THEN N'' ELSE N's' END + N')' ELSE N'' END
+                + N'.</p>'
+                + CASE WHEN @Filtros <> N'' THEN N'<p style="color:#666;font-size:13px">' + SIS.fn_SIS_Texto_HTML(@Filtros) + N'</p>' ELSE N'' END
+                + N'<p style="color:#666;font-size:13px">Enviado por ' + SIS.fn_SIS_Texto_HTML(ISNULL(@UsuNome, N''))
+                + N' pelo sistema, tela ' + SIS.fn_SIS_Texto_HTML(@TelaNome)
+                + CASE WHEN @Codigo <> '' THEN N' (' + CONVERT(NVARCHAR(10), @Codigo) + N')' ELSE N'' END + N'.</p>';
+            SET @Corpo  = SIS.fn_SIS_Email_HTML(@Assunto, 'INFO', @Conteudo, @NomeProc, '', 1);
+            SET @Anexos = (SELECT @Caminho AS caminho, @Arquivo AS nome, N'' AS cid FOR JSON PATH);
+            SET @Conta  = UPPER(LTRIM(RTRIM(ISNULL(NULLIF(SIS.fn_SIS_Parametro('SAIDA_EMAIL_CONTA'), N''), N'INTERNA'))));
+            SET @Origem = LEFT(@NomeProc + N' ' + CONVERT(NVARCHAR(200), @Tela), 256);
+        END;
+
+        SET @EtapaAtual = 'Gravação';
+        SET @Login = SIS.fn_SIS_Usuario_Login(@IdUsuario);
+        BEGIN TRANSACTION;
+
+            IF @Acao = 'ENVIAR'
+            BEGIN
+                EXEC SIS.SIS_Email_Enfileirar @Para = @Para, @Assunto = @Assunto, @CorpoHTML = @Corpo, @Tipo = 'SAIDA',
+                     @Origem = @Origem, @Cc = @Cc, @Conta = @Conta, @Anexos = @Anexos, @IdEmail = @IdEmail OUTPUT;
+                IF @IdEmail IS NULL
+                BEGIN
+                    ROLLBACK TRANSACTION;
+                    SELECT CAST(0 AS BIT) AS SUCESSO,
+                           CAST(N'Não foi possível colocar o e-mail na fila de envio. O erro foi registrado para análise.' AS NVARCHAR(400)) AS MENSAGEM,
+                           CAST(NULL AS BIGINT) AS ID_SAIDA, CAST(NULL AS BIGINT) AS ID_EMAIL;
+                    RETURN;
+                END;
+            END;
+
+            INSERT INTO SIS.Saida (ID_USUARIO, ID_ITEM, TELA, ACAO, FORMATO, TITULO, FILTROS, QTD_LINHAS, ARQUIVO, TAMANHO, HASH,
+                                   DESTINATARIOS, ASSUNTO, ID_EMAIL, USUARIO_CRIACAO)
+            VALUES (@IdUsuario, @IdItem, @Tela, @Acao, @Formato, LEFT(@Titulo, 200), LEFT(@Filtros, 1000), @QtdLinhas, LEFT(@Arquivo, 200),
+                    @Tamanho, LEFT(@Hash, 64), @Destinos, CASE WHEN @Acao = 'ENVIAR' THEN @Assunto ELSE N'' END, @IdEmail,
+                    ISNULL(@Login, N''));
+            SET @IdSaida = SCOPE_IDENTITY();
+
+        COMMIT TRANSACTION;
+
+        SELECT CAST(1 AS BIT) AS SUCESSO,
+               CAST(CASE WHEN @Acao = 'ENVIAR' THEN N'E-mail colocado na fila de envio.' ELSE N'Saída registrada.' END AS NVARCHAR(400)) AS MENSAGEM,
+               @IdSaida AS ID_SAIDA, @IdEmail AS ID_EMAIL;
+    END TRY
+    BEGIN CATCH
+        IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;
+
+        IF XACT_STATE() <> -1
+        BEGIN
+            DROP TABLE IF EXISTS #Destino;
+            INSERT INTO SIS.Log_Erro (ROTINA, ETAPA, NUMERO_ERRO, MENSAGEM, LINHA, DT_ERRO)
+            VALUES (@NomeProc, @EtapaAtual, ERROR_NUMBER(), ERROR_MESSAGE(), ERROR_LINE(), SYSDATETIME());
+        END;
+
+        SELECT CAST(0 AS BIT) AS SUCESSO,
+               CAST(N'Não foi possível concluir a saída. O erro foi registrado para análise.' AS NVARCHAR(400)) AS MENSAGEM,
+               CAST(NULL AS BIGINT) AS ID_SAIDA, CAST(NULL AS BIGINT) AS ID_EMAIL;
+    END CATCH;
+END;
+GO
+GO
+
+-- -----------------------------------------------------------------------------
+-- Arquivo: sql/objetos/SIS/SIS.SIS_Saida_Destinatarios_Listar.sql
+-- -----------------------------------------------------------------------------
+/*******************************************************************************
+  Objeto      : [SIS].[SIS_Saida_Destinatarios_Listar]
+  Autor       : Celso de Freitas
+  Refatorado  : Claude
+  Criação     : 13/12/2026
+  Descrição   : Sugestões de destinatários da janela "Enviar por e-mail" do
+                menu "Saídas" (P42, conversa P39). O usuário escolhe na lista
+                ou digita qualquer endereço; a lista só ajuda:
+                  - USUARIO : usuários ativos do sistema com e-mail;
+                  - GRUPO   : grupos de e-mail ativos (vai o endereço de todos
+                              os destinatários ativos do grupo);
+                  - CONTATO : e-mails ativos do parceiro aberto na tela
+                              (@IdPessoa; ex.: extrato do fornecedor).
+                Exige VER e ENVIAR na tela (@Tela = caminho do menu).
+                Devolve: TIPO, NOME, EMAIL, DETALHE (lista vazia se não pode).
+  Changelog:
+    v1.0 (13/12/2026) - Criação (P39a).
+
+  Homologação (LOCAL):
+    -- EXEC SIS.SIS_Saida_Destinatarios_Listar @IdUsuario = 2, @Tela = 'fin/livro-caixa.html', @IdPessoa = NULL;
+*******************************************************************************/
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
+CREATE OR ALTER PROCEDURE [SIS].[SIS_Saida_Destinatarios_Listar]
+    @IdUsuario  INT,
+    @Tela       VARCHAR(200),
+    @IdPessoa   INT = NULL
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET XACT_ABORT ON;
+
+    DECLARE @NomeProc   NVARCHAR(128) = N'[SIS].[SIS_Saida_Destinatarios_Listar]';
+    DECLARE @EtapaAtual VARCHAR(100)  = 'Permissão';
+    DECLARE @Item       VARCHAR(40);
+    DECLARE @Pode       BIT = 0;
+
+    BEGIN TRY
+        SET @Tela = LOWER(LTRIM(RTRIM(ISNULL(@Tela, ''))));
+
+        SELECT TOP (1) @Item = i.CODIGO
+        FROM SIS.Item i WITH (NOLOCK)
+        WHERE i.TIPO = 'TELA' AND i.ATIVO = 1 AND LOWER(i.CAMINHO) = @Tela
+        ORDER BY i.ID_ITEM;
+
+        IF @Item IS NOT NULL
+           AND SIS.fn_SIS_Tem_Permissao(@IdUsuario, @Item, 'VER') = 1
+           AND SIS.fn_SIS_Tem_Permissao(@IdUsuario, @Item, 'ENVIAR') = 1
+            SET @Pode = 1;
+
+        SET @EtapaAtual = 'Lista';
+        SELECT CAST(t.TIPO AS VARCHAR(10)) AS TIPO, CAST(t.NOME AS NVARCHAR(120)) AS NOME,
+               CAST(t.EMAIL AS NVARCHAR(2000)) AS EMAIL, CAST(t.DETALHE AS NVARCHAR(200)) AS DETALHE
+        FROM (
+            SELECT 'CONTATO' AS TIPO, 1 AS ORDEM,
+                   CASE WHEN c.NOME_CONTATO <> N'' THEN c.NOME_CONTATO + N' (' + p.NOME + N')' ELSE p.NOME END AS NOME,
+                   LTRIM(RTRIM(c.VALOR)) AS EMAIL,
+                   CASE WHEN c.RECEBE_COBRANCA = 1 THEN N'Contato do parceiro (cobrança)' WHEN c.PRINCIPAL = 1 THEN N'Contato principal do parceiro'
+                        ELSE N'Contato do parceiro' END AS DETALHE
+            FROM CAD.Pessoa_Contato c WITH (NOLOCK)
+            INNER JOIN CAD.Pessoa p WITH (NOLOCK) ON p.ID_PESSOA = c.ID_PESSOA
+            WHERE @Pode = 1 AND @IdPessoa IS NOT NULL AND c.ID_PESSOA = @IdPessoa
+              AND c.ATIVO = 1 AND c.TIPO = 'EMAIL' AND SIS.fn_SIS_Email_Valido(c.VALOR) = 1
+            UNION ALL
+            SELECT 'USUARIO', 2, u.NOME, LTRIM(RTRIM(u.EMAIL)), N'Usuário do sistema'
+            FROM SIS.Usuario u WITH (NOLOCK)
+            WHERE @Pode = 1 AND u.ATIVO = 1 AND u.INTERNO = 0 AND SIS.fn_SIS_Email_Valido(u.EMAIL) = 1
+            UNION ALL
+            SELECT 'GRUPO', 3, N'Grupo: ' + g.NOME, ISNULL(SIS.fn_SIS_Emails_Do_Grupo(g.CODIGO), N''), LEFT(g.DESCRICAO, 200)
+            FROM SIS.Grupo_Email g WITH (NOLOCK)
+            WHERE @Pode = 1 AND g.ATIVO = 1
+        ) t
+        WHERE t.EMAIL <> N''
+        ORDER BY t.ORDEM, t.NOME;
+    END TRY
+    BEGIN CATCH
+        IF XACT_STATE() <> -1
+            INSERT INTO SIS.Log_Erro (ROTINA, ETAPA, NUMERO_ERRO, MENSAGEM, LINHA, DT_ERRO)
+            VALUES (@NomeProc, @EtapaAtual, ERROR_NUMBER(), ERROR_MESSAGE(), ERROR_LINE(), SYSDATETIME());
+        THROW;
+    END CATCH;
+END;
+GO
+GO
+
+-- -----------------------------------------------------------------------------
+-- Arquivo: sql/objetos/FIN/FIN.FIN_Custo_Resumo.sql
+-- -----------------------------------------------------------------------------
+/*******************************************************************************
+  Objeto      : [FIN].[FIN_Custo_Resumo]
+  Autor       : Celso de Freitas
+  Refatorado  : Claude
+  Criação     : 13/12/2026
+  Descrição   : Quadro do relatório de custo por empresa/obra (P39, tela
+                Financeiro › Custo por empresa/obra, FIN_CUSTO): despesas pagas
+                ANTERIOR (tudo antes de @DtDe, com o saldo inicial de despesas
+                do Access), NO PERÍODO (@DtDe a @DtAte) e TOTAL, como a
+                "Posição da empresa" do Access. Fonte: fn_FIN_Custo_Linhas.
+                @IdCentro = uma obra/centro; @IdEmpresa = todos os centros da
+                empresa; os dois vazios = todas as empresas.
+                Período vazio = mês anterior (fechamento do mês). Período maior
+                que FIN_CUSTO_MAX_DIAS é recusado.
+                Permissão: VER em FIN_CUSTO.
+                Devolve 1 linha: DT_DE, DT_ATE, ALVO (nome da obra/empresa),
+                ANTERIOR, PERIODO, TOTAL, QTD_LINHAS, MIGRADO_ATE.
+  Changelog:
+    v1.0 (13/12/2026) - Criação (P39b).
+
+  Homologação (LOCAL):
+    -- EXEC FIN.FIN_Custo_Resumo @IdUsuario = 2, @IdEmpresa = NULL, @IdCentro = 54, @DtDe = '20261101', @DtAte = '20261130';
+*******************************************************************************/
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
+CREATE OR ALTER PROCEDURE [FIN].[FIN_Custo_Resumo]
+    @IdUsuario  INT,
+    @IdEmpresa  INT  = NULL,
+    @IdCentro   INT  = NULL,
+    @DtDe       DATE = NULL,
+    @DtAte      DATE = NULL
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET XACT_ABORT ON;
+
+    DECLARE @NomeProc   NVARCHAR(128) = N'[FIN].[FIN_Custo_Resumo]';
+    DECLARE @EtapaAtual VARCHAR(100)  = 'Validação';
+    DECLARE @MaxDias    INT;
+    DECLARE @Alvo       NVARCHAR(200);
+
+    BEGIN TRY
+        IF SIS.fn_SIS_Tem_Permissao(@IdUsuario, 'FIN_CUSTO', 'VER') = 0
+            THROW 50001, N'Você não tem permissão para ver o custo por empresa/obra.', 1;
+
+        SET @DtAte   = ISNULL(@DtAte, EOMONTH(SYSDATETIME(), -1));
+        SET @DtDe    = ISNULL(@DtDe, DATEFROMPARTS(YEAR(@DtAte), MONTH(@DtAte), 1));
+        SET @MaxDias = ISNULL(SIS.fn_SIS_Parametro_Inteiro('FIN_CUSTO_MAX_DIAS'), 3700);
+        IF @DtDe > @DtAte
+            THROW 50001, N'A data inicial do período é depois da final.', 1;
+        IF DATEDIFF(DAY, @DtDe, @DtAte) + 1 > @MaxDias
+            THROW 50001, N'Período longo demais para o relatório (parâmetro FIN_CUSTO_MAX_DIAS).', 1;
+
+        SET @EtapaAtual = 'Alvo';
+        SET @Alvo = CASE
+                        WHEN @IdCentro IS NOT NULL THEN (SELECT TOP (1) cc.DESCRICAO + N' - ' + e.RAZAO_SOCIAL
+                                                         FROM CAD.Centro_Custo cc WITH (NOLOCK)
+                                                         INNER JOIN CAD.Empresa e WITH (NOLOCK) ON e.ID_EMPRESA = cc.ID_EMPRESA
+                                                         WHERE cc.ID_CENTRO_CUSTO = @IdCentro)
+                        WHEN @IdEmpresa IS NOT NULL THEN (SELECT TOP (1) e.RAZAO_SOCIAL FROM CAD.Empresa e WITH (NOLOCK) WHERE e.ID_EMPRESA = @IdEmpresa)
+                        ELSE N'Todas as empresas'
+                    END;
+        IF @Alvo IS NULL
+            THROW 50001, N'Empresa ou obra não encontrada.', 1;
+
+        SET @EtapaAtual = 'Totais';
+        SELECT @DtDe AS DT_DE, @DtAte AS DT_ATE, CAST(@Alvo AS NVARCHAR(200)) AS ALVO,
+               CAST(ISNULL(SUM(CASE WHEN x.TIPO_LINHA = 'SALDO_INICIAL' OR x.DT_PAGAMENTO < @DtDe THEN x.VALOR END), 0) AS DECIMAL(18,2)) AS ANTERIOR,
+               CAST(ISNULL(SUM(CASE WHEN x.TIPO_LINHA = 'MOVIMENTO' AND x.DT_PAGAMENTO >= @DtDe THEN x.VALOR END), 0) AS DECIMAL(18,2)) AS PERIODO,
+               CAST(ISNULL(SUM(x.VALOR), 0) AS DECIMAL(18,2)) AS TOTAL,
+               CAST(ISNULL(SUM(CASE WHEN x.TIPO_LINHA = 'MOVIMENTO' AND x.DT_PAGAMENTO >= @DtDe THEN 1 ELSE 0 END), 0) AS INT) AS QTD_LINHAS,
+               CAST(ISNULL(SIS.fn_SIS_Parametro('FIN_CUSTO_MIGRADO_ATE'), N'') AS VARCHAR(10)) AS MIGRADO_ATE
+        FROM FIN.fn_FIN_Custo_Linhas(@IdEmpresa, @IdCentro, @DtAte) x;
+    END TRY
+    BEGIN CATCH
+        IF ERROR_NUMBER() <> 50001 AND XACT_STATE() <> -1
+            INSERT INTO SIS.Log_Erro (ROTINA, ETAPA, NUMERO_ERRO, MENSAGEM, LINHA, DT_ERRO)
+            VALUES (@NomeProc, @EtapaAtual, ERROR_NUMBER(), ERROR_MESSAGE(), ERROR_LINE(), SYSDATETIME());
+        THROW;
+    END CATCH;
+END;
+GO
+GO
+
+-- -----------------------------------------------------------------------------
+-- Arquivo: sql/objetos/FIN/FIN.FIN_Custo_Listar.sql
+-- -----------------------------------------------------------------------------
+/*******************************************************************************
+  Objeto      : [FIN].[FIN_Custo_Listar]
+  Autor       : Celso de Freitas
+  Refatorado  : Claude
+  Criação     : 13/12/2026
+  Descrição   : Linhas do relatório de custo por empresa/obra (P39, tela
+                Financeiro › Custo por empresa/obra, FIN_CUSTO), nas duas
+                visões aprovadas pelo Celso:
+                  ANALITICO : uma linha por pagamento do período, como o
+                              "Custo empresa fornec." do Access (fornecedor,
+                              documento, data do movimento, do vencimento e
+                              do pagamento, valor e ACUMULADO, que começa no
+                              "Anterior");
+                  SINTETICO : por conta do plano (grupo › subgrupo › conta):
+                              ANTERIOR, PERIODO e TOTAL de cada conta (como o
+                              "Custos Empresa" do Access, por plano).
+                Mesmas regras e validações do FIN_Custo_Resumo (fonte
+                fn_FIN_Custo_Linhas). Permissão: VER em FIN_CUSTO.
+                ANALITICO devolve: ORIGEM, ID_LANCAMENTO, NUM_ACCESS,
+                DT_PAGAMENTO, DT_MOVIMENTO, DT_VENCIMENTO, PARCEIRO, DOCUMENTO,
+                HISTORICO, CENTRO, EMPRESA, CONTA_CODIGO, CONTA, GRUPO, VALOR,
+                ACUMULADO.
+                SINTETICO devolve: GRUPO_NUMERO, GRUPO, SUBGRUPO_NUMERO,
+                SUBGRUPO, CONTA_CODIGO, CONTA, ANTERIOR, PERIODO, TOTAL,
+                QTD_PERIODO (contas sem movimento nenhum até @DtAte não vêm).
+  Changelog:
+    v1.0 (13/12/2026) - Criação (P39b).
+
+  Homologação (LOCAL):
+    -- EXEC FIN.FIN_Custo_Listar @IdUsuario = 2, @IdCentro = 54, @DtDe = '20261101', @DtAte = '20261130', @Visao = 'ANALITICO';
+    -- EXEC FIN.FIN_Custo_Listar @IdUsuario = 2, @IdCentro = 54, @DtDe = '20261101', @DtAte = '20261130', @Visao = 'SINTETICO';
+*******************************************************************************/
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
+CREATE OR ALTER PROCEDURE [FIN].[FIN_Custo_Listar]
+    @IdUsuario  INT,
+    @IdEmpresa  INT         = NULL,
+    @IdCentro   INT         = NULL,
+    @DtDe       DATE        = NULL,
+    @DtAte      DATE        = NULL,
+    @Visao      VARCHAR(10) = 'ANALITICO'
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET XACT_ABORT ON;
+
+    DECLARE @NomeProc   NVARCHAR(128) = N'[FIN].[FIN_Custo_Listar]';
+    DECLARE @EtapaAtual VARCHAR(100)  = 'Validação';
+    DECLARE @MaxDias    INT;
+    DECLARE @Anterior   DECIMAL(18,2);
+
+    BEGIN TRY
+        IF SIS.fn_SIS_Tem_Permissao(@IdUsuario, 'FIN_CUSTO', 'VER') = 0
+            THROW 50001, N'Você não tem permissão para ver o custo por empresa/obra.', 1;
+
+        SET @Visao   = UPPER(LTRIM(RTRIM(ISNULL(@Visao, 'ANALITICO'))));
+        SET @DtAte   = ISNULL(@DtAte, EOMONTH(SYSDATETIME(), -1));
+        SET @DtDe    = ISNULL(@DtDe, DATEFROMPARTS(YEAR(@DtAte), MONTH(@DtAte), 1));
+        SET @MaxDias = ISNULL(SIS.fn_SIS_Parametro_Inteiro('FIN_CUSTO_MAX_DIAS'), 3700);
+        IF @Visao NOT IN ('ANALITICO', 'SINTETICO')
+            THROW 50001, N'Visão inválida (analítico ou sintético).', 1;
+        IF @DtDe > @DtAte
+            THROW 50001, N'A data inicial do período é depois da final.', 1;
+        IF DATEDIFF(DAY, @DtDe, @DtAte) + 1 > @MaxDias
+            THROW 50001, N'Período longo demais para o relatório (parâmetro FIN_CUSTO_MAX_DIAS).', 1;
+
+        DROP TABLE IF EXISTS #S;
+        DROP TABLE IF EXISTS #L;
+        SET @EtapaAtual = 'Linhas';
+        SELECT x.ORIGEM, x.TIPO_LINHA, x.ID_CENTRO_CUSTO, x.ID_EMPRESA, x.DT_PAGAMENTO, x.DT_MOVIMENTO, x.DT_VENCIMENTO, x.VALOR,
+               x.PARCEIRO, x.DOCUMENTO, x.ID_PLANO_CONTA, x.PLANO_TEXTO, x.HISTORICO, x.ID_LANCAMENTO, x.NUM_ACCESS, x.ORDEM_ID,
+               CAST(CASE WHEN x.TIPO_LINHA = 'SALDO_INICIAL' OR x.DT_PAGAMENTO < @DtDe THEN 1 ELSE 0 END AS BIT) AS ANTES
+        INTO #L
+        FROM FIN.fn_FIN_Custo_Linhas(@IdEmpresa, @IdCentro, @DtAte) x;
+
+        IF @Visao = 'SINTETICO'
+        BEGIN
+            SET @EtapaAtual = 'Sintético';
+            DROP TABLE IF EXISTS #S;
+            SELECT CAST(ISNULL(d.NUMERO_GRUPO, 999) AS SMALLINT)                          AS GRUPO_NUMERO,
+                   CAST(ISNULL(d.GRUPO_DESCRICAO, N'Sem conta do plano') AS NVARCHAR(80)) AS GRUPO,
+                   CAST(ISNULL(d.NUMERO_SUBGRUPO, 0) AS SMALLINT)                        AS SUBGRUPO_NUMERO,
+                   CAST(ISNULL(d.SUBGRUPO_DESCRICAO, N'') AS NVARCHAR(80))               AS SUBGRUPO,
+                   CAST(ISNULL(d.CODIGO, '') AS VARCHAR(12))                             AS CONTA_CODIGO,
+                   d.CONTA_NOME                                                          AS CONTA,
+                   CAST(SUM(CASE WHEN d.ANTES = 1 THEN d.VALOR ELSE 0 END) AS DECIMAL(18,2)) AS ANTERIOR,
+                   CAST(SUM(CASE WHEN d.ANTES = 0 THEN d.VALOR ELSE 0 END) AS DECIMAL(18,2)) AS PERIODO,
+                   CAST(SUM(d.VALOR) AS DECIMAL(18,2))                                   AS TOTAL,
+                   CAST(SUM(CASE WHEN d.ANTES = 0 THEN 1 ELSE 0 END) AS INT)            AS QTD_PERIODO,
+                   d.ORDEM
+            INTO #S
+            FROM (SELECT l.ANTES, l.VALOR, v.NUMERO_GRUPO, v.GRUPO_DESCRICAO, v.NUMERO_SUBGRUPO, v.SUBGRUPO_DESCRICAO, v.CODIGO,
+                         CAST(ISNULL(v.DESCRICAO, CASE WHEN l.PLANO_TEXTO <> N'' THEN l.PLANO_TEXTO
+                                                       WHEN l.TIPO_LINHA = 'SALDO_INICIAL' THEN N'Saldo inicial de despesas (Access)'
+                                                       ELSE N'(sem conta)' END) AS NVARCHAR(200)) AS CONTA_NOME,
+                         ISNULL(v.ORDEM_ARVORE, '99.99.999') AS ORDEM
+                  FROM #L l
+                  LEFT JOIN CAD.vw_CAD_Plano_Conta v ON v.ID_PLANO_CONTA = l.ID_PLANO_CONTA) d
+            GROUP BY d.NUMERO_GRUPO, d.GRUPO_DESCRICAO, d.NUMERO_SUBGRUPO, d.SUBGRUPO_DESCRICAO, d.CODIGO, d.CONTA_NOME, d.ORDEM;
+
+            SELECT GRUPO_NUMERO, GRUPO, SUBGRUPO_NUMERO, SUBGRUPO, CONTA_CODIGO, CONTA, ANTERIOR, PERIODO, TOTAL, QTD_PERIODO
+            FROM #S
+            WHERE ANTERIOR <> 0 OR PERIODO <> 0 OR QTD_PERIODO > 0
+            ORDER BY ORDEM, CONTA;
+
+            DROP TABLE IF EXISTS #S;
+            DROP TABLE IF EXISTS #L;
+            RETURN;
+        END;
+
+        SET @EtapaAtual = 'Analítico';
+        SELECT @Anterior = ISNULL(SUM(l.VALOR), 0) FROM #L l WHERE l.ANTES = 1;
+
+        SELECT l.ORIGEM,
+               l.ID_LANCAMENTO,
+               l.NUM_ACCESS,
+               l.DT_PAGAMENTO,
+               l.DT_MOVIMENTO,
+               l.DT_VENCIMENTO,
+               l.PARCEIRO,
+               l.DOCUMENTO,
+               l.HISTORICO,
+               CAST(cc.DESCRICAO AS NVARCHAR(100))                                     AS CENTRO,
+               CAST(e.RAZAO_SOCIAL AS NVARCHAR(150))                                   AS EMPRESA,
+               CAST(ISNULL(v.CODIGO, '') AS VARCHAR(12))                               AS CONTA_CODIGO,
+               CAST(ISNULL(v.DESCRICAO, l.PLANO_TEXTO) AS NVARCHAR(200))              AS CONTA,
+               CAST(ISNULL(v.GRUPO_DESCRICAO, N'') AS NVARCHAR(80))                   AS GRUPO,
+               l.VALOR,
+               CAST(@Anterior + SUM(l.VALOR) OVER (ORDER BY l.DT_PAGAMENTO, l.ORIGEM, l.ORDEM_ID ROWS UNBOUNDED PRECEDING) AS DECIMAL(18,2)) AS ACUMULADO
+        FROM #L l
+        INNER JOIN CAD.Centro_Custo cc WITH (NOLOCK) ON cc.ID_CENTRO_CUSTO = l.ID_CENTRO_CUSTO
+        INNER JOIN CAD.Empresa e WITH (NOLOCK)       ON e.ID_EMPRESA = l.ID_EMPRESA
+        LEFT  JOIN CAD.vw_CAD_Plano_Conta v          ON v.ID_PLANO_CONTA = l.ID_PLANO_CONTA
+        WHERE l.ANTES = 0
+        ORDER BY l.DT_PAGAMENTO, l.ORIGEM, l.ORDEM_ID;
+
+        DROP TABLE IF EXISTS #L;
+    END TRY
+    BEGIN CATCH
+        IF XACT_STATE() <> -1
+        BEGIN
+            DROP TABLE IF EXISTS #S;
+            DROP TABLE IF EXISTS #L;
+            IF ERROR_NUMBER() <> 50001
+                INSERT INTO SIS.Log_Erro (ROTINA, ETAPA, NUMERO_ERRO, MENSAGEM, LINHA, DT_ERRO)
+                VALUES (@NomeProc, @EtapaAtual, ERROR_NUMBER(), ERROR_MESSAGE(), ERROR_LINE(), SYSDATETIME());
+        END;
+        THROW;
+    END CATCH;
+END;
+GO
+GO
+
+-- -----------------------------------------------------------------------------
+-- Arquivo: sql/objetos/FIN/FIN.FIN_Custo_Alvos_Listar.sql
+-- -----------------------------------------------------------------------------
+/*******************************************************************************
+  Objeto      : [FIN].[FIN_Custo_Alvos_Listar]
+  Autor       : Celso de Freitas
+  Refatorado  : Claude
+  Criação     : 13/12/2026
+  Descrição   : Empresas e obras/centros de custo que a tela Financeiro › Custo
+                por empresa/obra (FIN_CUSTO, P39) oferece nos filtros: centros
+                ativos e os que têm despesa trazida do Access ou paga no
+                SisCMJ (obra encerrada continua consultável).
+                Permissão: VER em FIN_CUSTO.
+                Devolve: ID_EMPRESA, EMPRESA, ID_CENTRO_CUSTO, CODIGO, CENTRO,
+                TIPO, ATIVO.
+  Changelog:
+    v1.0 (13/12/2026) - Criação (P39c).
+
+  Homologação (LOCAL):
+    -- EXEC FIN.FIN_Custo_Alvos_Listar @IdUsuario = 2;
+*******************************************************************************/
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
+CREATE OR ALTER PROCEDURE [FIN].[FIN_Custo_Alvos_Listar]
+    @IdUsuario  INT
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET XACT_ABORT ON;
+
+    DECLARE @NomeProc   NVARCHAR(128) = N'[FIN].[FIN_Custo_Alvos_Listar]';
+    DECLARE @EtapaAtual VARCHAR(100)  = 'Permissão';
+
+    BEGIN TRY
+        IF SIS.fn_SIS_Tem_Permissao(@IdUsuario, 'FIN_CUSTO', 'VER') = 0
+            THROW 50001, N'Você não tem permissão para ver o custo por empresa/obra.', 1;
+
+        SET @EtapaAtual = 'Lista';
+        SELECT e.ID_EMPRESA,
+               CAST(e.RAZAO_SOCIAL AS NVARCHAR(150)) AS EMPRESA,
+               cc.ID_CENTRO_CUSTO,
+               cc.CODIGO,
+               CAST(cc.DESCRICAO AS NVARCHAR(100))   AS CENTRO,
+               cc.TIPO,
+               cc.ATIVO
+        FROM CAD.Centro_Custo cc WITH (NOLOCK)
+        INNER JOIN CAD.Empresa e WITH (NOLOCK) ON e.ID_EMPRESA = cc.ID_EMPRESA
+        WHERE cc.ATIVO = 1
+           OR EXISTS (SELECT 1 FROM FIN.Custo_Linha_Migrada m WITH (NOLOCK) WHERE m.ID_CENTRO_CUSTO = cc.ID_CENTRO_CUSTO)
+           OR EXISTS (SELECT 1 FROM FIN.Lancamento l WITH (NOLOCK) WHERE l.ID_CENTRO_CUSTO = cc.ID_CENTRO_CUSTO AND l.TIPO = 'P')
+        ORDER BY e.RAZAO_SOCIAL, cc.DESCRICAO;
+    END TRY
+    BEGIN CATCH
+        IF ERROR_NUMBER() <> 50001 AND XACT_STATE() <> -1
+            INSERT INTO SIS.Log_Erro (ROTINA, ETAPA, NUMERO_ERRO, MENSAGEM, LINHA, DT_ERRO)
+            VALUES (@NomeProc, @EtapaAtual, ERROR_NUMBER(), ERROR_MESSAGE(), ERROR_LINE(), SYSDATETIME());
+        THROW;
+    END CATCH;
+END;
+GO
+GO
+
 -- =============================================================================
 -- 8. TRIGGERS
 -- =============================================================================
@@ -36474,6 +37454,8 @@ GO
                         BACKUP_NUVEM_MANTER com padrão 31 (o último mês), conta
                         todas as subpastas (só metadados nos bancos já
                         instalados; o valor nunca é mexido).
+    v2.9 (13/12/2026) - P39a (P42, menu "Saídas"): SAIDA_PDF_MAX_LINHAS,
+                        SAIDA_EMAIL_MAX_DESTINATARIOS e SAIDA_EMAIL_CONTA.
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -36637,7 +37619,13 @@ FROM (VALUES
         ('CALENDARIO_AVISO_ANOS', N'5', 'INTEIRO',
          N'Calendário de dias úteis: avisa por e-mail (rotina mensal) e na tela de Feriados quando o calendário pronto tiver menos que estes anos à frente. 0 = não avisa.', 'SIS', 1),
         ('CALENDARIO_AVISO_GRUPO', N'SISTEMA_AVISO', 'TEXTO',
-         N'Grupo de e-mail que recebe o aviso do calendário de dias úteis (falha da rotina ou calendário curto).', 'SIS', 1)
+         N'Grupo de e-mail que recebe o aviso do calendário de dias úteis (falha da rotina ou calendário curto).', 'SIS', 1),
+        ('SAIDA_PDF_MAX_LINHAS', N'3000', 'INTEIRO',
+         N'Menu Saídas: máximo de linhas num PDF ou numa impressão. Acima disso o sistema pede para usar o Excel ou filtrar mais (PDF muito grande demora e ninguém lê).', 'SIS', 1),
+        ('SAIDA_EMAIL_MAX_DESTINATARIOS', N'10', 'INTEIRO',
+         N'Menu Saídas: máximo de destinatários (Para + Cópia) num envio por e-mail.', 'SIS', 1),
+        ('SAIDA_EMAIL_CONTA', N'INTERNA', 'TEXTO',
+         N'Menu Saídas: conta de e-mail que envia os arquivos (INTERNA ou EXTERNA, as contas da configuração do e-mail).', 'SIS', 0)
      ) v (CHAVE, VALOR, TIPO, DESCRICAO, MODULO, EDITAVEL_ADMIN)
 INNER JOIN SIS.Modulo m ON m.CODIGO = v.MODULO
 WHERE NOT EXISTS (SELECT 1 FROM SIS.Parametro p WHERE p.CHAVE = v.CHAVE);
@@ -36693,6 +37681,11 @@ GO
                         e o saldo previsto na tela inicial).
     v1.9 (05/12/2026) - P02b: GERAR (gerar e desfazer os lotes das ocorrências
                         mensais).
+    v2.0 (13/12/2026) - P39a (P42, menu "Saídas"): IMPRIMIR (imprimir pelo
+                        menu Saídas); EXPORTAR passa a se chamar "Exportar
+                        (Excel ou PDF)" (só o nome, nos bancos já instalados
+                        também). IMPRIMIR e ENVIAR entram nas telas com
+                        EXPORTAR pela Carga_SIS_Saida_Acoes.
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -36705,7 +37698,7 @@ FROM (VALUES
         ('INCLUIR',          N'Incluir',                     20),
         ('ALTERAR',          N'Alterar',                     30),
         ('EXCLUIR',          N'Excluir / cancelar registro', 40),
-        ('EXPORTAR',         N'Exportar para Excel',         50),
+        ('EXPORTAR',         N'Exportar (Excel ou PDF)',     50),
         ('IMPORTAR',         N'Importar arquivo',            60),
         ('BAIXAR',           N'Baixar (pagar/receber)',      70),
         ('ESTORNAR',         N'Estornar',                    80),
@@ -36727,7 +37720,8 @@ FROM (VALUES
         ('DESCONTO_LIMITE', N'Desconto na baixa acima do limite (com motivo)', 230),
         ('AJUSTE_CAIXA',     N'Ajustar a diferença no fechamento de caixa', 240),
         ('VER_TOTAIS',       N'Ver totais e saldos (tela inicial)', 250),
-        ('GERAR',            N'Gerar (ocorrências mensais, lotes)', 260)
+        ('GERAR',            N'Gerar (ocorrências mensais, lotes)', 260),
+        ('IMPRIMIR',         N'Imprimir',                    55)
      ) v (CODIGO, NOME, ORDEM)
 WHERE NOT EXISTS (SELECT 1 FROM SIS.Acao a WHERE a.CODIGO = v.CODIGO);
 GO
@@ -36736,6 +37730,10 @@ UPDATE a
    SET a.NOME = N'Excluir (vai para a lixeira) / cancelar', a.DT_ALTERACAO = SYSDATETIME(), a.USUARIO_ALTERACAO = N'instalacao'
 FROM SIS.Acao a
 WHERE a.CODIGO = 'EXCLUIR' AND a.NOME = N'Excluir / cancelar registro';
+GO
+
+-- v2.0: nome novo do EXPORTAR também nos bancos já instalados (só o nome; regra 39)
+UPDATE SIS.Acao SET NOME = N'Exportar (Excel ou PDF)' WHERE CODIGO = 'EXPORTAR' AND NOME = N'Exportar para Excel';
 GO
 GO
 
@@ -37482,6 +38480,10 @@ GO
                         FIN_LIVRO_CAIXA; FIN.Livro_Entrega nas tabelas da tela.
     v2.2 (06/12/2026) - P33b3: ação ALTERAR em FIN_LIVRO_CAIXA (saldos de
                         abertura do livro).
+    v2.3 (13/12/2026) - P39b: tela FIN_CUSTO (Custo por empresa/obra; o
+                        "Custo empresa fornec." do Access; nasce desligada):
+                        VER e EXPORTAR (IMPRIMIR e ENVIAR vêm pela
+                        Carga_SIS_Saida_Acoes).
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -37799,6 +38801,21 @@ GO
 
 UPDATE SIS.Item SET TABELAS_DA_TELA = 'FIN.Livro_Abertura,FIN.Livro_Entrega'
 WHERE CODIGO = 'FIN_LIVRO_CAIXA' AND TABELAS_DA_TELA = 'FIN.Livro_Abertura';
+GO
+
+-- P39b: Custo por empresa/obra
+INSERT INTO SIS.Item (ID_MODULO, ID_ITEM_PAI, CODIGO, NOME, TIPO, CAMINHO, ORDEM, EXCLUSIVO_GERAL, HABILITADO, TABELAS_DA_TELA)
+SELECT m.ID_MODULO, NULL, 'FIN_CUSTO', N'Custo por empresa/obra', 'TELA', 'fin/custo.html', 37, 0, 0, ''
+FROM SIS.Modulo m
+WHERE m.CODIGO = 'FIN'
+  AND NOT EXISTS (SELECT 1 FROM SIS.Item i WHERE i.CODIGO = 'FIN_CUSTO');
+
+INSERT INTO SIS.Item_Acao (ID_ITEM, ID_ACAO)
+SELECT i.ID_ITEM, a.ID_ACAO
+FROM (VALUES (CAST('VER' AS VARCHAR(20))), ('EXPORTAR')) v (ACAO)
+INNER JOIN SIS.Item i ON i.CODIGO = 'FIN_CUSTO'
+INNER JOIN SIS.Acao a ON a.CODIGO = v.ACAO
+WHERE NOT EXISTS (SELECT 1 FROM SIS.Item_Acao ia WHERE ia.ID_ITEM = i.ID_ITEM AND ia.ID_ACAO = a.ID_ACAO);
 GO
 GO
 
@@ -38270,7 +39287,7 @@ GO
                 Sincroniza a tabela com o .md (as notas são do sistema, não da
                 CMJ): inclui o que falta, acerta o texto do que mudou e tira o
                 item que saiu do .md. Idempotente.
-                Versões no arquivo: 3.2, 3.1, 3.0, 2.9, 2.8, 2.7, 2.6, 2.5, 2.4, 2.3, 2.2, 2.1, 2.0, 1.9, 1.8.
+                Versões no arquivo: 3.3, 3.2, 3.1, 3.0, 2.9, 2.8, 2.7, 2.6, 2.5, 2.4, 2.3, 2.2, 2.1, 2.0, 1.9, 1.8.
   Changelog:
     v1.0 (23/11/2026) - Criação (etapa 04c, P22).
 *******************************************************************************/
@@ -38282,8 +39299,20 @@ DROP TABLE IF EXISTS #CargaNota;
 SELECT v.VERSAO, SIS.fn_SIS_Versao_Numero(v.VERSAO) AS VERSAO_NUMERO, v.DT_VERSAO, v.ORDEM, v.TIPO, v.PUBLICO, v.TEXTO, v.TEXTO_HTML
 INTO #CargaNota
 FROM (VALUES
-       (CAST('3.2' AS VARCHAR(20)), CAST('2026-12-12' AS DATE), CAST(1 AS SMALLINT), CAST('NOVO' AS VARCHAR(10)), CAST('TODOS' AS VARCHAR(10)),
-         CAST(N'na ficha da conta a pagar e a receber, o campo Contabilidade: Integra (vai para a contabilidade e para o livro caixa), Só contábil ou Não integra (por exemplo, pagamento sem nota fiscal).' AS NVARCHAR(2000)), CAST(N'na ficha da conta a pagar e a receber, o campo <b>Contabilidade</b>: <b>Integra</b> (vai para a contabilidade e para o livro caixa), <b>Só contábil</b> ou <b>Não integra</b> (por exemplo, pagamento sem nota fiscal).' AS NVARCHAR(4000)))
+       (CAST('3.3' AS VARCHAR(20)), CAST('2026-12-13' AS DATE), CAST(1 AS SMALLINT), CAST('NOVO' AS VARCHAR(10)), CAST('TODOS' AS VARCHAR(10)),
+         CAST(N'tela Financeiro › Custo por empresa/obra (FIN-0011), o relatório "Custo empresa fornec." do Access: despesas pagas da obra ou da empresa no período, com o Anterior, o No período e o Total; visão analítica (cada pagamento, com o acumulado) e sintética (por conta do plano). Até a virada os valores são os mesmos do Access.' AS NVARCHAR(2000)), CAST(N'tela <b>Financeiro › Custo por empresa/obra</b> (FIN-0011), o relatório "Custo empresa fornec." do Access: despesas pagas da obra ou da empresa no período, com o <b>Anterior</b>, o <b>No período</b> e o <b>Total</b>; visão <b>analítica</b> (cada pagamento, com o acumulado) e <b>sintética</b> (por conta do plano). Até a virada os valores são os mesmos do Access.' AS NVARCHAR(4000)))
+      ,('3.3', '2026-12-13', 2, 'NOVO', 'TODOS',
+         N'menu Saídas em todas as listas e relatórios: Imprimir, Baixar PDF, Baixar Excel e Enviar por e-mail (escolhendo os destinatários: usuários, grupos de e-mail ou os contatos do parceiro, ou digitando o endereço). Sai o que está na tela, com os filtros usados.',
+         N'menu <b>Saídas</b> em todas as listas e relatórios: <b>Imprimir</b>, <b>Baixar PDF</b>, <b>Baixar Excel</b> e <b>Enviar por e-mail</b> (escolhendo os destinatários: usuários, grupos de e-mail ou os contatos do parceiro, ou digitando o endereço). Sai o que está na tela, com os filtros usados.')
+      ,('3.3', '2026-12-13', 3, 'MELHORIA', 'TODOS',
+         N'o Excel agora é uma planilha de verdade (.xlsx): números e datas que dão para somar e filtrar, total e uma aba com os filtros usados (antes era um arquivo .csv).',
+         N'o Excel agora é uma <b>planilha de verdade</b> (.xlsx): números e datas que dão para somar e filtrar, total e uma aba com os filtros usados (antes era um arquivo .csv).')
+      ,('3.3', '2026-12-13', 4, 'MELHORIA', 'TODOS',
+         N'toda impressão, PDF, Excel e e-mail tirado pelo menu Saídas fica registrado (quem tirou, de qual tela, quantas linhas e para quem foi). As ações Imprimir e Enviar podem ser dadas ou tiradas por tela, em Perfis e Usuários.',
+         N'toda impressão, PDF, Excel e e-mail tirado pelo menu Saídas fica <b>registrado</b> (quem tirou, de qual tela, quantas linhas e para quem foi). As ações <b>Imprimir</b> e <b>Enviar</b> podem ser dadas ou tiradas por tela, em Perfis e Usuários.')
+      ,('3.2', '2026-12-12', 1, 'NOVO', 'TODOS',
+         N'na ficha da conta a pagar e a receber, o campo Contabilidade: Integra (vai para a contabilidade e para o livro caixa), Só contábil ou Não integra (por exemplo, pagamento sem nota fiscal).',
+         N'na ficha da conta a pagar e a receber, o campo <b>Contabilidade</b>: <b>Integra</b> (vai para a contabilidade e para o livro caixa), <b>Só contábil</b> ou <b>Não integra</b> (por exemplo, pagamento sem nota fiscal).')
       ,('3.2', '2026-12-12', 2, 'NOVO', 'TODOS',
          N'na aba Parcelas, o vencimento que cai em sábado, domingo ou feriado bancário ganha um aviso ("Cai em sábado. Usar 14/12") e o botão Ajustar todas, pela regra da empresa (próximo dia útil ou dia útil anterior).',
          N'na aba Parcelas, o vencimento que cai em <b>sábado, domingo ou feriado bancário</b> ganha um aviso ("Cai em sábado. Usar 14/12") e o botão <b>Ajustar todas</b>, pela regra da empresa (próximo dia útil ou dia útil anterior).')
@@ -38784,6 +39813,9 @@ GO
     v2.3 (06/12/2026) - P33b3: FIN_LIVRO_PLANILHA_ARQUIVO (UNICO = um arquivo com
                         o resumo e uma aba por empresa; POR_EMPRESA = um arquivo
                         por empresa).
+    v3.0 (13/12/2026) - P39b (custo por empresa/obra): FIN_CUSTO_MIGRADO_ATE
+                        (período trazido do Access, preenchido pela migração)
+                        e FIN_CUSTO_MAX_DIAS (3700, cerca de 10 anos).
     v2.9 (12/12/2026) - P02g M2b1: FIN_LIVRO_INCLUI_SO_CONTABIL = S (como o
                         Access; troca o N antigo) e FIN_LIVRO_MIGRADO_ATE
                         (período do livro trazido do Access).
@@ -38958,7 +39990,11 @@ FROM (VALUES
         ('FIN_LIVRO_SUPRIMENTO_TEXTO', N'Suprimento de caixa', 'TEXTO',
          N'Livro caixa contábil: histórico da linha de suprimento de caixa (o sistema acrescenta a conta do banco e o nº do cheque).', 1, N''),
         ('FIN_LIVRO_ENTREGA_DIA_LIMITE', N'7', 'INTEIRO',
-         N'Livro caixa contábil: neste dia do mês, se o livro do mês anterior de alguma empresa que vai para a contabilidade ainda não foi registrado como entregue, sai um e-mail de aviso (grupo FIN_LIVRO_AVISO_GRUPO). 0 = não avisa.', 1, N'')
+         N'Livro caixa contábil: neste dia do mês, se o livro do mês anterior de alguma empresa que vai para a contabilidade ainda não foi registrado como entregue, sai um e-mail de aviso (grupo FIN_LIVRO_AVISO_GRUPO). 0 = não avisa.', 1, N''),
+        ('FIN_CUSTO_MIGRADO_ATE', N'', 'TEXTO',
+         N'Custo por empresa/obra: até esta data (AAAA-MM-DD) o relatório usa as despesas pagas trazidas do Access na migração (iguais ao "Custo empresa fornec." do Access); depois dela, as baixas do SisCMJ. Preenchido pela migração. Vazio = só o SisCMJ.', 2, N''),
+        ('FIN_CUSTO_MAX_DIAS', N'3700', 'INTEIRO',
+         N'Custo por empresa/obra: maior período (em dias) aceito no relatório.', 1, N'')
      ) v (CHAVE, VALOR, TIPO, DESCRICAO, NIVEL, OPCOES);
 
 INSERT INTO SIS.Parametro (CHAVE, VALOR, VALOR_PADRAO, TIPO, DESCRICAO, ID_MODULO, EDITAVEL_ADMIN, NIVEL_MINIMO, OPCOES)
@@ -39460,6 +40496,80 @@ GO
 GO
 
 -- =============================================================================
+-- 9. (fim) ACOES DE SAIDA (P39a, depois de todas as cargas de telas)
+-- =============================================================================
+PRINT N'9. (fim) ACOES DE SAIDA (P39a, depois de todas as cargas de telas)';
+GO
+
+-- -----------------------------------------------------------------------------
+-- Arquivo: sql/objetos/SIS/Carga_SIS_Saida_Acoes.sql
+-- -----------------------------------------------------------------------------
+/*******************************************************************************
+  Objeto      : carga das ações de saída das telas (P42, conversa P39)
+  Autor       : Celso de Freitas
+  Refatorado  : Claude
+  Criação     : 13/12/2026
+  Descrição   : Menu "Saídas" em toda tela de consulta e relatório: toda tela
+                que tem EXPORTAR passa a ter também IMPRIMIR e ENVIAR (e-mail
+                com o arquivo anexado). Ações separadas para a empresa poder
+                tirar uma sem tirar as outras (tela Perfis e Usuários).
+                Quem já tinha EXPORTAR numa tela (perfil ou permissão própria
+                do usuário) recebe IMPRIMIR e ENVIAR nessa tela, mas SÓ quando
+                a ação acaba de nascer nela: rodar de novo (todo MASTER) não
+                devolve uma permissão que o administrador tirou depois.
+                Tela nova com EXPORTAR ganha as duas na próxima atualização.
+                No MASTER, vai depois de todas as cargas de telas
+                (montar_master, ESPECIAL 9.7).
+  Changelog:
+    v1.0 (13/12/2026) - Criação (P39a).
+*******************************************************************************/
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
+SET NOCOUNT ON;
+SET XACT_ABORT ON;
+
+DECLARE @Novas TABLE (ID_ITEM_ACAO INT NOT NULL PRIMARY KEY, ID_ITEM INT NOT NULL);
+
+BEGIN TRANSACTION;
+
+    INSERT INTO SIS.Item_Acao (ID_ITEM, ID_ACAO)
+    OUTPUT inserted.ID_ITEM_ACAO, inserted.ID_ITEM INTO @Novas (ID_ITEM_ACAO, ID_ITEM)
+    SELECT ia.ID_ITEM, n.ID_ACAO
+    FROM SIS.Item_Acao ia
+    INNER JOIN SIS.Acao e ON e.ID_ACAO = ia.ID_ACAO AND e.CODIGO = 'EXPORTAR'
+    CROSS JOIN SIS.Acao n
+    WHERE n.CODIGO IN ('IMPRIMIR', 'ENVIAR')
+      AND ia.ATIVO = 1
+      AND NOT EXISTS (SELECT 1 FROM SIS.Item_Acao x WHERE x.ID_ITEM = ia.ID_ITEM AND x.ID_ACAO = n.ID_ACAO);
+
+    -- perfis que têm EXPORTAR na tela recebem as ações novas dela
+    INSERT INTO SIS.Perfil_Permissao (ID_PERFIL, ID_ITEM_ACAO)
+    SELECT pp.ID_PERFIL, nv.ID_ITEM_ACAO
+    FROM @Novas nv
+    INNER JOIN SIS.Item_Acao ie ON ie.ID_ITEM = nv.ID_ITEM
+    INNER JOIN SIS.Acao e ON e.ID_ACAO = ie.ID_ACAO AND e.CODIGO = 'EXPORTAR'
+    INNER JOIN SIS.Perfil_Permissao pp ON pp.ID_ITEM_ACAO = ie.ID_ITEM_ACAO
+    WHERE NOT EXISTS (SELECT 1 FROM SIS.Perfil_Permissao x WHERE x.ID_PERFIL = pp.ID_PERFIL AND x.ID_ITEM_ACAO = nv.ID_ITEM_ACAO);
+
+    -- usuário com EXPORTAR concedido (C) ou retirado (R) na tela fica igual nas ações novas
+    INSERT INTO SIS.Usuario_Permissao (ID_USUARIO, ID_ITEM_ACAO, TIPO)
+    SELECT up.ID_USUARIO, nv.ID_ITEM_ACAO, up.TIPO
+    FROM @Novas nv
+    INNER JOIN SIS.Item_Acao ie ON ie.ID_ITEM = nv.ID_ITEM
+    INNER JOIN SIS.Acao e ON e.ID_ACAO = ie.ID_ACAO AND e.CODIGO = 'EXPORTAR'
+    INNER JOIN SIS.Usuario_Permissao up ON up.ID_ITEM_ACAO = ie.ID_ITEM_ACAO
+    WHERE NOT EXISTS (SELECT 1 FROM SIS.Usuario_Permissao x WHERE x.ID_USUARIO = up.ID_USUARIO AND x.ID_ITEM_ACAO = nv.ID_ITEM_ACAO);
+
+COMMIT TRANSACTION;
+
+DECLARE @Qtd INT = (SELECT COUNT(*) FROM @Novas);
+PRINT N'Ações de saída (IMPRIMIR/ENVIAR) criadas agora: ' + CONVERT(NVARCHAR(10), @Qtd) + N'.';
+GO
+GO
+
+-- =============================================================================
 -- 9. (fim) CODIGO CURTO DAS TELAS (P34, depois de todas as cargas de telas)
 -- =============================================================================
 PRINT N'9. (fim) CODIGO CURTO DAS TELAS (P34, depois de todas as cargas de telas)';
@@ -39499,6 +40609,7 @@ GO
 
   Changelog:
     v1.0 (07/12/2026) - Criação (P34a).
+    v1.1 (13/12/2026) - P39b: FIN_CUSTO = FIN-0011.
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -39540,6 +40651,7 @@ FROM (VALUES
         ('FIN_LIVRO_CAIXA',     'FIN-0008'),
         ('FIN_PENDENCIA_TIPO',  'FIN-0009'),
         ('FIN_ARQUIVO_MORTO',   'FIN-0010'),
+        ('FIN_CUSTO',           'FIN-0011'),
         -- Bancos
         ('BANCO_CONTA',         'BCO-0001'),
         ('BANCO_BANCO',         'BCO-0003'),
@@ -39753,19 +40865,20 @@ GO
                       3.0 (05/12/2026) tela Sistema › Módulos e telas: ligar e desligar com motivo e histórico, dependências entre módulos, tela só para usuários de teste e aviso de telas novas (P30).
                       3.1 (08/12/2026) feriados, ocorrências mensais, índices e reajuste, livro caixa contábil, código das telas, Enter, backup por mês (P02f).
                       3.2 (12/12/2026) ajustes do teste da Renata: integração na ficha, vencimento em dia útil, livro caixa igual ao Access desde 31/10, suprimento e reajuste (P02g).
+                      3.3 (13/12/2026) custo por empresa/obra e menu Saídas (imprimir, PDF, Excel, e-mail) em todas as listas (P39, P42).
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
 GO
 
-DECLARE @Versao VARCHAR(20) = '3.2';
+DECLARE @Versao VARCHAR(20) = '3.3';
 INSERT INTO SIS.Versao_Banco (VERSAO, ORIGEM)
 VALUES (@Versao, CASE WHEN DB_NAME() LIKE N'%[_]LOCAL' THEN 'PACOTE_LOCAL' ELSE 'MASTER' END);
 PRINT N'Versão do banco registrada: ' + @Versao;
 GO
 GO
 
-PRINT N'MASTER v3.2 concluido sem erro.';
+PRINT N'MASTER v3.3 concluido sem erro.';
 GO
 
 SET NOEXEC OFF;

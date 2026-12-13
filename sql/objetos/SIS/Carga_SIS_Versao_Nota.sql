@@ -9,7 +9,7 @@
                 Sincroniza a tabela com o .md (as notas são do sistema, não da
                 CMJ): inclui o que falta, acerta o texto do que mudou e tira o
                 item que saiu do .md. Idempotente.
-                Versões no arquivo: 3.2, 3.1, 3.0, 2.9, 2.8, 2.7, 2.6, 2.5, 2.4, 2.3, 2.2, 2.1, 2.0, 1.9, 1.8.
+                Versões no arquivo: 3.3, 3.2, 3.1, 3.0, 2.9, 2.8, 2.7, 2.6, 2.5, 2.4, 2.3, 2.2, 2.1, 2.0, 1.9, 1.8.
   Changelog:
     v1.0 (23/11/2026) - Criação (etapa 04c, P22).
 *******************************************************************************/
@@ -21,8 +21,20 @@ DROP TABLE IF EXISTS #CargaNota;
 SELECT v.VERSAO, SIS.fn_SIS_Versao_Numero(v.VERSAO) AS VERSAO_NUMERO, v.DT_VERSAO, v.ORDEM, v.TIPO, v.PUBLICO, v.TEXTO, v.TEXTO_HTML
 INTO #CargaNota
 FROM (VALUES
-       (CAST('3.2' AS VARCHAR(20)), CAST('2026-12-12' AS DATE), CAST(1 AS SMALLINT), CAST('NOVO' AS VARCHAR(10)), CAST('TODOS' AS VARCHAR(10)),
-         CAST(N'na ficha da conta a pagar e a receber, o campo Contabilidade: Integra (vai para a contabilidade e para o livro caixa), Só contábil ou Não integra (por exemplo, pagamento sem nota fiscal).' AS NVARCHAR(2000)), CAST(N'na ficha da conta a pagar e a receber, o campo <b>Contabilidade</b>: <b>Integra</b> (vai para a contabilidade e para o livro caixa), <b>Só contábil</b> ou <b>Não integra</b> (por exemplo, pagamento sem nota fiscal).' AS NVARCHAR(4000)))
+       (CAST('3.3' AS VARCHAR(20)), CAST('2026-12-13' AS DATE), CAST(1 AS SMALLINT), CAST('NOVO' AS VARCHAR(10)), CAST('TODOS' AS VARCHAR(10)),
+         CAST(N'tela Financeiro › Custo por empresa/obra (FIN-0011), o relatório "Custo empresa fornec." do Access: despesas pagas da obra ou da empresa no período, com o Anterior, o No período e o Total; visão analítica (cada pagamento, com o acumulado) e sintética (por conta do plano). Até a virada os valores são os mesmos do Access.' AS NVARCHAR(2000)), CAST(N'tela <b>Financeiro › Custo por empresa/obra</b> (FIN-0011), o relatório "Custo empresa fornec." do Access: despesas pagas da obra ou da empresa no período, com o <b>Anterior</b>, o <b>No período</b> e o <b>Total</b>; visão <b>analítica</b> (cada pagamento, com o acumulado) e <b>sintética</b> (por conta do plano). Até a virada os valores são os mesmos do Access.' AS NVARCHAR(4000)))
+      ,('3.3', '2026-12-13', 2, 'NOVO', 'TODOS',
+         N'menu Saídas em todas as listas e relatórios: Imprimir, Baixar PDF, Baixar Excel e Enviar por e-mail (escolhendo os destinatários: usuários, grupos de e-mail ou os contatos do parceiro, ou digitando o endereço). Sai o que está na tela, com os filtros usados.',
+         N'menu <b>Saídas</b> em todas as listas e relatórios: <b>Imprimir</b>, <b>Baixar PDF</b>, <b>Baixar Excel</b> e <b>Enviar por e-mail</b> (escolhendo os destinatários: usuários, grupos de e-mail ou os contatos do parceiro, ou digitando o endereço). Sai o que está na tela, com os filtros usados.')
+      ,('3.3', '2026-12-13', 3, 'MELHORIA', 'TODOS',
+         N'o Excel agora é uma planilha de verdade (.xlsx): números e datas que dão para somar e filtrar, total e uma aba com os filtros usados (antes era um arquivo .csv).',
+         N'o Excel agora é uma <b>planilha de verdade</b> (.xlsx): números e datas que dão para somar e filtrar, total e uma aba com os filtros usados (antes era um arquivo .csv).')
+      ,('3.3', '2026-12-13', 4, 'MELHORIA', 'TODOS',
+         N'toda impressão, PDF, Excel e e-mail tirado pelo menu Saídas fica registrado (quem tirou, de qual tela, quantas linhas e para quem foi). As ações Imprimir e Enviar podem ser dadas ou tiradas por tela, em Perfis e Usuários.',
+         N'toda impressão, PDF, Excel e e-mail tirado pelo menu Saídas fica <b>registrado</b> (quem tirou, de qual tela, quantas linhas e para quem foi). As ações <b>Imprimir</b> e <b>Enviar</b> podem ser dadas ou tiradas por tela, em Perfis e Usuários.')
+      ,('3.2', '2026-12-12', 1, 'NOVO', 'TODOS',
+         N'na ficha da conta a pagar e a receber, o campo Contabilidade: Integra (vai para a contabilidade e para o livro caixa), Só contábil ou Não integra (por exemplo, pagamento sem nota fiscal).',
+         N'na ficha da conta a pagar e a receber, o campo <b>Contabilidade</b>: <b>Integra</b> (vai para a contabilidade e para o livro caixa), <b>Só contábil</b> ou <b>Não integra</b> (por exemplo, pagamento sem nota fiscal).')
       ,('3.2', '2026-12-12', 2, 'NOVO', 'TODOS',
          N'na aba Parcelas, o vencimento que cai em sábado, domingo ou feriado bancário ganha um aviso ("Cai em sábado. Usar 14/12") e o botão Ajustar todas, pela regra da empresa (próximo dia útil ou dia útil anterior).',
          N'na aba Parcelas, o vencimento que cai em <b>sábado, domingo ou feriado bancário</b> ganha um aviso ("Cai em sábado. Usar 14/12") e o botão <b>Ajustar todas</b>, pela regra da empresa (próximo dia útil ou dia útil anterior).')
