@@ -32,8 +32,9 @@ Versão 1.0 (13/12/2026, P44). Para: Celso. **Rascunho para aprovar**: os script
   - livro caixa: mês da virada e o anterior iguais ao Access em todas as empresas;
   - custo por empresa/obra e receitas: conferência da `MIG_Custo_Processar` sem diferença;
   - notas fiscais: conferência da `MIG_Nota_Fiscal_Processar` sem diferença;
-  - **saldo devedor por cliente/contrato**, Access × SisCMJ (fase 8, item 1, a fazer);
-  - testes SQL de homologação no ensaio (P44a, P44b, P44e e os da migração).
+  - **saldo devedor por cliente/contrato**, Access × SisCMJ: `EXEC MIG.MIG_Saldo_Contrato_Conferencia_Listar @SoDiferencas = 1` (só diferenças explicadas pelo abatimento);
+  - **teste automático da migração** `sql/testes/MIG/P44_Homologacao_Migracao_Virada.sql` (títulos por ano, casos com valor em aberto, saldo por contrato, custo e notas fiscais): tudo OK;
+  - testes SQL de homologação no ensaio (P44a, P44b, P44e).
 - [ ] Backup do banco conferido: `SISTEMACMJ_VIRADA_<data>.bak` em `C:\SisCMJ_Publicacao`.
 
 ## 3. No servidor da CMJ (cerca de 1h)
@@ -72,4 +73,4 @@ Mesmo caminho da implantação da 3.2 (`instalacao\teste_cmj\Implantacao_3.2_CMJ
 ## Pendências deste roteiro
 
 - Gerar `Virada_Ligar_Definitivo.sql` e o passo a passo em .txt para o Bloco de Notas (com a versão da virada).
-- Conferência do saldo devedor por cliente/contrato e o teste automático da migração (aprovados em 23/11/2026 para a fase 8).
+- Resolver o caso da migração V:13514 (chaves da Loja 3 da Orion, José Carlos Brunorio, 30/04/2027: a venda cuja data a Renata corrigiu de 2057 para 2027; as duas linhas têm valores diferentes, 47.838,45 × 65.931,98), na tela de casos da migração, antes da virada.
