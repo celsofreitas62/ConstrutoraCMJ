@@ -56,6 +56,7 @@
 //                28) custo por empresa/obra (P39c): Orion nov/2026, analítico, sintético, PDF;
 //                   aba por plano (P44a2): posição com a receita acumulada do Access,
 //                   grupos, esconder parceiros e PDF da aba.
+//                29) notas fiscais recebidas (P44b): Orion nov/2026, total, PDF.
 //              Resultado: uma linha por conferência, "RESULTADO: OK" ou
 //              "RESULTADO: FALHAS (n)" no fim; código de saída = falhas.
 //              Foto da tela em cada falha em %LOCALAPPDATA%\SistemaCMJ\testes_telas.
@@ -2209,6 +2210,43 @@ foreach (var (rota, oque) in new[] { ("/api/cad/consulta/cep/37701000", "consult
         Linha(motivo28.Length == 0, "custo por empresa/obra: Orion nov/2026 com Anterior do Access, " + (lin28) + " linha(s), " + grp28 + " grupo(s) no sintetico, " + gp28 + " grupo(s) por plano (" + com28 + "/" + sem28 + " linhas com/sem parceiros), PDFs", motivo28);
     }
     catch (Exception erro) { await Foto("falha_custo_p39c"); Linha(false, "custo por empresa/obra (passo: " + passo28 + ")", erro.Message.Split('\n')[0]); }
+}
+
+// ---------------------------------------------------------------- 29) Notas fiscais recebidas (P44b, 13/12/2026)
+// Orion (obra "67 - Orion"), novembro/2026: a relação traz linhas com o total no quadro igual à soma da lista e o PDF baixa
+// pelo menu Saídas (Notas_teste.pdf em pastaSaida).
+{
+    errosJs.Clear();
+    errosApi.Clear();
+    var passo29 = "abrir";
+    try
+    {
+        var pastaSaida29 = config.TryGetProperty("pastaSaida", out var ps29) ? ps29.GetString()! : pastaFotos;
+        await pagina.GotoAsync(endereco + "/fin/notas-fiscais.html", new() { WaitUntil = WaitUntilState.NetworkIdle, Timeout = 30000 });
+        passo29 = "filtros";
+        var opcao29 = await pagina.EvaluateAsync<string>("() => { const o = [...document.querySelectorAll('#centro option')].find(x => x.textContent.startsWith('67 - Orion')); return o ? o.value : ''; }");
+        if (opcao29 == "") throw new Exception("obra 67 - Orion fora da lista");
+        await pagina.Locator("#centro").SelectOptionAsync(opcao29);
+        await pagina.Locator("#mes").FillAsync("2026-11");
+        await pagina.Locator("#mes").DispatchEventAsync("change");
+        await pagina.Locator("#botao-mostrar").ClickAsync();
+        await pagina.Locator("#quadro").WaitForAsync(new() { State = WaitForSelectorState.Visible, Timeout = 30000 });
+        var lin29 = await pagina.Locator("#linhas tr:not(.linha-total-grupo):not(.linha-grupo)").CountAsync();
+        if (lin29 < 2) throw new Exception("relacao com " + lin29 + " linha(s)");
+        var tot29 = await pagina.Locator("#valor-total").InnerTextAsync();
+        var totLista29 = await pagina.Locator("#linhas tr.linha-total-grupo td.numero").Last.InnerTextAsync();
+        if (!tot29.EndsWith(totLista29.Trim())) throw new Exception("total do quadro " + tot29 + " diferente da lista " + totLista29);
+        await Foto("visual_notas_fiscais");
+        passo29 = "PDF";
+        await pagina.Locator("#botao-saidas").ClickAsync();
+        var d29 = await pagina.RunAndWaitForDownloadAsync(() => pagina.Locator(".menu-saidas-item", new() { HasText = "Baixar PDF" }).ClickAsync(), new() { Timeout = 60000 });
+        var pdf29 = Path.Combine(pastaSaida29, "Notas_teste.pdf");
+        await d29.SaveAsAsync(pdf29);
+        if (new FileInfo(pdf29).Length < 1000) throw new Exception("PDF invalido");
+        var motivo29 = errosJs.Count > 0 ? "erro de JavaScript: " + errosJs[0] : (errosApi.Count > 0 ? "API respondeu " + errosApi[0] : "");
+        Linha(motivo29.Length == 0, "notas fiscais recebidas: Orion nov/2026, " + lin29 + " linha(s), total " + tot29 + ", PDF", motivo29);
+    }
+    catch (Exception erro) { await Foto("falha_notas_p44b"); Linha(false, "notas fiscais recebidas (passo: " + passo29 + ")", erro.Message.Split('\n')[0]); }
 }
 
 // ---------------------------------------------------------------- Fim

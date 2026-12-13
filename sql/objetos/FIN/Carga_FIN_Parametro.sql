@@ -72,6 +72,9 @@
     v3.1 (13/12/2026) - P44a1 (custo por plano com receitas e saldo):
                         FIN_CUSTO_PERMUTA_CONTAS (contas de permuta, para o
                         "total sem permuta"; preenchido pela migração).
+    v3.2 (13/12/2026) - P44b (relação das notas fiscais recebidas):
+                        FIN_NF_MIGRADO_ATE (preenchido pela migração) e
+                        FIN_NF_MAX_DIAS (400).
     v2.9 (12/12/2026) - P02g M2b1: FIN_LIVRO_INCLUI_SO_CONTABIL = S (como o
                         Access; troca o N antigo) e FIN_LIVRO_MIGRADO_ATE
                         (período do livro trazido do Access).
@@ -252,7 +255,11 @@ FROM (VALUES
         ('FIN_CUSTO_MAX_DIAS', N'3700', 'INTEIRO',
          N'Custo por empresa/obra: maior período (em dias) aceito no relatório.', 1, N''),
         ('FIN_CUSTO_PERMUTA_CONTAS', N'', 'TEXTO',
-         N'Custo por empresa/obra: contas do plano que são permuta (para o "total sem permuta"), pelo código, separadas por ponto e vírgula. O código de um grupo ou subgrupo vale para todas as contas dele (ex.: 00 = grupo Permutas). Conta de grupo de receita = receita de permuta; as demais = despesa de permuta. Preenchido pela migração quando vazio.', 1, N'')
+         N'Custo por empresa/obra: contas do plano que são permuta (para o "total sem permuta"), pelo código, separadas por ponto e vírgula. O código de um grupo ou subgrupo vale para todas as contas dele (ex.: 00 = grupo Permutas). Conta de grupo de receita = receita de permuta; as demais = despesa de permuta. Preenchido pela migração quando vazio.', 1, N''),
+        ('FIN_NF_MIGRADO_ATE', N'', 'TEXTO',
+         N'Notas fiscais recebidas: até esta data (AAAA-MM-DD, pela data do movimento) a relação usa as notas trazidas do Access na migração (iguais ao relatório "Notas Fiscais Periodo" do Access); depois dela, os lançamentos a pagar do SisCMJ. Preenchido pela migração. Vazio = só o SisCMJ.', 2, N''),
+        ('FIN_NF_MAX_DIAS', N'400', 'INTEIRO',
+         N'Notas fiscais recebidas: maior período (em dias) aceito na relação.', 1, N'')
      ) v (CHAVE, VALOR, TIPO, DESCRICAO, NIVEL, OPCOES);
 
 INSERT INTO SIS.Parametro (CHAVE, VALOR, VALOR_PADRAO, TIPO, DESCRICAO, ID_MODULO, EDITAVEL_ADMIN, NIVEL_MINIMO, OPCOES)

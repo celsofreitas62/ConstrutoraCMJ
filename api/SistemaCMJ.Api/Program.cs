@@ -142,6 +142,7 @@ ReajusteEndpoints.Mapear(app);
 LivroCaixaEndpoints.Mapear(app);
 SaidaEndpoints.Mapear(app);
 CustoEndpoints.Mapear(app);
+NotaFiscalEndpoints.Mapear(app);
 BaixaEndpoints.Mapear(app);
 CaixaEndpoints.Mapear(app);
 ConciliacaoEndpoints.Mapear(app);

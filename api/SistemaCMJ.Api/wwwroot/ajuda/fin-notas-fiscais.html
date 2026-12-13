@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <title>Ajuda – Notas fiscais recebidas</title>
+</head>
+<body>
+  <p><strong>Para que serve:</strong> tirar a relação das notas fiscais recebidas no período (as notas de compras e serviços das contas a pagar), por obra ou empresa, para mandar ao contador. É o relatório "Relação das Notas Fiscais Recebidas no Período" do Access.</p>
+  <h2>Como usar</h2>
+  <ul>
+    <li>Escolha a <strong>Empresa</strong> e a <strong>Obra / centro de custo</strong> (ou "Todas") e o <strong>período</strong> (o campo Mês preenche do dia 1 ao último dia). A tela já abre no mês anterior.</li>
+    <li>Clique em <strong>Mostrar</strong>. A lista traz o nº do movimento, a data do movimento, o vencimento, o número da nota, o parceiro e o valor, com o <strong>total</strong> de cada obra e o total do período.</li>
+    <li>Clique numa linha do sistema para abrir o lançamento.</li>
+    <li>A <strong>busca</strong> só esconde linhas; o total do quadro continua contando tudo.</li>
+    <li><strong>Saídas</strong>: imprimir, baixar em PDF ou Excel ou enviar por e-mail (por exemplo, o PDF para o contador).</li>
+  </ul>
+  <h2>De onde vêm as notas</h2>
+  <ul>
+    <li>Entram as parcelas das contas a pagar com obra/centro de custo, com o número da nota no campo <strong>Documento</strong>, integradas à contabilidade (completa ou só contábil) e com parceiro, pela <strong>data de emissão</strong> do lançamento. Cada parcela da nota é uma linha, como no Access.</li>
+    <li>Ficam de fora os pagamentos sem nota (sem integração contábil), os lançamentos cancelados ou excluídos e as parcelas canceladas.</li>
+    <li>Até a data do corte da migração, as notas vêm do Access, iguais ao relatório antigo (o número da nota é o campo "Referente nota fiscal" do Access). Depois dessa data, vêm dos lançamentos do sistema.</li>
+  </ul>
+  <h2>Cuidados</h2>
+  <ul>
+    <li>Só aparecem os botões e as saídas que o seu usuário pode usar.</li>
+    <li>O período máximo da relação fica em Parâmetros de uso (FIN_NF_MAX_DIAS).</li>
+  </ul>
+</body>
+</html>

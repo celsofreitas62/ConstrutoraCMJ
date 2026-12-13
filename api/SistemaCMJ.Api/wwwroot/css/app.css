@@ -903,3 +903,7 @@ button.cal-quadro:hover, button.cal-quadro:focus-visible { border-color: var(--c
 .tabela-plano tr.linha-conta td:first-child { padding-left: 24px; }
 .tabela-plano tr.linha-parceiro td:first-child { padding-left: 44px; }
 .tabela-plano tr.linha-lado td { font-weight: 700; text-transform: uppercase; letter-spacing: .02em; border-top: 2px solid var(--borda-forte); }
+
+/* ---------- Notas fiscais recebidas (P44b): obra e total de cada obra ---------- */
+.tabela-notas tr.linha-grupo td { background: var(--superficie-suave); border-top: 2px solid var(--borda); }
+.tabela-notas tr.linha-total-grupo td { border-top: 1px solid var(--borda-forte); }
