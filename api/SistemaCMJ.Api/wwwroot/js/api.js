@@ -11,6 +11,7 @@
                Cabeçalhos: X-CMJ (proteção contra envio de outro site) e
                X-Tela (tela de origem, gravada na auditoria e no log) e
                X-Tela-Codigo (código curto da tela, P34, no registro de erros).
+               P39a: Api.baixar(url, corpo) = POST que devolve um arquivo (menu Saídas).
    ========================================================================== */
 'use strict';
 
@@ -67,7 +68,37 @@ const Api = (() => {
     return texto ? url + '?' + texto : url;
   }
 
+  /**
+   * P39a: POST que devolve um arquivo (menu Saídas). Arquivo -> { arquivo: Blob, nome };
+   * recusa ou erro -> a resposta JSON de sempre ({ sucesso: false, tipo, mensagem }).
+   */
+  async function baixar(url, corpo) {
+    let resposta;
+    try {
+      resposta = await fetch(url, {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'X-CMJ': '1', 'X-Tela': document.body.dataset.tela || '', 'X-Tela-Codigo': document.body.dataset.codigoTela || '',
+                   'Content-Type': 'application/json' },
+        body: JSON.stringify(corpo ?? {})
+      });
+    } catch {
+      return SEM_COMUNICACAO;
+    }
+    const tipo = resposta.headers.get('Content-Type') || '';
+    if (resposta.ok && !tipo.includes('application/json')) {
+      const disp = resposta.headers.get('Content-Disposition') || '';
+      const m = /filename\*=UTF-8''([^;]+)/i.exec(disp) || /filename="?([^";]+)"?/i.exec(disp);
+      return { sucesso: true, arquivo: await resposta.blob(), nome: m ? decodeURIComponent(m[1]) : '' };
+    }
+    let json = null;
+    try { json = await resposta.json(); } catch { /* sem JSON */ }
+    if (json && json.tipo === 'SESSAO') { irParaLogin(); return new Promise(() => {}); }
+    return json || { ...SEM_COMUNICACAO, mensagem: 'O servidor respondeu de um jeito inesperado (código ' + resposta.status + ').' };
+  }
+
   return {
+    baixar,
     get: (url, parametros) => chamar('GET', montarUrl(url, parametros)),
     post: (url, corpo) => chamar('POST', url, corpo ?? {}),
     enviarArquivo: (url, formulario) => chamar('POST', url, formulario),

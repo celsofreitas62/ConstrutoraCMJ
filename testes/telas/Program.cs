@@ -52,6 +52,7 @@
 //                24) código curto das telas (P34); 25) Enter passa de campo (P36);
 //                26) projeção das ocorrências na tela inicial (P02e3): lista, calendário,
 //                   ficha da ocorrência e volta, caixa "Incluir projeção".
+//                27) menu Saídas (P39a): menu, PDF e Excel baixados, janela do e-mail.
 //              Resultado: uma linha por conferência, "RESULTADO: OK" ou
 //              "RESULTADO: FALHAS (n)" no fim; código de saída = falhas.
 //              Foto da tela em cada falha em %LOCALAPPDATA%\SistemaCMJ\testes_telas.
@@ -2061,6 +2062,77 @@ foreach (var (rota, oque) in new[] { ("/api/cad/consulta/cep/37701000", "consult
         }
         catch { }
     }
+}
+
+// ---------------------------------------------------------------- 27) Menu Saídas (P39a, P42, 13/12/2026)
+// Na tela de Feriados, pelo caminho do usuário: o botão "Saídas ▾" abre o menu com Imprimir, Baixar PDF, Baixar Excel e
+// Enviar por e-mail; o PDF baixa e começa com %PDF; o Excel baixa com a aba de dados (cabeçalho "Feriado") e a aba de
+// filtros; a janela do e-mail abre com a lista de destinatários e é cancelada (nada é enviado). Os arquivos ficam em
+// pastaSaida para conferência (Saidas_teste.pdf e .xlsx). A impressão não é clicada (abriria a janela da impressora).
+{
+    errosJs.Clear();
+    errosApi.Clear();
+    var passo27 = "abrir feriados";
+    try
+    {
+        var pastaSaida27 = config.TryGetProperty("pastaSaida", out var ps27) ? ps27.GetString()! : pastaFotos;
+        Directory.CreateDirectory(pastaSaida27);
+        await pagina.GotoAsync(endereco + "/cad/feriados.html", new() { WaitUntil = WaitUntilState.NetworkIdle, Timeout = 30000 });
+        var botao27 = pagina.Locator("#botao-saidas");
+        await botao27.WaitForAsync(new() { State = WaitForSelectorState.Visible, Timeout = 10000 });
+        async Task<ILocator> Menu27()
+        {
+            await botao27.ClickAsync();
+            var m = pagina.Locator(".menu-saidas");
+            await m.WaitForAsync(new() { Timeout = 5000 });
+            return m;
+        }
+        passo27 = "menu";
+        var menu27 = await Menu27();
+        var itens27 = await menu27.Locator(".menu-saidas-item").AllInnerTextsAsync();
+        if (itens27.Count != 4) throw new Exception("menu com " + itens27.Count + " item(ns): " + string.Join(", ", itens27));
+        await Foto("visual_saidas_menu");
+
+        passo27 = "baixar PDF";
+        var d1 = await pagina.RunAndWaitForDownloadAsync(() => menu27.Locator(".menu-saidas-item", new() { HasText = "Baixar PDF" }).ClickAsync(), new() { Timeout = 60000 });
+        var pdf27 = Path.Combine(pastaSaida27, "Saidas_teste.pdf");
+        await d1.SaveAsAsync(pdf27);
+        var ini27 = File.ReadAllBytes(pdf27);
+        if (ini27.Length < 1000 || System.Text.Encoding.ASCII.GetString(ini27, 0, 4) != "%PDF") throw new Exception("PDF invalido (" + ini27.Length + " bytes)");
+        if (!d1.SuggestedFilename.StartsWith("Feriados_")) throw new Exception("nome do PDF = " + d1.SuggestedFilename);
+
+        passo27 = "baixar Excel";
+        menu27 = await Menu27();
+        var d2 = await pagina.RunAndWaitForDownloadAsync(() => menu27.Locator(".menu-saidas-item", new() { HasText = "Baixar Excel" }).ClickAsync(), new() { Timeout = 60000 });
+        var xlsx27 = Path.Combine(pastaSaida27, "Saidas_teste.xlsx");
+        await d2.SaveAsAsync(xlsx27);
+        using (var zip27 = System.IO.Compression.ZipFile.OpenRead(xlsx27))
+        {
+            var abas27 = zip27.Entries.Count(e => e.FullName.StartsWith("xl/worksheets/sheet"));
+            using var s27 = new StreamReader(zip27.GetEntry("xl/worksheets/sheet1.xml")!.Open());
+            var aba27 = s27.ReadToEnd();
+            if (abas27 != 2 || !aba27.Contains("Feriado")) throw new Exception("planilha com " + abas27 + " aba(s) ou sem o cabecalho");
+        }
+
+        passo27 = "janela do e-mail";
+        menu27 = await Menu27();
+        await menu27.Locator(".menu-saidas-item", new() { HasText = "Enviar por e-mail" }).ClickAsync();
+        var jan27 = pagina.Locator("dialog.janela-email-saida");
+        await jan27.WaitForAsync(new() { Timeout = 10000 });
+        var sug27 = await jan27.Locator(".destinatario").CountAsync();
+        if (sug27 == 0) throw new Exception("lista de destinatarios vazia");
+        await jan27.Locator(".destinatario input[type=checkbox]").First.CheckAsync();
+        var para27 = await jan27.Locator("label.campo", new() { HasText = "Para" }).Locator("input").First.InputValueAsync();
+        if (!para27.Contains("@")) throw new Exception("marcar na lista nao preencheu o Para");
+        await Foto("visual_saidas_email");
+        await jan27.Locator(".janela-botoes .botao", new() { HasText = "Cancelar" }).ClickAsync();
+        await jan27.WaitForAsync(new() { State = WaitForSelectorState.Detached, Timeout = 5000 });
+
+        var motivo27 = errosJs.Count > 0 ? "erro de JavaScript: " + errosJs[0] : (errosApi.Count > 0 ? "API respondeu " + errosApi[0] : "");
+        Console.WriteLine("       saidas: " + pdf27 + " (" + ini27.Length + " bytes) e " + xlsx27 + "; " + sug27 + " destinatario(s) sugerido(s)");
+        Linha(motivo27.Length == 0, "menu Saidas: menu com 4 itens, PDF e Excel baixados, janela do e-mail com a lista (cancelada)", motivo27);
+    }
+    catch (Exception erro) { await Foto("falha_saidas_p39a"); Linha(false, "menu Saidas (passo: " + passo27 + ")", erro.Message.Split('\n')[0]); }
 }
 
 // ---------------------------------------------------------------- Fim

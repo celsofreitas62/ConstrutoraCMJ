@@ -873,3 +873,21 @@ button.cal-quadro:hover, button.cal-quadro:focus-visible { border-color: var(--c
 .faixa-venc { display: inline-flex; align-items: center; gap: 8px; padding: 4px 10px; border: 1px solid var(--laranja-borda);
   border-radius: 6px; background: var(--laranja-fundo); color: var(--laranja-texto); font-size: 13px; }
 .faixa-venc[hidden] { display: none; }
+
+/* ---------- Menu "Saídas" (P39a, P42: imprimir, PDF, Excel, e-mail; componente js/saidas.js) ---------- */
+.menu-saidas { position: absolute; z-index: 55; min-width: 210px; padding: 6px; display: flex; flex-direction: column;
+  background: var(--branco); border: 1px solid var(--borda); border-radius: 8px; box-shadow: 0 10px 24px rgba(0, 0, 0, .18); }
+.menu-saidas-item { text-align: left; padding: 9px 12px; border: 0; border-radius: 6px; background: transparent; color: var(--texto);
+  font: inherit; font-size: 14px; cursor: pointer; }
+.menu-saidas-item:hover, .menu-saidas-item:focus { background: var(--superficie-suave); outline: none; }
+.quadro-impressao { position: fixed; right: 0; bottom: 0; width: 1px; height: 1px; border: 0; opacity: 0; pointer-events: none; }
+.lista-destinatarios { max-height: 190px; overflow-y: auto; border: 1px solid var(--borda); border-radius: 6px; padding: 4px; font-weight: 400; }
+.destinatario { display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(0, 1.4fr) auto; align-items: center; gap: 8px;
+  padding: 5px 6px; border-radius: 4px; cursor: pointer; color: var(--texto); }
+.destinatario:hover { background: var(--superficie-suave); }
+.destinatario[hidden] { display: none; }
+.destinatario-nome { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.destinatario-email { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--texto-suave); font-size: 12px; }
+.campo-marca { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--texto-medio); }
+@media print { .menu-saidas, .quadro-impressao { display: none !important; } }
+

@@ -10,6 +10,7 @@
                histórico com desfazer (componente único js/historico.js).
                Feriado de fábrica (SISTEMA): data, abrangência e anos travados.
                Regras e permissão em SIS_Feriado_* e SIS_Calendario_*.
+               P39a (13/12/2026): menu Saídas (js/saidas.js) no lugar do Exportar.
    ========================================================================== */
 'use strict';
 
@@ -19,7 +20,6 @@ document.addEventListener('DOMContentLoaded', async () => {
   const podeIncluir = acoes.has('INCLUIR');
   const podeAlterar = acoes.has('ALTERAR');
   const podeDesativar = acoes.has('DESATIVAR');
-  const podeExportar = acoes.has('EXPORTAR');
   const podeDesfazer = acoes.has('DESFAZER');
   const ABRANGENCIA = { NACIONAL: 'Nacional', ESTADUAL: 'Estadual', MUNICIPAL: 'Municipal', EMPRESA: 'Só da empresa' };
   const TIPOS = { FIXO: 'Todo ano no mesmo dia', PASCOA: 'Pela Páscoa (data móvel)', DATA: 'Data única' };
@@ -30,7 +30,6 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   $('ano').value = new Date().getFullYear();
   $('botao-incluir').hidden = !podeIncluir;
-  $('botao-exportar').hidden = !podeExportar;
 
   // ---------------------------------------------------------------- calendário
   async function carregarSituacao() {
@@ -305,10 +304,14 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   // ---------------------------------------------------------------- eventos
   $('botao-incluir').addEventListener('click', () => abrirFicha(null));
-  $('botao-exportar').addEventListener('click', () => Util.exportarCsv('Feriados_' + $('ano').value,
+  // P39a: menu Saídas (imprimir, PDF, Excel, e-mail) no lugar do antigo Exportar
+  Saidas.ligar($('botao-saidas'), acoes, () => Saidas.deLista('Feriados de ' + $('ano').value,
     ['Data no ano', 'Dia da semana', 'Feriado', 'Regra', 'Abrangência', 'UF', 'Município', 'Banco fecha', 'Empresa fecha', 'Situação', 'Observação'],
-    linhas.map((f) => [f.DT_NO_ANO ? Util.data(f.DT_NO_ANO) : '', f.DIA_SEMANA, f.DESCRICAO, f.REGRA, ABRANGENCIA[f.ABRANGENCIA] || f.ABRANGENCIA, f.UF, f.MUNICIPIO,
-      sn(f.BANCO_FECHA), sn(f.EMPRESA_FECHA), verdade(f.ATIVO) ? 'Ativo' : 'Inativo', f.OBSERVACAO])));
+    linhas.map((f) => [f.DT_NO_ANO ? Util.dataIso(f.DT_NO_ANO) : '', f.DIA_SEMANA, f.DESCRICAO, f.REGRA, ABRANGENCIA[f.ABRANGENCIA] || f.ABRANGENCIA, f.UF, f.MUNICIPIO,
+      sn(f.BANCO_FECHA), sn(f.EMPRESA_FECHA), verdade(f.ATIVO) ? 'Ativo' : 'Inativo', f.OBSERVACAO]),
+    { arquivo: 'Feriados_' + $('ano').value, filtros: Saidas.filtrosDoForm($('filtros')),
+      tipos: ['data', 'texto', 'texto', 'texto', 'texto', 'centro', 'texto', 'centro', 'centro', 'texto', 'texto'],
+      larguras: [11, 10, 28, 24, 12, 5, 16, 8, 8, 8, 24] }));
   const mudarAno = (d) => { $('ano').value = (Number($('ano').value) || new Date().getFullYear()) + d; carregar(); };
   $('ano-anterior').addEventListener('click', () => mudarAno(-1));
   $('ano-proximo').addEventListener('click', () => mudarAno(1));
