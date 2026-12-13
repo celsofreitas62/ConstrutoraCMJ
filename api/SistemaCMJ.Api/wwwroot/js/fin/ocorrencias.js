@@ -10,6 +10,7 @@
                cada lançamento e só depois a gravação, tudo ou nada) e janela
                "Lotes do mês" (totais, ver lançamentos do lote, desfazer lote
                com motivo). Regras e permissão em FIN_Ocorrencia_*.
+               P39d (13/12/2026): menu Saídas (imprimir, PDF, Excel, e-mail) no lugar do Exportar CSV.
    ========================================================================== */
 'use strict';
 
@@ -268,7 +269,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   });
 
   // ------------------------------------------------------------------ eventos
-  $('botao-exportar').addEventListener('click', () => Util.exportarCsv('Ocorrencias_mensais',
+  Saidas.ligarExportar($('botao-exportar'), acoes, () => Util.exportarCsv('Ocorrencias_mensais',
     ['Tipo', 'Descrição', 'Parceiro', 'Empresa', 'Centro de custo', 'Conta do plano', 'Valor', 'Valor estimado', 'Repete', 'Dia', 'Próximo vencimento', 'Situação', 'Geração automática', 'Atualiza valor'],
     visiveis.map((o) => [o.TIPO === 'P' ? 'A pagar' : 'A receber', o.DESCRICAO, o.PARCEIRO, o.EMPRESA, o.CENTRO_CUSTO, o.PLANO_CONTA, Util.moeda(o.VALOR),
       o.VALOR_ESTIMADO ? 'Sim' : 'Não', FREQ[o.FREQUENCIA] || o.FREQUENCIA, o.DIA_VENCIMENTO, Util.data(o.PROXIMO_VENCIMENTO), SIT[o.SITUACAO],

@@ -6,6 +6,7 @@
    Descrição : Bancos (BANCO_BANCO): grade com edição na própria linha (código
                de 3 dígitos da Febraban, nome, ISPB, ativo). Validações no
                BANCO_Banco_Gravar.
+               P39d (13/12/2026): menu Saídas (imprimir, PDF, Excel, e-mail) no lugar do Exportar CSV.
    ========================================================================== */
 'use strict';
 
@@ -107,7 +108,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     filtrar();
     corpo.lastElementChild?.querySelector('input')?.focus();
   });
-  $('botao-exportar').addEventListener('click', () => Util.exportarCsv('Bancos', ['Código', 'Nome', 'ISPB', 'Situação'],
+  Saidas.ligarExportar($('botao-exportar'), acoes, () => Util.exportarCsv('Bancos', ['Código', 'Nome', 'ISPB', 'Situação'],
     linhas.filter((b) => b.ID_BANCO).map((b) => [b.CODIGO, b.NOME, b.ISPB, b.ATIVO ? 'Ativo' : 'Inativo'])));
   busca.addEventListener('input', Util.atrasar(filtrar, 200));
   inativos.addEventListener('change', filtrar);

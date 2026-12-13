@@ -17,6 +17,7 @@
                  com o parceiro; Exportar Excel; "Ver na lista completa".
                Só mostra o que o usuário pode ver (VER em FIN_PAGAR /
                FIN_RECEBER); quem não vê nenhum dos dois não vê a aba.
+               P39d (13/12/2026): menu Saídas (imprimir, PDF, Excel, e-mail) no lugar do Exportar CSV.
    ========================================================================== */
 'use strict';
 
@@ -255,7 +256,7 @@ const Movimentacao = (() => {
       return true;
     }
 
-    exportar.addEventListener('click', async () => {
+    Saidas.ligarExportar(exportar, new Set([...acoesP, ...acoesR]), async () => {
       const todas = [];
       for (let p = 1; p <= 50; p++) {
         const r = await Api.get('/api/fin/lancamentos', pedidoApi(p, 1000));
@@ -268,7 +269,7 @@ const Movimentacao = (() => {
         ['Nº', 'Tipo', 'Vencimento', 'Empresa', 'Histórico', 'Documento', 'Parcela', 'Emissão', 'Valor', 'Pago/recebido', 'Saldo', 'Situação'],
         todas.map((l) => [l.ID_LANCAMENTO, l.TIPO === 'P' ? 'A pagar' : 'A receber', Util.data(l.DT_VENCIMENTO), l.EMPRESA_NOME, l.HISTORICO, l.DOCUMENTO,
           textoParcela(l), Util.data(l.DT_EMISSAO), Util.moeda(l.VALOR), Util.moeda(l.VALOR_BAIXADO), Util.moeda(l.SALDO), textoSituacao(l)]));
-    });
+    }, { titulo: 'Movimentação do parceiro', idPessoa: () => idPessoa });
 
     /** Carrega resumo e grade. Devolve false se não deu (a mensagem já apareceu). */
     async function carregarTudo() {

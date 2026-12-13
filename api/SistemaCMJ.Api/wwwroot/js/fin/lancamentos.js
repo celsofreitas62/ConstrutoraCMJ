@@ -23,6 +23,7 @@
                clica em "Baixar marcadas" (janela js/fin/baixa.js). As marcas
                valem entre as páginas e são limpas ao mudar o filtro.
    P02d (05/12/2026): ?lote=N filtra pelo lote (lotes do mês das ocorrências).
+               P39d (13/12/2026): menu Saídas (imprimir, PDF, Excel, e-mail) no lugar do Exportar CSV.
    ========================================================================== */
 'use strict';
 
@@ -327,7 +328,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
 
   // ---------- exportar ----------
-  $('botao-exportar').addEventListener('click', async () => {
+  Saidas.ligarExportar($('botao-exportar'), acoes, async () => {
     const f = lerFiltro();
     const todas = [];
     for (let p = 1; p <= 50; p++) {

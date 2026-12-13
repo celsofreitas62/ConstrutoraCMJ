@@ -15,6 +15,7 @@
                motivo, obrigatório quando a troca afrouxa uma proteção (regra
                de bloqueio que desce de nível, trava de datas desligada).
                Conferência de verdade no SIS_Parametro_Gravar.
+               P39d (13/12/2026): menu Saídas (imprimir, PDF, Excel, e-mail) no lugar do Exportar CSV.
    ========================================================================== */
 'use strict';
 
@@ -215,7 +216,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
 
   // ---------- exportar ----------
-  $('botao-exportar').addEventListener('click', () => {
+  Saidas.ligarExportar($('botao-exportar'), acoes, () => {
     const lista = filtrados();
     Util.exportarCsv(uso ? 'Parametros_de_uso' : 'Parametros', ['Assunto', 'Parâmetro', 'Chave', 'Valor', 'Padrão de fábrica', 'Alterado em', 'Alterado por'],
       lista.map((p) => [assunto(p), p.DESCRICAO, p.CHAVE, textoValor(p, p.VALOR), textoValor(p, p.VALOR_PADRAO),

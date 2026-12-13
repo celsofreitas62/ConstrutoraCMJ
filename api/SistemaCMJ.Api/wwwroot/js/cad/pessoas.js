@@ -10,6 +10,7 @@
                04d2 (25/11/2026): rótulo pelo parâmetro (PARCEIRO_ROTULO_PLURAL,
                vindo da sessão), filtro por tipo de parceiro no lugar do papel,
                "Pendências de cadastro" e coluna Cobrança (P10: o que falta).
+               P39d (13/12/2026): menu Saídas (imprimir, PDF, Excel, e-mail) no lugar do Exportar CSV.
    ========================================================================== */
 'use strict';
 
@@ -159,7 +160,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   tipo.addEventListener('change', carregar);
   pendencias.addEventListener('change', carregar);
   situacao.addEventListener('change', carregar);
-  exportar.addEventListener('click', exportarCsv);
+  Saidas.ligarExportar(exportar, acoes, exportarCsv);
 
   busca.focus();
   await carregarTipos();

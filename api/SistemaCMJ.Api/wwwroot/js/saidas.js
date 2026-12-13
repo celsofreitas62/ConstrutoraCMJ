@@ -24,6 +24,8 @@
                modelo() pode devolver null (e avisar) quando não há o que tirar.
                Saidas.deLista(titulo, cabecalho, linhas, opcoes) monta o modelo de
                uma lista simples (tipos deduzidos pelos valores; opcoes.tipos manda).
+               Saidas.ligarExportar(botao, acoes, gerar) troca o antigo botão Exportar
+               (Util.exportarCsv) pelo menu, aproveitando o código da tela.
    ========================================================================== */
 'use strict';
 
@@ -289,6 +291,7 @@ const Saidas = (() => {
     const v = valores.filter((x) => x !== null && x !== undefined && x !== '');
     if (!v.length) return 'texto';
     if (v.every((x) => typeof x === 'string' && (DATA_BR.test(x) || (DATA_ISO.test(x) && x.length <= 19)))) return 'data';
+    if (v.every((x) => typeof x === 'string' && MOEDA_BR.test(x.trim()))) return 'moeda';
     if (v.every((x) => typeof x === 'number')) {
       return /valor|saldo|total|juros|multa|desconto|pago|recebid|d[ée]bito|cr[ée]dito|entrada|sa[íi]da|pre[çc]o|r\$/i.test(titulo)
         || v.some((x) => !Number.isInteger(x)) ? 'moeda' : 'numero';
@@ -296,8 +299,11 @@ const Saidas = (() => {
     return 'texto';
   }
 
+  const MOEDA_BR = /^-?\d{1,3}(\.\d{3})*,\d{2}$/;
+
   function valorDe(x, tipo) {
     if (x === null || x === undefined) return null;
+    if ((tipo === 'moeda' || tipo === 'numero') && typeof x === 'string' && MOEDA_BR.test(x.trim())) return Util.lerMoeda(x);
     if (tipo === 'data' && typeof x === 'string' && DATA_BR.test(x)) return x.substring(6, 10) + '-' + x.substring(3, 5) + '-' + x.substring(0, 2);
     if (tipo === 'data' && typeof x === 'string') return x.substring(0, 10);
     return x;
@@ -339,5 +345,27 @@ const Saidas = (() => {
     return lista;
   }
 
-  return { ligar, deLista, filtrosDoForm };
+  /**
+   * Troca um botão "Exportar" antigo (que chamava Util.exportarCsv) pelo menu Saídas sem reescrever a tela:
+   * gerar() é o código de antes; a chamada ao exportarCsv é capturada e vira o modelo (deLista), com os
+   * filtros do formulário #filtros (ou opcoes.form). Nada é baixado em CSV.
+   */
+  function ligarExportar(botao, acoes, gerar, opcoes = {}) {
+    if (!botao) return;
+    botao.textContent = opcoes.texto || 'Saídas ▾';
+    delete botao.dataset.dica;
+    ligar(botao, acoes, async () => {
+      let capturado = null;
+      const original = Util.exportarCsv;
+      Util.exportarCsv = (nome, cabecalho, linhas) => { capturado = { nome, cabecalho, linhas }; };
+      try { await gerar(); } finally { Util.exportarCsv = original; }
+      if (!capturado) return null;
+      const titulo = opcoes.titulo || String(capturado.nome).replace(/_/g, ' ').trim();
+      return deLista(titulo, capturado.cabecalho, capturado.linhas, {
+        arquivo: capturado.nome, filtros: filtrosDoForm(opcoes.form || document.getElementById('filtros')), tipos: opcoes.tipos
+      });
+    }, opcoes);
+  }
+
+  return { ligar, ligarExportar, deLista, filtrosDoForm };
 })();

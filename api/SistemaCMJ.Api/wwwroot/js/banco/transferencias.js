@@ -13,6 +13,7 @@
                "Concluído") e Estornar (data, motivo, prévia pelo
                /estornar/conferir). Endereço: ?idConta=&de=&ate=&destacar=ID
                (vem do extrato) e ?transferir=1[&origem=ID].
+               P39d (13/12/2026): menu Saídas (imprimir, PDF, Excel, e-mail) no lugar do Exportar CSV.
    ========================================================================== */
 'use strict';
 
@@ -127,7 +128,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
 
   // ------------------------------------------------------------ exportar
-  $('botao-exportar').addEventListener('click', async () => {
+  Saidas.ligarExportar($('botao-exportar'), acoes, async () => {
     const todas = [];
     for (let p = 1; p <= 100; p++) {
       const r = await Api.get('/api/banco/transferencias', { ...filtros(), pagina: p, porPagina: 1000 });

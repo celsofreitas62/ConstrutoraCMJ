@@ -12,6 +12,7 @@
                Aba Histórico de atualizações: só para quem tem VER na tela.
                Regras e permissões: SIS_Versao_Nota_Listar e SIS_Versao_Listar (04c).
                Endereço ?versao=2.2 abre já filtrada.
+               P39d (13/12/2026): menu Saídas (imprimir, PDF, Excel, e-mail) no lugar do Exportar CSV.
    ========================================================================== */
 'use strict';
 
@@ -173,7 +174,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   $('busca').addEventListener('input', Util.atrasar(carregarNotas, 350));
   $('inicio').addEventListener('change', carregarHistorico);
   $('fim').addEventListener('change', carregarHistorico);
-  $('botao-exportar').addEventListener('click', exportarCsv);
+  Saidas.ligarExportar($('botao-exportar'), acoes, exportarCsv);
   $('botao-atualizar').addEventListener('click', () => {
     if ($('aba-historico').getAttribute('aria-selected') === 'true') carregarHistorico(); else carregarNotas();
   });

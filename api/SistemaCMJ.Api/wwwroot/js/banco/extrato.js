@@ -14,6 +14,7 @@
                clicável (lançamento ou transferência), esconder estornados,
                exportar. Endereço: ?conta=ID[&de=aaaa-mm-dd&ate=aaaa-mm-dd]
                abre direto no extrato (atalho da ficha e da lista de contas).
+               P39d (13/12/2026): menu Saídas (imprimir, PDF, Excel, e-mail) no lugar do Exportar CSV.
    ========================================================================== */
 'use strict';
 
@@ -252,11 +253,12 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
 
   // ------------------------------------------------------------ exportar
-  $('exportar-saldos').addEventListener('click', () => Util.exportarCsv('Saldos_' + ($('saldo-data').value || hoje()),
+  Saidas.ligarExportar($('exportar-saldos'), acoes, () => Util.exportarCsv('Saldos_' + ($('saldo-data').value || hoje()),
     ['Empresa', 'Conta', 'Tipo', 'Banco', 'Saldo', 'Limite', 'Disponível', 'Último movimento', 'Não conciliados', 'Último fechamento', 'Fechamento atrasado'],
     saldos.map((s) => [s.EMPRESA, s.DESCRICAO, Rotulos.de('contaTipo', s.TIPO), s.BANCO, Util.moeda(s.SALDO), Util.moeda(s.LIMITE_CREDITO), Util.moeda(s.DISPONIVEL),
-      Util.data(s.DT_ULTIMO_MOVIMENTO), s.CONCILIA ? s.QTD_NAO_CONCILIADOS : '', Util.data(s.DT_ULTIMO_FECHAMENTO), s.FECHAMENTO_ATRASADO ? 'Sim' : ''])));
-  $('exportar-extrato').addEventListener('click', () => {
+      Util.data(s.DT_ULTIMO_MOVIMENTO), s.CONCILIA ? s.QTD_NAO_CONCILIADOS : '', Util.data(s.DT_ULTIMO_FECHAMENTO), s.FECHAMENTO_ATRASADO ? 'Sim' : ''])),
+    { texto: 'Saídas dos saldos ▾', titulo: 'Saldos das contas', form: $('filtros-saldos') });
+  Saidas.ligarExportar($('exportar-extrato'), acoes, () => {
     if (!linhas.length) return;
     const nome = (contaAtual ? contaAtual.DESCRICAO : 'conta') + '_' + $('extrato-de').value + '_a_' + $('extrato-ate').value;
     Util.exportarCsv('Extrato_' + nome.replace(/[^\w\-]+/g, '_'),
@@ -265,7 +267,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         l.ID_LANCAMENTO ? 'Lançamento ' + l.ID_LANCAMENTO : (l.ID_TRANSFERENCIA ? 'Transferência ' + l.ID_TRANSFERENCIA + ' (' + l.OUTRA_CONTA + ')' : Rotulos.de('movimentoTipo', l.TIPO)),
         l.PESSOA, l.ENTRADA ? Util.moeda(l.ENTRADA) : '', l.SAIDA ? Util.moeda(l.SAIDA) : '', Util.moeda(l.SALDO_ACUMULADO),
         l.SITUACAO === 'ESTORNADO' ? 'Estornado' : '', l.CONCILIADO ? 'Sim' : '', l.USUARIO_CRIACAO]));
-  });
+  }, { texto: 'Saídas do extrato ▾', form: $('filtros-extrato') });
 
   // ------------------------------------------------------------ eventos
   $('filtros-saldos').addEventListener('submit', (e) => { e.preventDefault(); carregarSaldos(); });

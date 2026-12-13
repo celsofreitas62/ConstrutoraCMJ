@@ -16,6 +16,7 @@
                Histórico (GET /api/banco/caixa) com Reabrir no último
                fechamento de cada caixa (REABRIR + motivo; prévia diz o
                ajuste que será desfeito). Endereço: ?conta=ID.
+               P39d (13/12/2026): menu Saídas (imprimir, PDF, Excel, e-mail) no lugar do Exportar CSV.
    ========================================================================== */
 'use strict';
 
@@ -257,7 +258,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   for (const id of ['f-conta', 'f-de', 'f-ate', 'f-situacao', 'f-diferenca']) $(id).addEventListener('change', carregarLista);
   $('filtros').addEventListener('submit', (e) => { e.preventDefault(); carregarLista(); });
 
-  $('botao-exportar').addEventListener('click', () => Util.exportarCsv('Fechamentos_de_caixa',
+  Saidas.ligarExportar($('botao-exportar'), acoes, () => Util.exportarCsv('Fechamentos_de_caixa',
     ['Data', 'Caixa', 'Empresa', 'Saldo do sistema', 'Saldo contado', 'Diferença', 'Motivo', 'Observação', 'Ajuste', 'Situação', 'Fechado por', 'Reaberto em', 'Reaberto por', 'Motivo da reabertura'],
     lista.map((f) => [Util.data(f.DT_FECHAMENTO), f.CONTA, f.EMPRESA, Util.moeda(f.SALDO_SISTEMA), Util.moeda(f.SALDO_CONTADO), Util.moeda(f.DIFERENCA), f.MOTIVO_DIFERENCA,
       f.OBSERVACAO, f.ID_MOVIMENTO_AJUSTE ? Util.moeda(f.VALOR_AJUSTE) + (f.AJUSTE_DESFEITO ? ' (desfeito)' : '') : '', f.SITUACAO === 'REABERTO' ? 'Reaberto' : 'Fechado',

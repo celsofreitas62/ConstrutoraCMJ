@@ -9,6 +9,7 @@
                ordem, ativo) e a quantidade de pendências abertas de cada tipo.
                Tipos do sistema (ex.: "Veio da migração – conferir"): código e
                ativo travados. Regras de verdade no FIN_Pendencia_Tipo_Gravar.
+               P39d (13/12/2026): menu Saídas (imprimir, PDF, Excel, e-mail) no lugar do Exportar CSV.
    ========================================================================== */
 'use strict';
 
@@ -133,7 +134,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     filtrar();
     corpo.lastElementChild?.querySelector('input')?.focus();
   });
-  $('botao-exportar').addEventListener('click', () => Util.exportarCsv('Tipos_de_pendencia',
+  Saidas.ligarExportar($('botao-exportar'), acoes, () => Util.exportarCsv('Tipos_de_pendencia',
     ['Código', 'Descrição', 'Vale para', 'Bloqueia a baixa', 'Como resolver', 'Ordem', 'Abertas', 'Situação'],
     linhas.filter((t) => t.ID_PENDENCIA_TIPO).map((t) => [t.CODIGO, t.DESCRICAO, VALE_PARA[t.APLICA_A] || t.APLICA_A, t.BLOQUEIA_BAIXA ? 'Sim' : 'Não',
       t.ORIENTACAO, t.ORDEM, t.QTD_ABERTAS || 0, t.ATIVO ? 'Ativo' : 'Inativo'])));

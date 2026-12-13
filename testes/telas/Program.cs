@@ -2129,9 +2129,19 @@ foreach (var (rota, oque) in new[] { ("/api/cad/consulta/cep/37701000", "consult
         await jan27.Locator(".janela-botoes .botao", new() { HasText = "Cancelar" }).ClickAsync();
         await jan27.WaitForAsync(new() { State = WaitForSelectorState.Detached, Timeout = 5000 });
 
+        passo27 = "contas a pagar (P39d: Exportar antigo virou Saidas)";
+        await pagina.GotoAsync(endereco + "/fin/lancamentos.html?tipo=P", new() { WaitUntil = WaitUntilState.NetworkIdle, Timeout = 30000 });
+        var botaoP27 = pagina.Locator("#botao-exportar");
+        await botaoP27.WaitForAsync(new() { State = WaitForSelectorState.Visible, Timeout = 10000 });
+        if (!(await botaoP27.InnerTextAsync()).StartsWith("Saídas")) throw new Exception("botao = " + await botaoP27.InnerTextAsync());
+        await botaoP27.ClickAsync();
+        var d3 = await pagina.RunAndWaitForDownloadAsync(() => pagina.Locator(".menu-saidas-item", new() { HasText = "Baixar Excel" }).ClickAsync(), new() { Timeout = 90000 });
+        if (!d3.SuggestedFilename.StartsWith("Contas_a_pagar") || !d3.SuggestedFilename.EndsWith(".xlsx")) throw new Exception("arquivo = " + d3.SuggestedFilename);
+        await d3.SaveAsAsync(Path.Combine(pastaSaida27, "Saidas_contas_a_pagar_teste.xlsx"));
+
         var motivo27 = errosJs.Count > 0 ? "erro de JavaScript: " + errosJs[0] : (errosApi.Count > 0 ? "API respondeu " + errosApi[0] : "");
         Console.WriteLine("       saidas: " + pdf27 + " (" + ini27.Length + " bytes) e " + xlsx27 + "; " + sug27 + " destinatario(s) sugerido(s)");
-        Linha(motivo27.Length == 0, "menu Saidas: menu com 4 itens, PDF e Excel baixados, janela do e-mail com a lista (cancelada)", motivo27);
+        Linha(motivo27.Length == 0, "menu Saidas: menu com 4 itens, PDF e Excel baixados, janela do e-mail com a lista (cancelada); contas a pagar com Saidas (Excel)", motivo27);
     }
     catch (Exception erro) { await Foto("falha_saidas_p39a"); Linha(false, "menu Saidas (passo: " + passo27 + ")", erro.Message.Split('\n')[0]); }
 }

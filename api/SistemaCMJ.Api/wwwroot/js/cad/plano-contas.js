@@ -10,6 +10,7 @@
                excluir para a lixeira, histórico). Os grupos abertos ficam
                guardados enquanto a aba estiver aberta. Validações e travas no
                banco (CAD_Plano_*_Gravar, CAD_Plano_Excluir).
+               P39d (13/12/2026): menu Saídas (imprimir, PDF, Excel, e-mail) no lugar do Exportar CSV.
    ========================================================================== */
 'use strict';
 
@@ -298,7 +299,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   $('inativos').addEventListener('change', desenhar);
   $('abrir-tudo').addEventListener('click', () => { for (const n of itens) if (n.NIVEL < 3) abertos.add(chave(n)); guardarAbertos(); desenhar(); });
   $('fechar-tudo').addEventListener('click', () => { abertos.clear(); guardarAbertos(); desenhar(); });
-  $('botao-exportar').addEventListener('click', () => {
+  Saidas.ligarExportar($('botao-exportar'), acoes, () => {
     const { mostra } = visiveisPelaBusca();
     Util.exportarCsv('Plano_de_contas', ['Nível', 'Código', 'Descrição', 'Tipo', 'Custo de obra', 'Contábil', 'Conta contábil', 'Lançamentos', 'Situação'],
       itens.filter((n) => mostra.has(chave(n))).map((n) => [NIVEL[n.NIVEL], n.CODIGO, n.DESCRICAO, Rotulos.de('grupoTipo', n.TIPO),

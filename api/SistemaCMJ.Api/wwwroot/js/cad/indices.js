@@ -11,6 +11,7 @@
                Regras e permissão em CAD_Indice_*.
                P02f3f (08/12/2026): "Configurar índice" (ALTERAR): casas do
                número-índice calculado, por índice (CAD_Indice_Gravar).
+               P39d (13/12/2026): menu Saídas (imprimir, PDF, Excel, e-mail) no lugar do Exportar CSV.
    ========================================================================== */
 'use strict';
 
@@ -271,7 +272,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   // ------------------------------------------------------------------ eventos
   $('botao-informar').addEventListener('click', () => informar(null));
   $('botao-configurar').addEventListener('click', configurar);
-  $('botao-exportar').addEventListener('click', () => {
+  Saidas.ligarExportar($('botao-exportar'), acoes, () => {
     const ind = atual();
     Util.exportarCsv('Indice_' + (ind.CODIGO || ''), ['Mês', 'Variação do mês (%)', 'Número-índice', 'Origem', 'Acumulado no ano (%)', 'Acumulado 12 meses (%)', 'Observação'],
       linhas.map((l) => [mesBr(l.MES), num(l.VARIACAO_PERC, 2), num(l.NUMERO_INDICE, 4), ORIGEM[l.ORIGEM] || l.ORIGEM, num(l.ACUMULADO_ANO, 2), num(l.ACUMULADO_12M, 2), l.OBSERVACAO]));

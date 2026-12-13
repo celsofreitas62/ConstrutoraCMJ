@@ -44,6 +44,7 @@
                          da ocorrência e a competência. Correção: resposta
                          velha dos totais (período trocado depressa) não
                          sobrescreve mais a do período atual.
+               P39d (13/12/2026): menu Saídas (imprimir, PDF, Excel, e-mail) no lugar do Exportar CSV.
    ========================================================================== */
 'use strict';
 
@@ -605,7 +606,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   $('pagina-proxima').addEventListener('click', () => { pagina++; carregarLista(); });
 
   // ---------- exportar ----------
-  $('botao-exportar').addEventListener('click', async () => {
+  Saidas.ligarExportar($('botao-exportar'), acoes, async () => {
     const todas = [];
     for (let p = 1; p <= 50; p++) {
       const r = await Api.get('/api/fin/agenda/lista', pedidoLista(p, 1000));

@@ -20,6 +20,7 @@
                linhas de uma vez, prévia antes) e o cartão "Regras de
                classificação" (lista, nova, alterar, desativar, excluir).
                Endereço: ?conta=ID[&de=aaaa-mm-dd&ate=aaaa-mm-dd].
+               P39d (13/12/2026): menu Saídas (imprimir, PDF, Excel, e-mail) no lugar do Exportar CSV.
    ========================================================================== */
 'use strict';
 
@@ -788,7 +789,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   $('filtros-linhas').addEventListener('submit', (e) => { e.preventDefault(); carregarLinhas(); });
   $('filtros').addEventListener('submit', (e) => e.preventDefault());
 
-  $('exportar').addEventListener('click', () => {
+  Saidas.ligarExportar($('exportar'), acoes, () => {
     const nome = (resumo && resumo.DESCRICAO) || 'conta';
     Util.exportarCsv('Conciliacao_' + nome.replace(/[^\w\-]+/g, '_'),
       ['Data', 'Histórico do banco', 'Documento', 'Valor', 'Situação', 'Motivo', 'No sistema', 'Arquivo', 'Identificação no banco'],

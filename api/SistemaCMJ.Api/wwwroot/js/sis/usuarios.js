@@ -7,6 +7,7 @@
                e-mail, filtros de perfil e situação, situação da senha
                (provisória, vencida, bloqueado), exportação e abertura da
                ficha. Os filtros ficam guardados enquanto a aba estiver aberta.
+               P39d (13/12/2026): menu Saídas (imprimir, PDF, Excel, e-mail) no lugar do Exportar CSV.
    ========================================================================== */
 'use strict';
 
@@ -137,7 +138,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     sessionStorage.setItem(CHAVE_FILTROS, JSON.stringify({ busca: busca.value.trim(), situacao: situacao.value, perfil: perfil.value }));
     desenhar();
   });
-  exportar.addEventListener('click', exportarCsv);
+  Saidas.ligarExportar(exportar, acoes, exportarCsv);
 
   busca.focus();
   carregar();

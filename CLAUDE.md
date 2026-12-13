@@ -317,7 +317,7 @@ Vindas do que os sistemas de construtoras e os financeiros atuais oferecem. **Os
 17. **Busca geral** no topo de toda tela (cliente, fornecedor, unidade, contrato, nº de documento, valor).
 18. **Histórico de alterações** visível na própria tela de manutenção (quem mudou o quê e quando).
 19. **Permissões por perfil** (quem baixa, estorna, cancela contrato, reabre mês, vê painel).
-20. **Exportar para Excel** em toda lista/grid.
+20. **Exportar para Excel** em toda lista/grid. Desde 13/12/2026 (P42/P39a): menu **Saídas** em toda lista e relatório (imprimir, PDF, Excel, e-mail com destinatários; registro em `SIS.Saida`), ver `padroes/PADRAO_RELATORIOS.md` itens 8 a 10b.
 
 **Perguntas para fechar o desenho** (PENDENTES: o Celso vai perguntar à CMJ; registrar as respostas no diário):
 - A contabilidade usa qual programa e em que formato quer o fechamento (planilha, PDF, arquivo de importação do sistema contábil)?

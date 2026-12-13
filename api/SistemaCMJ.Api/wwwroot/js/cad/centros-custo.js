@@ -7,6 +7,7 @@
                empresa, tipo e situação (em uso, encerrados, inativos), feitos na
                própria tela, exportação e abertura da ficha. A conta padrão
                mostrada é a do centro ou, se vazia, a da empresa.
+               P39d (13/12/2026): menu Saídas (imprimir, PDF, Excel, e-mail) no lugar do Exportar CSV.
    ========================================================================== */
 'use strict';
 
@@ -96,7 +97,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     filtrar();
   }
 
-  $('botao-exportar').addEventListener('click', () => Util.exportarCsv('Centros_de_custo',
+  Saidas.ligarExportar($('botao-exportar'), acoes, () => Util.exportarCsv('Centros_de_custo',
     ['Código', 'Descrição', 'Tipo', 'Empresa', 'Conta padrão', 'Contábil', 'Encerramento', 'Situação'],
     visiveis.map((c) => [c.CODIGO, c.DESCRICAO, Rotulos.de('centroTipo', c.TIPO), nomeEmpresa(c), contaPadrao(c), c.CONTABIL ? 'Sim' : 'Não',
       Util.data(c.DT_ENCERRAMENTO), !c.ATIVO ? 'Inativo' : (c.ENCERRADO ? 'Encerrado' : 'Em uso')])));

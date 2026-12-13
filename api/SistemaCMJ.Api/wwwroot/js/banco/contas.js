@@ -7,6 +7,7 @@
                caixas e contas de permuta de todas as empresas, com busca e
                filtros de empresa, tipo e situação (na própria tela), exportação
                e abertura da ficha. Filtros guardados enquanto a aba estiver aberta.
+               P39d (13/12/2026): menu Saídas (imprimir, PDF, Excel, e-mail) no lugar do Exportar CSV.
    ========================================================================== */
 'use strict';
 
@@ -110,7 +111,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     filtrar();
   }
 
-  $('botao-exportar').addEventListener('click', () => Util.exportarCsv('Contas_bancarias',
+  Saidas.ligarExportar($('botao-exportar'), acoes, () => Util.exportarCsv('Contas_bancarias',
     ['Código', 'Empresa', 'Descrição', 'Tipo', 'Banco', 'Agência', 'Dígito agência', 'Conta', 'Dígito conta', 'Limite de crédito',
      'Saldo inicial', 'Data do saldo inicial', 'Concilia OFX', 'Mostra saldo', 'Conta contábil', 'Ordem', 'Padrão da empresa', 'Situação'],
     visiveis.map((c) => [c.ID_CONTA, nomeEmpresa(c), c.DESCRICAO, Rotulos.de('contaTipo', c.TIPO), c.BANCO_CODIGO ? c.BANCO_CODIGO + ' - ' + c.BANCO_NOME : '',

@@ -6,6 +6,7 @@
    Descrição : Lista de Perfis (SIS_PERFIL): tipo (administrador ou comum),
                quantos usuários ativos e quantas permissões, filtro de
                situação, exportação e abertura da ficha.
+               P39d (13/12/2026): menu Saídas (imprimir, PDF, Excel, e-mail) no lugar do Exportar CSV.
    ========================================================================== */
 'use strict';
 
@@ -82,6 +83,6 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   document.getElementById('filtros').addEventListener('submit', (e) => { e.preventDefault(); carregar(); });
   situacao.addEventListener('change', carregar);
-  exportar.addEventListener('click', exportarCsv);
+  Saidas.ligarExportar(exportar, acoes, exportarCsv);
   carregar();
 });

@@ -14,9 +14,11 @@ Regras para todo relatório e documento impresso ou enviado (pedido 12 do Celso,
 
 ## 2. Saídas
 
-8. Todo relatório linha a linha tem três saídas: **ver na tela**, **imprimir/PDF** (mesmo layout) e **enviar por e-mail** (o PDF vai anexado, pela fila de e-mail do padrão de e-mail, com logomarca da empresa e da obra quando couber).
-9. Toda lista/grade também exporta para Excel (CLAUDE.md seção 3.3 item 20).
-10. O PDF é gerado pela API com biblioteca gratuita (PdfSharp/MigraDoc ou HTML para PDF; nunca QuestPDF), a partir dos dados devolvidos pela procedure. O SQL monta os dados; o layout fica num modelo por relatório.
+8. Todo relatório e toda tela de consulta têm o **menu "Saídas ▾"** (componente único `js/saidas.js`, P42 feito no P39a, 13/12/2026): **Imprimir** (ação IMPRIMIR), **Baixar PDF** e **Baixar Excel** (EXPORTAR) e **Enviar por e-mail…** (ENVIAR: PDF ou Excel anexado, pela fila de e-mail; destinatários escolhidos na lista de usuários, grupos de e-mail e contatos do parceiro da tela, ou digitados; cópia para mim). Imprimir usa o mesmo PDF: um layout só.
+9. Sai **o que a tela mostra**: as linhas filtradas, as colunas da tela, os filtros no cabeçalho e os quadros de resumo. Excel de verdade (.xlsx): números e datas como número e data, filtro, total com fórmula, aba "Filtros e resumo"; linhas de subtotal ficam fora do Excel (não somam em dobro).
+10. O PDF é gerado pela API com o **PDFsharp-MigraDoc** (MIT; nunca QuestPDF) a partir do modelo que a tela manda (`Infra/RelatorioSaida.cs`). Retrato ou paisagem pela largura das colunas; marca d'água **TESTE** no ambiente de teste; limite de linhas no PDF em `SAIDA_PDF_MAX_LINHAS` (acima disso, usar o Excel).
+10a. **Toda saída fica registrada** em `SIS.Saida` (quem, tela, ação, formato, filtros, linhas, arquivo com hash, destinatários e o e-mail da fila), pela `SIS_Saida_Gravar`, depois da `SIS_Saida_Obter` (permissão). Sem registro, o arquivo não sai.
+10b. Tela nova: pôr o botão `<button id="botao-saidas" hidden>Saídas ▾</button>`, o `saidas.js` e `Saidas.ligar(botao, acoes, modelo)` (ou `Saidas.deLista`); a tela ganha EXPORTAR na carga dos itens e IMPRIMIR/ENVIAR vêm pela `Carga_SIS_Saida_Acoes`. Nada de `Util.exportarCsv` em tela nova.
 
 ## 3. Documentos para clientes e fornecedores
 

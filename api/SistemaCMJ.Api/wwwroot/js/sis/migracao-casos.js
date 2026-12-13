@@ -17,6 +17,7 @@
                20/11/2026: ignorar e arquivo morto avisam com destaque que o
                documento NÃO vai para o financeiro novo (e se tem valor a
                vencer) e que correção já feita no Access não usa esses botões.
+               P39d (13/12/2026): menu Saídas (imprimir, PDF, Excel, e-mail) no lugar do Exportar CSV.
    ========================================================================== */
 'use strict';
 
@@ -253,7 +254,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   $('botao-atualizar').addEventListener('click', carregar);
 
   // ---- Exportar --------------------------------------------------------------
-  $('botao-exportar').addEventListener('click', () => {
+  Saidas.ligarExportar($('botao-exportar'), acoes, () => {
     const cel = (v) => '"' + String(v ?? '').replace(/"/g, '""') + '"';
     const num = (v) => moeda.format(Number(v || 0)).replace(/\./g, '');
     const linhas = [['Data', 'Documento', 'Código', 'Empresa', 'Histórico', 'Motivo', 'Detalhe', 'Débitos', 'Créditos', 'Situação', 'Corrigido por'].map(cel).join(';')];

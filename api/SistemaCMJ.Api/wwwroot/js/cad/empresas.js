@@ -7,6 +7,7 @@
                fantasia ou CNPJ, filtros de tipo e situação (na própria tela:
                são poucas empresas), exportação e abertura da ficha. Os filtros
                ficam guardados enquanto a aba do navegador estiver aberta.
+               P39d (13/12/2026): menu Saídas (imprimir, PDF, Excel, e-mail) no lugar do Exportar CSV.
    ========================================================================== */
 'use strict';
 
@@ -90,7 +91,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     filtrar();
   }
 
-  $('botao-exportar').addEventListener('click', () => Util.exportarCsv('Empresas',
+  Saidas.ligarExportar($('botao-exportar'), acoes, () => Util.exportarCsv('Empresas',
     ['Código', 'Razão social', 'Nome fantasia', 'CNPJ', 'CNPJ compras/DDA', 'Tipo', 'Regime', 'Inscrição estadual', 'Inscrição municipal',
      'CEP', 'Endereço', 'Número', 'Complemento', 'Bairro', 'Cidade', 'UF', 'E-mail', 'Telefone', 'Conta padrão', 'Contas', 'Centros', 'Situação'],
     visiveis.map((e) => [e.ID_EMPRESA, e.RAZAO_SOCIAL, e.NOME_FANTASIA, e.CNPJ_FORMATADO, e.CNPJ_COMPRAS_FORMATADO, Rotulos.de('empresaTipo', e.TIPO),
