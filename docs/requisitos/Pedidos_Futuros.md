@@ -63,6 +63,10 @@ Situação: **ANOTADO** (só registrado) → **PROPOSTO** (proposta feita, aguar
 | P41 | 13/12/2026 | **Valor atualizado da parcela em processo judicial (Maui)** a pedido do advogado (dúvida da Renata, "Leva 23"): reajuste manual e alterar o valor? **Sugestão do Claude**: simulação do valor atualizado (reajuste + juros) só para consulta/relatório, sem mudar a parcela (que fica fora do reajuste automático). | Financeiro (reajuste) | ANOTADO | |
 | P42 | 13/12/2026 | **Saídas padrão em todo relatório e tela de consulta**: imprimir, exportar Excel, PDF e enviar por e-mail escolhendo os destinatários, com as boas práticas de mercado (texto na "Leva 24"). Já previsto no `PADRAO_RELATORIOS.md` itens 8 e 9 (pedido 12 de 16/11/2026), hoje só em parte: 22 telas exportam CSV, só o livro caixa imprime, sem PDF nem e-mail. **A propor junto com o P39.** | Todos os módulos (componente único) | FEITO | P39a/P39d, versão 3.3 (13/12/2026): menu Saídas, registro em SIS.Saida |
 | P43 | 13/12/2026 | **Envio programado de relatórios** (sugestão do Claude aprovada para depois, P39): um relatório tirado pelo menu Saídas sai sozinho por e-mail numa data ou todo mês (ex.: custo da obra todo dia 1º para a CMJ). | Todos os módulos (menu Saídas) | ANOTADO | |
+| P45 | 13/12/2026 | **Custo da empresa/obra por plano de contas com receitas e saldo** (o "Relatório Custos Empresa" do Access, Relatório › Custo empresa; Renata, leva 25; exemplo `Testes_SisCMJ/12-12-2026/Custo empresa por plano de conta.png`): quadros **Receitas, Despesas e Saldo atual** (acumulada, no período, total e **total sem permuta**) e a lista por grupo › conta › **parceiro**, com o valor e o **% do grupo**. Complementa o P39 (que só tem despesas e o sintético por conta). Para a virada. | Financeiro (relatórios) | ANOTADO (plano P44) | |
+| P46 | 13/12/2026 | **Relação das notas fiscais recebidas no período** (Access: Relatório › + relatórios › Notas Fiscais; enviada ao contador todo mês para contabilização; Renata, leva 25; exemplo `Testes_SisCMJ/12-12-2026/Relação de notas fiscais.png`): por empresa/obra e período pela **data do movimento**: movimento, data, vencimento, nº da nota, parceiro, valor e total. Regra do Access: integrados, débitos, parceiro diferente de 1. Para a virada. | Financeiro (relatórios) | ANOTADO (plano P44) | |
+| P47 | 13/12/2026 | **Colunas da tela do livro caixa** (Renata, leva 25): sem a coluna Conta; ordem Data, Documento, Complemento, Parceiro, Entrada e Saída. | Financeiro (livro caixa) | ANOTADO (plano P44) | |
+| P48 | 13/12/2026 | **Reajuste das parcelas com crédito abatido (Orival e Vanessa, Opera)** (Renata, leva 25): "fazemos o reajuste da parcela do contrato e abate o crédito, ou seja, tem correção pelo reajuste sobre o saldo". Hoje a parcela com abatimento fica PARCIAL e o reajuste a deixa de fora. | Financeiro (reajuste) | ANOTADO (plano P44; confirmar a regra com a Renata) | |
 
 ## Detalhes que o resumo da tabela não mostra (leva 1)
 
@@ -323,3 +327,17 @@ Resposta do Celso à sugestão (itens 1 auditoria, 2 lixeira, 3 banco temporári
 ### Leva 24 (13/12/2026), conversa "P39 – Relatório de custo por empresa e preparação da virada"
 
 > P39 – Relatório de custo por empresa e preparação da virada vamos continuar o sistemacmj, não sei se já pedi mas todo relaório, telas de consulta etc onde fizer sentido ter opção para imprimir, exportar excell, pdf, enviar e-mail (escolher destinatarios ) e outras boas praticas
+
+### Leva 25 (13/12/2026), respostas da Renata ao roteiro 3.2 e "Duvidas 13-12-2026" (pedido do Celso: planejar e aguardar)
+
+> (roteiro 3.2, item 2.4, venda nova da Music sem data-base) Sofre reajuste, mas estamos aguardando o cliente vir do exterior para assinar o contrato e finalizar essa negociação. Lancei pq ele fez o pagamento da reserva. Mas acho que não deveria porque terei que alterar as datas de vencimento. O que vc sujere?
+
+> No livro caixa, a coluna Conta não é necessária aparecer. Podemos substituir pelo complemento. A sequência poderia ser Data, Documento, Complemento, Parceiro, Entrada e Saída?
+
+> Os clientes Orival e Vanessa, do Opera, que têm crédito abatendo do valor total do imóvel, fazemos o reajuste da parcela do contrato e abate o crédito, ou seja, tem correção pelo reajuste sobre o saldo.
+
+> Enviamos ao contador um relatório com todas as notas fiscais recebidas, emitidas naquele mês, para contabilização. No Access o caminho é relatório, +relatórios, Notas Fiscais
+
+> No Access temos o relatório do Centro de Custo por Plano de Contas o caminho é relatório, custo empresa.
+
+> (Celso) aguarde porque tem mais coisas relatórios que ela mandou e não gera mais versões até nós lhe avisarmos de vai ser para a virada, ela respondeu o questionário do dia 12 colocou mais dúvidas e outros relatórios essenciais verique isso na pasta de testes faça o plano e aguarde para gerar publicação pois ela ainda vai a semana que vem estudando o sistema

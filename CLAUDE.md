@@ -171,6 +171,8 @@ Sistema de gestão financeira e de vendas de imóveis da **Construtora CMJ** (ra
 
 **P39 (13/12/2026) – Custo por empresa/obra e menu Saídas: CONCLUÍDA. Versão 3.3 PUBLICADA** (`C:\SisCMJ_Publicacao\SisCMJ_3.3.0_20261213_1223`; falta só o Celso instalar na CMJ pelo `instalacao/teste_cmj/Implantacao_3.3_CMJ.txt` + `P39_Habilitar_3_3_Teste.sql`). P42 (menu **Saídas** em toda lista e relatório: imprimir, PDF, Excel, e-mail com destinatários; registro em `SIS.Saida`; PDFsharp-MigraDoc) e P39 (tela **Financeiro › Custo por empresa/obra**, FIN-0011, igual ao Access até o corte: Orion nov/2026 6.877.460,42 / 291.606,06 / 7.169.066,48). Testes das telas **80/0**. Ver diário. **Próxima conversa: "P44 – Preparação da virada"**: roteiro do dia da virada (fase 8), inventário dos relatórios do Access que a Renata usa, os 139 casos da migração, tela de primeiro acesso (mensagens em cima dos campos), dúvidas P40/P41 e respostas da Renata ao roteiro 3.2.
 
+**AVISO DO CELSO (13/12/2026, 12h56): NÃO gerar versão nem publicar até ele avisar que é a versão da virada** (a Renata estuda o sistema na semana de 14/12). O pacote 3.3 fica guardado, **sem instalar na CMJ**. Desenvolver só no LOCAL, com commit. **Plano aprovado pendente**: `docs/requisitos/Plano_P44_Virada.md` (P45 custo por plano com receitas, P46 relação de notas fiscais, P47 colunas do livro, P48 reajuste com crédito abatido, P41, inventário dos relatórios do Access, roteiro da virada).
+
 **Histórico e decisões**: tudo em [docs/DIARIO_DECISOES.md](docs/DIARIO_DECISOES.md) (separado em 16/11/2026). Ler só quando precisar do motivo de uma decisão.
 
 **Ao retomar, primeiro**:
