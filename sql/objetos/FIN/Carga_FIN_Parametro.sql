@@ -69,6 +69,9 @@
     v3.0 (13/12/2026) - P39b (custo por empresa/obra): FIN_CUSTO_MIGRADO_ATE
                         (período trazido do Access, preenchido pela migração)
                         e FIN_CUSTO_MAX_DIAS (3700, cerca de 10 anos).
+    v3.1 (13/12/2026) - P44a1 (custo por plano com receitas e saldo):
+                        FIN_CUSTO_PERMUTA_CONTAS (contas de permuta, para o
+                        "total sem permuta"; preenchido pela migração).
     v2.9 (12/12/2026) - P02g M2b1: FIN_LIVRO_INCLUI_SO_CONTABIL = S (como o
                         Access; troca o N antigo) e FIN_LIVRO_MIGRADO_ATE
                         (período do livro trazido do Access).
@@ -247,7 +250,9 @@ FROM (VALUES
         ('FIN_CUSTO_MIGRADO_ATE', N'', 'TEXTO',
          N'Custo por empresa/obra: até esta data (AAAA-MM-DD) o relatório usa as despesas pagas trazidas do Access na migração (iguais ao "Custo empresa fornec." do Access); depois dela, as baixas do SisCMJ. Preenchido pela migração. Vazio = só o SisCMJ.', 2, N''),
         ('FIN_CUSTO_MAX_DIAS', N'3700', 'INTEIRO',
-         N'Custo por empresa/obra: maior período (em dias) aceito no relatório.', 1, N'')
+         N'Custo por empresa/obra: maior período (em dias) aceito no relatório.', 1, N''),
+        ('FIN_CUSTO_PERMUTA_CONTAS', N'', 'TEXTO',
+         N'Custo por empresa/obra: contas do plano que são permuta (para o "total sem permuta"), pelo código, separadas por ponto e vírgula. O código de um grupo ou subgrupo vale para todas as contas dele (ex.: 00 = grupo Permutas). Conta de grupo de receita = receita de permuta; as demais = despesa de permuta. Preenchido pela migração quando vazio.', 1, N'')
      ) v (CHAVE, VALOR, TIPO, DESCRICAO, NIVEL, OPCOES);
 
 INSERT INTO SIS.Parametro (CHAVE, VALOR, VALOR_PADRAO, TIPO, DESCRICAO, ID_MODULO, EDITAVEL_ADMIN, NIVEL_MINIMO, OPCOES)

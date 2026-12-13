@@ -17,6 +17,9 @@
                 ANTERIOR, PERIODO, TOTAL, QTD_LINHAS, MIGRADO_ATE.
   Changelog:
     v1.0 (13/12/2026) - Criação (P39b).
+    v1.1 (13/12/2026) - P44a1: a fn_FIN_Custo_Linhas passou a trazer também
+                        as receitas; aqui continuam só as despesas
+                        (NATUREZA = 'D').
 
   Homologação (LOCAL):
     -- EXEC FIN.FIN_Custo_Resumo @IdUsuario = 2, @IdEmpresa = NULL, @IdCentro = 54, @DtDe = '20261101', @DtAte = '20261130';
@@ -72,7 +75,8 @@ BEGIN
                CAST(ISNULL(SUM(x.VALOR), 0) AS DECIMAL(18,2)) AS TOTAL,
                CAST(ISNULL(SUM(CASE WHEN x.TIPO_LINHA = 'MOVIMENTO' AND x.DT_PAGAMENTO >= @DtDe THEN 1 ELSE 0 END), 0) AS INT) AS QTD_LINHAS,
                CAST(ISNULL(SIS.fn_SIS_Parametro('FIN_CUSTO_MIGRADO_ATE'), N'') AS VARCHAR(10)) AS MIGRADO_ATE
-        FROM FIN.fn_FIN_Custo_Linhas(@IdEmpresa, @IdCentro, @DtAte) x;
+        FROM FIN.fn_FIN_Custo_Linhas(@IdEmpresa, @IdCentro, @DtAte) x
+        WHERE x.NATUREZA = 'D';
     END TRY
     BEGIN CATCH
         IF ERROR_NUMBER() <> 50001 AND XACT_STATE() <> -1

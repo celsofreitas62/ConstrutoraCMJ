@@ -2,7 +2,9 @@
   Teste       : P39b - custo por empresa/obra (fn_FIN_Custo_Linhas,
                 FIN_Custo_Resumo, FIN_Custo_Listar analítico e sintético).
   Autor       : Celso de Freitas / Refatorado: Claude
-  Criação     : 13/12/2026 (v1.0). Roda no SISTEMACMJ_LOCAL depois da migração
+  Criação     : 13/12/2026 (v1.0; v1.1 em 13/12/2026, P44a1: "todas as empresas"
+                só com as despesas, porque a tabela passou a ter receitas).
+                Roda no SISTEMACMJ_LOCAL depois da migração
                 (MIG.MIG_Custo_Processar). Não muda nada (ROLLBACK no fim).
   Conferência : Orion (centro do Access 75, "67 - Orion"), novembro/2026:
                 "Anterior" igual ao do Access ao centavo (6.877.460,42, tela
@@ -49,7 +51,7 @@ INSERT @r SELECT N'sintético: somas iguais ao quadro (anterior|período|total)'
 DELETE @res;
 INSERT @res EXEC FIN.FIN_Custo_Resumo @IdUsuario = @Geral, @IdEmpresa = NULL, @IdCentro = NULL, @DtDe = '20261101', @DtAte = '20261130';
 INSERT @r SELECT N'todas as empresas: total = soma de todas as linhas migradas até 30/11', N'S',
-       CASE WHEN (SELECT TOTAL FROM @res) = (SELECT SUM(VALOR) FROM FIN.Custo_Linha_Migrada WHERE TIPO_LINHA = 'SALDO_INICIAL' OR DT_PAGAMENTO <= '20261130') THEN N'S' ELSE N'N' END;
+       CASE WHEN (SELECT TOTAL FROM @res) = (SELECT SUM(VALOR) FROM FIN.Custo_Linha_Migrada WHERE NATUREZA = 'D' AND (TIPO_LINHA = 'SALDO_INICIAL' OR DT_PAGAMENTO <= '20261130')) THEN N'S' ELSE N'N' END;
 
 -- 2) Validações
 BEGIN TRY EXEC FIN.FIN_Custo_Resumo @IdUsuario = @Geral, @IdCentro = @Orion, @DtDe = '20261130', @DtAte = '20261101'; SET @Erro = N'(aceitou)'; END TRY

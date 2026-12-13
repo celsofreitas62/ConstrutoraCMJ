@@ -25,6 +25,9 @@
                 QTD_PERIODO (contas sem movimento nenhum até @DtAte não vêm).
   Changelog:
     v1.0 (13/12/2026) - Criação (P39b).
+    v1.1 (13/12/2026) - P44a1: a fn_FIN_Custo_Linhas passou a trazer também
+                        as receitas; aqui continuam só as despesas
+                        (NATUREZA = 'D').
 
   Homologação (LOCAL):
     -- EXEC FIN.FIN_Custo_Listar @IdUsuario = 2, @IdCentro = 54, @DtDe = '20261101', @DtAte = '20261130', @Visao = 'ANALITICO';
@@ -73,7 +76,8 @@ BEGIN
                x.PARCEIRO, x.DOCUMENTO, x.ID_PLANO_CONTA, x.PLANO_TEXTO, x.HISTORICO, x.ID_LANCAMENTO, x.NUM_ACCESS, x.ORDEM_ID,
                CAST(CASE WHEN x.TIPO_LINHA = 'SALDO_INICIAL' OR x.DT_PAGAMENTO < @DtDe THEN 1 ELSE 0 END AS BIT) AS ANTES
         INTO #L
-        FROM FIN.fn_FIN_Custo_Linhas(@IdEmpresa, @IdCentro, @DtAte) x;
+        FROM FIN.fn_FIN_Custo_Linhas(@IdEmpresa, @IdCentro, @DtAte) x
+        WHERE x.NATUREZA = 'D';
 
         IF @Visao = 'SINTETICO'
         BEGIN
