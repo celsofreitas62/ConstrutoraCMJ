@@ -17,6 +17,8 @@
                 5) (v1.1) dono do banco = sa quando o dono veio do notebook.
                 Pode rodar de novo (só acerta).
   Versão      : 1.1 (12/12/2026) - dono do banco (erro 15517 nos anexos).
+                1.2 (13/12/2026) - dono sempre sa; acesso do programa (NT SERVICE\SisCMJ
+                no papel rl_sistemacmj_api): sem ele, "banco sem versão".
   Como rodar  : SSMS > Arquivo > Abrir > este arquivo > F5 (o próprio script
                 entra no banco SISTEMACMJ). Conferir o resultado no fim.
 *******************************************************************************/
@@ -36,8 +38,18 @@ GO
 -- v1.1 (12/12/2026): o banco restaurado do notebook fica com o dono do notebook, que não existe
 -- no servidor; as rotinas com EXECUTE AS OWNER (anexos, histórico, desfazer, lixeira) falham com o
 -- erro 15517. O dono passa a ser o sa (vale mesmo com o login sa desabilitado).
-IF NOT EXISTS (SELECT 1 FROM sys.databases d INNER JOIN sys.server_principals p ON p.sid = d.owner_sid WHERE d.name = N'SISTEMACMJ')
-    ALTER AUTHORIZATION ON DATABASE::[SISTEMACMJ] TO [sa];
+-- v1.2 (13/12/2026): sempre sa (quem restaura vira dono; achado na CMJ: SERVIDOR\Juliana)
+ALTER AUTHORIZATION ON DATABASE::[SISTEMACMJ] TO [sa];
+GO
+-- v1.2: acesso do programa (conta do serviço) ao banco restaurado; o instalador só dá ao banco que existia
+IF SUSER_ID(N'NT SERVICE\SisCMJ') IS NOT NULL
+BEGIN
+    IF DATABASE_PRINCIPAL_ID(N'NT SERVICE\SisCMJ') IS NULL
+        CREATE USER [NT SERVICE\SisCMJ] FOR LOGIN [NT SERVICE\SisCMJ];
+    ELSE
+        ALTER USER [NT SERVICE\SisCMJ] WITH LOGIN = [NT SERVICE\SisCMJ];
+    ALTER ROLE [rl_sistemacmj_api] ADD MEMBER [NT SERVICE\SisCMJ];
+END;
 GO
 
 DECLARE @Teste NVARCHAR(4000) = LTRIM(RTRIM(ISNULL(SIS.fn_SIS_Parametro('EMAIL_TESTE'), N'')));
