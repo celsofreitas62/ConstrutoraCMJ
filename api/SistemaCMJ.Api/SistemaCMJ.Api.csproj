@@ -6,7 +6,8 @@
     procedures e devolve JSON. Regra de negócio fica no SQL (CLAUDE.md seção 2).
     Bibliotecas: Microsoft.Data.SqlClient (MIT) e MailKit (MIT, envio de e-mail; 17/11/2026),
     Microsoft.Extensions.Hosting.WindowsServices (MIT, Microsoft; serviço do Windows; 20/11/2026),
-    Microsoft.Extensions.FileProviders.Embedded (MIT, Microsoft; telas embutidas no executável; 20/11/2026).
+    Microsoft.Extensions.FileProviders.Embedded (MIT, Microsoft; telas embutidas no executável; 20/11/2026),
+    PDFsharp-MigraDoc (MIT, empira; PDF dos relatórios e do menu Saídas; P39a, 13/12/2026).
     wwwroot vai como recurso embutido (manifesto) e NÃO é copiado na publicação:
     no servidor não existe pasta de telas para trocar. AjudaGeral (ajuda do
     administrador geral, 03g) também vai só embutida e sai só pela API.
@@ -29,6 +30,7 @@
     <PackageReference Include="MailKit" Version="4.*" />
     <PackageReference Include="Microsoft.Extensions.Hosting.WindowsServices" Version="10.0.*" />
     <PackageReference Include="Microsoft.Extensions.FileProviders.Embedded" Version="10.0.*" />
+    <PackageReference Include="PDFsharp-MigraDoc" Version="6.2.*" />
   </ItemGroup>
 
   <ItemGroup>
