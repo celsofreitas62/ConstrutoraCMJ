@@ -57,6 +57,8 @@
 //                   aba por plano (P44a2): posição com a receita acumulada do Access,
 //                   grupos, esconder parceiros e PDF da aba.
 //                29) notas fiscais recebidas (P44b): Orion nov/2026, total, PDF.
+//                30) troca de senha (P44g1): dicas fixas abaixo dos campos e regras da senha
+//                   conferidas enquanto digita (sem gravar).
 //              Resultado: uma linha por conferência, "RESULTADO: OK" ou
 //              "RESULTADO: FALHAS (n)" no fim; código de saída = falhas.
 //              Foto da tela em cada falha em %LOCALAPPDATA%\SistemaCMJ\testes_telas.
@@ -2247,6 +2249,39 @@ foreach (var (rota, oque) in new[] { ("/api/cad/consulta/cep/37701000", "consult
         Linha(motivo29.Length == 0, "notas fiscais recebidas: Orion nov/2026, " + lin29 + " linha(s), total " + tot29 + ", PDF", motivo29);
     }
     catch (Exception erro) { await Foto("falha_notas_p44b"); Linha(false, "notas fiscais recebidas (passo: " + passo29 + ")", erro.Message.Split('\n')[0]); }
+}
+
+// ---------------------------------------------------------------- 30) Troca de senha (P44g1, 13/12/2026)
+// Só leitura: abre a troca de senha, confere as dicas fixas abaixo dos campos (nenhuma dica flutuante aberta), digita uma
+// senha fraca (regras pendentes) e uma boa repetida igual (regras cumpridas), mostra as senhas e sai sem gravar.
+{
+    errosJs.Clear();
+    errosApi.Clear();
+    var passo30 = "abrir";
+    try
+    {
+        await pagina.GotoAsync(endereco + "/trocar-senha.html", new() { WaitUntil = WaitUntilState.NetworkIdle, Timeout = 30000 });
+        passo30 = "dicas fixas";
+        var fixas30 = await pagina.Locator(".ajuda-campo").CountAsync();
+        if (fixas30 < 1) throw new Exception("sem dica fixa abaixo do campo");
+        if (await pagina.Locator("#dica-flutuante:not([hidden])").CountAsync() > 0) throw new Exception("dica flutuante aberta");
+        passo30 = "regras";
+        await pagina.Locator("#nova-senha").FillAsync("abc");
+        var ok30a = await pagina.Locator(".regras-senha li.regra-ok").CountAsync();
+        var total30 = await pagina.Locator(".regras-senha li").CountAsync();
+        await pagina.Locator("#senha-atual").FillAsync("SenhaAtual1");
+        await pagina.Locator("#nova-senha").FillAsync("NovaSenha2026");
+        await pagina.Locator("#confirmacao").FillAsync("NovaSenha2026");
+        var ok30b = await pagina.Locator(".regras-senha li.regra-ok").CountAsync();
+        if (total30 != 4 || ok30a >= total30 || ok30b != total30) throw new Exception("regras " + ok30a + "/" + ok30b + " de " + total30);
+        await pagina.Locator("#mostrar-senhas").CheckAsync();
+        if (await pagina.Locator("#nova-senha").GetAttributeAsync("type") != "text") throw new Exception("mostrar senhas nao funcionou");
+        await Foto("visual_troca_senha");
+        await pagina.GotoAsync(endereco + "/", new() { WaitUntil = WaitUntilState.NetworkIdle, Timeout = 30000 });
+        var motivo30 = errosJs.Count > 0 ? "erro de JavaScript: " + errosJs[0] : (errosApi.Count > 0 ? "API respondeu " + errosApi[0] : "");
+        Linha(motivo30.Length == 0, "troca de senha: " + fixas30 + " dica(s) fixa(s), regras " + ok30a + " e " + ok30b + " de " + total30 + ", mostrar senhas (sem gravar)", motivo30);
+    }
+    catch (Exception erro) { await Foto("falha_troca_senha_p44g1"); Linha(false, "troca de senha (passo: " + passo30 + ")", erro.Message.Split('\n')[0]); }
 }
 
 // ---------------------------------------------------------------- Fim

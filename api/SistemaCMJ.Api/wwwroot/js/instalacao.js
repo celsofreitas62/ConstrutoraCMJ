@@ -7,6 +7,10 @@
                senha do administrador geral e a senha provisória do
                administrador da empresa, de uma vez. Pede confirmação antes de
                gravar e mostra "Concluído"; depois vai para o login.
+   Alteração : 13/12/2026 (P44g1) - a tela confundia (dicas por cima dos
+               campos): dicas fixas abaixo dos campos, as duas senhas em
+               partes numeradas, regras conferidas enquanto digita
+               (js/senha-regras.js) e "Mostrar as senhas digitadas".
    ========================================================================== */
 'use strict';
 
@@ -28,11 +32,14 @@ document.addEventListener('DOMContentLoaded', async () => {
     texto.after(a);
     return;
   }
-  texto.textContent = 'Defina a senha do administrador geral (' + s.loginGeral + ') e a senha provisória do administrador da empresa (' +
-    s.loginEmpresa + '). Mínimo de ' + s.tamanhoMinimo + ' caracteres, com letras e números.';
+  texto.textContent = 'Crie aqui, uma única vez, as senhas dos dois administradores: a sua (' + s.loginGeral + ') e uma senha provisória para o administrador da empresa (' +
+    s.loginEmpresa + '), que ele troca no primeiro login.';
   $('rotulo-geral').textContent = 'Senha do administrador geral (' + s.loginGeral + ')';
   $('rotulo-empresa').textContent = 'Senha provisória do administrador da empresa (' + s.loginEmpresa + ')';
   $('campos').hidden = false;
+  const regrasGeral = RegrasSenha.ligar({ senha: $('senha-geral'), repeticao: $('senha-geral-2'), minimo: s.tamanhoMinimo });
+  const regrasEmpresa = RegrasSenha.ligar({ senha: $('senha-empresa'), repeticao: $('senha-empresa-2'), minimo: s.tamanhoMinimo });
+  RegrasSenha.mostrarSenhas($('mostrar-senhas'), ['senha-geral', 'senha-geral-2', 'senha-empresa', 'senha-empresa-2'].map($));
   $('senha-geral').focus();
 
   $('form-instalacao').addEventListener('submit', async (e) => {
@@ -42,6 +49,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (g !== g2) { await Mensagens.alerta('As duas senhas do administrador geral não são iguais.', 'ATENCAO', { foco: $('senha-geral-2') }); return; }
     if (!p) { await Mensagens.alerta('Informe a senha provisória do administrador da empresa.', 'ATENCAO', { foco: $('senha-empresa') }); return; }
     if (p !== p2) { await Mensagens.alerta('As duas senhas provisórias não são iguais.', 'ATENCAO', { foco: $('senha-empresa-2') }); return; }
+    if (!regrasGeral.ok()) { await Mensagens.alerta('A senha do administrador geral ainda não cumpre as regras da lista.', 'ATENCAO', { foco: $('senha-geral') }); return; }
+    if (!regrasEmpresa.ok()) { await Mensagens.alerta('A senha provisória ainda não cumpre as regras da lista.', 'ATENCAO', { foco: $('senha-empresa') }); return; }
     if (!(await Mensagens.confirmar('Gravar?', 'Grava as senhas dos dois administradores. Esta tela não abre de novo depois disso.', 'Gravar'))) return;
 
     $('botao-gravar').disabled = true;

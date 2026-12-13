@@ -9,9 +9,10 @@
   <script src="/js/mensagens.js" defer></script>
   <script src="/js/dicas.js" defer></script>
   <script src="/js/layout.js" defer></script>
+  <script src="/js/senha-regras.js" defer></script>
   <script src="/js/trocar-senha.js" defer></script>
 </head>
-<body data-tela="trocar-senha.html">
+<body data-tela="trocar-senha.html" data-dicas-fixas>
   <main class="pagina-login">
     <form class="caixa-login" id="form-senha" novalidate>
       <div class="marca-pequena">
@@ -22,16 +23,16 @@
         <h1 id="titulo">Trocar a sua senha</h1>
         <p id="explicacao">Informe a senha atual e a nova senha.</p>
       </div>
-      <label data-dica="A senha que você usa hoje. No primeiro acesso, a senha provisória recebida." data-obrigatorio class="campo">Senha atual
+      <label data-dica="A senha que você usa hoje." class="campo" id="rotulo-atual"><span id="texto-atual">Senha atual</span>
         <input type="password" id="senha-atual" autocomplete="current-password" maxlength="128" required>
       </label>
-      <label data-dica="A nova senha: pelo menos 8 caracteres, com letras e números, diferente da atual." data-obrigatorio class="campo">Nova senha
+      <label class="campo"><span id="texto-nova">Nova senha</span>
         <input type="password" id="nova-senha" autocomplete="new-password" maxlength="128" required>
       </label>
-      <label data-dica="Digite a nova senha de novo, igual, para conferir." data-obrigatorio class="campo">Repita a nova senha
+      <label class="campo">Repita a nova senha
         <input type="password" id="confirmacao" autocomplete="new-password" maxlength="128" required>
       </label>
-      <p class="nota">Pelo menos 8 caracteres (ou o mínimo definido nos parâmetros), com letras e números.</p>
+      <label class="marcacao"><input type="checkbox" id="mostrar-senhas"> Mostrar as senhas digitadas</label>
       <button type="submit" class="botao botao-principal" id="botao-gravar">Gravar nova senha</button>
       <a class="botao" href="/" id="botao-cancelar">Cancelar</a>
     </form>

@@ -9,9 +9,10 @@
   <script src="/js/mensagens.js" defer></script>
   <script src="/js/dicas.js" defer></script>
   <script src="/js/layout.js" defer></script>
+  <script src="/js/senha-regras.js" defer></script>
   <script src="/js/instalacao.js" defer></script>
 </head>
-<body data-tela="instalacao.html" data-publica="1">
+<body data-tela="instalacao.html" data-publica="1" data-dicas-fixas>
   <main class="pagina-login">
     <form class="caixa-login" id="form-instalacao" novalidate>
       <img class="logo-login" src="/api/identidade/logo/horizontal" alt="Logomarca da empresa">
@@ -20,18 +21,21 @@
         <p id="texto-situacao">Conferindo a instalação…</p>
       </div>
       <div id="campos" hidden>
-        <label data-dica="Senha do administrador geral (criador do sistema). Obrigatória. Mínimo de caracteres conforme o parâmetro, com letras e números." data-obrigatorio class="campo"><span id="rotulo-geral">Senha do administrador geral</span>
+        <h2 class="secao-login">1. Administrador geral</h2>
+        <label data-dica="A senha de quem cuida do sistema (o criador). Fica valendo: não precisa trocar depois." class="campo"><span id="rotulo-geral">Senha do administrador geral</span>
           <input type="password" id="senha-geral" autocomplete="new-password" maxlength="128" required>
         </label>
-        <label data-dica="Digite de novo a mesma senha do administrador geral." data-obrigatorio class="campo">Repita a senha
+        <label class="campo">Repita a senha do administrador geral
           <input type="password" id="senha-geral-2" autocomplete="new-password" maxlength="128" required>
         </label>
-        <label data-dica="Senha PROVISÓRIA do administrador da empresa. Ele troca no primeiro acesso. Obrigatória." data-obrigatorio class="campo"><span id="rotulo-empresa">Senha provisória do administrador da empresa</span>
+        <h2 class="secao-login">2. Administrador da empresa</h2>
+        <label data-dica="Senha PROVISÓRIA: entregue ao administrador da empresa; ele cria a dele no primeiro login." class="campo"><span id="rotulo-empresa">Senha provisória do administrador da empresa</span>
           <input type="password" id="senha-empresa" autocomplete="new-password" maxlength="128" required>
         </label>
-        <label data-dica="Digite de novo a mesma senha provisória." data-obrigatorio class="campo">Repita a senha provisória
+        <label class="campo">Repita a senha provisória
           <input type="password" id="senha-empresa-2" autocomplete="new-password" maxlength="128" required>
         </label>
+        <label class="marcacao"><input type="checkbox" id="mostrar-senhas"> Mostrar as senhas digitadas</label>
         <button type="submit" class="botao botao-principal" id="botao-gravar">Gravar senhas</button>
       </div>
       <p class="nota">Esta tela só abre no próprio servidor e só uma vez, enquanto nenhum administrador tem senha.</p>

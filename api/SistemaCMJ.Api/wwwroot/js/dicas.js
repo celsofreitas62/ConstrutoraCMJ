@@ -15,6 +15,11 @@
                pelo foco (inclusive o foco automático ao abrir a tela), some
                sozinha em 3 segundos; pelo mouse, fica enquanto o mouse estiver
                sobre o campo.
+   Alteração : 13/12/2026 (P44g1, telas de primeiro acesso) - com
+               <body data-dicas-fixas>, a dica de cada campo vira um texto FIXO
+               logo abaixo dele (classe ajuda-campo, ligado pelo
+               aria-describedby) e não flutua: nas telas pequenas de senha a
+               dica flutuante cobria o campo de cima.
    ========================================================================== */
 'use strict';
 
@@ -104,6 +109,24 @@
     caixa.hidden = true;
     alvoAtual = null;
   }
+
+  // Telas com <body data-dicas-fixas>: dica fixa abaixo do campo (P44g1).
+  function fixarDicas() {
+    if (!document.body || !document.body.hasAttribute('data-dicas-fixas')) return;
+    let n = 0;
+    for (const alvo of [...document.querySelectorAll('[data-dica]')]) {
+      const campo = campoDe(alvo);
+      if (!campo || !campo.matches('input, select, textarea')) continue;
+      const ajuda = document.createElement('small');
+      ajuda.className = 'ajuda-campo';
+      ajuda.id = 'ajuda-campo-' + (++n);
+      ajuda.textContent = alvo.dataset.dica;
+      campo.after(ajuda);
+      campo.setAttribute('aria-describedby', ajuda.id);
+      alvo.removeAttribute('data-dica');
+    }
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', fixarDicas); else fixarDicas();
 
   document.addEventListener('mouseover', (e) => {
     const alvo = alvoDe(e.target);

@@ -907,3 +907,14 @@ button.cal-quadro:hover, button.cal-quadro:focus-visible { border-color: var(--c
 /* ---------- Notas fiscais recebidas (P44b): obra e total de cada obra ---------- */
 .tabela-notas tr.linha-grupo td { background: var(--superficie-suave); border-top: 2px solid var(--borda); }
 .tabela-notas tr.linha-total-grupo td { border-top: 1px solid var(--borda-forte); }
+
+/* ---------- Telas de primeiro acesso e troca de senha (P44g1): dica fixa abaixo do campo e regras da senha ---------- */
+.ajuda-campo { display: block; font-size: 12px; font-weight: 400; line-height: 1.4; color: var(--texto-suave); }
+.regras-senha { list-style: none; margin: -4px 0 0; padding: 8px 12px; display: grid; gap: 4px; font-size: 12px;
+  background: var(--superficie-suave); border: 1px solid var(--borda); border-radius: 6px; color: var(--texto-medio); }
+.regras-senha li::before { content: "○"; display: inline-block; width: 18px; color: var(--texto-suave); }
+.regras-senha li.regra-ok { color: var(--verde-texto); }
+.regras-senha li.regra-ok::before { content: "✓"; color: var(--verde-texto); font-weight: 700; }
+.caixa-login .marcacao { font-size: 13px; }
+.caixa-login .secao-login { margin: 6px 0 0; font-size: 14px; font-weight: 600; color: var(--texto); border-top: 1px solid var(--borda); padding-top: 10px; }
+.caixa-login #campos:not([hidden]) { display: flex; flex-direction: column; gap: 14px; }

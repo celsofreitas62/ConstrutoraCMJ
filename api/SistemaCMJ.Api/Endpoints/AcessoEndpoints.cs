@@ -105,6 +105,7 @@ public static class AcessoEndpoints
                 nivelAdmin = nivel,
                 nivelNome = nivel switch { 2 => "Administrador geral", 1 => "Administrador", _ => "" },
                 versao = VersaoBanco.VersaoExigida,  // versão do sistema no topo (04c2, atalho para Sistema › Versões)
+                senhaMinimo = Math.Max(await banco.ParametroInteiroAsync("SENHA_TAMANHO_MINIMO", http.RequestAborted), 8), // P44g1: regras na troca de senha
                 parceiroRotulo = Rotulo(await banco.ParametroAsync("PARCEIRO_ROTULO", http.RequestAborted), "Parceiro"),            // 04d2
                 parceiroRotuloPlural = Rotulo(await banco.ParametroAsync("PARCEIRO_ROTULO_PLURAL", http.RequestAborted), "Parceiros") // 04d2
             });
