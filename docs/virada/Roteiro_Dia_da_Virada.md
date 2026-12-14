@@ -73,4 +73,4 @@ Mesmo caminho da implantação da 3.2 (`instalacao\teste_cmj\Implantacao_3.2_CMJ
 ## Pendências deste roteiro
 
 - Gerar `Virada_Ligar_Definitivo.sql` e o passo a passo em .txt para o Bloco de Notas (com a versão da virada).
-- Caso da migração V:13514 (chaves da Loja 3 da Orion): a Renata confirmou em 14/12 que o valor certo é **R$ 65.931,98**; o Celso registra a correção na tela de casos da migração antes da virada.
+- Caso da migração V:13514 (chaves da Loja 3 da Orion): a Renata confirmou em 14/12 que o valor certo é **R$ 65.931,98**, da **Orion**, a receber na conta **Sicredi Orion**; o Celso registra a correção na tela de casos da migração antes da virada.
