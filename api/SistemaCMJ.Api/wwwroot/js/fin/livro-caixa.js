@@ -20,6 +20,10 @@
                enviar ao contador o livro mostrado (ENVIAR; EMAIL ou MANUAL),
                entregar de novo, cancelar com motivo (CANCELAR) e baixar a
                planilha entregue (anexos LIVRO_CAIXA da entrega).
+   Alteração : 14/12/2026 (P44c / P47, pedido da Renata) - colunas do livro na
+               ordem Data, Documento, Complemento, Parceiro, Entrada, Saída e
+               Saldo, sem a coluna Conta (a conta, o plano e o centro ficam em
+               letra menor embaixo do complemento), como a planilha.
    ========================================================================== */
 'use strict';
 
@@ -138,7 +142,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   function linhaGrupo(texto, valor, classe) {
     const tr = Util.el('tr', classe);
     const td = celula('forte', texto);
-    td.colSpan = 7;
+    td.colSpan = 6;
     tr.append(td, celula('numero forte', valor === null ? '' : Util.moeda(valor)));
     return tr;
   }
@@ -179,13 +183,12 @@ document.addEventListener('DOMContentLoaded', async () => {
         } else {
           hist.append(Util.el('span', null, l.ORIGEM === 'ABERTURA' ? 'Saldo de abertura' + (l.HISTORICO ? ' – ' + l.HISTORICO : '') : (l.HISTORICO || '')));
         }
-        const extra = [l.PLANO, l.CENTRO, l.OUTRA_CONTA ? '↔ ' + l.OUTRA_CONTA : ''].filter(Boolean).join(' · ');
+        const extra = [idConta ? '' : l.CONTA, l.PLANO, l.CENTRO, l.OUTRA_CONTA ? '↔ ' + l.OUTRA_CONTA : ''].filter(Boolean).join(' · ');
         if (extra) hist.append(Util.el('span', 'sub', extra));
         if (l.ESTORNADO) hist.append(Util.el('span', 'sub', 'Estornado (o estorno anula esta linha)'));
         if (l.ORIGEM === 'ABERTURA') hist.append(Util.el('span', 'sub', 'Valor do saldo de abertura: ' + Util.moeda(l.VALOR)));
         if (l.CONTA_SALDO === false || l.CONTA_SALDO === 0) hist.append(Util.el('span', 'sub', 'Antes do saldo de abertura: não conta no saldo'));
-        const conta = celula(null, l.CONTA || '');
-        tr.append(celula('col-data', Util.data(l.DATA)), conta, doc, celula(null, l.PARCEIRO || ''), hist,
+        tr.append(celula('col-data', Util.data(l.DATA)), doc, hist, celula(null, l.PARCEIRO || ''),
           celula('numero', Number(l.ENTRADA) ? Util.moeda(l.ENTRADA) : ''), celula('numero', Number(l.SAIDA) ? Util.moeda(l.SAIDA) : ''),
           celula('numero', Util.moeda(idConta ? l.SALDO_CONTA : l.SALDO_EMPRESA)));
         corpo.append(tr);
@@ -195,20 +198,20 @@ document.addEventListener('DOMContentLoaded', async () => {
       if (!visiveis.length) {
         const tr = Util.el('tr');
         const td = celula('vazio', doGrupo.length ? 'Nenhuma linha com esses filtros.' : 'Nenhum movimento no período.');
-        td.colSpan = 8;
+        td.colSpan = 7;
         tr.append(td);
         corpo.append(tr);
       }
       const total = Util.el('tr', 'linha-total');
       const rot = celula('forte', 'Total ' + (idConta ? 'da conta' : 'da empresa') + ' no período' + (base.ABERTURA ? ' (inclui saldo de abertura de ' + Util.moeda(base.ABERTURA) + ')' : ''));
-      rot.colSpan = 5;
+      rot.colSpan = 4;
       total.append(rot, celula('numero forte', Util.moeda(base.ENTRADAS)), celula('numero forte', Util.moeda(base.SAIDAS)), celula('numero forte', Util.moeda(base.SALDO_FINAL)));
       corpo.append(total);
     }
     if (!empresas.length || !corpo.children.length) {
       const tr = Util.el('tr');
       const td = celula('vazio', 'Nenhum movimento no livro caixa neste período.');
-      td.colSpan = 8;
+      td.colSpan = 7;
       tr.append(td);
       corpo.append(tr);
     }
