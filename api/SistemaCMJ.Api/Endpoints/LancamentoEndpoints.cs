@@ -68,7 +68,7 @@ public static class LancamentoEndpoints
     private static Task<IResult> Listar(string? tipo, string? visao, string? situacao, DateOnly? vencDe, DateOnly? vencAte, string? campoData,
                                         int? idEmpresa, int? idCentroCusto, int? idPessoa, int? idPlanoConta, long? idLote,
                                         long? idLancamento, string? documento, string? texto, decimal? valorDe, decimal? valorAte,
-                                        string? ordem, int? pagina, int? porPagina, string? pendencia, string? pendenciaCodigo,
+                                        string? ordem, int? pagina, int? porPagina, string? pendencia, string? pendenciaCodigo, string? integracao,
                                         HttpContext http, Banco banco, ILogger<Program> logger) =>
         Resposta.Rodar(http, banco, logger, async () =>
         {
@@ -96,7 +96,8 @@ public static class LancamentoEndpoints
                 ["Pagina"] = pagina is > 0 ? pagina : 1,
                 ["PorPagina"] = porPagina is > 0 ? porPagina : null,
                 ["Pendencia"] = Banco.Cortar(pendencia?.Trim().ToUpperInvariant(), 12),
-                ["PendenciaCodigo"] = Banco.Cortar(pendenciaCodigo?.Trim().ToUpperInvariant(), 20)
+                ["PendenciaCodigo"] = Banco.Cortar(pendenciaCodigo?.Trim().ToUpperInvariant(), 20),
+                ["Integracao"] = Banco.Cortar(integracao?.Trim().ToUpperInvariant(), 16), // P44: só contábil fora da lista por padrão
             }, usuario, http.RequestAborted);
             return Resposta.Ok(linhas);
         });

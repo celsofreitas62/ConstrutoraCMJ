@@ -64,7 +64,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   const campos = {
     texto: $('texto'), situacao: $('situacao'), campoData: $('campo-data'), de: $('de'), ate: $('ate'),
     idEmpresa: $('empresa'), documento: $('documento'), visao: $('visao'), ordem: $('ordem'),
-    pendencia: $('pendencia'), pendenciaCodigo: $('pendencia-codigo')
+    pendencia: $('pendencia'), pendenciaCodigo: $('pendencia-codigo'), integracao: $('integracao')
   };
   const corpo = $('linhas');
   const CHAVE_ULTIMO = 'cmj.fin.lista.' + tipo + '.' + ((sessao && sessao.login) || '');
@@ -100,7 +100,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     return {
       texto: '', situacao: parametros.SITUACAO_INICIAL === 'TODAS' ? '' : parametros.SITUACAO_INICIAL, campoData: 'VENCIMENTO',
       de: '', ate: '', idEmpresa: '', documento: '', visao: parametros.VISAO_INICIAL, ordem: 'VENCIMENTO',
-      idPessoa: '', idCentroCusto: '', idPlanoConta: '', pendencia: '', pendenciaCodigo: ''
+      idPessoa: '', idCentroCusto: '', idPlanoConta: '', pendencia: '', pendenciaCodigo: '', integracao: ''
     };
   }
 
@@ -133,7 +133,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       tipo, visao: f.visao, situacao: f.situacao, campoData: f.campoData, vencDe: f.de, vencAte: f.ate,
       idEmpresa: f.idEmpresa, idPessoa: f.idPessoa, idCentroCusto: f.idCentroCusto, idPlanoConta: f.idPlanoConta,
       documento: f.documento, texto: f.texto, ordem: f.ordem, pagina: paginaPedida, porPagina,
-      pendencia: f.pendencia, pendenciaCodigo: f.pendenciaCodigo, idLote: loteUrl || undefined
+      pendencia: f.pendencia, pendenciaCodigo: f.pendenciaCodigo, integracao: f.integracao || undefined, idLote: loteUrl || undefined
     };
   }
 
@@ -274,6 +274,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       const classe = l.VENCIDA ? 'vencida' : String(l.SITUACAO || '').toLowerCase();
       sit.append(Util.el('span', 'situacao situacao-' + classe, textoSituacao(l)));
       if (l.PREVISAO) sit.append(Util.el('span', 'sub', 'previsão'));
+      if (l.INTEGRACAO === 'SO_CONTABIL') sit.append(Util.el('span', 'sub', 'só contábil'));  // P44: achado 01 da Renata
       const etiqueta = etiquetaPendencias(l);
       if (etiqueta) { sit.append(Util.el('br'), etiqueta); }
       tr.append(
@@ -427,7 +428,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   $('filtros').addEventListener('submit', (e) => { e.preventDefault(); pagina = 1; carregar(); });
   campos.texto.addEventListener('input', Util.atrasar(() => { pagina = 1; carregar(); }, 350));
   campos.documento.addEventListener('input', Util.atrasar(() => { pagina = 1; carregar(); }, 350));
-  for (const nome of ['situacao', 'campoData', 'de', 'ate', 'visao', 'ordem', 'pendencia', 'pendenciaCodigo']) {
+  for (const nome of ['situacao', 'campoData', 'de', 'ate', 'visao', 'ordem', 'pendencia', 'pendenciaCodigo', 'integracao']) {
     campos[nome].addEventListener('change', () => { if (!aplicando) { pagina = 1; carregar(); } });
   }
   campos.idEmpresa.addEventListener('change', recarregarTudo);

@@ -75,6 +75,9 @@
     v3.2 (13/12/2026) - P44b (relação das notas fiscais recebidas):
                         FIN_NF_MIGRADO_ATE (preenchido pela migração) e
                         FIN_NF_MAX_DIAS (400).
+    v3.3 (14/12/2026) - P44 (achado 01 da Renata): FIN_LISTA_OCULTA_SO_CONTABIL
+                        (S: os "só contábil" ficam fora das listas de contas
+                        a pagar/receber e da movimentação do parceiro).
     v2.9 (12/12/2026) - P02g M2b1: FIN_LIVRO_INCLUI_SO_CONTABIL = S (como o
                         Access; troca o N antigo) e FIN_LIVRO_MIGRADO_ATE
                         (período do livro trazido do Access).
@@ -259,7 +262,9 @@ FROM (VALUES
         ('FIN_NF_MIGRADO_ATE', N'', 'TEXTO',
          N'Notas fiscais recebidas: até esta data (AAAA-MM-DD, pela data do movimento) a relação usa as notas trazidas do Access na migração (iguais ao relatório "Notas Fiscais Periodo" do Access); depois dela, os lançamentos a pagar do SisCMJ. Preenchido pela migração. Vazio = só o SisCMJ.', 2, N''),
         ('FIN_NF_MAX_DIAS', N'400', 'INTEIRO',
-         N'Notas fiscais recebidas: maior período (em dias) aceito na relação.', 1, N'')
+         N'Notas fiscais recebidas: maior período (em dias) aceito na relação.', 1, N''),
+        ('FIN_LISTA_OCULTA_SO_CONTABIL', N'S', 'SN',
+         N'Contas a pagar e a receber e movimentação do parceiro: S = os lançamentos "só contábil" (registro só para a contabilidade, que não é conta do cliente nem do fornecedor) ficam fora da lista e dos totais; aparecem pelo filtro "Só contábil". Continuam no livro caixa contábil.', 1, N'')
      ) v (CHAVE, VALOR, TIPO, DESCRICAO, NIVEL, OPCOES);
 
 INSERT INTO SIS.Parametro (CHAVE, VALOR, VALOR_PADRAO, TIPO, DESCRICAO, ID_MODULO, EDITAVEL_ADMIN, NIVEL_MINIMO, OPCOES)

@@ -104,6 +104,13 @@
         <label data-dica="Mostra só um tipo de pendência (ex.: Sem anexo, Aguardando nota fiscal)." class="campo f-1">Tipo de pendência
           <select id="pendencia-codigo"><option value="">Todos</option></select>
         </label>
+        <label data-dica="Lançamentos &quot;só contábil&quot; são registros só para a contabilidade (não são conta do cliente nem do fornecedor). Normalmente ficam fora da lista e dos totais (Parâmetros de uso, FIN_LISTA_OCULTA_SO_CONTABIL); continuam no livro caixa contábil." class="campo f-1">Só contábil
+          <select id="integracao">
+            <option value="">Padrão (fora da lista)</option>
+            <option value="TODAS">Mostrar também</option>
+            <option value="SO_CONTABIL">Só os &quot;só contábil&quot;</option>
+          </select>
+        </label>
         <label data-dica="Por parcela: uma linha por vencimento. Por lançamento: uma linha por lançamento, somando as parcelas." class="campo f-1">Visão
           <select id="visao">
             <option value="PARCELA">Por parcela</option>

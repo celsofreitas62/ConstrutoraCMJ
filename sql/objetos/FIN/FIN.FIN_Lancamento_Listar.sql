@@ -14,6 +14,11 @@
                 vencendo hoje), A_VENCER (em aberto, de amanhã até
                 FIN_LISTA_DIAS_A_VENCER dias) ou vazio (todas; sem as
                 canceladas quando FIN_LISTA_OCULTA_CANCELADAS = S).
+                @Integracao (v1.4, achado 01 da Renata, 14/12/2026): vazio =
+                sem os "só contábil" quando FIN_LISTA_OCULTA_SO_CONTABIL = S
+                (registro só para a contabilidade, não é conta do cliente nem
+                do fornecedor; continua no livro caixa); TODAS; SO_CONTABIL
+                (só eles); SEM_SO_CONTABIL. Devolve a coluna INTEGRACAO (a última).
                 @CampoData escolhe a data do período (@VencDe/@VencAte):
                 VENCIMENTO (padrão), EMISSAO ou COMPETENCIA (mês).
                 Filtros opcionais por período, empresa, centro,
@@ -36,6 +41,9 @@
                         linhas da página (FIN.fn_FIN_Lancamento_Pendencias).
     v1.3 (06/12/2026) - DROP das #temp no CATCH só com XACT_STATE() <> -1 (regra
                         19; a transação condenada não aceita escrita).
+    v1.4 (14/12/2026) - P44 (achado 01 da Renata): "só contábil" fora da lista
+                        por padrão (@Integracao, FIN_LISTA_OCULTA_SO_CONTABIL)
+                        e coluna INTEGRACAO.
 
   Homologação (LOCAL):
     -- EXEC FIN.FIN_Lancamento_Listar @IdUsuario = 2, @Tipo = 'R', @Situacao = 'EM_ABERTO';
@@ -69,7 +77,8 @@ CREATE OR ALTER PROCEDURE [FIN].[FIN_Lancamento_Listar]
     @Pagina         INT            = 1,
     @PorPagina      INT            = NULL,
     @Pendencia      VARCHAR(12)    = NULL,
-    @PendenciaCodigo VARCHAR(20)   = NULL
+    @PendenciaCodigo VARCHAR(20)   = NULL,
+    @Integracao     VARCHAR(16)    = NULL
 AS
 BEGIN
     SET NOCOUNT ON;
@@ -88,6 +97,7 @@ BEGIN
     DECLARE @TotSaldo   DECIMAL(18,2) = 0;
     DECLARE @DiasAVencer INT;
     DECLARE @OcultaCanc  BIT;
+    DECLARE @OcultaSoCont BIT;
 
     DROP TABLE IF EXISTS #F;
     DROP TABLE IF EXISTS #G;
@@ -111,6 +121,12 @@ BEGIN
         SET @DiasAVencer = ISNULL(SIS.fn_SIS_Parametro_Inteiro('FIN_LISTA_DIAS_A_VENCER'), 7);
         IF @DiasAVencer NOT BETWEEN 1 AND 365 SET @DiasAVencer = 7;
         SET @OcultaCanc  = ISNULL(SIS.fn_SIS_Parametro_SN('FIN_LISTA_OCULTA_CANCELADAS'), 1);
+        SET @OcultaSoCont = ISNULL(SIS.fn_SIS_Parametro_SN('FIN_LISTA_OCULTA_SO_CONTABIL'), 1);
+        SET @Integracao  = NULLIF(UPPER(LTRIM(RTRIM(ISNULL(@Integracao, '')))), '');
+        IF @Integracao IS NOT NULL AND @Integracao NOT IN ('TODAS', 'SO_CONTABIL', 'SEM_SO_CONTABIL')
+            THROW 50001, N'Filtro de integração contábil inválido.', 1;
+        IF @Integracao IS NULL
+            SET @Integracao = CASE WHEN @OcultaSoCont = 1 THEN 'SEM_SO_CONTABIL' ELSE 'TODAS' END;
         SET @Pagina    = CASE WHEN ISNULL(@Pagina, 1) < 1 THEN 1 ELSE @Pagina END;
         SET @PorPagina = ISNULL(@PorPagina, ISNULL(SIS.fn_SIS_Parametro_Inteiro('FIN_LISTA_POR_PAGINA'), 100));
         IF @PorPagina NOT BETWEEN 10 AND 1000 SET @PorPagina = 100;
@@ -132,6 +148,9 @@ BEGIN
         WHERE l.DT_EXCLUSAO IS NULL
           AND ((l.TIPO = 'P' AND @VeP = 1) OR (l.TIPO = 'R' AND @VeR = 1))
           AND (@Tipo IS NULL OR l.TIPO = @Tipo)
+          AND (@Integracao = 'TODAS'
+               OR (@Integracao = 'SO_CONTABIL'     AND l.INTEGRACAO = 'SO_CONTABIL')
+               OR (@Integracao = 'SEM_SO_CONTABIL' AND l.INTEGRACAO <> 'SO_CONTABIL'))
           AND ((@Situacao IS NULL AND (@OcultaCanc = 0 OR p.SITUACAO <> 'CANCELADA'))
                OR (@Situacao = 'EM_ABERTO' AND p.SITUACAO IN ('ABERTA', 'PARCIAL'))
                OR (@Situacao = 'VENCIDA'   AND p.SITUACAO IN ('ABERTA', 'PARCIAL') AND p.DT_VENCIMENTO < @Hoje)
@@ -262,7 +281,8 @@ BEGIN
                ISNULL(p.ID_LOTE, l.ID_LOTE) AS ID_LOTE, l.ORIGEM, l.PREVISAO, l.SITUACAO AS LANCAMENTO_SITUACAO,
                @Linhas AS TOTAL_LINHAS, @TotValor AS TOTAL_VALOR, @TotBaixado AS TOTAL_BAIXADO, @TotSaldo AS TOTAL_SALDO,
                ISNULL(pd.QTD, 0) AS QTD_PENDENCIAS, CAST(ISNULL(pd.TEXTO, N'') AS NVARCHAR(1000)) AS PENDENCIAS,
-               CAST(ISNULL(pd.BLOQUEIA, 0) AS BIT) AS PENDENCIA_BLOQUEIA, CAST(ISNULL(pd.ATRASADA, 0) AS BIT) AS PENDENCIA_ATRASADA
+               CAST(ISNULL(pd.BLOQUEIA, 0) AS BIT) AS PENDENCIA_BLOQUEIA, CAST(ISNULL(pd.ATRASADA, 0) AS BIT) AS PENDENCIA_ATRASADA,
+               CAST(l.INTEGRACAO AS VARCHAR(12)) AS INTEGRACAO
         FROM #Pg pg
         INNER JOIN FIN.Lancamento l         WITH (NOLOCK) ON l.ID_LANCAMENTO = pg.ID_LANCAMENTO
         INNER JOIN CAD.Empresa e            WITH (NOLOCK) ON e.ID_EMPRESA = l.ID_EMPRESA

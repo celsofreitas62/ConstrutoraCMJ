@@ -16,11 +16,15 @@
                                         padrão)
                   DT_ULTIMO_PAGAMENTO   data da baixa mais recente
                 Não conta o que está na lixeira nem lançamento cancelado.
+                v1.1: nem os "só contábil" quando FIN_LISTA_OCULTA_SO_CONTABIL
+                = S (registro só para a contabilidade; achado 01 da Renata).
                 Sem permissão em nenhum dos dois tipos: THROW 50001.
                 Padrão "Listar": THROW 50001 com mensagem amigável em erro.
 
   Changelog:
     v1.0 (26/11/2026) - Criação (etapa 04f2d).
+    v1.1 (14/12/2026) - P44 (achado 01 da Renata): sem os "só contábil" pelo
+                        parâmetro FIN_LISTA_OCULTA_SO_CONTABIL.
 
   Homologação (LOCAL):
     -- EXEC FIN.FIN_Parceiro_Movimento_Resumo @IdUsuario = 2, @IdPessoa = 1;
@@ -43,6 +47,7 @@ BEGIN
     DECLARE @Desde      DATE;
     DECLARE @VeP        BIT;
     DECLARE @VeR        BIT;
+    DECLARE @OcultaSoCont BIT = ISNULL(SIS.fn_SIS_Parametro_SN('FIN_LISTA_OCULTA_SO_CONTABIL'), 1);
 
     BEGIN TRY
         SET @VeP = SIS.fn_SIS_Tem_Permissao(@IdUsuario, 'FIN_PAGAR', 'VER');
@@ -70,6 +75,7 @@ BEGIN
             INNER JOIN FIN.Lancamento l WITH (NOLOCK) ON l.ID_LANCAMENTO = p.ID_LANCAMENTO
             WHERE l.ID_PESSOA = @IdPessoa
               AND l.DT_EXCLUSAO IS NULL
+              AND (@OcultaSoCont = 0 OR l.INTEGRACAO <> 'SO_CONTABIL')
               AND l.SITUACAO = 'ATIVO'
               AND p.SITUACAO IN ('ABERTA', 'PARCIAL')
             GROUP BY l.TIPO
@@ -83,6 +89,7 @@ BEGIN
             INNER JOIN FIN.Lancamento l WITH (NOLOCK) ON l.ID_LANCAMENTO = p.ID_LANCAMENTO
             WHERE l.ID_PESSOA = @IdPessoa
               AND l.DT_EXCLUSAO IS NULL
+              AND (@OcultaSoCont = 0 OR l.INTEGRACAO <> 'SO_CONTABIL')
               AND b.DT_PAGAMENTO BETWEEN @Desde AND @Hoje
             GROUP BY l.TIPO
         ),
@@ -93,6 +100,7 @@ BEGIN
             INNER JOIN FIN.Lancamento l WITH (NOLOCK) ON l.ID_LANCAMENTO = p.ID_LANCAMENTO
             WHERE l.ID_PESSOA = @IdPessoa
               AND l.DT_EXCLUSAO IS NULL
+              AND (@OcultaSoCont = 0 OR l.INTEGRACAO <> 'SO_CONTABIL')
               AND b.ID_BAIXA_ESTORNADA IS NULL
             GROUP BY l.TIPO
         )
