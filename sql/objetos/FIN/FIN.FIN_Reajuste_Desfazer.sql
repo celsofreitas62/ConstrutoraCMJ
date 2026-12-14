@@ -7,13 +7,17 @@
                 de antes em cada parcela e no lançamento e o último mês e fator
                 da FIN.Parcela_Reajuste. Tudo ou nada: só o reajuste mais novo
                 do índice (os de cima dependem dele) e só se nenhuma parcela
-                mudou depois (baixa, alteração na ficha ou outro reajuste);
+                mudou depois (baixa em dinheiro, alteração na ficha ou outro
+                reajuste; v1.1: o crédito abatido, baixa só de abatimento, não
+                conta como mudança, P48);
                 a recusa lista quantas mudaram. Motivo obrigatório.
                 @SomenteConferir = 1: só diz se dá para desfazer.
                 Permissão: DESFAZER na tela FIN_REAJUSTE.
                 Devolve 1 linha: SUCESSO, MENSAGEM, QTD_PARCELAS, QTD_MUDARAM.
   Changelog:
     v1.0 (06/12/2026) - Criação (P33a2).
+    v1.1 (14/12/2026) - P44d / P48: parcela só com crédito abatido pode ser
+                        desfeita (volta o valor; o crédito continua).
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -38,8 +42,15 @@ BEGIN
         SET @Motivo = LTRIM(RTRIM(ISNULL(@Motivo, N'')));
         SELECT @Situacao = r.SITUACAO, @IdIndice = r.ID_INDICE, @Mes = r.MES_INDICE FROM FIN.Reajuste r WHERE r.ID_REAJUSTE = @IdReajuste;
         SELECT @Qtd = COUNT(*),
-               @Mudaram = SUM(CASE WHEN p.VALOR <> i.VALOR_DEPOIS OR p.SITUACAO <> 'ABERTA' OR p.VALOR_BAIXADO <> 0 THEN 1 ELSE 0 END)
-        FROM FIN.Reajuste_Item i INNER JOIN FIN.Parcela p ON p.ID_PARCELA = i.ID_PARCELA
+               @Mudaram = SUM(CASE WHEN p.VALOR <> i.VALOR_DEPOIS OR p.SITUACAO NOT IN ('ABERTA', 'PARCIAL')
+                                        OR d.TEM_DINHEIRO = 1 OR i.VALOR_ANTES <= p.VALOR_BAIXADO
+                                   THEN 1 ELSE 0 END)
+        FROM FIN.Reajuste_Item i
+        INNER JOIN FIN.Parcela p ON p.ID_PARCELA = i.ID_PARCELA
+        OUTER APPLY (SELECT CAST(CASE WHEN EXISTS (SELECT 1 FROM FIN.fn_FIN_Parcela_Baixa_Viva(p.ID_PARCELA) v
+                                                   INNER JOIN FIN.Baixa b ON b.ID_BAIXA = v.ID_BAIXA
+                                                   WHERE b.VALOR_PRINCIPAL + b.JUROS + b.MULTA + b.CORRECAO - b.DESCONTO - b.ABATIMENTO <> 0)
+                                      THEN 1 ELSE 0 END AS INT) AS TEM_DINHEIRO) d
         WHERE i.ID_REAJUSTE = @IdReajuste;
 
         IF SIS.fn_SIS_Tem_Permissao(@IdUsuario, 'FIN_REAJUSTE', 'DESFAZER') = 0

@@ -7,6 +7,8 @@
   Criação     : 06/12/2026 (v1.0). Roda no SISTEMACMJ_LOCAL depois da migração
                 P33a1 (FIN.Parcela_Reajuste preenchida); sem parcelas, passa direto.
   Observação  : não muda nada (tudo desfeito com ROLLBACK).
+  v1.1 (14/12/2026, P44d / P48): parcela só com crédito abatido entra no
+                reajuste; a tela tem 6 ações desde o P39.
 *******************************************************************************/
 SET NOCOUNT ON;
 DECLARE @r TABLE (CASO NVARCHAR(150), ESPERADO NVARCHAR(200), OBTIDO NVARCHAR(200));
@@ -19,7 +21,7 @@ DECLARE @Geral INT = (SELECT TOP 1 u.ID_USUARIO FROM SIS.Usuario u JOIN SIS.Perf
 DECLARE @Ok BIT, @Msg NVARCHAR(400), @Id INT, @Id2 INT, @Qtd INT, @Esperado INT, @Vencidas INT, @Antes DECIMAL(18,2), @P BIGINT;
 DECLARE @Num DECIMAL(18,6) = CAD.fn_CAD_Indice_Numero('INCC-M', '2026-11-01');
 
-INSERT @r SELECT N'estrutura: 2 tabelas, 4 procedures, função do tipo, tela FIN_REAJUSTE com 4 ações, 4 parâmetros', N'2|4|1|4|4',
+INSERT @r SELECT N'estrutura: 2 tabelas, 4 procedures, função do tipo, tela FIN_REAJUSTE com 6 ações (P39: IMPRIMIR e ENVIAR), 4 parâmetros', N'2|4|1|6|4',
        CAST((SELECT COUNT(*) FROM sys.tables WHERE object_id IN (OBJECT_ID(N'FIN.Reajuste'), OBJECT_ID(N'FIN.Reajuste_Item'))) AS NVARCHAR(5)) + N'|'
      + CAST((SELECT COUNT(*) FROM sys.procedures WHERE object_id IN (OBJECT_ID(N'FIN.FIN_Reajuste_Aplicar'), OBJECT_ID(N'FIN.FIN_Reajuste_Desfazer'),
                                                                      OBJECT_ID(N'FIN.FIN_Reajuste_Listar'), OBJECT_ID(N'FIN.FIN_Reajuste_Planilha_Listar'))) AS NVARCHAR(5)) + N'|'
@@ -40,8 +42,8 @@ BEGIN
     UPDATE SIS.Parametro SET VALOR = N'8' WHERE CHAVE = 'FIN_REAJUSTE_CASAS_FATOR';
     UPDATE FIN.Reajuste SET SITUACAO = 'DESFEITO' WHERE SITUACAO = 'APLICADO';
     SET @Esperado = (SELECT COUNT(*) FROM FIN.Parcela_Reajuste r JOIN FIN.Parcela p ON p.ID_PARCELA = r.ID_PARCELA JOIN FIN.Lancamento l ON l.ID_LANCAMENTO = p.ID_LANCAMENTO
-                     WHERE r.SOFRE_REAJUSTE = 1 AND p.SITUACAO = 'ABERTA' AND l.SITUACAO = 'ATIVO' AND l.DT_EXCLUSAO IS NULL AND p.DT_VENCIMENTO >= '2027-01-01'
-                       AND ROUND(r.VALOR_BASE * ROUND(@Num / r.NUMERO_INDICE_BASE, 8), 2) <> p.VALOR AND r.MES_BASE IS NULL OR (r.SOFRE_REAJUSTE = 1 AND p.SITUACAO = 'ABERTA' AND l.SITUACAO = 'ATIVO' AND l.DT_EXCLUSAO IS NULL AND p.DT_VENCIMENTO >= '2027-01-01'
+                     WHERE r.SOFRE_REAJUSTE = 1 AND (p.SITUACAO = 'ABERTA' OR (p.SITUACAO = 'PARCIAL' AND NOT EXISTS (SELECT 1 FROM FIN.fn_FIN_Parcela_Baixa_Viva(p.ID_PARCELA) v JOIN FIN.Baixa b ON b.ID_BAIXA = v.ID_BAIXA WHERE b.VALOR_PRINCIPAL + b.JUROS + b.MULTA + b.CORRECAO - b.DESCONTO - b.ABATIMENTO <> 0) AND ROUND(r.VALOR_BASE * ROUND(@Num / r.NUMERO_INDICE_BASE, 8), 2) > p.VALOR_BAIXADO)) AND l.SITUACAO = 'ATIVO' AND l.DT_EXCLUSAO IS NULL AND p.DT_VENCIMENTO >= '2027-01-01'
+                       AND ROUND(r.VALOR_BASE * ROUND(@Num / r.NUMERO_INDICE_BASE, 8), 2) <> p.VALOR AND r.MES_BASE IS NULL OR (r.SOFRE_REAJUSTE = 1 AND (p.SITUACAO = 'ABERTA' OR (p.SITUACAO = 'PARCIAL' AND NOT EXISTS (SELECT 1 FROM FIN.fn_FIN_Parcela_Baixa_Viva(p.ID_PARCELA) v JOIN FIN.Baixa b ON b.ID_BAIXA = v.ID_BAIXA WHERE b.VALOR_PRINCIPAL + b.JUROS + b.MULTA + b.CORRECAO - b.DESCONTO - b.ABATIMENTO <> 0) AND ROUND(r.VALOR_BASE * ROUND(@Num / r.NUMERO_INDICE_BASE, 8), 2) > p.VALOR_BAIXADO)) AND l.SITUACAO = 'ATIVO' AND l.DT_EXCLUSAO IS NULL AND p.DT_VENCIMENTO >= '2027-01-01'
                        AND ROUND(r.VALOR_BASE * ROUND(@Num / r.NUMERO_INDICE_BASE, 8), 2) <> p.VALOR AND r.MES_BASE <= '2026-11-01'));
 
     -- 1) Prévia do INCC-M de nov/26: vencimentos a partir de jan/27; nada gravado

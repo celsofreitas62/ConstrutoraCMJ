@@ -18,7 +18,10 @@
                 (como o Access faz; pergunta 4 do questionário). @IdEmpresa
                 limita a uma empresa.
                 Ficam de fora, com o motivo (SITUACAO FORA): parcela com baixa
-                parcial, mês do lançamento fechado (conta contábil), data-base
+                parcial em dinheiro (v1.2, P48: a parcela só com crédito
+                abatido, baixa de abatimento sem dinheiro, É reajustada: o valor
+                da parcela do contrato muda e o crédito continua abatendo;
+                fica de fora só se o valor novo não passar do crédito), mês do lançamento fechado (conta contábil), data-base
                 depois do mês do índice. IGUAL: o valor não muda.
                 Recusa: mês do índice sem número cadastrado; o mesmo índice e
                 mês já aplicado (desfaça antes); índice de um mês anterior a
@@ -34,6 +37,10 @@
     v1.0 (06/12/2026) - Criação (P33a2).
     v1.1 (06/12/2026) - DROP das #temp no CATCH só com XACT_STATE() <> -1 (regra
                         19; a transação condenada não aceita escrita).
+    v1.2 (14/12/2026) - P44d / P48 (Orival e Vanessa, regra confirmada pela
+                        Renata com a parcela 32: contrato 10.416,69 × 1,0682 =
+                        11.126,95, crédito 6.443,73, saldo 4.683,22): parcela
+                        PARCIAL só com abatimento entra no reajuste.
   Homologação (LOCAL):
     -- EXEC FIN.FIN_Reajuste_Aplicar @IdUsuario = 2, @MesIndice = '2026-11-01';
 *******************************************************************************/
@@ -126,7 +133,16 @@ BEGIN
             UPDATE #P
                SET VALOR_DEPOIS = CAST(ROUND(VALOR_BASE * FATOR, 2) AS DECIMAL(18,2));
 
-            UPDATE #P SET SITUACAO = 'FORA', MENSAGEM = N'Parcela com baixa parcial: o valor não muda.' WHERE SIT_PARCELA = 'PARCIAL';
+            UPDATE x SET x.SITUACAO = 'FORA', x.MENSAGEM = N'Parcela com baixa parcial: o valor não muda.'
+            FROM #P x
+            WHERE x.SIT_PARCELA = 'PARCIAL'
+              AND EXISTS (SELECT 1 FROM FIN.fn_FIN_Parcela_Baixa_Viva(x.ID_PARCELA) v
+                          INNER JOIN FIN.Baixa b ON b.ID_BAIXA = v.ID_BAIXA
+                          WHERE b.VALOR_PRINCIPAL + b.JUROS + b.MULTA + b.CORRECAO - b.DESCONTO - b.ABATIMENTO <> 0);
+            UPDATE x SET x.SITUACAO = 'FORA', x.MENSAGEM = N'Com o reajuste, o valor ficaria menor ou igual ao crédito já abatido.'
+            FROM #P x
+            INNER JOIN FIN.Parcela p ON p.ID_PARCELA = x.ID_PARCELA
+            WHERE x.SITUACAO = 'OK' AND x.SIT_PARCELA = 'PARCIAL' AND x.VALOR_DEPOIS <= p.VALOR_BAIXADO;
             UPDATE #P SET SITUACAO = 'FORA', MENSAGEM = N'Data-base (' + RIGHT(CONVERT(NVARCHAR(10), MES_BASE, 103), 7) + N') depois do mês do índice.'
             WHERE SITUACAO = 'OK' AND MES_BASE > @MesIndice;
             UPDATE x SET x.SITUACAO = 'FORA', x.MENSAGEM = N'Mês ' + RIGHT(CONVERT(NVARCHAR(10), l.DT_COMPETENCIA, 103), 7) + N' fechado para a empresa (conta contábil).'
@@ -162,7 +178,7 @@ BEGIN
                 SELECT @Sucesso = 0, @Mensagem = N'Outro reajuste está em andamento. Tente de novo em alguns segundos.';
             END
             ELSE IF EXISTS (SELECT 1 FROM #P x INNER JOIN FIN.Parcela p WITH (UPDLOCK, HOLDLOCK) ON p.ID_PARCELA = x.ID_PARCELA
-                            WHERE x.SITUACAO = 'OK' AND (p.VALOR <> x.VALOR_ANTES OR p.SITUACAO <> 'ABERTA'))
+                            WHERE x.SITUACAO = 'OK' AND (p.VALOR <> x.VALOR_ANTES OR p.SITUACAO <> x.SIT_PARCELA))
             BEGIN
                 ROLLBACK TRANSACTION;
                 SELECT @Sucesso = 0, @Mensagem = N'Alguma parcela mudou enquanto a prévia estava aberta. Abra a prévia de novo.';
