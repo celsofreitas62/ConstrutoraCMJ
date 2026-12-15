@@ -34,6 +34,8 @@
 # v3.0 (13/12/2026) - P44 (sem versao ainda): pacotes p44a, p44a2, p44b e p44e (custo com receitas, notas fiscais, valor
 #                     atualizado), antes do p39e (notas e versao); o MASTER so e gerado na versao da virada.
 # v3.1 (15/12/2026) - Versao 3.4 (virada): p44h e p44d incluidos; p39e (notas e versao) por ultimo, agora com a 3.4.
+# v3.2 (15/12/2026) - MASTER do zero: CAD.vw_CAD_Plano_Conta (so tabelas) antes das functions (parte 4b), porque a
+#                     fn_FIN_Custo_Linhas v1.1 (P44a1, inline) le a view e falhava em banco novo.
 # v1.7 (23/11/2026) - Etapa 04c: pacote 04c (versoes e notas, P22); gera antes a carga das notas (montar_notas.py).
 # Uso: python3 sql/ferramentas/montar_master.py   (SISTEMACMJ_SQL = pasta sql)
 import os, re, datetime
@@ -66,7 +68,7 @@ for f, alvo in ANTES.items():
 def ler(p):
     return open(os.path.join(BASE, p), encoding='utf-8-sig').read().replace('\r\n', '\n')
 
-ESPECIAL = {'objetos/CAD/CAD.Empresa_Pasta_OFX.sql': 3, 'objetos/CAD/CAD.FK_Conta_Padrao.sql': 3,
+ESPECIAL = {'objetos/CAD/CAD.Empresa_Pasta_OFX.sql': 3, 'objetos/CAD/CAD.FK_Conta_Padrao.sql': 3, 'objetos/CAD/CAD.vw_CAD_Plano_Conta.sql': 4.9,
             'objetos/SIS/SIS.rl_sistemacmj_api.sql': 8.5, 'objetos/SIS/Carga_SIS_Saida_Acoes.sql': 9.7, 'objetos/SIS/Carga_SIS_Tela_Codigo.sql': 9.8, 'objetos/SIS/Carga_SIS_Finalizar.sql': 9.9,
             'objetos/SIS/Carga_SIS_Versao.sql': 9.95}
 def parte(f):
@@ -82,7 +84,7 @@ def parte(f):
     if re.search(r'CREATE\s+TABLE', t, re.I): return 3
     raise SystemExit('Nao sei classificar: ' + f)
 
-NOMES = {2: '2. SCHEMAS', 3: '3. TABELAS E RESTRICOES', 4: '4. SEQUENCES', 5: '5. FUNCTIONS', 6: '6. VIEWS',
+NOMES = {2: '2. SCHEMAS', 3: '3. TABELAS E RESTRICOES', 4: '4. SEQUENCES', 4.9: '4b. VIEW DO PLANO DE CONTAS (so le tabelas; usada pela fn_FIN_Custo_Linhas)', 5: '5. FUNCTIONS', 6: '6. VIEWS',
          7: '7. PROCEDURES', 8: '8. TRIGGERS', 8.5: '8b. SEGURANCA (papel da API)', 9: '9. PARAMETROS E CARGA INICIAL',
          9.7: '9. (fim) ACOES DE SAIDA (P39a, depois de todas as cargas de telas)', 9.8: '9. (fim) CODIGO CURTO DAS TELAS (P34, depois de todas as cargas de telas)', 9.9: '9. (fim) FINALIZACAO DA INSTALACAO', 9.95: '9. (fim) REGISTRO DA VERSAO DO BANCO'}
 grupos = {}

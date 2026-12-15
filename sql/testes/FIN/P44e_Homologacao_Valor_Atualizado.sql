@@ -3,9 +3,13 @@
                 FIN_Valor_Atualizado_Listar.
   Autor       : Celso de Freitas / Refatorado: Claude
   Criação     : 13/12/2026 (v1.0). Roda no banco de ensaio SISTEMACMJ (Access
-                de 12/12; lançamento 32007 = chaves do apto. 26 do Maui, a
-                parcela em processo judicial). Não muda nada (só leitura e
-                ROLLBACK no fim).
+                de 12/12; chaves do apto. 26 do Maui, a parcela em processo
+                judicial: a receber, vencimento 28/02/2025, R$ 161.089,21). Não
+                muda nada (só leitura e ROLLBACK no fim).
+  Changelog:
+    v1.1 (15/12/2026) - P44 V2: a parcela do Maui é achada pelo vencimento e
+                        pelo valor (o número do lançamento muda a cada
+                        migração do zero; era fixo 32007).
 *******************************************************************************/
 SET NOCOUNT ON;
 DECLARE @r TABLE (CASO NVARCHAR(90), ESPERADO NVARCHAR(200), OBTIDO NVARCHAR(400));
@@ -14,7 +18,8 @@ DECLARE @t TABLE (ID_PARCELA BIGINT, NUMERO SMALLINT, QTD_PARCELAS SMALLINT, TIP
                   SALDO_CORRIGIDO DECIMAL(18,2), CORRECAO DECIMAL(18,2), DIAS_ATRASO INT, MULTA DECIMAL(18,2), JUROS DECIMAL(18,2), TOTAL DECIMAL(18,2), OBS NVARCHAR(120),
                   DT_CALCULO DATE, MULTA_PERC DECIMAL(9,4), JUROS_MES_PERC DECIMAL(9,4), CLIENTE NVARCHAR(150), HISTORICO NVARCHAR(200), CENTRO NVARCHAR(100), EMPRESA NVARCHAR(150));
 DECLARE @Geral INT = (SELECT TOP 1 u.ID_USUARIO FROM SIS.Usuario u JOIN SIS.Perfil p ON p.ID_PERFIL = u.ID_PERFIL WHERE p.NIVEL_ADMIN = 2 AND u.ATIVO = 1 ORDER BY u.ID_USUARIO);
-DECLARE @Maui BIGINT = 32007, @Erro NVARCHAR(400), @Comum INT;
+DECLARE @Maui BIGINT = (SELECT TOP 1 p.ID_LANCAMENTO FROM FIN.Parcela p JOIN FIN.Lancamento l ON l.ID_LANCAMENTO = p.ID_LANCAMENTO
+                        WHERE l.TIPO = 'R' AND p.DT_VENCIMENTO = '20250228' AND p.VALOR = 161089.21 ORDER BY p.ID_LANCAMENTO), @Erro NVARCHAR(400), @Comum INT;
 DECLARE @Idx1 DECIMAL(18,6) = CAD.fn_CAD_Indice_Numero('INCC-M', '20251201'), @Idx2 DECIMAL(18,6) = CAD.fn_CAD_Indice_Numero('INCC-M', '20261101');
 
 -- 1) Maui sem índice do mês de partida: sem correção, só multa e juros
