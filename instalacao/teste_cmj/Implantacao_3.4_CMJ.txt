@@ -1,0 +1,96 @@
+﻿SisCMJ - IMPLANTAÇÃO DA VERSÃO 3.4 NA CMJ (versão da virada, banco de TESTE novo do ensaio limpo)
+Preparado em 15/12/2026. Abra este arquivo no Bloco de Notas. Marque [x] ao terminar cada passo.
+Tempo: cerca de 1h30. O teste atual da Renata é TROCADO pelo banco novo (o que ela lançou no teste se perde).
+É a última aprovação da Renata antes da virada: a 3.4 é a versão que vai ser usada no dia da virada.
+A CMJ está na 3.2 (a 3.3 não foi instalada): a 3.4 leva tudo junto.
+
+=====================================================================
+MÓDULO A - NO NOTEBOOK E TRANSFERÊNCIA PELO ANYVIEWER (20 a 30 min)
+=====================================================================
+[ ] A1. Rodar C:\SistemaCMJ\enviar_github.cmd
+[ ] A2. Avisar a Renata: o sistema de teste fica fora do ar uns 30 minutos e volta com os dados
+        do Access de 12/12; ela vai receber uma senha nova.
+[ ] A3. Abrir o AnyViewer, conectar no servidor da CMJ e clicar em "Arquivos" (transferência de arquivos).
+        Lado esquerdo = notebook; lado direito = servidor.
+[ ] A4. PACOTE (pasta inteira):
+        de   (notebook) C:\SisCMJ_Publicacao\SisCMJ_3.4.0_20261215_0817
+        para (servidor) C:\SisCMJ_Instalacao\
+        Conferir no servidor: C:\SisCMJ_Instalacao\SisCMJ_3.4.0_20261215_0817\atualizar.cmd
+        (o atualizar.cmd direto dentro da pasta, sem pasta repetida).
+[ ] A5. BANCO DO ENSAIO (um arquivo de uns 590 MB; pode levar alguns minutos):
+        de   (notebook) C:\SisCMJ_Publicacao\SISTEMACMJ_ENSAIO_3.4_20261215.bak
+        para (servidor) C:\SisCMJ_Instalacao\
+        (Não mandar direto para a pasta do SQL: ela pede permissão de administrador. O passo C1 move.)
+        Conferir no servidor que o arquivo chegou com o mesmo tamanho (botão direito > Propriedades).
+[ ] A6. SCRIPTS (pasta inteira):
+        de   (notebook) C:\SistemaCMJ\instalacao\teste_cmj
+        para (servidor) Área de Trabalho (substituir a pasta teste_cmj que já está lá, se perguntar)
+        Deve ter: P44_Restaurar_Ensaio_3_4.sql, P28e_Pos_Restauracao_Teste.sql,
+        P44_Habilitar_3_4_Teste.sql e este arquivo (Implantacao_3.4_CMJ.txt).
+
+=====================================================================
+MÓDULO B - ATUALIZAR O PROGRAMA NO SERVIDOR (20 min)
+=====================================================================
+[ ] B1. Conferir que o pacote está em C:\SisCMJ_Instalacao\SisCMJ_3.4.0_20261215_0817 (passo A4).
+[ ] B2. Terminal (Administrador):
+          cd C:\SisCMJ_Instalacao\SisCMJ_3.4.0_20261215_0817
+          .\atualizar.cmd
+[ ] B3. Esperar ATUALIZAÇÃO CONCLUÍDA (programa 3.2.0 -> 3.4.0, banco 3.2 -> 3.4).
+        Se der DESFEITA ou erro: copiar a mensagem para o Claude e PARAR aqui.
+
+=====================================================================
+MÓDULO C - TROCAR O BANCO DE TESTE PELO DO ENSAIO (20 min)
+=====================================================================
+[ ] C1. No Explorador de Arquivos do servidor, recortar o arquivo
+        C:\SisCMJ_Instalacao\SISTEMACMJ_ENSAIO_3.4_20261215.bak
+        e colar em:
+        C:\Program Files\Microsoft SQL Server\MSSQL17.SQL2025\MSSQL\Backup
+        (o Windows pede para confirmar como administrador: clicar em Continuar)
+[ ] C2. Terminal (Administrador):   Stop-Service SisCMJ
+[ ] C3. SSMS > Arquivo > Abrir > teste_cmj\P44_Restaurar_Ensaio_3_4.sql > F5
+        Deve terminar com BANCO SISTEMACMJ, ONLINE, MULTI_USER e VERSAO_DO_BANCO 3.4.
+        (Ele faz antes uma cópia do banco atual em D:\SisCMJ_Backup\Atualizacao\)
+[ ] C4. SSMS > Arquivo > Abrir > teste_cmj\P28e_Pos_Restauracao_Teste.sql > F5
+        (ambiente TESTE, pastas de backup, dono do banco = sa, acesso do programa)
+[ ] C5. SSMS > Arquivo > Abrir > teste_cmj\P44_Habilitar_3_4_Teste.sql > F5
+        Conferir na lista de parâmetros:
+          AMBIENTE = TESTE                    TEMA_PADRAO = CLARO
+          FIN_LIVRO_MIGRADO_ATE = 2026-12-15  FIN_LIVRO_AUTO_DESDE = 2026-12-16
+          FIN_LIVRO_INCLUI_SO_CONTABIL = S    FIN_REAJUSTE_MESES_APOS_INDICE = 1
+          FIN_OCORRENCIA_AUTO_ATIVA = S       BACKUP_PASTA = D:\SisCMJ_Backup
+          BACKUP_PASTA_EXTERNA = C:\SisCMJ\Backup   BACKUP_NUVEM_MANTER = 31
+        Telas: todas "ligada", menos o arquivo morto.
+        Conferências no fim (iguais ao Access de 12/12):
+          Orion nov/2026 - despesas:       ANTERIOR 6877460.42  NO_PERIODO 291606.06  TOTAL 7169066.48
+          Orion nov/2026 - notas fiscais:  LINHAS 27  TOTAL 63134.07
+[ ] C6. Terminal (Administrador):   Start-Service SisCMJ
+
+=====================================================================
+MÓDULO D - PRIMEIRO ACESSO E USUÁRIOS (15 min)
+=====================================================================
+[ ] D1. No servidor, abrir https://localhost:5443/instalacao.html
+        e definir as senhas dos administradores (celso e admin). Banco novo = primeira vez.
+        (Tela nova: as regras da senha aparecem abaixo dos campos e são conferidas enquanto digita.)
+[ ] D2. Entrar como celso. Conferir: faixa AMBIENTE DE TESTE, v3.4 e o aviso "O que há de novo"
+        (mostra a 3.4 e a 3.3).
+[ ] D3. Sistema > Usuários: incluir a Renata (perfil Administrador) e quem mais for testar.
+        Anotar a senha provisória para passar a ela.
+[ ] D4. Conferências rápidas:
+        - Financeiro > Livro caixa contábil > Orion, novembro/2026: saldo final 2.150.326,47
+          (31/10: 1.993.227,48 + novembro do Access 157.098,99)
+        - Financeiro > Ocorrências mensais: 132 ativas
+        - Financeiro > Custo por empresa/obra > "67 - Orion", 11/2026: 6.877.460,42 / 291.606,06 / 7.169.066,48
+        - Financeiro > Notas fiscais recebidas > Orion, 11/2026: 27 notas, R$ 63.134,07
+        - Anexar um PDF qualquer num parceiro (o erro 15517 não pode aparecer)
+[ ] D5. A Renata entra pelo NetBird: https://servidor.netbird.cloud:5443/ com a senha provisória.
+
+=====================================================================
+MÓDULO E - BACKUP (amanhã)
+=====================================================================
+[ ] E1. No dia seguinte: C:\SisCMJ\Backup\2026_12\ com o backup das 23h e o mesmo arquivo no Drive.
+
+Observação: nesta cópia do Access (12/12) ainda aparece 1 caso na tela de casos da migração (V:13514,
+chaves da Loja 3 da Orion). É esperado: a Renata corrigiu no Access em 15/12 e na virada ele some.
+
+Se algo der errado: tirar print e mandar ao Claude. Para voltar ao teste anterior, existe a cópia
+D:\SisCMJ_Backup\Atualizacao\SISTEMACMJ_TESTE_ANTES_ENSAIO_<data>.bak (feita no passo C3).
