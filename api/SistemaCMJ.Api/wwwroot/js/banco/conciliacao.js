@@ -682,7 +682,8 @@ document.addEventListener('DOMContentLoaded', async () => {
   async function editarRegra(g) {
     const nova = !g;
     const podeGravar = nova ? acoes.has('INCLUIR') : acoes.has('ALTERAR');
-    const contaDaRegra = g ? g.ID_CONTA : seletor.valor();
+    // regra de todas as contas também pode passar a valer só para a conta da tela (achado 04 do teste da 3.4, 15/12/2026)
+    const contaDaRegra = (g && g.ID_CONTA) || seletor.valor();
     const nomeConta = g && g.ID_CONTA ? g.CONTA_DESCRICAO : ((seletor.item() && seletor.item().DESCRICAO) || 'escolhida');
     const janela = document.createElement('dialog');
     janela.className = 'janela janela-baixa';
@@ -697,7 +698,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     const sinal = opcoes(document.createElement('select'), [['D', 'Saída (débito)'], ['C', 'Entrada (crédito)']], g ? g.SINAL : 'D');
     const cond = opcoes(document.createElement('select'), [['IGUAL', 'O histórico é igual a'], ['CONTEM', 'O histórico contém']], g ? g.CONDICAO : 'CONTEM');
     const texto = document.createElement('input'); texto.maxLength = 200; texto.value = g ? g.TEXTO : '';
-    const soConta = document.createElement('input'); soConta.type = 'checkbox'; soConta.checked = !!contaDaRegra; soConta.disabled = !contaDaRegra;
+    const soConta = document.createElement('input'); soConta.type = 'checkbox'; soConta.checked = g ? !!g.ID_CONTA : !!contaDaRegra; soConta.disabled = !contaDaRegra;
     const labConta = Util.el('label', 'marcacao', ''); labConta.append(soConta, ' Só na conta ' + nomeConta);
     labConta.dataset.dica = 'Marcada: a regra vale só para esta conta bancária. Desmarcada: vale para todas as contas.';
     const pes = seletorJanela('PESSOA', 'Parceiro');

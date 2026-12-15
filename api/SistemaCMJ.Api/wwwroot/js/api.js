@@ -122,7 +122,10 @@ const Util = {
   },
   data(valor) {
     if (!valor) return '';
-    const d = new Date(valor);
+    // "2026-12-04" (só a data) seria lida como meia-noite UTC e, no Brasil, viraria o dia anterior:
+    // lê como data local (achado 03 do teste da 3.4, 15/12/2026).
+    const texto = String(valor);
+    const d = /^\d{4}-\d{2}-\d{2}$/.test(texto) ? new Date(texto + 'T00:00:00') : new Date(valor);
     return isNaN(d) ? String(valor) : d.toLocaleDateString('pt-BR');
   },
   /** "2026-03-14T00:00:00" -> "2026-03-14" (campo type=date) */
