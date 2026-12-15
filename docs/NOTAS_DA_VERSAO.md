@@ -4,6 +4,15 @@ Fonte única das notas de cada versão (o que foi corrigido e o que é novo), em
 O `api\publicar.cmd` copia a seção da versão do pacote para `NOTAS_DA_VERSAO.txt`; o `atualizar.cmd` mostra e grava no banco (`SIS.Atualizacao`), base da futura tela **Sistema › Versões** (pedido P22).
 **Regra**: toda versão nova ganha a sua seção aqui **antes** de publicar (o publicar recusa pacote sem nota). Título da seção = versão do banco (`## 1.8 (22/11/2026)`). Itens começam por **Novo:**, **Melhoria:** ou **Correção:**.
 
+## 3.4 (15/12/2026)
+- Novo: na tela **Financeiro › Custo por empresa/obra**, a aba **Receitas e despesas (por plano)**: receitas, despesas e saldo de cada conta do plano, com o **Anterior**, o **No período** e o **Total**. As **permutas** aparecem à parte e ficam fora do total, como no Access.
+- Novo: tela **Financeiro › Notas fiscais recebidas** (FIN-0012): a relação das notas fiscais da obra ou da empresa no período, com imprimir, PDF, Excel e e-mail.
+- Novo: na ficha da conta a receber, o botão **Valor atualizado** (FIN-0013): simula quanto vale hoje uma parcela vencida, corrigida pelo índice, com multa e juros. É só um cálculo: não muda nada no lançamento.
+- Melhoria: as listas de **contas a pagar e a receber** e a **movimentação do parceiro** não mostram mais os lançamentos **só contábil** (que não entram no extrato do cliente). Para vê-los, use o filtro **Só contábil**. Eles continuam no livro caixa contábil.
+- Melhoria: o **livro caixa contábil** mostra as colunas **Data, Documento, Complemento, Parceiro, Entrada, Saída e Saldo**; a conta, o plano e o centro de custo ficam em letra menor embaixo do complemento.
+- Correção: no **reajuste das parcelas de venda**, a parcela que tem só um **crédito abatido** (sem pagamento em dinheiro) passa a ser reajustada: o valor do contrato é corrigido e o crédito continua abatendo.
+- Melhoria: nas telas de **primeiro acesso** e de **troca de senha**, as explicações ficam fixas abaixo dos campos (não cobrem mais o campo de cima), a lista das **regras da senha** é conferida enquanto se digita e há a opção **Mostrar as senhas digitadas**.
+
 ## 3.3 (13/12/2026)
 - Novo: tela **Financeiro › Custo por empresa/obra** (FIN-0011), o relatório "Custo empresa fornec." do Access: despesas pagas da obra ou da empresa no período, com o **Anterior**, o **No período** e o **Total**; visão **analítica** (cada pagamento, com o acumulado) e **sintética** (por conta do plano). Até a virada os valores são os mesmos do Access.
 - Novo: menu **Saídas** em todas as listas e relatórios: **Imprimir**, **Baixar PDF**, **Baixar Excel** e **Enviar por e-mail** (escolhendo os destinatários: usuários, grupos de e-mail ou os contatos do parceiro, ou digitando o endereço). Sai o que está na tela, com os filtros usados.

@@ -38,12 +38,13 @@
                       3.1 (08/12/2026) feriados, ocorrências mensais, índices e reajuste, livro caixa contábil, código das telas, Enter, backup por mês (P02f).
                       3.2 (12/12/2026) ajustes do teste da Renata: integração na ficha, vencimento em dia útil, livro caixa igual ao Access desde 31/10, suprimento e reajuste (P02g).
                       3.3 (13/12/2026) custo por empresa/obra e menu Saídas (imprimir, PDF, Excel, e-mail) em todas as listas (P39, P42).
+                      3.4 (15/12/2026) versão da virada: custo por plano com receitas, notas fiscais recebidas, valor atualizado, só contábil fora das listas, colunas do livro, reajuste com crédito abatido, telas de senha (P44).
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
 GO
 
-DECLARE @Versao VARCHAR(20) = '3.3';
+DECLARE @Versao VARCHAR(20) = '3.4';
 INSERT INTO SIS.Versao_Banco (VERSAO, ORIGEM)
 VALUES (@Versao, CASE WHEN DB_NAME() LIKE N'%[_]LOCAL' THEN 'PACOTE_LOCAL' ELSE 'MASTER' END);
 PRINT N'Versão do banco registrada: ' + @Versao;

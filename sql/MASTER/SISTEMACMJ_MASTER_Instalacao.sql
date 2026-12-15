@@ -1,8 +1,8 @@
 ﻿/*******************************************************************************
-  Arquivo     : SISTEMACMJ_MASTER_Instalacao.sql   (MASTER v3.3)
+  Arquivo     : SISTEMACMJ_MASTER_Instalacao.sql   (MASTER v3.4)
   Autor       : Celso de Freitas
   Refatorado  : Claude
-  Gerado em   : 13/12/2026 por sql/ferramentas/montar_master.py, juntando os
+  Gerado em   : 15/12/2026 por sql/ferramentas/montar_master.py, juntando os
                 arquivos de sql/objetos aprovados (pacotes 02a a p30d), sem o schema
                 MIG (regra 60). NAO EDITAR ESTE ARQUIVO: corrigir o arquivo do
                 objeto e gerar o MASTER de novo.
@@ -18,7 +18,7 @@
                 rl_sistemacmj_api (roteiro de instalacao; a senha nao fica em
                 arquivo).
   Como rodar  : SSMS > Arquivo > Abrir > este arquivo > conferir o banco > F5.
-  Objetos     : 424 arquivos.
+  Objetos     : 430 arquivos.
 *******************************************************************************/
 -- =============================================================================
 -- 1. CONFERENCIA DO BANCO
@@ -29,7 +29,7 @@ BEGIN
     SET NOEXEC ON;
 END;
 GO
-PRINT N'MASTER v3.3: inicio da instalacao em ' + DB_NAME() + N' (' + CONVERT(NVARCHAR(30), SYSDATETIME(), 120) + N').';
+PRINT N'MASTER v3.4: inicio da instalacao em ' + DB_NAME() + N' (' + CONVERT(NVARCHAR(30), SYSDATETIME(), 120) + N').';
 GO
 
 -- =============================================================================
@@ -5468,11 +5468,23 @@ GO
                   MOVIMENTO     : despesa paga do Access (Plano1 <> 1, sem
                                   "Somente integração", débito <> 0), do
                                   movimento e do arquivo morto.
+                NATUREZA (v1.1, P44a1): D = despesa (débito pago), R = receita
+                (crédito recebido; o "Relatório Custos Empresa" do Access).
+                Uma linha do Access com débito e crédito vira duas linhas.
+                O saldo inicial de receitas da EmpVinculada é SALDO_INICIAL/R.
+                PERMUTA (v1.1): '' = não é permuta; D = despesa de permuta
+                (Plano1 25 do Access); R = receita de permuta (Plano3 410).
+                Vale para as duas naturezas (o Access usa crédito - débito).
+                VALOR_EXATO (v1.1): o valor do Access com 4 casas (o Access soma
+                com 4 casas e só arredonda o total); VALOR = arredondado.
                 Preenchida só pela migração (MIG.MIG_Custo_Processar), refeita
                 a cada rodada. PARCEIRO e PLANO guardam o texto do Access
                 quando não há de-para (o relatório mostra o texto).
   Changelog:
     v1.0 (13/12/2026) - Criação (P39b).
+    v1.1 (13/12/2026) - P44a1 (P45, custo por plano com receitas e saldo):
+                        NATUREZA (D/R) e PERMUTA ('', D, R); as receitas
+                        do Access passam a vir também; VALOR_EXATO (4 casas).
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -5497,15 +5509,94 @@ BEGIN
         HISTORICO          NVARCHAR(300)  NOT NULL CONSTRAINT DF_Custo_Linha_Migrada_HISTORICO  DEFAULT (N''),
         NUM_ACCESS         INT            NULL,
         VINCULADA_ACCESS   INT            NULL,
+        NATUREZA           CHAR(1)        NOT NULL CONSTRAINT DF_Custo_Linha_Migrada_NATUREZA  DEFAULT ('D'),
+        PERMUTA            CHAR(1)        NOT NULL CONSTRAINT DF_Custo_Linha_Migrada_PERMUTA   DEFAULT (''),
+        VALOR_EXATO        DECIMAL(18,4)  NULL,
         DT_CRIACAO         DATETIME2(0)   NOT NULL CONSTRAINT DF_Custo_Linha_Migrada_DT_CRIACAO DEFAULT (SYSDATETIME()),
         CONSTRAINT PK_Custo_Linha_Migrada          PRIMARY KEY CLUSTERED (ID_LINHA),
         CONSTRAINT FK_Custo_Linha_Migrada_Centro   FOREIGN KEY (ID_CENTRO_CUSTO) REFERENCES [CAD].[Centro_Custo] (ID_CENTRO_CUSTO),
         CONSTRAINT FK_Custo_Linha_Migrada_Pessoa   FOREIGN KEY (ID_PESSOA)       REFERENCES [CAD].[Pessoa] (ID_PESSOA),
         CONSTRAINT FK_Custo_Linha_Migrada_Plano    FOREIGN KEY (ID_PLANO_CONTA)  REFERENCES [CAD].[Plano_Conta] (ID_PLANO_CONTA),
         CONSTRAINT CK_Custo_Linha_Migrada_TIPO     CHECK (TIPO_LINHA IN ('SALDO_INICIAL', 'MOVIMENTO')),
-        CONSTRAINT CK_Custo_Linha_Migrada_DATA     CHECK (TIPO_LINHA = 'SALDO_INICIAL' OR DT_PAGAMENTO IS NOT NULL)
+        CONSTRAINT CK_Custo_Linha_Migrada_DATA     CHECK (TIPO_LINHA = 'SALDO_INICIAL' OR DT_PAGAMENTO IS NOT NULL),
+        CONSTRAINT CK_Custo_Linha_Migrada_NATUREZA CHECK (NATUREZA IN ('D', 'R')),
+        CONSTRAINT CK_Custo_Linha_Migrada_PERMUTA  CHECK (PERMUTA IN ('', 'D', 'R'))
     );
     CREATE INDEX IX_Custo_Linha_Migrada_CENTRO ON [FIN].[Custo_Linha_Migrada] (ID_CENTRO_CUSTO, DT_PAGAMENTO) INCLUDE (VALOR);
+END;
+GO
+
+-- v1.1 (P44a1): colunas novas na tabela que já existe
+IF COL_LENGTH(N'[FIN].[Custo_Linha_Migrada]', N'NATUREZA') IS NULL
+    ALTER TABLE [FIN].[Custo_Linha_Migrada]
+        ADD NATUREZA CHAR(1) NOT NULL CONSTRAINT DF_Custo_Linha_Migrada_NATUREZA DEFAULT ('D');
+GO
+IF COL_LENGTH(N'[FIN].[Custo_Linha_Migrada]', N'PERMUTA') IS NULL
+    ALTER TABLE [FIN].[Custo_Linha_Migrada]
+        ADD PERMUTA CHAR(1) NOT NULL CONSTRAINT DF_Custo_Linha_Migrada_PERMUTA DEFAULT ('');
+GO
+IF COL_LENGTH(N'[FIN].[Custo_Linha_Migrada]', N'VALOR_EXATO') IS NULL
+    ALTER TABLE [FIN].[Custo_Linha_Migrada] ADD VALOR_EXATO DECIMAL(18,4) NULL;
+GO
+IF OBJECT_ID(N'[FIN].[CK_Custo_Linha_Migrada_NATUREZA]', N'C') IS NULL
+    ALTER TABLE [FIN].[Custo_Linha_Migrada]
+        ADD CONSTRAINT CK_Custo_Linha_Migrada_NATUREZA CHECK (NATUREZA IN ('D', 'R'));
+GO
+IF OBJECT_ID(N'[FIN].[CK_Custo_Linha_Migrada_PERMUTA]', N'C') IS NULL
+    ALTER TABLE [FIN].[Custo_Linha_Migrada]
+        ADD CONSTRAINT CK_Custo_Linha_Migrada_PERMUTA CHECK (PERMUTA IN ('', 'D', 'R'));
+GO
+GO
+
+-- -----------------------------------------------------------------------------
+-- Arquivo: sql/objetos/FIN/FIN.Nota_Fiscal_Migrada.sql
+-- -----------------------------------------------------------------------------
+/*******************************************************************************
+  Objeto      : [FIN].[Nota_Fiscal_Migrada]
+  Autor       : Celso de Freitas
+  Refatorado  : Claude
+  Criação     : 13/12/2026
+  Descrição   : Notas fiscais recebidas trazidas do Access, para a "Relação das
+                notas fiscais recebidas" (P44b / P46; relatório "Notas Fiscais
+                Periodo" do Access, que a Renata manda ao contador) ficar igual
+                ao Access até o último dia migrado (mesma solução do custo por
+                empresa/obra e do livro caixa): até FIN_NF_MIGRADO_ATE a
+                relação usa estas linhas; depois dessa data, os lançamentos a
+                pagar do SisCMJ. Uma linha por movimento do Access (cada
+                parcela da nota é uma linha, como no Access), com a regra do
+                Access: "Referente nota fiscal" preenchido, integrado à
+                contabilidade, débito <> 0 e parceiro diferente de N/A.
+                Preenchida só pela migração (MIG.MIG_Nota_Fiscal_Processar),
+                refeita a cada rodada. PARCEIRO guarda o nome do Access.
+  Changelog:
+    v1.0 (13/12/2026) - Criação (P44b).
+*******************************************************************************/
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
+IF OBJECT_ID(N'[FIN].[Nota_Fiscal_Migrada]', N'U') IS NULL
+BEGIN
+    CREATE TABLE [FIN].[Nota_Fiscal_Migrada]
+    (
+        ID_LINHA           BIGINT         IDENTITY(1,1) NOT NULL,
+        ID_CENTRO_CUSTO    INT            NOT NULL,
+        DT_MOVIMENTO       DATE           NOT NULL,
+        DT_VENCIMENTO      DATE           NULL,
+        DT_PAGAMENTO       DATE           NULL,
+        NOTA_FISCAL        NVARCHAR(60)   NOT NULL CONSTRAINT DF_Nota_Fiscal_Migrada_NOTA_FISCAL DEFAULT (N''),
+        ID_PESSOA          INT            NULL,
+        PARCEIRO           NVARCHAR(150)  NOT NULL CONSTRAINT DF_Nota_Fiscal_Migrada_PARCEIRO    DEFAULT (N''),
+        VALOR              DECIMAL(18,2)  NOT NULL,
+        VALOR_EXATO        DECIMAL(18,4)  NOT NULL,
+        NUM_ACCESS         INT            NULL,
+        VINCULADA_ACCESS   INT            NULL,
+        DT_CRIACAO         DATETIME2(0)   NOT NULL CONSTRAINT DF_Nota_Fiscal_Migrada_DT_CRIACAO  DEFAULT (SYSDATETIME()),
+        CONSTRAINT PK_Nota_Fiscal_Migrada        PRIMARY KEY CLUSTERED (ID_LINHA),
+        CONSTRAINT FK_Nota_Fiscal_Migrada_Centro FOREIGN KEY (ID_CENTRO_CUSTO) REFERENCES [CAD].[Centro_Custo] (ID_CENTRO_CUSTO),
+        CONSTRAINT FK_Nota_Fiscal_Migrada_Pessoa FOREIGN KEY (ID_PESSOA)       REFERENCES [CAD].[Pessoa] (ID_PESSOA)
+    );
+    CREATE INDEX IX_Nota_Fiscal_Migrada_CENTRO ON [FIN].[Nota_Fiscal_Migrada] (ID_CENTRO_CUSTO, DT_MOVIMENTO);
 END;
 GO
 GO
@@ -9362,11 +9453,31 @@ GO
                              e anula a baixa.
                 Empresa = a do centro de custo. @IdEmpresa e @IdCentro vazios
                 = todos. Leitura em linha (sem efeito colateral).
+                v1.1 (P44a1): devolve também as RECEITAS (NATUREZA = R):
+                  - ACCESS : créditos recebidos do Access e o saldo inicial
+                             de receitas (FIN.Custo_Linha_Migrada);
+                  - SISTEMA: baixas de lançamentos a receber com centro de
+                             custo, fora os "só contábil" (valor recebido:
+                             principal + juros + multa + correção -
+                             desconto - abatimento).
+                  Despesas = NATUREZA D (regras do P39, sem mudança).
+                  PERMUTA: '' / D (despesa de permuta) / R (receita de
+                  permuta). No Access vem da migração (Plano1 25 e Plano3
+                  410); no SisCMJ, conta do plano que está em
+                  FIN_CUSTO_PERMUTA_CONTAS (códigos separados por ';': o
+                  código da conta, ou do grupo/subgrupo, que vale para
+                  todas as contas dele); D ou R pelo tipo do grupo.
+                  Quem quer só despesas filtra NATUREZA = 'D'.
+                  VALOR_EXATO: valor com 4 casas (linhas do Access) para
+                  somar como o Access, que só arredonda o total; VALOR =
+                  arredondado (para mostrar a linha).
   Changelog:
     v1.0 (13/12/2026) - Criação (P39b).
+    v1.1 (13/12/2026) - P44a1: receitas (NATUREZA), permuta (PERMUTA) e
+                        conta do plano pela vw_CAD_Plano_Conta; VALOR_EXATO.
 
   Homologação (LOCAL):
-    -- SELECT ORIGEM, COUNT(*), SUM(VALOR) FROM FIN.fn_FIN_Custo_Linhas(NULL, 54, '20261130') GROUP BY ORIGEM;
+    -- SELECT ORIGEM, NATUREZA, PERMUTA, COUNT(*), SUM(VALOR) FROM FIN.fn_FIN_Custo_Linhas(NULL, 54, '20261130') GROUP BY ORIGEM, NATUREZA, PERMUTA;
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -9376,7 +9487,8 @@ CREATE OR ALTER FUNCTION [FIN].[fn_FIN_Custo_Linhas] (@IdEmpresa INT, @IdCentro 
 RETURNS TABLE
 AS
 RETURN
-WITH P AS (SELECT TRY_CONVERT(DATE, NULLIF(LTRIM(RTRIM(ISNULL(SIS.fn_SIS_Parametro('FIN_CUSTO_MIGRADO_ATE'), N''))), N''), 23) AS MIGRADO_ATE)
+WITH P AS (SELECT TRY_CONVERT(DATE, NULLIF(LTRIM(RTRIM(ISNULL(SIS.fn_SIS_Parametro('FIN_CUSTO_MIGRADO_ATE'), N''))), N''), 23) AS MIGRADO_ATE,
+                  CAST(ISNULL(SIS.fn_SIS_Parametro('FIN_CUSTO_PERMUTA_CONTAS'), N'') AS NVARCHAR(400)) AS PERMUTA_CONTAS)
 SELECT CAST('ACCESS' AS VARCHAR(10))             AS ORIGEM,
        m.TIPO_LINHA,
        m.ID_CENTRO_CUSTO,
@@ -9393,7 +9505,10 @@ SELECT CAST('ACCESS' AS VARCHAR(10))             AS ORIGEM,
        CAST(m.HISTORICO AS NVARCHAR(300))        AS HISTORICO,
        CAST(NULL AS BIGINT)                      AS ID_LANCAMENTO,
        m.NUM_ACCESS,
-       m.ID_LINHA                                AS ORDEM_ID
+       m.ID_LINHA                                AS ORDEM_ID,
+       m.NATUREZA,
+       m.PERMUTA,
+       CAST(ISNULL(m.VALOR_EXATO, m.VALOR) AS DECIMAL(18,4)) AS VALOR_EXATO
 FROM FIN.Custo_Linha_Migrada m WITH (NOLOCK)
 CROSS JOIN P
 INNER JOIN CAD.Centro_Custo cc WITH (NOLOCK) ON cc.ID_CENTRO_CUSTO = m.ID_CENTRO_CUSTO
@@ -9419,21 +9534,126 @@ SELECT CAST('SISTEMA' AS VARCHAR(10)),
        CAST(l.HISTORICO AS NVARCHAR(300)),
        l.ID_LANCAMENTO,
        CAST(NULL AS INT),
-       b.ID_BAIXA
+       b.ID_BAIXA,
+       CAST(CASE WHEN l.TIPO = 'R' THEN 'R' ELSE 'D' END AS CHAR(1)),
+       CAST(CASE WHEN vc.CODIGO IS NOT NULL
+                  AND EXISTS (SELECT 1 FROM STRING_SPLIT(P.PERMUTA_CONTAS, N';') sp
+                              WHERE LTRIM(RTRIM(sp.value)) <> N''
+                                AND (vc.CODIGO = LTRIM(RTRIM(sp.value)) OR vc.CODIGO LIKE LTRIM(RTRIM(sp.value)) + N'.%'))
+                 THEN CASE WHEN vc.TIPO = 'RECEITA' THEN 'R' ELSE 'D' END
+                 ELSE '' END AS CHAR(1)),
+       CAST(b.VALOR_PRINCIPAL + b.JUROS + b.MULTA + b.CORRECAO - b.DESCONTO - b.ABATIMENTO AS DECIMAL(18,4))
 FROM FIN.Baixa b WITH (NOLOCK)
 CROSS JOIN P
 INNER JOIN FIN.Parcela pa WITH (NOLOCK)        ON pa.ID_PARCELA = b.ID_PARCELA
 INNER JOIN FIN.Lancamento l WITH (NOLOCK)      ON l.ID_LANCAMENTO = pa.ID_LANCAMENTO
 INNER JOIN CAD.Centro_Custo cc WITH (NOLOCK)   ON cc.ID_CENTRO_CUSTO = l.ID_CENTRO_CUSTO
-LEFT  JOIN CAD.Plano_Conta c WITH (NOLOCK)     ON c.ID_PLANO_CONTA = l.ID_PLANO_CONTA
-LEFT  JOIN CAD.Plano_Subgrupo s WITH (NOLOCK)  ON s.ID_PLANO_SUBGRUPO = c.ID_PLANO_SUBGRUPO
-LEFT  JOIN CAD.Plano_Grupo g WITH (NOLOCK)     ON g.ID_PLANO_GRUPO = s.ID_PLANO_GRUPO
+LEFT  JOIN CAD.vw_CAD_Plano_Conta vc           ON vc.ID_PLANO_CONTA = l.ID_PLANO_CONTA
 LEFT  JOIN CAD.Pessoa pe WITH (NOLOCK)         ON pe.ID_PESSOA = l.ID_PESSOA
-WHERE l.TIPO = 'P'
+WHERE l.TIPO IN ('P', 'R')
   AND l.INTEGRACAO <> 'SO_CONTABIL'
-  AND ISNULL(g.TIPO, '') <> 'RECEITA'
+  AND (l.TIPO = 'R' OR ISNULL(vc.TIPO, '') <> 'RECEITA')
   AND b.DT_PAGAMENTO <= @DtAte
   AND (P.MIGRADO_ATE IS NULL OR b.DT_PAGAMENTO > P.MIGRADO_ATE)
+  AND (@IdCentro IS NULL OR l.ID_CENTRO_CUSTO = @IdCentro)
+  AND (@IdEmpresa IS NULL OR cc.ID_EMPRESA = @IdEmpresa);
+GO
+GO
+
+-- -----------------------------------------------------------------------------
+-- Arquivo: sql/objetos/FIN/FIN.fn_FIN_Nota_Fiscal_Linhas.sql
+-- -----------------------------------------------------------------------------
+/*******************************************************************************
+  Objeto      : [FIN].[fn_FIN_Nota_Fiscal_Linhas]
+  Autor       : Celso de Freitas
+  Refatorado  : Claude
+  Criação     : 13/12/2026
+  Descrição   : Fonte ÚNICA da relação das notas fiscais recebidas (P44b / P46;
+                o "Notas Fiscais Periodo" do Access), pela data do movimento
+                (data da nota) entre @DtDe e @DtAte:
+                  - ACCESS : FIN.Nota_Fiscal_Migrada até FIN_NF_MIGRADO_ATE;
+                  - SISTEMA: depois de FIN_NF_MIGRADO_ATE (ou tudo, com o
+                             parâmetro vazio), uma linha por parcela de
+                             lançamento a pagar com obra/centro de custo, ativo
+                             e não cancelado, com documento (o nº da nota),
+                             integrado à contabilidade (COMPLETA ou só
+                             contábil) e com parceiro que não seja o N/A do
+                             Access (como o Access: ReferenteNotaFiscal
+                             preenchido, Integracao, débito <> 0, parceiro
+                             <> 1). Data do movimento = emissão do lançamento.
+                Empresa = a do centro de custo. @IdEmpresa e @IdCentro vazios =
+                todos. Leitura em linha.
+  Changelog:
+    v1.0 (13/12/2026) - Criação (P44b).
+
+  Homologação (ensaio SISTEMACMJ):
+    -- SELECT ORIGEM, COUNT(*), SUM(VALOR) FROM FIN.fn_FIN_Nota_Fiscal_Linhas(NULL, 49, '20261101', '20261130') GROUP BY ORIGEM;
+*******************************************************************************/
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
+CREATE OR ALTER FUNCTION [FIN].[fn_FIN_Nota_Fiscal_Linhas] (@IdEmpresa INT, @IdCentro INT, @DtDe DATE, @DtAte DATE)
+RETURNS TABLE
+AS
+RETURN
+WITH P AS (SELECT TRY_CONVERT(DATE, NULLIF(LTRIM(RTRIM(ISNULL(SIS.fn_SIS_Parametro('FIN_NF_MIGRADO_ATE'), N''))), N''), 23) AS MIGRADO_ATE)
+SELECT CAST('ACCESS' AS VARCHAR(10))                 AS ORIGEM,
+       m.ID_CENTRO_CUSTO,
+       cc.ID_EMPRESA,
+       m.DT_MOVIMENTO,
+       m.DT_VENCIMENTO,
+       m.DT_PAGAMENTO,
+       CAST(m.NOTA_FISCAL AS NVARCHAR(60))           AS NOTA_FISCAL,
+       m.ID_PESSOA,
+       CAST(ISNULL(pe.NOME, m.PARCEIRO) AS NVARCHAR(150)) AS PARCEIRO,
+       m.VALOR,
+       m.VALOR_EXATO,
+       CAST(NULL AS BIGINT)                          AS ID_LANCAMENTO,
+       CAST(NULL AS BIGINT)                          AS ID_PARCELA,
+       m.NUM_ACCESS,
+       CAST(N'' AS NVARCHAR(10))                     AS PARCELA,
+       m.ID_LINHA                                    AS ORDEM_ID
+FROM FIN.Nota_Fiscal_Migrada m WITH (NOLOCK)
+CROSS JOIN P
+INNER JOIN CAD.Centro_Custo cc WITH (NOLOCK) ON cc.ID_CENTRO_CUSTO = m.ID_CENTRO_CUSTO
+LEFT  JOIN CAD.Pessoa pe WITH (NOLOCK)       ON pe.ID_PESSOA = m.ID_PESSOA
+WHERE P.MIGRADO_ATE IS NOT NULL
+  AND m.DT_MOVIMENTO <= P.MIGRADO_ATE
+  AND m.DT_MOVIMENTO BETWEEN @DtDe AND @DtAte
+  AND (@IdCentro IS NULL OR m.ID_CENTRO_CUSTO = @IdCentro)
+  AND (@IdEmpresa IS NULL OR cc.ID_EMPRESA = @IdEmpresa)
+UNION ALL
+SELECT CAST('SISTEMA' AS VARCHAR(10)),
+       l.ID_CENTRO_CUSTO,
+       cc.ID_EMPRESA,
+       l.DT_EMISSAO,
+       pa.DT_VENCIMENTO,
+       CAST(NULL AS DATE),
+       CAST(l.DOCUMENTO AS NVARCHAR(60)),
+       l.ID_PESSOA,
+       CAST(ISNULL(pe.NOME, N'') AS NVARCHAR(150)),
+       pa.VALOR,
+       CAST(pa.VALOR AS DECIMAL(18,4)),
+       l.ID_LANCAMENTO,
+       pa.ID_PARCELA,
+       CAST(NULL AS INT),
+       CAST(CASE WHEN pa.QTD_PARCELAS > 1 THEN CONVERT(NVARCHAR(4), pa.NUMERO) + N'/' + CONVERT(NVARCHAR(4), pa.QTD_PARCELAS) ELSE N'' END AS NVARCHAR(10)),
+       pa.ID_PARCELA
+FROM FIN.Lancamento l WITH (NOLOCK)
+CROSS JOIN P
+INNER JOIN FIN.Parcela pa WITH (NOLOCK)       ON pa.ID_LANCAMENTO = l.ID_LANCAMENTO
+INNER JOIN CAD.Centro_Custo cc WITH (NOLOCK)  ON cc.ID_CENTRO_CUSTO = l.ID_CENTRO_CUSTO
+INNER JOIN CAD.Pessoa pe WITH (NOLOCK)        ON pe.ID_PESSOA = l.ID_PESSOA
+WHERE l.TIPO = 'P'
+  AND l.ATIVO = 1
+  AND l.SITUACAO = 'ATIVO'
+  AND pa.SITUACAO <> 'CANCELADA'
+  AND l.INTEGRACAO IN ('COMPLETA', 'SO_CONTABIL')
+  AND LTRIM(RTRIM(l.DOCUMENTO)) <> N''
+  AND ISNULL(pe.CODIGO_ACCESS, 0) <> 1
+  AND l.DT_EMISSAO BETWEEN @DtDe AND @DtAte
+  AND (P.MIGRADO_ATE IS NULL OR l.DT_EMISSAO > P.MIGRADO_ATE)
   AND (@IdCentro IS NULL OR l.ID_CENTRO_CUSTO = @IdCentro)
   AND (@IdEmpresa IS NULL OR cc.ID_EMPRESA = @IdEmpresa);
 GO
@@ -24410,6 +24630,11 @@ GO
                 vencendo hoje), A_VENCER (em aberto, de amanhã até
                 FIN_LISTA_DIAS_A_VENCER dias) ou vazio (todas; sem as
                 canceladas quando FIN_LISTA_OCULTA_CANCELADAS = S).
+                @Integracao (v1.4, achado 01 da Renata, 14/12/2026): vazio =
+                sem os "só contábil" quando FIN_LISTA_OCULTA_SO_CONTABIL = S
+                (registro só para a contabilidade, não é conta do cliente nem
+                do fornecedor; continua no livro caixa); TODAS; SO_CONTABIL
+                (só eles); SEM_SO_CONTABIL. Devolve a coluna INTEGRACAO (a última).
                 @CampoData escolhe a data do período (@VencDe/@VencAte):
                 VENCIMENTO (padrão), EMISSAO ou COMPETENCIA (mês).
                 Filtros opcionais por período, empresa, centro,
@@ -24432,6 +24657,9 @@ GO
                         linhas da página (FIN.fn_FIN_Lancamento_Pendencias).
     v1.3 (06/12/2026) - DROP das #temp no CATCH só com XACT_STATE() <> -1 (regra
                         19; a transação condenada não aceita escrita).
+    v1.4 (14/12/2026) - P44 (achado 01 da Renata): "só contábil" fora da lista
+                        por padrão (@Integracao, FIN_LISTA_OCULTA_SO_CONTABIL)
+                        e coluna INTEGRACAO.
 
   Homologação (LOCAL):
     -- EXEC FIN.FIN_Lancamento_Listar @IdUsuario = 2, @Tipo = 'R', @Situacao = 'EM_ABERTO';
@@ -24465,7 +24693,8 @@ CREATE OR ALTER PROCEDURE [FIN].[FIN_Lancamento_Listar]
     @Pagina         INT            = 1,
     @PorPagina      INT            = NULL,
     @Pendencia      VARCHAR(12)    = NULL,
-    @PendenciaCodigo VARCHAR(20)   = NULL
+    @PendenciaCodigo VARCHAR(20)   = NULL,
+    @Integracao     VARCHAR(16)    = NULL
 AS
 BEGIN
     SET NOCOUNT ON;
@@ -24484,6 +24713,7 @@ BEGIN
     DECLARE @TotSaldo   DECIMAL(18,2) = 0;
     DECLARE @DiasAVencer INT;
     DECLARE @OcultaCanc  BIT;
+    DECLARE @OcultaSoCont BIT;
 
     DROP TABLE IF EXISTS #F;
     DROP TABLE IF EXISTS #G;
@@ -24507,6 +24737,12 @@ BEGIN
         SET @DiasAVencer = ISNULL(SIS.fn_SIS_Parametro_Inteiro('FIN_LISTA_DIAS_A_VENCER'), 7);
         IF @DiasAVencer NOT BETWEEN 1 AND 365 SET @DiasAVencer = 7;
         SET @OcultaCanc  = ISNULL(SIS.fn_SIS_Parametro_SN('FIN_LISTA_OCULTA_CANCELADAS'), 1);
+        SET @OcultaSoCont = ISNULL(SIS.fn_SIS_Parametro_SN('FIN_LISTA_OCULTA_SO_CONTABIL'), 1);
+        SET @Integracao  = NULLIF(UPPER(LTRIM(RTRIM(ISNULL(@Integracao, '')))), '');
+        IF @Integracao IS NOT NULL AND @Integracao NOT IN ('TODAS', 'SO_CONTABIL', 'SEM_SO_CONTABIL')
+            THROW 50001, N'Filtro de integração contábil inválido.', 1;
+        IF @Integracao IS NULL
+            SET @Integracao = CASE WHEN @OcultaSoCont = 1 THEN 'SEM_SO_CONTABIL' ELSE 'TODAS' END;
         SET @Pagina    = CASE WHEN ISNULL(@Pagina, 1) < 1 THEN 1 ELSE @Pagina END;
         SET @PorPagina = ISNULL(@PorPagina, ISNULL(SIS.fn_SIS_Parametro_Inteiro('FIN_LISTA_POR_PAGINA'), 100));
         IF @PorPagina NOT BETWEEN 10 AND 1000 SET @PorPagina = 100;
@@ -24528,6 +24764,9 @@ BEGIN
         WHERE l.DT_EXCLUSAO IS NULL
           AND ((l.TIPO = 'P' AND @VeP = 1) OR (l.TIPO = 'R' AND @VeR = 1))
           AND (@Tipo IS NULL OR l.TIPO = @Tipo)
+          AND (@Integracao = 'TODAS'
+               OR (@Integracao = 'SO_CONTABIL'     AND l.INTEGRACAO = 'SO_CONTABIL')
+               OR (@Integracao = 'SEM_SO_CONTABIL' AND l.INTEGRACAO <> 'SO_CONTABIL'))
           AND ((@Situacao IS NULL AND (@OcultaCanc = 0 OR p.SITUACAO <> 'CANCELADA'))
                OR (@Situacao = 'EM_ABERTO' AND p.SITUACAO IN ('ABERTA', 'PARCIAL'))
                OR (@Situacao = 'VENCIDA'   AND p.SITUACAO IN ('ABERTA', 'PARCIAL') AND p.DT_VENCIMENTO < @Hoje)
@@ -24658,7 +24897,8 @@ BEGIN
                ISNULL(p.ID_LOTE, l.ID_LOTE) AS ID_LOTE, l.ORIGEM, l.PREVISAO, l.SITUACAO AS LANCAMENTO_SITUACAO,
                @Linhas AS TOTAL_LINHAS, @TotValor AS TOTAL_VALOR, @TotBaixado AS TOTAL_BAIXADO, @TotSaldo AS TOTAL_SALDO,
                ISNULL(pd.QTD, 0) AS QTD_PENDENCIAS, CAST(ISNULL(pd.TEXTO, N'') AS NVARCHAR(1000)) AS PENDENCIAS,
-               CAST(ISNULL(pd.BLOQUEIA, 0) AS BIT) AS PENDENCIA_BLOQUEIA, CAST(ISNULL(pd.ATRASADA, 0) AS BIT) AS PENDENCIA_ATRASADA
+               CAST(ISNULL(pd.BLOQUEIA, 0) AS BIT) AS PENDENCIA_BLOQUEIA, CAST(ISNULL(pd.ATRASADA, 0) AS BIT) AS PENDENCIA_ATRASADA,
+               CAST(l.INTEGRACAO AS VARCHAR(12)) AS INTEGRACAO
         FROM #Pg pg
         INNER JOIN FIN.Lancamento l         WITH (NOLOCK) ON l.ID_LANCAMENTO = pg.ID_LANCAMENTO
         INNER JOIN CAD.Empresa e            WITH (NOLOCK) ON e.ID_EMPRESA = l.ID_EMPRESA
@@ -26306,11 +26546,15 @@ GO
                                         padrão)
                   DT_ULTIMO_PAGAMENTO   data da baixa mais recente
                 Não conta o que está na lixeira nem lançamento cancelado.
+                v1.1: nem os "só contábil" quando FIN_LISTA_OCULTA_SO_CONTABIL
+                = S (registro só para a contabilidade; achado 01 da Renata).
                 Sem permissão em nenhum dos dois tipos: THROW 50001.
                 Padrão "Listar": THROW 50001 com mensagem amigável em erro.
 
   Changelog:
     v1.0 (26/11/2026) - Criação (etapa 04f2d).
+    v1.1 (14/12/2026) - P44 (achado 01 da Renata): sem os "só contábil" pelo
+                        parâmetro FIN_LISTA_OCULTA_SO_CONTABIL.
 
   Homologação (LOCAL):
     -- EXEC FIN.FIN_Parceiro_Movimento_Resumo @IdUsuario = 2, @IdPessoa = 1;
@@ -26333,6 +26577,7 @@ BEGIN
     DECLARE @Desde      DATE;
     DECLARE @VeP        BIT;
     DECLARE @VeR        BIT;
+    DECLARE @OcultaSoCont BIT = ISNULL(SIS.fn_SIS_Parametro_SN('FIN_LISTA_OCULTA_SO_CONTABIL'), 1);
 
     BEGIN TRY
         SET @VeP = SIS.fn_SIS_Tem_Permissao(@IdUsuario, 'FIN_PAGAR', 'VER');
@@ -26360,6 +26605,7 @@ BEGIN
             INNER JOIN FIN.Lancamento l WITH (NOLOCK) ON l.ID_LANCAMENTO = p.ID_LANCAMENTO
             WHERE l.ID_PESSOA = @IdPessoa
               AND l.DT_EXCLUSAO IS NULL
+              AND (@OcultaSoCont = 0 OR l.INTEGRACAO <> 'SO_CONTABIL')
               AND l.SITUACAO = 'ATIVO'
               AND p.SITUACAO IN ('ABERTA', 'PARCIAL')
             GROUP BY l.TIPO
@@ -26373,6 +26619,7 @@ BEGIN
             INNER JOIN FIN.Lancamento l WITH (NOLOCK) ON l.ID_LANCAMENTO = p.ID_LANCAMENTO
             WHERE l.ID_PESSOA = @IdPessoa
               AND l.DT_EXCLUSAO IS NULL
+              AND (@OcultaSoCont = 0 OR l.INTEGRACAO <> 'SO_CONTABIL')
               AND b.DT_PAGAMENTO BETWEEN @Desde AND @Hoje
             GROUP BY l.TIPO
         ),
@@ -26383,6 +26630,7 @@ BEGIN
             INNER JOIN FIN.Lancamento l WITH (NOLOCK) ON l.ID_LANCAMENTO = p.ID_LANCAMENTO
             WHERE l.ID_PESSOA = @IdPessoa
               AND l.DT_EXCLUSAO IS NULL
+              AND (@OcultaSoCont = 0 OR l.INTEGRACAO <> 'SO_CONTABIL')
               AND b.ID_BAIXA_ESTORNADA IS NULL
             GROUP BY l.TIPO
         )
@@ -34336,7 +34584,10 @@ GO
                 (como o Access faz; pergunta 4 do questionário). @IdEmpresa
                 limita a uma empresa.
                 Ficam de fora, com o motivo (SITUACAO FORA): parcela com baixa
-                parcial, mês do lançamento fechado (conta contábil), data-base
+                parcial em dinheiro (v1.2, P48: a parcela só com crédito
+                abatido, baixa de abatimento sem dinheiro, É reajustada: o valor
+                da parcela do contrato muda e o crédito continua abatendo;
+                fica de fora só se o valor novo não passar do crédito), mês do lançamento fechado (conta contábil), data-base
                 depois do mês do índice. IGUAL: o valor não muda.
                 Recusa: mês do índice sem número cadastrado; o mesmo índice e
                 mês já aplicado (desfaça antes); índice de um mês anterior a
@@ -34352,6 +34603,10 @@ GO
     v1.0 (06/12/2026) - Criação (P33a2).
     v1.1 (06/12/2026) - DROP das #temp no CATCH só com XACT_STATE() <> -1 (regra
                         19; a transação condenada não aceita escrita).
+    v1.2 (14/12/2026) - P44d / P48 (Orival e Vanessa, regra confirmada pela
+                        Renata com a parcela 32: contrato 10.416,69 × 1,0682 =
+                        11.126,95, crédito 6.443,73, saldo 4.683,22): parcela
+                        PARCIAL só com abatimento entra no reajuste.
   Homologação (LOCAL):
     -- EXEC FIN.FIN_Reajuste_Aplicar @IdUsuario = 2, @MesIndice = '2026-11-01';
 *******************************************************************************/
@@ -34444,7 +34699,16 @@ BEGIN
             UPDATE #P
                SET VALOR_DEPOIS = CAST(ROUND(VALOR_BASE * FATOR, 2) AS DECIMAL(18,2));
 
-            UPDATE #P SET SITUACAO = 'FORA', MENSAGEM = N'Parcela com baixa parcial: o valor não muda.' WHERE SIT_PARCELA = 'PARCIAL';
+            UPDATE x SET x.SITUACAO = 'FORA', x.MENSAGEM = N'Parcela com baixa parcial: o valor não muda.'
+            FROM #P x
+            WHERE x.SIT_PARCELA = 'PARCIAL'
+              AND EXISTS (SELECT 1 FROM FIN.fn_FIN_Parcela_Baixa_Viva(x.ID_PARCELA) v
+                          INNER JOIN FIN.Baixa b ON b.ID_BAIXA = v.ID_BAIXA
+                          WHERE b.VALOR_PRINCIPAL + b.JUROS + b.MULTA + b.CORRECAO - b.DESCONTO - b.ABATIMENTO <> 0);
+            UPDATE x SET x.SITUACAO = 'FORA', x.MENSAGEM = N'Com o reajuste, o valor ficaria menor ou igual ao crédito já abatido.'
+            FROM #P x
+            INNER JOIN FIN.Parcela p ON p.ID_PARCELA = x.ID_PARCELA
+            WHERE x.SITUACAO = 'OK' AND x.SIT_PARCELA = 'PARCIAL' AND x.VALOR_DEPOIS <= p.VALOR_BAIXADO;
             UPDATE #P SET SITUACAO = 'FORA', MENSAGEM = N'Data-base (' + RIGHT(CONVERT(NVARCHAR(10), MES_BASE, 103), 7) + N') depois do mês do índice.'
             WHERE SITUACAO = 'OK' AND MES_BASE > @MesIndice;
             UPDATE x SET x.SITUACAO = 'FORA', x.MENSAGEM = N'Mês ' + RIGHT(CONVERT(NVARCHAR(10), l.DT_COMPETENCIA, 103), 7) + N' fechado para a empresa (conta contábil).'
@@ -34480,7 +34744,7 @@ BEGIN
                 SELECT @Sucesso = 0, @Mensagem = N'Outro reajuste está em andamento. Tente de novo em alguns segundos.';
             END
             ELSE IF EXISTS (SELECT 1 FROM #P x INNER JOIN FIN.Parcela p WITH (UPDLOCK, HOLDLOCK) ON p.ID_PARCELA = x.ID_PARCELA
-                            WHERE x.SITUACAO = 'OK' AND (p.VALOR <> x.VALOR_ANTES OR p.SITUACAO <> 'ABERTA'))
+                            WHERE x.SITUACAO = 'OK' AND (p.VALOR <> x.VALOR_ANTES OR p.SITUACAO <> x.SIT_PARCELA))
             BEGIN
                 ROLLBACK TRANSACTION;
                 SELECT @Sucesso = 0, @Mensagem = N'Alguma parcela mudou enquanto a prévia estava aberta. Abra a prévia de novo.';
@@ -34565,13 +34829,17 @@ GO
                 de antes em cada parcela e no lançamento e o último mês e fator
                 da FIN.Parcela_Reajuste. Tudo ou nada: só o reajuste mais novo
                 do índice (os de cima dependem dele) e só se nenhuma parcela
-                mudou depois (baixa, alteração na ficha ou outro reajuste);
+                mudou depois (baixa em dinheiro, alteração na ficha ou outro
+                reajuste; v1.1: o crédito abatido, baixa só de abatimento, não
+                conta como mudança, P48);
                 a recusa lista quantas mudaram. Motivo obrigatório.
                 @SomenteConferir = 1: só diz se dá para desfazer.
                 Permissão: DESFAZER na tela FIN_REAJUSTE.
                 Devolve 1 linha: SUCESSO, MENSAGEM, QTD_PARCELAS, QTD_MUDARAM.
   Changelog:
     v1.0 (06/12/2026) - Criação (P33a2).
+    v1.1 (14/12/2026) - P44d / P48: parcela só com crédito abatido pode ser
+                        desfeita (volta o valor; o crédito continua).
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -34596,8 +34864,15 @@ BEGIN
         SET @Motivo = LTRIM(RTRIM(ISNULL(@Motivo, N'')));
         SELECT @Situacao = r.SITUACAO, @IdIndice = r.ID_INDICE, @Mes = r.MES_INDICE FROM FIN.Reajuste r WHERE r.ID_REAJUSTE = @IdReajuste;
         SELECT @Qtd = COUNT(*),
-               @Mudaram = SUM(CASE WHEN p.VALOR <> i.VALOR_DEPOIS OR p.SITUACAO <> 'ABERTA' OR p.VALOR_BAIXADO <> 0 THEN 1 ELSE 0 END)
-        FROM FIN.Reajuste_Item i INNER JOIN FIN.Parcela p ON p.ID_PARCELA = i.ID_PARCELA
+               @Mudaram = SUM(CASE WHEN p.VALOR <> i.VALOR_DEPOIS OR p.SITUACAO NOT IN ('ABERTA', 'PARCIAL')
+                                        OR d.TEM_DINHEIRO = 1 OR i.VALOR_ANTES <= p.VALOR_BAIXADO
+                                   THEN 1 ELSE 0 END)
+        FROM FIN.Reajuste_Item i
+        INNER JOIN FIN.Parcela p ON p.ID_PARCELA = i.ID_PARCELA
+        OUTER APPLY (SELECT CAST(CASE WHEN EXISTS (SELECT 1 FROM FIN.fn_FIN_Parcela_Baixa_Viva(p.ID_PARCELA) v
+                                                   INNER JOIN FIN.Baixa b ON b.ID_BAIXA = v.ID_BAIXA
+                                                   WHERE b.VALOR_PRINCIPAL + b.JUROS + b.MULTA + b.CORRECAO - b.DESCONTO - b.ABATIMENTO <> 0)
+                                      THEN 1 ELSE 0 END AS INT) AS TEM_DINHEIRO) d
         WHERE i.ID_REAJUSTE = @IdReajuste;
 
         IF SIS.fn_SIS_Tem_Permissao(@IdUsuario, 'FIN_REAJUSTE', 'DESFAZER') = 0
@@ -36718,6 +36993,9 @@ GO
                 ANTERIOR, PERIODO, TOTAL, QTD_LINHAS, MIGRADO_ATE.
   Changelog:
     v1.0 (13/12/2026) - Criação (P39b).
+    v1.1 (13/12/2026) - P44a1: a fn_FIN_Custo_Linhas passou a trazer também
+                        as receitas; aqui continuam só as despesas
+                        (NATUREZA = 'D').
 
   Homologação (LOCAL):
     -- EXEC FIN.FIN_Custo_Resumo @IdUsuario = 2, @IdEmpresa = NULL, @IdCentro = 54, @DtDe = '20261101', @DtAte = '20261130';
@@ -36773,7 +37051,8 @@ BEGIN
                CAST(ISNULL(SUM(x.VALOR), 0) AS DECIMAL(18,2)) AS TOTAL,
                CAST(ISNULL(SUM(CASE WHEN x.TIPO_LINHA = 'MOVIMENTO' AND x.DT_PAGAMENTO >= @DtDe THEN 1 ELSE 0 END), 0) AS INT) AS QTD_LINHAS,
                CAST(ISNULL(SIS.fn_SIS_Parametro('FIN_CUSTO_MIGRADO_ATE'), N'') AS VARCHAR(10)) AS MIGRADO_ATE
-        FROM FIN.fn_FIN_Custo_Linhas(@IdEmpresa, @IdCentro, @DtAte) x;
+        FROM FIN.fn_FIN_Custo_Linhas(@IdEmpresa, @IdCentro, @DtAte) x
+        WHERE x.NATUREZA = 'D';
     END TRY
     BEGIN CATCH
         IF ERROR_NUMBER() <> 50001 AND XACT_STATE() <> -1
@@ -36815,6 +37094,9 @@ GO
                 QTD_PERIODO (contas sem movimento nenhum até @DtAte não vêm).
   Changelog:
     v1.0 (13/12/2026) - Criação (P39b).
+    v1.1 (13/12/2026) - P44a1: a fn_FIN_Custo_Linhas passou a trazer também
+                        as receitas; aqui continuam só as despesas
+                        (NATUREZA = 'D').
 
   Homologação (LOCAL):
     -- EXEC FIN.FIN_Custo_Listar @IdUsuario = 2, @IdCentro = 54, @DtDe = '20261101', @DtAte = '20261130', @Visao = 'ANALITICO';
@@ -36863,7 +37145,8 @@ BEGIN
                x.PARCEIRO, x.DOCUMENTO, x.ID_PLANO_CONTA, x.PLANO_TEXTO, x.HISTORICO, x.ID_LANCAMENTO, x.NUM_ACCESS, x.ORDEM_ID,
                CAST(CASE WHEN x.TIPO_LINHA = 'SALDO_INICIAL' OR x.DT_PAGAMENTO < @DtDe THEN 1 ELSE 0 END AS BIT) AS ANTES
         INTO #L
-        FROM FIN.fn_FIN_Custo_Linhas(@IdEmpresa, @IdCentro, @DtAte) x;
+        FROM FIN.fn_FIN_Custo_Linhas(@IdEmpresa, @IdCentro, @DtAte) x
+        WHERE x.NATUREZA = 'D';
 
         IF @Visao = 'SINTETICO'
         BEGIN
@@ -36956,10 +37239,14 @@ GO
                 ativos e os que têm despesa trazida do Access ou paga no
                 SisCMJ (obra encerrada continua consultável).
                 Permissão: VER em FIN_CUSTO.
+                v1.1 (P44b): também para a tela Notas fiscais recebidas
+                (@Tela = FIN_NOTAS_FISCAIS: VER nela; entram também os centros
+                com nota trazida do Access).
                 Devolve: ID_EMPRESA, EMPRESA, ID_CENTRO_CUSTO, CODIGO, CENTRO,
                 TIPO, ATIVO.
   Changelog:
     v1.0 (13/12/2026) - Criação (P39c).
+    v1.1 (13/12/2026) - P44b: @Tela (FIN_CUSTO ou FIN_NOTAS_FISCAIS).
 
   Homologação (LOCAL):
     -- EXEC FIN.FIN_Custo_Alvos_Listar @IdUsuario = 2;
@@ -36969,7 +37256,8 @@ SET QUOTED_IDENTIFIER ON;
 GO
 
 CREATE OR ALTER PROCEDURE [FIN].[FIN_Custo_Alvos_Listar]
-    @IdUsuario  INT
+    @IdUsuario  INT,
+    @Tela       VARCHAR(40) = 'FIN_CUSTO'
 AS
 BEGIN
     SET NOCOUNT ON;
@@ -36979,8 +37267,11 @@ BEGIN
     DECLARE @EtapaAtual VARCHAR(100)  = 'Permissão';
 
     BEGIN TRY
-        IF SIS.fn_SIS_Tem_Permissao(@IdUsuario, 'FIN_CUSTO', 'VER') = 0
-            THROW 50001, N'Você não tem permissão para ver o custo por empresa/obra.', 1;
+        SET @Tela = UPPER(LTRIM(RTRIM(ISNULL(@Tela, 'FIN_CUSTO'))));
+        IF @Tela NOT IN ('FIN_CUSTO', 'FIN_NOTAS_FISCAIS')
+            THROW 50001, N'Tela inválida.', 1;
+        IF SIS.fn_SIS_Tem_Permissao(@IdUsuario, @Tela, 'VER') = 0
+            THROW 50001, N'Você não tem permissão para ver esta tela.', 1;
 
         SET @EtapaAtual = 'Lista';
         SELECT e.ID_EMPRESA,
@@ -36994,6 +37285,7 @@ BEGIN
         INNER JOIN CAD.Empresa e WITH (NOLOCK) ON e.ID_EMPRESA = cc.ID_EMPRESA
         WHERE cc.ATIVO = 1
            OR EXISTS (SELECT 1 FROM FIN.Custo_Linha_Migrada m WITH (NOLOCK) WHERE m.ID_CENTRO_CUSTO = cc.ID_CENTRO_CUSTO)
+           OR (@Tela = 'FIN_NOTAS_FISCAIS' AND EXISTS (SELECT 1 FROM FIN.Nota_Fiscal_Migrada n WITH (NOLOCK) WHERE n.ID_CENTRO_CUSTO = cc.ID_CENTRO_CUSTO))
            OR EXISTS (SELECT 1 FROM FIN.Lancamento l WITH (NOLOCK) WHERE l.ID_CENTRO_CUSTO = cc.ID_CENTRO_CUSTO AND l.TIPO = 'P')
         ORDER BY e.RAZAO_SOCIAL, cc.DESCRICAO;
     END TRY
@@ -37001,6 +37293,507 @@ BEGIN
         IF ERROR_NUMBER() <> 50001 AND XACT_STATE() <> -1
             INSERT INTO SIS.Log_Erro (ROTINA, ETAPA, NUMERO_ERRO, MENSAGEM, LINHA, DT_ERRO)
             VALUES (@NomeProc, @EtapaAtual, ERROR_NUMBER(), ERROR_MESSAGE(), ERROR_LINE(), SYSDATETIME());
+        THROW;
+    END CATCH;
+END;
+GO
+GO
+
+-- -----------------------------------------------------------------------------
+-- Arquivo: sql/objetos/FIN/FIN.FIN_Custo_Plano_Resumo.sql
+-- -----------------------------------------------------------------------------
+/*******************************************************************************
+  Objeto      : [FIN].[FIN_Custo_Plano_Resumo]
+  Autor       : Celso de Freitas
+  Refatorado  : Claude
+  Criação     : 13/12/2026
+  Descrição   : Quadros da aba "Por plano de contas" da tela Financeiro › Custo
+                por empresa/obra (P44a2 / P45; o "Relatório Custos Empresa" do
+                Access, "Posição da empresa"): Receitas, Despesas e Saldo atual,
+                cada um com ACUMULADA (antes do período, com o saldo inicial do
+                Access), PERIODO, TOTAL e TOTAL SEM PERMUTA.
+                Regras do Access (aprovadas pelo Celso em 13/12/2026, "igual ao
+                Access"):
+                  - receitas = créditos recebidos (NATUREZA R), despesas =
+                    débitos pagos (NATUREZA D), da fn_FIN_Custo_Linhas;
+                  - soma com 4 casas (VALOR_EXATO) e arredonda só o total;
+                  - total sem permuta = total menos a permuta DO PERÍODO
+                    (crédito - débito das linhas de permuta do período, como
+                    as consultas "Custos Permuta Receita/Despesas");
+                  - saldo = receitas - despesas, em cada coluna.
+                Mesmas validações do FIN_Custo_Resumo. Permissão: VER em
+                FIN_CUSTO. Devolve 1 linha.
+  Changelog:
+    v1.0 (13/12/2026) - Criação (P44a2).
+
+  Homologação (ensaio SISTEMACMJ):
+    -- EXEC FIN.FIN_Custo_Plano_Resumo @IdUsuario = 2, @IdCentro = 49, @DtDe = '20261101', @DtAte = '20261130';
+*******************************************************************************/
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
+CREATE OR ALTER PROCEDURE [FIN].[FIN_Custo_Plano_Resumo]
+    @IdUsuario  INT,
+    @IdEmpresa  INT  = NULL,
+    @IdCentro   INT  = NULL,
+    @DtDe       DATE = NULL,
+    @DtAte      DATE = NULL
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET XACT_ABORT ON;
+
+    DECLARE @NomeProc   NVARCHAR(128) = N'[FIN].[FIN_Custo_Plano_Resumo]';
+    DECLARE @EtapaAtual VARCHAR(100)  = 'Validação';
+    DECLARE @MaxDias    INT;
+    DECLARE @Alvo       NVARCHAR(200);
+
+    BEGIN TRY
+        IF SIS.fn_SIS_Tem_Permissao(@IdUsuario, 'FIN_CUSTO', 'VER') = 0
+            THROW 50001, N'Você não tem permissão para ver o custo por empresa/obra.', 1;
+
+        SET @DtAte   = ISNULL(@DtAte, EOMONTH(SYSDATETIME(), -1));
+        SET @DtDe    = ISNULL(@DtDe, DATEFROMPARTS(YEAR(@DtAte), MONTH(@DtAte), 1));
+        SET @MaxDias = ISNULL(SIS.fn_SIS_Parametro_Inteiro('FIN_CUSTO_MAX_DIAS'), 3700);
+        IF @DtDe > @DtAte
+            THROW 50001, N'A data inicial do período é depois da final.', 1;
+        IF DATEDIFF(DAY, @DtDe, @DtAte) + 1 > @MaxDias
+            THROW 50001, N'Período longo demais para o relatório (parâmetro FIN_CUSTO_MAX_DIAS).', 1;
+
+        SET @EtapaAtual = 'Alvo';
+        SET @Alvo = CASE
+                        WHEN @IdCentro IS NOT NULL THEN (SELECT TOP (1) cc.DESCRICAO + N' - ' + e.RAZAO_SOCIAL
+                                                         FROM CAD.Centro_Custo cc WITH (NOLOCK)
+                                                         INNER JOIN CAD.Empresa e WITH (NOLOCK) ON e.ID_EMPRESA = cc.ID_EMPRESA
+                                                         WHERE cc.ID_CENTRO_CUSTO = @IdCentro)
+                        WHEN @IdEmpresa IS NOT NULL THEN (SELECT TOP (1) e.RAZAO_SOCIAL FROM CAD.Empresa e WITH (NOLOCK) WHERE e.ID_EMPRESA = @IdEmpresa)
+                        ELSE N'Todas as empresas'
+                    END;
+        IF @Alvo IS NULL
+            THROW 50001, N'Empresa ou obra não encontrada.', 1;
+
+        SET @EtapaAtual = 'Totais';
+        ;WITH S AS (
+            SELECT ISNULL(SUM(CASE WHEN x.NATUREZA = 'R' AND (x.TIPO_LINHA = 'SALDO_INICIAL' OR x.DT_PAGAMENTO < @DtDe) THEN x.VALOR_EXATO END), 0) AS REC_ANT,
+                   ISNULL(SUM(CASE WHEN x.NATUREZA = 'R' AND x.TIPO_LINHA = 'MOVIMENTO' AND x.DT_PAGAMENTO >= @DtDe THEN x.VALOR_EXATO END), 0) AS REC_PER,
+                   ISNULL(SUM(CASE WHEN x.NATUREZA = 'D' AND (x.TIPO_LINHA = 'SALDO_INICIAL' OR x.DT_PAGAMENTO < @DtDe) THEN x.VALOR_EXATO END), 0) AS DESP_ANT,
+                   ISNULL(SUM(CASE WHEN x.NATUREZA = 'D' AND x.TIPO_LINHA = 'MOVIMENTO' AND x.DT_PAGAMENTO >= @DtDe THEN x.VALOR_EXATO END), 0) AS DESP_PER,
+                   -- permuta do período: crédito - débito (como o Access)
+                   ISNULL(SUM(CASE WHEN x.PERMUTA = 'R' AND x.TIPO_LINHA = 'MOVIMENTO' AND x.DT_PAGAMENTO >= @DtDe
+                                   THEN CASE WHEN x.NATUREZA = 'R' THEN x.VALOR_EXATO ELSE -x.VALOR_EXATO END END), 0) AS PERM_REC,
+                   ISNULL(SUM(CASE WHEN x.PERMUTA = 'D' AND x.TIPO_LINHA = 'MOVIMENTO' AND x.DT_PAGAMENTO >= @DtDe
+                                   THEN CASE WHEN x.NATUREZA = 'R' THEN x.VALOR_EXATO ELSE -x.VALOR_EXATO END END), 0) AS PERM_DESP,
+                   COUNT(CASE WHEN x.TIPO_LINHA = 'MOVIMENTO' AND x.DT_PAGAMENTO >= @DtDe THEN 1 END) AS QTD
+            FROM FIN.fn_FIN_Custo_Linhas(@IdEmpresa, @IdCentro, @DtAte) x)
+        SELECT @DtDe AS DT_DE, @DtAte AS DT_ATE, CAST(@Alvo AS NVARCHAR(200)) AS ALVO,
+               CAST(S.REC_ANT AS DECIMAL(18,2))                                              AS REC_ACUMULADA,
+               CAST(S.REC_PER AS DECIMAL(18,2))                                              AS REC_PERIODO,
+               CAST(S.REC_ANT + S.REC_PER AS DECIMAL(18,2))                                  AS REC_TOTAL,
+               CAST(S.REC_ANT + S.REC_PER - S.PERM_REC AS DECIMAL(18,2))                     AS REC_SEM_PERMUTA,
+               CAST(S.DESP_ANT AS DECIMAL(18,2))                                             AS DESP_ACUMULADA,
+               CAST(S.DESP_PER AS DECIMAL(18,2))                                             AS DESP_PERIODO,
+               CAST(S.DESP_ANT + S.DESP_PER AS DECIMAL(18,2))                                AS DESP_TOTAL,
+               CAST(S.DESP_ANT + S.DESP_PER + S.PERM_DESP AS DECIMAL(18,2))                  AS DESP_SEM_PERMUTA,
+               CAST(S.REC_ANT - S.DESP_ANT AS DECIMAL(18,2))                                 AS SALDO_ACUMULADO,
+               CAST(S.REC_PER - S.DESP_PER AS DECIMAL(18,2))                                 AS SALDO_PERIODO,
+               CAST(S.REC_ANT + S.REC_PER - S.DESP_ANT - S.DESP_PER AS DECIMAL(18,2))        AS SALDO_TOTAL,
+               CAST((S.REC_ANT + S.REC_PER - S.PERM_REC) - (S.DESP_ANT + S.DESP_PER + S.PERM_DESP) AS DECIMAL(18,2)) AS SALDO_SEM_PERMUTA,
+               CAST(S.QTD AS INT)                                                            AS QTD_LINHAS,
+               CAST(ISNULL(SIS.fn_SIS_Parametro('FIN_CUSTO_MIGRADO_ATE'), N'') AS VARCHAR(10)) AS MIGRADO_ATE
+        FROM S;
+    END TRY
+    BEGIN CATCH
+        IF ERROR_NUMBER() <> 50001 AND XACT_STATE() <> -1
+            INSERT INTO SIS.Log_Erro (ROTINA, ETAPA, NUMERO_ERRO, MENSAGEM, LINHA, DT_ERRO)
+            VALUES (@NomeProc, @EtapaAtual, ERROR_NUMBER(), ERROR_MESSAGE(), ERROR_LINE(), SYSDATETIME());
+        THROW;
+    END CATCH;
+END;
+GO
+GO
+
+-- -----------------------------------------------------------------------------
+-- Arquivo: sql/objetos/FIN/FIN.FIN_Custo_Plano_Listar.sql
+-- -----------------------------------------------------------------------------
+/*******************************************************************************
+  Objeto      : [FIN].[FIN_Custo_Plano_Listar]
+  Autor       : Celso de Freitas
+  Refatorado  : Claude
+  Criação     : 13/12/2026
+  Descrição   : Lista da aba "Por plano de contas" da tela Financeiro › Custo
+                por empresa/obra (P44a2 / P45; o "Relatório Custos Empresa" do
+                Access): o que foi pago e recebido NO PERÍODO, por grupo › conta
+                do plano › parceiro, com o % sobre o total do lado:
+                  LADO R = grupos de receita (% sobre as receitas do período,
+                           como o Plano1 4 do Access, que vem primeiro);
+                  LADO D = os demais (% sobre as despesas do período).
+                Linha sem conta do plano (Access sem de-para) vai para o grupo
+                "Sem conta do plano", no lado da natureza dela.
+                Valor = soma do que foi pago e recebido na linha (como o
+                ValorMovto = crédito + débito do Access), com 4 casas,
+                arredondado no fim. Uma linha por parceiro; a tela soma conta e
+                grupo (e esconde os parceiros, se pedido).
+                Mesmas validações do FIN_Custo_Resumo. Permissão: VER em
+                FIN_CUSTO.
+                Devolve: LADO, GRUPO_ORDEM, GRUPO_NUMERO, GRUPO, CONTA_CODIGO,
+                CONTA, PARCEIRO, VALOR, PERCENTUAL (0 a 100, 2 casas),
+                QTD_LINHAS, VALOR_EXATO (4 casas, para a tela somar).
+  Changelog:
+    v1.0 (13/12/2026) - Criação (P44a2).
+
+  Homologação (ensaio SISTEMACMJ):
+    -- EXEC FIN.FIN_Custo_Plano_Listar @IdUsuario = 2, @IdCentro = 49, @DtDe = '20261101', @DtAte = '20261130';
+*******************************************************************************/
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
+CREATE OR ALTER PROCEDURE [FIN].[FIN_Custo_Plano_Listar]
+    @IdUsuario  INT,
+    @IdEmpresa  INT  = NULL,
+    @IdCentro   INT  = NULL,
+    @DtDe       DATE = NULL,
+    @DtAte      DATE = NULL
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET XACT_ABORT ON;
+
+    DECLARE @NomeProc   NVARCHAR(128) = N'[FIN].[FIN_Custo_Plano_Listar]';
+    DECLARE @EtapaAtual VARCHAR(100)  = 'Validação';
+    DECLARE @MaxDias    INT;
+    DECLARE @BaseR      DECIMAL(18,4);
+    DECLARE @BaseD      DECIMAL(18,4);
+
+    BEGIN TRY
+        IF SIS.fn_SIS_Tem_Permissao(@IdUsuario, 'FIN_CUSTO', 'VER') = 0
+            THROW 50001, N'Você não tem permissão para ver o custo por empresa/obra.', 1;
+
+        SET @DtAte   = ISNULL(@DtAte, EOMONTH(SYSDATETIME(), -1));
+        SET @DtDe    = ISNULL(@DtDe, DATEFROMPARTS(YEAR(@DtAte), MONTH(@DtAte), 1));
+        SET @MaxDias = ISNULL(SIS.fn_SIS_Parametro_Inteiro('FIN_CUSTO_MAX_DIAS'), 3700);
+        IF @DtDe > @DtAte
+            THROW 50001, N'A data inicial do período é depois da final.', 1;
+        IF DATEDIFF(DAY, @DtDe, @DtAte) + 1 > @MaxDias
+            THROW 50001, N'Período longo demais para o relatório (parâmetro FIN_CUSTO_MAX_DIAS).', 1;
+
+        DROP TABLE IF EXISTS #L;
+        SET @EtapaAtual = 'Linhas do período';
+        SELECT x.NATUREZA, x.VALOR_EXATO, x.ID_PLANO_CONTA, x.PLANO_TEXTO, x.PARCEIRO
+        INTO #L
+        FROM FIN.fn_FIN_Custo_Linhas(@IdEmpresa, @IdCentro, @DtAte) x
+        WHERE x.TIPO_LINHA = 'MOVIMENTO'
+          AND x.DT_PAGAMENTO >= @DtDe;
+
+        SELECT @BaseR = ISNULL(SUM(CASE WHEN NATUREZA = 'R' THEN VALOR_EXATO ELSE 0 END), 0),
+               @BaseD = ISNULL(SUM(CASE WHEN NATUREZA = 'D' THEN VALOR_EXATO ELSE 0 END), 0)
+        FROM #L;
+
+        SET @EtapaAtual = 'Agrupar';
+        ;WITH D AS (
+            SELECT CAST(CASE WHEN v.TIPO = 'RECEITA' THEN 'R' WHEN v.TIPO IS NULL THEN l.NATUREZA ELSE 'D' END AS CHAR(1)) AS LADO,
+                   CAST(ISNULL(v.NUMERO_GRUPO, 999) AS SMALLINT)                              AS GRUPO_NUMERO,
+                   CAST(ISNULL(v.GRUPO_DESCRICAO, N'Sem conta do plano') AS NVARCHAR(80))     AS GRUPO,
+                   CAST(ISNULL(g.ORDEM, 999) AS SMALLINT)                                     AS GRUPO_ORDEM,
+                   CAST(ISNULL(v.CODIGO, '') AS VARCHAR(12))                                  AS CONTA_CODIGO,
+                   CAST(ISNULL(v.DESCRICAO, CASE WHEN l.PLANO_TEXTO <> N'' THEN l.PLANO_TEXTO ELSE N'(sem conta)' END) AS NVARCHAR(200)) AS CONTA,
+                   ISNULL(v.ORDEM_ARVORE, '99.99.999')                                        AS ORDEM_CONTA,
+                   CAST(CASE WHEN ISNULL(l.PARCEIRO, N'') = N'' THEN N'(sem parceiro)' ELSE l.PARCEIRO END AS NVARCHAR(150)) AS PARCEIRO,
+                   l.VALOR_EXATO
+            FROM #L l
+            LEFT JOIN CAD.vw_CAD_Plano_Conta v ON v.ID_PLANO_CONTA = l.ID_PLANO_CONTA
+            LEFT JOIN CAD.Plano_Grupo g WITH (NOLOCK) ON g.ID_PLANO_GRUPO = v.ID_PLANO_GRUPO)
+        SELECT d.LADO, d.GRUPO_ORDEM, d.GRUPO_NUMERO, d.GRUPO, d.CONTA_CODIGO, d.CONTA, d.PARCEIRO,
+               CAST(SUM(d.VALOR_EXATO) AS DECIMAL(18,2))                                         AS VALOR,
+               CAST(ISNULL(100 * SUM(d.VALOR_EXATO) / NULLIF(CASE d.LADO WHEN 'R' THEN @BaseR ELSE @BaseD END, 0), 0) AS DECIMAL(9,2)) AS PERCENTUAL,
+               CAST(COUNT(*) AS INT)                                                             AS QTD_LINHAS,
+               CAST(SUM(d.VALOR_EXATO) AS DECIMAL(18,4))                                         AS VALOR_EXATO
+        FROM D d
+        GROUP BY d.LADO, d.GRUPO_ORDEM, d.GRUPO_NUMERO, d.GRUPO, d.CONTA_CODIGO, d.CONTA, d.ORDEM_CONTA, d.PARCEIRO
+        ORDER BY CASE d.LADO WHEN 'R' THEN 0 ELSE 1 END, d.GRUPO_ORDEM, d.GRUPO_NUMERO, d.GRUPO, d.ORDEM_CONTA, d.CONTA, d.PARCEIRO;
+
+        DROP TABLE IF EXISTS #L;
+    END TRY
+    BEGIN CATCH
+        IF XACT_STATE() <> -1
+        BEGIN
+            DROP TABLE IF EXISTS #L;
+            IF ERROR_NUMBER() <> 50001
+                INSERT INTO SIS.Log_Erro (ROTINA, ETAPA, NUMERO_ERRO, MENSAGEM, LINHA, DT_ERRO)
+                VALUES (@NomeProc, @EtapaAtual, ERROR_NUMBER(), ERROR_MESSAGE(), ERROR_LINE(), SYSDATETIME());
+        END;
+        THROW;
+    END CATCH;
+END;
+GO
+GO
+
+-- -----------------------------------------------------------------------------
+-- Arquivo: sql/objetos/FIN/FIN.FIN_Nota_Fiscal_Listar.sql
+-- -----------------------------------------------------------------------------
+/*******************************************************************************
+  Objeto      : [FIN].[FIN_Nota_Fiscal_Listar]
+  Autor       : Celso de Freitas
+  Refatorado  : Claude
+  Criação     : 13/12/2026
+  Descrição   : Relação das notas fiscais recebidas no período (P44b / P46,
+                tela Financeiro › Notas fiscais recebidas, FIN_NOTAS_FISCAIS;
+                o "Relação das Notas Fiscais Recebidas no Período" do Access,
+                que a Renata manda ao contador), pela data do movimento (data
+                da nota), da empresa ou da obra/centro de custo (vazios =
+                todas). Fonte: fn_FIN_Nota_Fiscal_Linhas. Permissão: VER em
+                FIN_NOTAS_FISCAIS. Período máximo: FIN_NF_MAX_DIAS.
+                Devolve: ORIGEM, ID_LANCAMENTO, ID_PARCELA, NUM_ACCESS (nº do
+                movimento do Access), MOVIMENTO (nº mostrado: o do Access ou o
+                do lançamento), DT_MOVIMENTO, DT_VENCIMENTO, NOTA_FISCAL,
+                PARCELA, PARCEIRO, CENTRO, EMPRESA, VALOR, VALOR_EXATO, ordenado
+                por obra, data do movimento e nº do movimento (como o Access).
+  Changelog:
+    v1.0 (13/12/2026) - Criação (P44b).
+
+  Homologação (ensaio SISTEMACMJ):
+    -- EXEC FIN.FIN_Nota_Fiscal_Listar @IdUsuario = 1, @IdCentro = 49, @DtDe = '20261101', @DtAte = '20261130';
+*******************************************************************************/
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
+CREATE OR ALTER PROCEDURE [FIN].[FIN_Nota_Fiscal_Listar]
+    @IdUsuario  INT,
+    @IdEmpresa  INT  = NULL,
+    @IdCentro   INT  = NULL,
+    @DtDe       DATE = NULL,
+    @DtAte      DATE = NULL
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET XACT_ABORT ON;
+
+    DECLARE @NomeProc   NVARCHAR(128) = N'[FIN].[FIN_Nota_Fiscal_Listar]';
+    DECLARE @EtapaAtual VARCHAR(100)  = 'Validação';
+    DECLARE @MaxDias    INT;
+
+    BEGIN TRY
+        IF SIS.fn_SIS_Tem_Permissao(@IdUsuario, 'FIN_NOTAS_FISCAIS', 'VER') = 0
+            THROW 50001, N'Você não tem permissão para ver a relação das notas fiscais.', 1;
+
+        SET @DtAte   = ISNULL(@DtAte, EOMONTH(SYSDATETIME(), -1));
+        SET @DtDe    = ISNULL(@DtDe, DATEFROMPARTS(YEAR(@DtAte), MONTH(@DtAte), 1));
+        SET @MaxDias = ISNULL(SIS.fn_SIS_Parametro_Inteiro('FIN_NF_MAX_DIAS'), 400);
+        IF @DtDe > @DtAte
+            THROW 50001, N'A data inicial do período é depois da final.', 1;
+        IF DATEDIFF(DAY, @DtDe, @DtAte) + 1 > @MaxDias
+            THROW 50001, N'Período longo demais para a relação (parâmetro FIN_NF_MAX_DIAS).', 1;
+
+        SET @EtapaAtual = 'Linhas';
+        SELECT x.ORIGEM,
+               x.ID_LANCAMENTO,
+               x.ID_PARCELA,
+               x.NUM_ACCESS,
+               CAST(ISNULL(CONVERT(VARCHAR(20), x.NUM_ACCESS), CONVERT(VARCHAR(20), x.ID_LANCAMENTO)) AS VARCHAR(20)) AS MOVIMENTO,
+               x.DT_MOVIMENTO,
+               x.DT_VENCIMENTO,
+               x.NOTA_FISCAL,
+               x.PARCELA,
+               x.PARCEIRO,
+               CAST(cc.DESCRICAO AS NVARCHAR(100))   AS CENTRO,
+               CAST(e.RAZAO_SOCIAL AS NVARCHAR(150)) AS EMPRESA,
+               x.VALOR,
+               x.VALOR_EXATO
+        FROM FIN.fn_FIN_Nota_Fiscal_Linhas(@IdEmpresa, @IdCentro, @DtDe, @DtAte) x
+        INNER JOIN CAD.Centro_Custo cc WITH (NOLOCK) ON cc.ID_CENTRO_CUSTO = x.ID_CENTRO_CUSTO
+        INNER JOIN CAD.Empresa e WITH (NOLOCK)       ON e.ID_EMPRESA = x.ID_EMPRESA
+        ORDER BY cc.DESCRICAO, x.DT_MOVIMENTO, x.ORIGEM, ISNULL(x.NUM_ACCESS, 0), x.ORDEM_ID;
+    END TRY
+    BEGIN CATCH
+        IF ERROR_NUMBER() <> 50001 AND XACT_STATE() <> -1
+            INSERT INTO SIS.Log_Erro (ROTINA, ETAPA, NUMERO_ERRO, MENSAGEM, LINHA, DT_ERRO)
+            VALUES (@NomeProc, @EtapaAtual, ERROR_NUMBER(), ERROR_MESSAGE(), ERROR_LINE(), SYSDATETIME());
+        THROW;
+    END CATCH;
+END;
+GO
+GO
+
+-- -----------------------------------------------------------------------------
+-- Arquivo: sql/objetos/FIN/FIN.FIN_Valor_Atualizado_Listar.sql
+-- -----------------------------------------------------------------------------
+/*******************************************************************************
+  Objeto      : [FIN].[FIN_Valor_Atualizado_Listar]
+  Autor       : Celso de Freitas
+  Refatorado  : Claude
+  Criação     : 13/12/2026
+  Descrição   : Valor atualizado das parcelas de um lançamento a receber numa
+                data (P44e / P41: parcela em processo judicial do Maui, quando
+                o advogado pede o valor atualizado). SÓ SIMULAÇÃO: não muda a
+                parcela nem o reajuste automático (sugestão aprovada no plano
+                P44). Por parcela em aberto (com @SoVencidas = 1, só as
+                vencidas até a data):
+                  - saldo = valor da parcela - valor já baixado;
+                  - correção monetária pelo índice (o da parcela; sem ele,
+                    @IdIndice ou o primeiro índice ativo): fator = número-índice
+                    do mês de destino ÷ número-índice do mês de partida, com
+                    FIN_REAJUSTE_CASAS_FATOR casas;
+                      mês de destino = mês da data do cálculo menos
+                        FIN_REAJUSTE_MESES_APOS_INDICE (o índice que vale na
+                        data, como no reajuste); sem esse mês cadastrado, o
+                        último mês que houver antes dele;
+                      mês de partida = o último índice já aplicado na parcela
+                        (ULTIMO_MES_INDICE); sem reajuste aplicado, a
+                        data-base (MES_BASE) se a parcela sofre reajuste; nos
+                        demais casos (fora do reajuste ou sem data-base) o
+                        índice que valia no vencimento (mês do vencimento
+                        menos FIN_REAJUSTE_MESES_APOS_INDICE);
+                      @MesPartida informado = esse mês para todas as parcelas
+                        (quando o advogado ou o contrato pedem outro início);
+                      partida depois do destino ou sem número-índice = sem
+                      correção (fator 1, com o motivo em OBS);
+                  - multa (@MultaPerc; vazio = FIN_BAIXA_MULTA_PERC) sobre o
+                    saldo corrigido, uma vez, se vencida depois da carência
+                    (FIN_BAIXA_CARENCIA_DIAS);
+                  - juros (@JurosMesPerc; vazio = FIN_BAIXA_JUROS_MES_PERC)
+                    ao mês, simples, pro rata dia (mês de 30 dias), sobre o
+                    saldo corrigido, do vencimento até a data do cálculo (como
+                    a sugestão da baixa, fn_FIN_Baixa_Sugerir);
+                  - TOTAL = saldo corrigido + multa + juros.
+                Permissão: VER em FIN_RECEBER. Só lançamento a receber.
+                Devolve uma linha por parcela (com os dados do lançamento e
+                dos percentuais usados em todas as linhas).
+  Changelog:
+    v1.0 (13/12/2026) - Criação (P44e).
+
+  Homologação (ensaio SISTEMACMJ):
+    -- EXEC FIN.FIN_Valor_Atualizado_Listar @IdUsuario = 1, @IdLancamento = 32007, @DtCalculo = '20261213';
+*******************************************************************************/
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
+CREATE OR ALTER PROCEDURE [FIN].[FIN_Valor_Atualizado_Listar]
+    @IdUsuario     INT,
+    @IdLancamento  BIGINT,
+    @DtCalculo     DATE         = NULL,
+    @SoVencidas    BIT          = 1,
+    @MultaPerc     DECIMAL(9,4) = NULL,
+    @JurosMesPerc  DECIMAL(9,4) = NULL,
+    @IdIndice      INT          = NULL,
+    @MesPartida    DATE         = NULL
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET XACT_ABORT ON;
+
+    DECLARE @NomeProc   NVARCHAR(128) = N'[FIN].[FIN_Valor_Atualizado_Listar]';
+    DECLARE @EtapaAtual VARCHAR(100)  = 'Validação';
+    DECLARE @MesesApos  INT;
+    DECLARE @Casas      INT;
+    DECLARE @Carencia   INT;
+    DECLARE @MesDestino DATE;
+
+    BEGIN TRY
+        IF SIS.fn_SIS_Tem_Permissao(@IdUsuario, 'FIN_RECEBER', 'VER') = 0
+            THROW 50001, N'Você não tem permissão para ver as contas a receber.', 1;
+        IF NOT EXISTS (SELECT 1 FROM FIN.Lancamento l WITH (NOLOCK) WHERE l.ID_LANCAMENTO = @IdLancamento AND l.TIPO = 'R')
+            THROW 50001, N'Lançamento a receber não encontrado.', 1;
+
+        SET @DtCalculo    = ISNULL(@DtCalculo, CAST(SYSDATETIME() AS DATE));
+        SET @MultaPerc    = ISNULL(@MultaPerc, ISNULL(SIS.fn_SIS_Parametro_Decimal('FIN_BAIXA_MULTA_PERC'), 0));
+        SET @JurosMesPerc = ISNULL(@JurosMesPerc, ISNULL(SIS.fn_SIS_Parametro_Decimal('FIN_BAIXA_JUROS_MES_PERC'), 0));
+        SET @MesesApos    = ISNULL(SIS.fn_SIS_Parametro_Inteiro('FIN_REAJUSTE_MESES_APOS_INDICE'), 1);
+        SET @Casas        = ISNULL(SIS.fn_SIS_Parametro_Inteiro('FIN_REAJUSTE_CASAS_FATOR'), 8);
+        SET @Carencia     = ISNULL(SIS.fn_SIS_Parametro_Inteiro('FIN_BAIXA_CARENCIA_DIAS'), 0);
+        IF @MultaPerc < 0 OR @MultaPerc > 100 OR @JurosMesPerc < 0 OR @JurosMesPerc > 100
+            THROW 50001, N'Percentual de multa ou de juros inválido (0 a 100).', 1;
+        IF @IdIndice IS NOT NULL AND NOT EXISTS (SELECT 1 FROM CAD.Indice WITH (NOLOCK) WHERE ID_INDICE = @IdIndice)
+            THROW 50001, N'Índice não encontrado.', 1;
+        IF @IdIndice IS NULL
+            SELECT TOP (1) @IdIndice = i.ID_INDICE FROM CAD.Indice i WITH (NOLOCK) WHERE i.ATIVO = 1 ORDER BY i.SISTEMA DESC, i.ID_INDICE;
+
+        SET @MesDestino = DATEADD(MONTH, -@MesesApos, DATEFROMPARTS(YEAR(@DtCalculo), MONTH(@DtCalculo), 1));
+
+        DROP TABLE IF EXISTS #P;
+        SET @EtapaAtual = 'Parcelas';
+        SELECT pa.ID_PARCELA, pa.NUMERO, pa.QTD_PARCELAS, pa.DT_VENCIMENTO, pa.VALOR, pa.VALOR_BAIXADO,
+               CAST(pa.VALOR - pa.VALOR_BAIXADO AS DECIMAL(18,2)) AS SALDO,
+               CAST(ISNULL(pr.SOFRE_REAJUSTE, 0) AS BIT) AS SOFRE_REAJUSTE,
+               ISNULL(pr.ID_INDICE, @IdIndice) AS ID_INDICE,
+               CAST(COALESCE(DATEFROMPARTS(YEAR(@MesPartida), MONTH(@MesPartida), 1),
+                             pr.ULTIMO_MES_INDICE,
+                             CASE WHEN pr.SOFRE_REAJUSTE = 1 THEN pr.MES_BASE END,
+                             DATEADD(MONTH, -@MesesApos, DATEFROMPARTS(YEAR(pa.DT_VENCIMENTO), MONTH(pa.DT_VENCIMENTO), 1))) AS DATE) AS MES_PARTIDA,
+               CAST(CASE WHEN @MesPartida IS NOT NULL THEN N'informado'
+                         WHEN pr.ULTIMO_MES_INDICE IS NOT NULL THEN N'último reajuste'
+                         WHEN pr.SOFRE_REAJUSTE = 1 AND pr.MES_BASE IS NOT NULL THEN N'data-base'
+                         ELSE N'vencimento' END AS NVARCHAR(20)) AS PARTIDA_POR,
+               ISNULL(pr.TIPO_PARCELA, N'') AS TIPO_PARCELA
+        INTO #P
+        FROM FIN.Parcela pa WITH (NOLOCK)
+        LEFT JOIN FIN.Parcela_Reajuste pr WITH (NOLOCK) ON pr.ID_PARCELA = pa.ID_PARCELA
+        WHERE pa.ID_LANCAMENTO = @IdLancamento
+          AND pa.SITUACAO IN ('ABERTA', 'PARCIAL')
+          AND (@SoVencidas = 0 OR pa.DT_VENCIMENTO <= @DtCalculo);
+
+        SET @EtapaAtual = 'Cálculo';
+        ;WITH I AS (
+            SELECT p.*,
+                   dest.MES AS MES_DESTINO, dest.NUMERO_INDICE AS IDX_DESTINO,
+                   (SELECT v.NUMERO_INDICE FROM CAD.Indice_Valor v WITH (NOLOCK) WHERE v.ID_INDICE = p.ID_INDICE AND v.MES = p.MES_PARTIDA) AS IDX_PARTIDA
+            FROM #P p
+            OUTER APPLY (SELECT TOP (1) v.MES, v.NUMERO_INDICE FROM CAD.Indice_Valor v WITH (NOLOCK)
+                         WHERE v.ID_INDICE = p.ID_INDICE AND v.MES <= @MesDestino ORDER BY v.MES DESC) dest),
+        F AS (
+            SELECT i.*,
+                   CAST(CASE WHEN i.IDX_DESTINO IS NULL OR i.IDX_PARTIDA IS NULL OR i.IDX_PARTIDA = 0 OR i.MES_PARTIDA >= i.MES_DESTINO THEN 1
+                             ELSE ROUND(i.IDX_DESTINO / i.IDX_PARTIDA, @Casas) END AS DECIMAL(18,8)) AS FATOR,
+                   CAST(CASE WHEN i.IDX_DESTINO IS NULL THEN N'Sem número-índice cadastrado: sem correção.'
+                             WHEN i.IDX_PARTIDA IS NULL THEN N'Sem número-índice do mês de partida: sem correção.'
+                             WHEN i.MES_PARTIDA >= i.MES_DESTINO THEN N'Já corrigida até o índice da data.'
+                             ELSE N'' END AS NVARCHAR(120)) AS OBS,
+                   CASE WHEN @DtCalculo > i.DT_VENCIMENTO THEN DATEDIFF(DAY, i.DT_VENCIMENTO, @DtCalculo) ELSE 0 END AS DIAS_ATRASO
+            FROM I i),
+        C AS (
+            SELECT f.*, CAST(ROUND(f.SALDO * f.FATOR, 2) AS DECIMAL(18,2)) AS SALDO_CORRIGIDO
+            FROM F f),
+        E AS (
+            SELECT c.*,
+                   CAST(CASE WHEN c.DIAS_ATRASO > @Carencia THEN ROUND(c.SALDO_CORRIGIDO * @MultaPerc / 100, 2) ELSE 0 END AS DECIMAL(18,2)) AS MULTA,
+                   CAST(CASE WHEN c.DIAS_ATRASO > @Carencia THEN ROUND(c.SALDO_CORRIGIDO * @JurosMesPerc / 100 / 30 * c.DIAS_ATRASO, 2) ELSE 0 END AS DECIMAL(18,2)) AS JUROS
+            FROM C c)
+        SELECT e.ID_PARCELA, e.NUMERO, e.QTD_PARCELAS, e.TIPO_PARCELA, e.DT_VENCIMENTO, e.VALOR, e.VALOR_BAIXADO, e.SALDO, e.SOFRE_REAJUSTE,
+               CAST(ISNULL(ix.CODIGO, '') AS VARCHAR(20))                  AS INDICE,
+               e.MES_PARTIDA, e.PARTIDA_POR, e.MES_DESTINO,
+               e.FATOR,
+               e.SALDO_CORRIGIDO,
+               CAST(e.SALDO_CORRIGIDO - e.SALDO AS DECIMAL(18,2))          AS CORRECAO,
+               e.DIAS_ATRASO, e.MULTA, e.JUROS,
+               CAST(e.SALDO_CORRIGIDO + e.MULTA + e.JUROS AS DECIMAL(18,2)) AS TOTAL,
+               e.OBS,
+               @DtCalculo                                                   AS DT_CALCULO,
+               @MultaPerc                                                   AS MULTA_PERC,
+               @JurosMesPerc                                                AS JUROS_MES_PERC,
+               CAST(ISNULL(pe.NOME, N'') AS NVARCHAR(150))                  AS CLIENTE,
+               CAST(l.HISTORICO AS NVARCHAR(200))                           AS HISTORICO,
+               CAST(ISNULL(cc.DESCRICAO, N'') AS NVARCHAR(100))             AS CENTRO,
+               CAST(emp.RAZAO_SOCIAL AS NVARCHAR(150))                      AS EMPRESA
+        FROM E e
+        INNER JOIN FIN.Lancamento l WITH (NOLOCK)      ON l.ID_LANCAMENTO = @IdLancamento
+        INNER JOIN CAD.Empresa emp WITH (NOLOCK)       ON emp.ID_EMPRESA = l.ID_EMPRESA
+        LEFT  JOIN CAD.Pessoa pe WITH (NOLOCK)         ON pe.ID_PESSOA = l.ID_PESSOA
+        LEFT  JOIN CAD.Centro_Custo cc WITH (NOLOCK)   ON cc.ID_CENTRO_CUSTO = l.ID_CENTRO_CUSTO
+        LEFT  JOIN CAD.Indice ix WITH (NOLOCK)         ON ix.ID_INDICE = e.ID_INDICE
+        ORDER BY e.DT_VENCIMENTO, e.NUMERO;
+
+        DROP TABLE IF EXISTS #P;
+    END TRY
+    BEGIN CATCH
+        IF XACT_STATE() <> -1
+        BEGIN
+            DROP TABLE IF EXISTS #P;
+            IF ERROR_NUMBER() <> 50001
+                INSERT INTO SIS.Log_Erro (ROTINA, ETAPA, NUMERO_ERRO, MENSAGEM, LINHA, DT_ERRO)
+                VALUES (@NomeProc, @EtapaAtual, ERROR_NUMBER(), ERROR_MESSAGE(), ERROR_LINE(), SYSDATETIME());
+        END;
         THROW;
     END CATCH;
 END;
@@ -38484,6 +39277,9 @@ GO
                         "Custo empresa fornec." do Access; nasce desligada):
                         VER e EXPORTAR (IMPRIMIR e ENVIAR vêm pela
                         Carga_SIS_Saida_Acoes).
+    v2.4 (13/12/2026) - P44b: tela FIN_NOTAS_FISCAIS (Notas fiscais recebidas;
+                        o "Notas Fiscais Periodo" do Access; nasce
+                        desligada): VER e EXPORTAR.
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -38814,6 +39610,21 @@ INSERT INTO SIS.Item_Acao (ID_ITEM, ID_ACAO)
 SELECT i.ID_ITEM, a.ID_ACAO
 FROM (VALUES (CAST('VER' AS VARCHAR(20))), ('EXPORTAR')) v (ACAO)
 INNER JOIN SIS.Item i ON i.CODIGO = 'FIN_CUSTO'
+INNER JOIN SIS.Acao a ON a.CODIGO = v.ACAO
+WHERE NOT EXISTS (SELECT 1 FROM SIS.Item_Acao ia WHERE ia.ID_ITEM = i.ID_ITEM AND ia.ID_ACAO = a.ID_ACAO);
+GO
+
+-- P44b: Notas fiscais recebidas
+INSERT INTO SIS.Item (ID_MODULO, ID_ITEM_PAI, CODIGO, NOME, TIPO, CAMINHO, ORDEM, EXCLUSIVO_GERAL, HABILITADO, TABELAS_DA_TELA)
+SELECT m.ID_MODULO, NULL, 'FIN_NOTAS_FISCAIS', N'Notas fiscais recebidas', 'TELA', 'fin/notas-fiscais.html', 38, 0, 0, ''
+FROM SIS.Modulo m
+WHERE m.CODIGO = 'FIN'
+  AND NOT EXISTS (SELECT 1 FROM SIS.Item i WHERE i.CODIGO = 'FIN_NOTAS_FISCAIS');
+
+INSERT INTO SIS.Item_Acao (ID_ITEM, ID_ACAO)
+SELECT i.ID_ITEM, a.ID_ACAO
+FROM (VALUES (CAST('VER' AS VARCHAR(20))), ('EXPORTAR')) v (ACAO)
+INNER JOIN SIS.Item i ON i.CODIGO = 'FIN_NOTAS_FISCAIS'
 INNER JOIN SIS.Acao a ON a.CODIGO = v.ACAO
 WHERE NOT EXISTS (SELECT 1 FROM SIS.Item_Acao ia WHERE ia.ID_ITEM = i.ID_ITEM AND ia.ID_ACAO = a.ID_ACAO);
 GO
@@ -39287,7 +40098,7 @@ GO
                 Sincroniza a tabela com o .md (as notas são do sistema, não da
                 CMJ): inclui o que falta, acerta o texto do que mudou e tira o
                 item que saiu do .md. Idempotente.
-                Versões no arquivo: 3.3, 3.2, 3.1, 3.0, 2.9, 2.8, 2.7, 2.6, 2.5, 2.4, 2.3, 2.2, 2.1, 2.0, 1.9, 1.8.
+                Versões no arquivo: 3.4, 3.3, 3.2, 3.1, 3.0, 2.9, 2.8, 2.7, 2.6, 2.5, 2.4, 2.3, 2.2, 2.1, 2.0, 1.9, 1.8.
   Changelog:
     v1.0 (23/11/2026) - Criação (etapa 04c, P22).
 *******************************************************************************/
@@ -39299,8 +40110,29 @@ DROP TABLE IF EXISTS #CargaNota;
 SELECT v.VERSAO, SIS.fn_SIS_Versao_Numero(v.VERSAO) AS VERSAO_NUMERO, v.DT_VERSAO, v.ORDEM, v.TIPO, v.PUBLICO, v.TEXTO, v.TEXTO_HTML
 INTO #CargaNota
 FROM (VALUES
-       (CAST('3.3' AS VARCHAR(20)), CAST('2026-12-13' AS DATE), CAST(1 AS SMALLINT), CAST('NOVO' AS VARCHAR(10)), CAST('TODOS' AS VARCHAR(10)),
-         CAST(N'tela Financeiro › Custo por empresa/obra (FIN-0011), o relatório "Custo empresa fornec." do Access: despesas pagas da obra ou da empresa no período, com o Anterior, o No período e o Total; visão analítica (cada pagamento, com o acumulado) e sintética (por conta do plano). Até a virada os valores são os mesmos do Access.' AS NVARCHAR(2000)), CAST(N'tela <b>Financeiro › Custo por empresa/obra</b> (FIN-0011), o relatório "Custo empresa fornec." do Access: despesas pagas da obra ou da empresa no período, com o <b>Anterior</b>, o <b>No período</b> e o <b>Total</b>; visão <b>analítica</b> (cada pagamento, com o acumulado) e <b>sintética</b> (por conta do plano). Até a virada os valores são os mesmos do Access.' AS NVARCHAR(4000)))
+       (CAST('3.4' AS VARCHAR(20)), CAST('2026-12-15' AS DATE), CAST(1 AS SMALLINT), CAST('NOVO' AS VARCHAR(10)), CAST('TODOS' AS VARCHAR(10)),
+         CAST(N'na tela Financeiro › Custo por empresa/obra, a aba Receitas e despesas (por plano): receitas, despesas e saldo de cada conta do plano, com o Anterior, o No período e o Total. As permutas aparecem à parte e ficam fora do total, como no Access.' AS NVARCHAR(2000)), CAST(N'na tela <b>Financeiro › Custo por empresa/obra</b>, a aba <b>Receitas e despesas (por plano)</b>: receitas, despesas e saldo de cada conta do plano, com o <b>Anterior</b>, o <b>No período</b> e o <b>Total</b>. As <b>permutas</b> aparecem à parte e ficam fora do total, como no Access.' AS NVARCHAR(4000)))
+      ,('3.4', '2026-12-15', 2, 'NOVO', 'TODOS',
+         N'tela Financeiro › Notas fiscais recebidas (FIN-0012): a relação das notas fiscais da obra ou da empresa no período, com imprimir, PDF, Excel e e-mail.',
+         N'tela <b>Financeiro › Notas fiscais recebidas</b> (FIN-0012): a relação das notas fiscais da obra ou da empresa no período, com imprimir, PDF, Excel e e-mail.')
+      ,('3.4', '2026-12-15', 3, 'NOVO', 'TODOS',
+         N'na ficha da conta a receber, o botão Valor atualizado (FIN-0013): simula quanto vale hoje uma parcela vencida, corrigida pelo índice, com multa e juros. É só um cálculo: não muda nada no lançamento.',
+         N'na ficha da conta a receber, o botão <b>Valor atualizado</b> (FIN-0013): simula quanto vale hoje uma parcela vencida, corrigida pelo índice, com multa e juros. É só um cálculo: não muda nada no lançamento.')
+      ,('3.4', '2026-12-15', 4, 'MELHORIA', 'TODOS',
+         N'as listas de contas a pagar e a receber e a movimentação do parceiro não mostram mais os lançamentos só contábil (que não entram no extrato do cliente). Para vê-los, use o filtro Só contábil. Eles continuam no livro caixa contábil.',
+         N'as listas de <b>contas a pagar e a receber</b> e a <b>movimentação do parceiro</b> não mostram mais os lançamentos <b>só contábil</b> (que não entram no extrato do cliente). Para vê-los, use o filtro <b>Só contábil</b>. Eles continuam no livro caixa contábil.')
+      ,('3.4', '2026-12-15', 5, 'MELHORIA', 'TODOS',
+         N'o livro caixa contábil mostra as colunas Data, Documento, Complemento, Parceiro, Entrada, Saída e Saldo; a conta, o plano e o centro de custo ficam em letra menor embaixo do complemento.',
+         N'o <b>livro caixa contábil</b> mostra as colunas <b>Data, Documento, Complemento, Parceiro, Entrada, Saída e Saldo</b>; a conta, o plano e o centro de custo ficam em letra menor embaixo do complemento.')
+      ,('3.4', '2026-12-15', 6, 'CORRECAO', 'TODOS',
+         N'no reajuste das parcelas de venda, a parcela que tem só um crédito abatido (sem pagamento em dinheiro) passa a ser reajustada: o valor do contrato é corrigido e o crédito continua abatendo.',
+         N'no <b>reajuste das parcelas de venda</b>, a parcela que tem só um <b>crédito abatido</b> (sem pagamento em dinheiro) passa a ser reajustada: o valor do contrato é corrigido e o crédito continua abatendo.')
+      ,('3.4', '2026-12-15', 7, 'MELHORIA', 'TODOS',
+         N'nas telas de primeiro acesso e de troca de senha, as explicações ficam fixas abaixo dos campos (não cobrem mais o campo de cima), a lista das regras da senha é conferida enquanto se digita e há a opção Mostrar as senhas digitadas.',
+         N'nas telas de <b>primeiro acesso</b> e de <b>troca de senha</b>, as explicações ficam fixas abaixo dos campos (não cobrem mais o campo de cima), a lista das <b>regras da senha</b> é conferida enquanto se digita e há a opção <b>Mostrar as senhas digitadas</b>.')
+      ,('3.3', '2026-12-13', 1, 'NOVO', 'TODOS',
+         N'tela Financeiro › Custo por empresa/obra (FIN-0011), o relatório "Custo empresa fornec." do Access: despesas pagas da obra ou da empresa no período, com o Anterior, o No período e o Total; visão analítica (cada pagamento, com o acumulado) e sintética (por conta do plano). Até a virada os valores são os mesmos do Access.',
+         N'tela <b>Financeiro › Custo por empresa/obra</b> (FIN-0011), o relatório "Custo empresa fornec." do Access: despesas pagas da obra ou da empresa no período, com o <b>Anterior</b>, o <b>No período</b> e o <b>Total</b>; visão <b>analítica</b> (cada pagamento, com o acumulado) e <b>sintética</b> (por conta do plano). Até a virada os valores são os mesmos do Access.')
       ,('3.3', '2026-12-13', 2, 'NOVO', 'TODOS',
          N'menu Saídas em todas as listas e relatórios: Imprimir, Baixar PDF, Baixar Excel e Enviar por e-mail (escolhendo os destinatários: usuários, grupos de e-mail ou os contatos do parceiro, ou digitando o endereço). Sai o que está na tela, com os filtros usados.',
          N'menu <b>Saídas</b> em todas as listas e relatórios: <b>Imprimir</b>, <b>Baixar PDF</b>, <b>Baixar Excel</b> e <b>Enviar por e-mail</b> (escolhendo os destinatários: usuários, grupos de e-mail ou os contatos do parceiro, ou digitando o endereço). Sai o que está na tela, com os filtros usados.')
@@ -39816,6 +40648,15 @@ GO
     v3.0 (13/12/2026) - P39b (custo por empresa/obra): FIN_CUSTO_MIGRADO_ATE
                         (período trazido do Access, preenchido pela migração)
                         e FIN_CUSTO_MAX_DIAS (3700, cerca de 10 anos).
+    v3.1 (13/12/2026) - P44a1 (custo por plano com receitas e saldo):
+                        FIN_CUSTO_PERMUTA_CONTAS (contas de permuta, para o
+                        "total sem permuta"; preenchido pela migração).
+    v3.2 (13/12/2026) - P44b (relação das notas fiscais recebidas):
+                        FIN_NF_MIGRADO_ATE (preenchido pela migração) e
+                        FIN_NF_MAX_DIAS (400).
+    v3.3 (14/12/2026) - P44 (achado 01 da Renata): FIN_LISTA_OCULTA_SO_CONTABIL
+                        (S: os "só contábil" ficam fora das listas de contas
+                        a pagar/receber e da movimentação do parceiro).
     v2.9 (12/12/2026) - P02g M2b1: FIN_LIVRO_INCLUI_SO_CONTABIL = S (como o
                         Access; troca o N antigo) e FIN_LIVRO_MIGRADO_ATE
                         (período do livro trazido do Access).
@@ -39994,7 +40835,15 @@ FROM (VALUES
         ('FIN_CUSTO_MIGRADO_ATE', N'', 'TEXTO',
          N'Custo por empresa/obra: até esta data (AAAA-MM-DD) o relatório usa as despesas pagas trazidas do Access na migração (iguais ao "Custo empresa fornec." do Access); depois dela, as baixas do SisCMJ. Preenchido pela migração. Vazio = só o SisCMJ.', 2, N''),
         ('FIN_CUSTO_MAX_DIAS', N'3700', 'INTEIRO',
-         N'Custo por empresa/obra: maior período (em dias) aceito no relatório.', 1, N'')
+         N'Custo por empresa/obra: maior período (em dias) aceito no relatório.', 1, N''),
+        ('FIN_CUSTO_PERMUTA_CONTAS', N'', 'TEXTO',
+         N'Custo por empresa/obra: contas do plano que são permuta (para o "total sem permuta"), pelo código, separadas por ponto e vírgula. O código de um grupo ou subgrupo vale para todas as contas dele (ex.: 00 = grupo Permutas). Conta de grupo de receita = receita de permuta; as demais = despesa de permuta. Preenchido pela migração quando vazio.', 1, N''),
+        ('FIN_NF_MIGRADO_ATE', N'', 'TEXTO',
+         N'Notas fiscais recebidas: até esta data (AAAA-MM-DD, pela data do movimento) a relação usa as notas trazidas do Access na migração (iguais ao relatório "Notas Fiscais Periodo" do Access); depois dela, os lançamentos a pagar do SisCMJ. Preenchido pela migração. Vazio = só o SisCMJ.', 2, N''),
+        ('FIN_NF_MAX_DIAS', N'400', 'INTEIRO',
+         N'Notas fiscais recebidas: maior período (em dias) aceito na relação.', 1, N''),
+        ('FIN_LISTA_OCULTA_SO_CONTABIL', N'S', 'SN',
+         N'Contas a pagar e a receber e movimentação do parceiro: S = os lançamentos "só contábil" (registro só para a contabilidade, que não é conta do cliente nem do fornecedor) ficam fora da lista e dos totais; aparecem pelo filtro "Só contábil". Continuam no livro caixa contábil.', 1, N'')
      ) v (CHAVE, VALOR, TIPO, DESCRICAO, NIVEL, OPCOES);
 
 INSERT INTO SIS.Parametro (CHAVE, VALOR, VALOR_PADRAO, TIPO, DESCRICAO, ID_MODULO, EDITAVEL_ADMIN, NIVEL_MINIMO, OPCOES)
@@ -40610,6 +41459,8 @@ GO
   Changelog:
     v1.0 (07/12/2026) - Criação (P34a).
     v1.1 (13/12/2026) - P39b: FIN_CUSTO = FIN-0011.
+    v1.2 (13/12/2026) - P44b: FIN_NOTAS_FISCAIS = FIN-0012.
+    v1.3 (13/12/2026) - P44e: ficha Valor atualizado das parcelas = FIN-0013.
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -40652,6 +41503,7 @@ FROM (VALUES
         ('FIN_PENDENCIA_TIPO',  'FIN-0009'),
         ('FIN_ARQUIVO_MORTO',   'FIN-0010'),
         ('FIN_CUSTO',           'FIN-0011'),
+        ('FIN_NOTAS_FISCAIS',   'FIN-0012'),
         -- Bancos
         ('BANCO_CONTA',         'BCO-0001'),
         ('BANCO_BANCO',         'BCO-0003'),
@@ -40716,6 +41568,7 @@ FROM (VALUES
         ('CAD',   'CAD-0004', N'Ficha do parceiro',          'cad/pessoa.html',       'CAD_PESSOA'),
         ('CAD',   'CAD-0007', N'Ficha do centro de custo',   'cad/centro-custo.html', 'CAD_CENTRO_CUSTO'),
         ('FIN',   'FIN-0004', N'Ficha do lançamento',        'fin/lancamento.html',   'FIN_PAGAR,FIN_RECEBER'),
+        ('FIN',   'FIN-0013', N'Valor atualizado das parcelas', 'fin/valor-atualizado.html', 'FIN_RECEBER'),
         ('FIN',   'FIN-0006', N'Ficha da ocorrência mensal', 'fin/ocorrencia.html',   'FIN_OCORRENCIA'),
         ('BANCO', 'BCO-0002', N'Ficha da conta bancária',    'banco/conta.html',      'BANCO_CONTA'),
         ('SIS',   'SIS-0009', N'Ficha do usuário',           'sis/usuario.html',      'SIS_USUARIO'),
@@ -40866,19 +41719,20 @@ GO
                       3.1 (08/12/2026) feriados, ocorrências mensais, índices e reajuste, livro caixa contábil, código das telas, Enter, backup por mês (P02f).
                       3.2 (12/12/2026) ajustes do teste da Renata: integração na ficha, vencimento em dia útil, livro caixa igual ao Access desde 31/10, suprimento e reajuste (P02g).
                       3.3 (13/12/2026) custo por empresa/obra e menu Saídas (imprimir, PDF, Excel, e-mail) em todas as listas (P39, P42).
+                      3.4 (15/12/2026) versão da virada: custo por plano com receitas, notas fiscais recebidas, valor atualizado, só contábil fora das listas, colunas do livro, reajuste com crédito abatido, telas de senha (P44).
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
 GO
 
-DECLARE @Versao VARCHAR(20) = '3.3';
+DECLARE @Versao VARCHAR(20) = '3.4';
 INSERT INTO SIS.Versao_Banco (VERSAO, ORIGEM)
 VALUES (@Versao, CASE WHEN DB_NAME() LIKE N'%[_]LOCAL' THEN 'PACOTE_LOCAL' ELSE 'MASTER' END);
 PRINT N'Versão do banco registrada: ' + @Versao;
 GO
 GO
 
-PRINT N'MASTER v3.3 concluido sem erro.';
+PRINT N'MASTER v3.4 concluido sem erro.';
 GO
 
 SET NOEXEC OFF;

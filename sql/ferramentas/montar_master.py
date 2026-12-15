@@ -33,6 +33,7 @@
 #                     fim da parte 9 (9.7), depois de todas as cargas de telas.
 # v3.0 (13/12/2026) - P44 (sem versao ainda): pacotes p44a, p44a2, p44b e p44e (custo com receitas, notas fiscais, valor
 #                     atualizado), antes do p39e (notas e versao); o MASTER so e gerado na versao da virada.
+# v3.1 (15/12/2026) - Versao 3.4 (virada): p44h e p44d incluidos; p39e (notas e versao) por ultimo, agora com a 3.4.
 # v1.7 (23/11/2026) - Etapa 04c: pacote 04c (versoes e notas, P22); gera antes a carga das notas (montar_notas.py).
 # Uso: python3 sql/ferramentas/montar_master.py   (SISTEMACMJ_SQL = pasta sql)
 import os, re, datetime

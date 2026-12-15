@@ -9,7 +9,7 @@
                 Sincroniza a tabela com o .md (as notas são do sistema, não da
                 CMJ): inclui o que falta, acerta o texto do que mudou e tira o
                 item que saiu do .md. Idempotente.
-                Versões no arquivo: 3.3, 3.2, 3.1, 3.0, 2.9, 2.8, 2.7, 2.6, 2.5, 2.4, 2.3, 2.2, 2.1, 2.0, 1.9, 1.8.
+                Versões no arquivo: 3.4, 3.3, 3.2, 3.1, 3.0, 2.9, 2.8, 2.7, 2.6, 2.5, 2.4, 2.3, 2.2, 2.1, 2.0, 1.9, 1.8.
   Changelog:
     v1.0 (23/11/2026) - Criação (etapa 04c, P22).
 *******************************************************************************/
@@ -21,8 +21,29 @@ DROP TABLE IF EXISTS #CargaNota;
 SELECT v.VERSAO, SIS.fn_SIS_Versao_Numero(v.VERSAO) AS VERSAO_NUMERO, v.DT_VERSAO, v.ORDEM, v.TIPO, v.PUBLICO, v.TEXTO, v.TEXTO_HTML
 INTO #CargaNota
 FROM (VALUES
-       (CAST('3.3' AS VARCHAR(20)), CAST('2026-12-13' AS DATE), CAST(1 AS SMALLINT), CAST('NOVO' AS VARCHAR(10)), CAST('TODOS' AS VARCHAR(10)),
-         CAST(N'tela Financeiro › Custo por empresa/obra (FIN-0011), o relatório "Custo empresa fornec." do Access: despesas pagas da obra ou da empresa no período, com o Anterior, o No período e o Total; visão analítica (cada pagamento, com o acumulado) e sintética (por conta do plano). Até a virada os valores são os mesmos do Access.' AS NVARCHAR(2000)), CAST(N'tela <b>Financeiro › Custo por empresa/obra</b> (FIN-0011), o relatório "Custo empresa fornec." do Access: despesas pagas da obra ou da empresa no período, com o <b>Anterior</b>, o <b>No período</b> e o <b>Total</b>; visão <b>analítica</b> (cada pagamento, com o acumulado) e <b>sintética</b> (por conta do plano). Até a virada os valores são os mesmos do Access.' AS NVARCHAR(4000)))
+       (CAST('3.4' AS VARCHAR(20)), CAST('2026-12-15' AS DATE), CAST(1 AS SMALLINT), CAST('NOVO' AS VARCHAR(10)), CAST('TODOS' AS VARCHAR(10)),
+         CAST(N'na tela Financeiro › Custo por empresa/obra, a aba Receitas e despesas (por plano): receitas, despesas e saldo de cada conta do plano, com o Anterior, o No período e o Total. As permutas aparecem à parte e ficam fora do total, como no Access.' AS NVARCHAR(2000)), CAST(N'na tela <b>Financeiro › Custo por empresa/obra</b>, a aba <b>Receitas e despesas (por plano)</b>: receitas, despesas e saldo de cada conta do plano, com o <b>Anterior</b>, o <b>No período</b> e o <b>Total</b>. As <b>permutas</b> aparecem à parte e ficam fora do total, como no Access.' AS NVARCHAR(4000)))
+      ,('3.4', '2026-12-15', 2, 'NOVO', 'TODOS',
+         N'tela Financeiro › Notas fiscais recebidas (FIN-0012): a relação das notas fiscais da obra ou da empresa no período, com imprimir, PDF, Excel e e-mail.',
+         N'tela <b>Financeiro › Notas fiscais recebidas</b> (FIN-0012): a relação das notas fiscais da obra ou da empresa no período, com imprimir, PDF, Excel e e-mail.')
+      ,('3.4', '2026-12-15', 3, 'NOVO', 'TODOS',
+         N'na ficha da conta a receber, o botão Valor atualizado (FIN-0013): simula quanto vale hoje uma parcela vencida, corrigida pelo índice, com multa e juros. É só um cálculo: não muda nada no lançamento.',
+         N'na ficha da conta a receber, o botão <b>Valor atualizado</b> (FIN-0013): simula quanto vale hoje uma parcela vencida, corrigida pelo índice, com multa e juros. É só um cálculo: não muda nada no lançamento.')
+      ,('3.4', '2026-12-15', 4, 'MELHORIA', 'TODOS',
+         N'as listas de contas a pagar e a receber e a movimentação do parceiro não mostram mais os lançamentos só contábil (que não entram no extrato do cliente). Para vê-los, use o filtro Só contábil. Eles continuam no livro caixa contábil.',
+         N'as listas de <b>contas a pagar e a receber</b> e a <b>movimentação do parceiro</b> não mostram mais os lançamentos <b>só contábil</b> (que não entram no extrato do cliente). Para vê-los, use o filtro <b>Só contábil</b>. Eles continuam no livro caixa contábil.')
+      ,('3.4', '2026-12-15', 5, 'MELHORIA', 'TODOS',
+         N'o livro caixa contábil mostra as colunas Data, Documento, Complemento, Parceiro, Entrada, Saída e Saldo; a conta, o plano e o centro de custo ficam em letra menor embaixo do complemento.',
+         N'o <b>livro caixa contábil</b> mostra as colunas <b>Data, Documento, Complemento, Parceiro, Entrada, Saída e Saldo</b>; a conta, o plano e o centro de custo ficam em letra menor embaixo do complemento.')
+      ,('3.4', '2026-12-15', 6, 'CORRECAO', 'TODOS',
+         N'no reajuste das parcelas de venda, a parcela que tem só um crédito abatido (sem pagamento em dinheiro) passa a ser reajustada: o valor do contrato é corrigido e o crédito continua abatendo.',
+         N'no <b>reajuste das parcelas de venda</b>, a parcela que tem só um <b>crédito abatido</b> (sem pagamento em dinheiro) passa a ser reajustada: o valor do contrato é corrigido e o crédito continua abatendo.')
+      ,('3.4', '2026-12-15', 7, 'MELHORIA', 'TODOS',
+         N'nas telas de primeiro acesso e de troca de senha, as explicações ficam fixas abaixo dos campos (não cobrem mais o campo de cima), a lista das regras da senha é conferida enquanto se digita e há a opção Mostrar as senhas digitadas.',
+         N'nas telas de <b>primeiro acesso</b> e de <b>troca de senha</b>, as explicações ficam fixas abaixo dos campos (não cobrem mais o campo de cima), a lista das <b>regras da senha</b> é conferida enquanto se digita e há a opção <b>Mostrar as senhas digitadas</b>.')
+      ,('3.3', '2026-12-13', 1, 'NOVO', 'TODOS',
+         N'tela Financeiro › Custo por empresa/obra (FIN-0011), o relatório "Custo empresa fornec." do Access: despesas pagas da obra ou da empresa no período, com o Anterior, o No período e o Total; visão analítica (cada pagamento, com o acumulado) e sintética (por conta do plano). Até a virada os valores são os mesmos do Access.',
+         N'tela <b>Financeiro › Custo por empresa/obra</b> (FIN-0011), o relatório "Custo empresa fornec." do Access: despesas pagas da obra ou da empresa no período, com o <b>Anterior</b>, o <b>No período</b> e o <b>Total</b>; visão <b>analítica</b> (cada pagamento, com o acumulado) e <b>sintética</b> (por conta do plano). Até a virada os valores são os mesmos do Access.')
       ,('3.3', '2026-12-13', 2, 'NOVO', 'TODOS',
          N'menu Saídas em todas as listas e relatórios: Imprimir, Baixar PDF, Baixar Excel e Enviar por e-mail (escolhendo os destinatários: usuários, grupos de e-mail ou os contatos do parceiro, ou digitando o endereço). Sai o que está na tela, com os filtros usados.',
          N'menu <b>Saídas</b> em todas as listas e relatórios: <b>Imprimir</b>, <b>Baixar PDF</b>, <b>Baixar Excel</b> e <b>Enviar por e-mail</b> (escolhendo os destinatários: usuários, grupos de e-mail ou os contatos do parceiro, ou digitando o endereço). Sai o que está na tela, com os filtros usados.')

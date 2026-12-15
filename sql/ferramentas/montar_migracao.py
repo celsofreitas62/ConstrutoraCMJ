@@ -28,10 +28,12 @@
 #                     (MIG.DePara_Reajuste_Grupo e carga, MIG_Reajuste_Processar).
 #   v1.7 (12/12/2026) - P02g M2b2: livro caixa da migracao (MIG.DePara_Livro e carga,
 #                     MIG_Livro_Processar: saldo de abertura no corte e linhas do Access).
+#   v1.9 (15/12/2026) - versao 3.4 (virada): pacotes P39b_mig e P44 (custo com receitas e
+#                     permuta, notas fiscais recebidas, conferencia do saldo por contrato).
 # Uso: python3 sql/ferramentas/montar_migracao.py   (SISTEMACMJ_SQL = pasta sql)
 import os, datetime
 BASE = os.environ.get('SISTEMACMJ_SQL', os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
-VERSAO = '1.7'
+VERSAO = '1.9'
 src = open(os.path.join(BASE, 'ferramentas', 'montar_pacote.py'), encoding='utf-8').read()
 ns = {}
 exec(src.split('PARTE = sys.argv')[0], ns)

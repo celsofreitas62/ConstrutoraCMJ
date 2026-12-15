@@ -1,8 +1,8 @@
 ﻿/*******************************************************************************
-  Arquivo     : SISTEMACMJ_MIGRACAO_Instalacao.sql   (MIGRACAO v1.7)
+  Arquivo     : SISTEMACMJ_MIGRACAO_Instalacao.sql   (MIGRACAO v1.9)
   Autor       : Celso de Freitas
   Refatorado  : Claude
-  Gerado em   : 13/12/2026 por sql/ferramentas/montar_migracao.py, juntando
+  Gerado em   : 15/12/2026 por sql/ferramentas/montar_migracao.py, juntando
                 os arquivos de sql/objetos/MIG dos pacotes homologados (03c_mig,
                 03c2 e 03c2b). NAO EDITAR: corrigir o arquivo do objeto e gerar de
                 novo.
@@ -13,7 +13,7 @@
                 casos resolvidos terminarem. Idempotente.
   Pre-requisito: banco SISTEMACMJ com o MASTER ja rodado.
   Como rodar  : SSMS > Arquivo > Abrir > este arquivo > conferir o banco > F5.
-  Objetos     : 35 arquivos.
+  Objetos     : 37 arquivos.
 *******************************************************************************/
 IF DB_NAME() <> N'SISTEMACMJ'
 BEGIN
@@ -27,7 +27,7 @@ BEGIN
     SET NOEXEC ON;
 END;
 GO
-PRINT N'MIGRACAO v1.7: inicio em ' + DB_NAME() + N' (' + CONVERT(NVARCHAR(30), SYSDATETIME(), 120) + N').';
+PRINT N'MIGRACAO v1.9: inicio em ' + DB_NAME() + N' (' + CONVERT(NVARCHAR(30), SYSDATETIME(), 120) + N').';
 GO
 
 -- -----------------------------------------------------------------------------
@@ -5359,21 +5359,38 @@ GO
   Descrição   : Custo por empresa/obra na migração (P39b; mesma solução do livro
                 caixa, P02g M2b). Para cada EmpVinculada do Access marcada com
                 "Custos" e com centro de custo no de-para (MIG.DePara_Centro):
-                1) FIN.Custo_Linha_Migrada = despesas pagas do Access até
-                   @MigradoAte, do movimento e do arquivo morto, com as regras
-                   do "Custo empresa fornec." (Plano1 <> 1, sem "Somente
-                   integração", débito <> 0); parceiro, conta do plano e
-                   histórico pelos de-paras (texto do Access quando não há);
-                   mais o "saldo inicial de despesas" da EmpVinculada;
-                2) parâmetro FIN_CUSTO_MIGRADO_ATE = @MigradoAte.
+                1) FIN.Custo_Linha_Migrada = despesas pagas (NATUREZA D) e,
+                   desde a v1.1, receitas recebidas (NATUREZA R) do Access
+                   até @MigradoAte, do movimento e do arquivo morto, com as
+                   regras do "Relatório Custos Empresa" e do "Custo empresa
+                   fornec." (Plano1 <> 1, sem "Somente integração"; débito
+                   <> 0 = despesa, crédito <> 0 = receita; uma linha com os
+                   dois vira duas); parceiro, conta do plano e histórico
+                   pelos de-paras (texto do Access quando não há); mais os
+                   "saldos iniciais" de despesas e de receitas da
+                   EmpVinculada; PERMUTA = D nas linhas do Plano1
+                   @Plano1Permuta (25) e R nas do Plano3
+                   @Plano3PermutaReceita (410), como as consultas "Custos
+                   Permuta Despesas/Receita" do Access;
+                2) parâmetro FIN_CUSTO_MIGRADO_ATE = @MigradoAte;
+                3) parâmetro FIN_CUSTO_PERMUTA_CONTAS, só se estiver vazio:
+                   contas do SisCMJ que vieram das contas de permuta do
+                   Access (o código do grupo quando o grupo inteiro veio de
+                   permuta).
                 @MigradoAte vazio = o mesmo corte do livro caixa
                 (FIN_LIVRO_MIGRADO_ATE) ou, sem ele, o último pagamento do
                 Access até hoje. Refaz do zero a cada rodada.
-                Devolve a conferência por obra (Access × migrado) e as
-                EmpVinculadas com custos que ficaram de fora (sem centro).
+                Devolve a conferência por obra (Access × migrado, despesas e
+                receitas) e as EmpVinculadas com custos que ficaram de fora
+                (sem centro).
                 @Simular = 1: só a conferência (desfaz tudo).
   Changelog:
     v1.0 (13/12/2026) - Criação (P39b).
+    v1.1 (13/12/2026) - P44a1 (P45, custo por plano com receitas e saldo):
+                        receitas e saldo inicial de receitas, PERMUTA e o
+                        parâmetro FIN_CUSTO_PERMUTA_CONTAS; conferência
+                        também das receitas; VALOR_EXATO (4 casas, como o
+                        Access soma).
 
   Homologação (LOCAL):
     -- EXEC MIG.MIG_Custo_Processar @Simular = 1;
@@ -5383,8 +5400,10 @@ SET QUOTED_IDENTIFIER ON;
 GO
 
 CREATE OR ALTER PROCEDURE [MIG].[MIG_Custo_Processar]
-    @MigradoAte  DATE = NULL,
-    @Simular     BIT  = 0
+    @MigradoAte            DATE = NULL,
+    @Simular               BIT  = 0,
+    @Plano1Permuta         INT  = 25,
+    @Plano3PermutaReceita  INT  = 410
 AS
 BEGIN
     SET NOCOUNT ON;
@@ -5392,12 +5411,14 @@ BEGIN
 
     DECLARE @NomeProc   NVARCHAR(128) = N'[MIG].[MIG_Custo_Processar]';
     DECLARE @EtapaAtual VARCHAR(100)  = 'Obras';
+    DECLARE @Permuta    NVARCHAR(400);
 
     BEGIN TRY
         DROP TABLE IF EXISTS #V;
         SELECT TRY_CONVERT(INT, v.CodigoVinculada) AS VINC, v.NomeVinculada AS NOME,
                d.ID_CENTRO_CUSTO,
                CAST(ROUND(ISNULL(TRY_CONVERT(DECIMAL(18,4), v.SdoInicialDespesas), 0), 2) AS DECIMAL(18,2)) AS SALDO_INICIAL,
+               CAST(ROUND(ISNULL(TRY_CONVERT(DECIMAL(18,4), v.SdoInicialReceitas), 0), 2) AS DECIMAL(18,2)) AS SALDO_RECEITAS,
                TRY_CONVERT(DATE, v.DataInicialCustos) AS DT_INICIAL
         INTO #V
         FROM MIG.Access_EmpVinculada v
@@ -5419,21 +5440,51 @@ BEGIN
         SELECT TRY_CONVERT(INT, t.NumMovimento) AS NUM, TRY_CONVERT(INT, t.EmpVinculada) AS VINC,
                TRY_CONVERT(DATE, t.DataPagto) AS DT_PAGAMENTO, TRY_CONVERT(DATE, t.DataMovto) AS DT_MOVIMENTO, TRY_CONVERT(DATE, t.DataVencto) AS DT_VENCIMENTO,
                CAST(ROUND(ISNULL(TRY_CONVERT(DECIMAL(18,4), t.ValorDebito), 0), 2) AS DECIMAL(18,2)) AS VALOR,
+               CAST(ROUND(ISNULL(TRY_CONVERT(DECIMAL(18,4), t.ValorCredito), 0), 2) AS DECIMAL(18,2)) AS VALOR_CREDITO,
+               ISNULL(TRY_CONVERT(DECIMAL(18,4), t.ValorDebito), 0)  AS VALOR4,
+               ISNULL(TRY_CONVERT(DECIMAL(18,4), t.ValorCredito), 0) AS VALOR_CREDITO4,
                TRY_CONVERT(INT, t.CodigoParceiro) AS PARCEIRO_ACCESS, TRY_CONVERT(INT, t.CodHistorico) AS HIST_ACCESS,
+               TRY_CONVERT(INT, t.Plano1) AS PLANO1,
                TRY_CONVERT(INT, t.Plano3) AS PLANO3,
                CAST(LEFT(ISNULL(t.NumDoc, N''), 40) AS NVARCHAR(40)) AS DOCUMENTO,
                CAST(LEFT(ISNULL(t.Complemento, N''), 300) AS NVARCHAR(300)) AS COMPLEMENTO
         INTO #A
-        FROM (SELECT NumMovimento, EmpVinculada, DataPagto, DataMovto, DataVencto, ValorDebito, CodigoParceiro, CodHistorico, Plano1, Plano3, NumDoc, Complemento, SomenteIntegracao
+        FROM (SELECT NumMovimento, EmpVinculada, DataPagto, DataMovto, DataVencto, ValorDebito, ValorCredito, CodigoParceiro, CodHistorico, Plano1, Plano3, NumDoc, Complemento, SomenteIntegracao
               FROM MIG.Access_Movimento
               UNION ALL
-              SELECT NumMovimento, EmpVinculada, DataPagto, DataMovto, DataVencto, ValorDebito, CodigoParceiro, CodHistorico, Plano1, Plano3, NumDoc, Complemento, SomenteIntegracao
+              SELECT NumMovimento, EmpVinculada, DataPagto, DataMovto, DataVencto, ValorDebito, ValorCredito, CodigoParceiro, CodHistorico, Plano1, Plano3, NumDoc, Complemento, SomenteIntegracao
               FROM MIG.Access_ArquivoMorto) t
         WHERE ISNULL(t.Plano1, N'') <> N'1'
           AND ISNULL(t.SomenteIntegracao, N'') <> N'True'
-          AND ISNULL(TRY_CONVERT(DECIMAL(18,4), t.ValorDebito), 0) <> 0
+          AND (ISNULL(TRY_CONVERT(DECIMAL(18,4), t.ValorDebito), 0) <> 0 OR ISNULL(TRY_CONVERT(DECIMAL(18,4), t.ValorCredito), 0) <> 0)
           AND TRY_CONVERT(DATE, t.DataPagto) <= @MigradoAte
           AND TRY_CONVERT(INT, t.EmpVinculada) IN (SELECT VINC FROM #V);
+
+        SET @EtapaAtual = 'Contas de permuta';
+        ;WITH PA AS (   -- contas do SisCMJ que vieram das contas de permuta do Access
+            SELECT DISTINCT vc.ID_PLANO_CONTA, vc.CODIGO, vc.ID_PLANO_GRUPO, vc.NUMERO_GRUPO,
+                   CAST(CASE WHEN TRY_CONVERT(INT, p3.Plano3) = @Plano3PermutaReceita THEN 'R' ELSE 'D' END AS CHAR(1)) AS QUAL
+            FROM MIG.Access_Plano3 p3
+            INNER JOIN MIG.Access_Plano2 p2 ON p2.Plano2 = p3.Plano2
+            INNER JOIN MIG.DePara_Plano dp  ON dp.PLANO3_ACCESS = TRY_CONVERT(INT, p3.Plano3)
+            INNER JOIN CAD.vw_CAD_Plano_Conta vc ON vc.ID_PLANO_CONTA = dp.ID_PLANO_CONTA
+            WHERE TRY_CONVERT(INT, p2.Plano1) = @Plano1Permuta OR TRY_CONVERT(INT, p3.Plano3) = @Plano3PermutaReceita),
+        GI AS (         -- grupos em que toda conta com de-para veio de permuta de despesa
+            SELECT pa.ID_PLANO_GRUPO, MAX(pa.NUMERO_GRUPO) AS NUMERO_GRUPO
+            FROM PA pa
+            WHERE pa.QUAL = 'D'
+              AND NOT EXISTS (SELECT 1
+                              FROM MIG.DePara_Plano dp
+                              INNER JOIN CAD.vw_CAD_Plano_Conta vc ON vc.ID_PLANO_CONTA = dp.ID_PLANO_CONTA
+                              WHERE vc.ID_PLANO_GRUPO = pa.ID_PLANO_GRUPO
+                                AND NOT EXISTS (SELECT 1 FROM PA x WHERE x.ID_PLANO_CONTA = vc.ID_PLANO_CONTA AND x.QUAL = 'D'))
+            GROUP BY pa.ID_PLANO_GRUPO),
+        CODS AS (
+            SELECT CAST(RIGHT('0' + CONVERT(VARCHAR(3), gi.NUMERO_GRUPO), 2) AS NVARCHAR(20)) AS CODIGO FROM GI gi
+            UNION
+            SELECT CAST(pa.CODIGO AS NVARCHAR(20)) FROM PA pa
+            WHERE pa.QUAL = 'R' OR NOT EXISTS (SELECT 1 FROM GI gi WHERE gi.ID_PLANO_GRUPO = pa.ID_PLANO_GRUPO))
+        SELECT @Permuta = STRING_AGG(c.CODIGO, N';') WITHIN GROUP (ORDER BY c.CODIGO) FROM CODS c;
 
         BEGIN TRANSACTION;
 
@@ -5441,36 +5492,183 @@ BEGIN
             DELETE FROM FIN.Custo_Linha_Migrada;
 
             INSERT INTO FIN.Custo_Linha_Migrada (TIPO_LINHA, ID_CENTRO_CUSTO, DT_PAGAMENTO, DT_MOVIMENTO, DT_VENCIMENTO, VALOR, ID_PESSOA, PARCEIRO,
-                                                 DOCUMENTO, ID_PLANO_CONTA, PLANO, HISTORICO, NUM_ACCESS, VINCULADA_ACCESS)
-            SELECT 'MOVIMENTO', v.ID_CENTRO_CUSTO, a.DT_PAGAMENTO, a.DT_MOVIMENTO, a.DT_VENCIMENTO, a.VALOR, p.ID_PESSOA,
+                                                 DOCUMENTO, ID_PLANO_CONTA, PLANO, HISTORICO, NUM_ACCESS, VINCULADA_ACCESS, NATUREZA, PERMUTA, VALOR_EXATO)
+            SELECT 'MOVIMENTO', v.ID_CENTRO_CUSTO, a.DT_PAGAMENTO, a.DT_MOVIMENTO, a.DT_VENCIMENTO, n.VALOR, p.ID_PESSOA,
                    CAST(LEFT(ISNULL(ap.NomeParceiro, N''), 150) AS NVARCHAR(150)), a.DOCUMENTO, dp.ID_PLANO_CONTA,
                    CAST(LEFT(ISNULL(p3.DescricaoPlano3, N''), 200) AS NVARCHAR(200)),
                    CAST(CASE WHEN a.COMPLEMENTO <> N'' THEN a.COMPLEMENTO ELSE LEFT(ISNULL(h.Descricao, N''), 300) END AS NVARCHAR(300)),
-                   a.NUM, a.VINC
+                   a.NUM, a.VINC, n.NATUREZA,
+                   CAST(CASE WHEN a.PLANO1 = @Plano1Permuta THEN 'D' WHEN a.PLANO3 = @Plano3PermutaReceita THEN 'R' ELSE '' END AS CHAR(1)),
+                   n.VALOR4
             FROM #A a
             INNER JOIN #V v ON v.VINC = a.VINC
+            CROSS APPLY (VALUES (CAST('D' AS CHAR(1)), a.VALOR, a.VALOR4), (CAST('R' AS CHAR(1)), a.VALOR_CREDITO, a.VALOR_CREDITO4)) n (NATUREZA, VALOR, VALOR4)
             LEFT  JOIN MIG.DePara_Plano dp ON dp.PLANO3_ACCESS = a.PLANO3
             OUTER APPLY (SELECT TOP (1) x.ID_PESSOA FROM CAD.Pessoa x WHERE x.CODIGO_ACCESS = a.PARCEIRO_ACCESS ORDER BY x.ID_PESSOA) p
             OUTER APPLY (SELECT TOP (1) y.NomeParceiro FROM MIG.Access_Parceiros y WHERE TRY_CONVERT(INT, y.CodigoParceiro) = a.PARCEIRO_ACCESS) ap
             OUTER APPLY (SELECT TOP (1) z.DescricaoPlano3 FROM MIG.Access_Plano3 z WHERE TRY_CONVERT(INT, z.Plano3) = a.PLANO3) p3
             OUTER APPLY (SELECT TOP (1) w.Descricao FROM MIG.Access_Historico w WHERE TRY_CONVERT(INT, w.CodHistorico) = a.HIST_ACCESS) h
-            WHERE v.ID_CENTRO_CUSTO IS NOT NULL;
+            WHERE v.ID_CENTRO_CUSTO IS NOT NULL
+              AND n.VALOR4 <> 0;
 
-            INSERT INTO FIN.Custo_Linha_Migrada (TIPO_LINHA, ID_CENTRO_CUSTO, DT_PAGAMENTO, VALOR, PLANO, HISTORICO, VINCULADA_ACCESS)
-            SELECT 'SALDO_INICIAL', v.ID_CENTRO_CUSTO, NULL, v.SALDO_INICIAL, N'Saldo inicial de despesas (Access)',
-                   N'Saldo inicial de despesas da obra no Access', v.VINC
+            INSERT INTO FIN.Custo_Linha_Migrada (TIPO_LINHA, ID_CENTRO_CUSTO, DT_PAGAMENTO, VALOR, PLANO, HISTORICO, VINCULADA_ACCESS, NATUREZA, PERMUTA, VALOR_EXATO)
+            SELECT 'SALDO_INICIAL', v.ID_CENTRO_CUSTO, NULL, s.VALOR, s.PLANO, s.HISTORICO, v.VINC, s.NATUREZA, '', s.VALOR
             FROM #V v
-            WHERE v.ID_CENTRO_CUSTO IS NOT NULL AND v.SALDO_INICIAL <> 0;
+            CROSS APPLY (VALUES (CAST('D' AS CHAR(1)), v.SALDO_INICIAL,  N'Saldo inicial de despesas (Access)', N'Saldo inicial de despesas da obra no Access'),
+                                (CAST('R' AS CHAR(1)), v.SALDO_RECEITAS, N'Saldo inicial de receitas (Access)', N'Saldo inicial de receitas da obra no Access')) s (NATUREZA, VALOR, PLANO, HISTORICO)
+            WHERE v.ID_CENTRO_CUSTO IS NOT NULL AND s.VALOR <> 0;
 
-            SET @EtapaAtual = 'Parâmetro';
+            SET @EtapaAtual = 'Parâmetros';
             UPDATE SIS.Parametro SET VALOR = CONVERT(NVARCHAR(10), @MigradoAte, 23) WHERE CHAVE = 'FIN_CUSTO_MIGRADO_ATE';
+            UPDATE SIS.Parametro SET VALOR = ISNULL(@Permuta, N'')
+            WHERE CHAVE = 'FIN_CUSTO_PERMUTA_CONTAS' AND LTRIM(RTRIM(ISNULL(VALOR, N''))) = N'';
 
             SET @EtapaAtual = 'Conferência';
             SELECT CONVERT(CHAR(10), @MigradoAte, 23) AS MIGRADO_ATE, v.VINC AS VINCULADA_ACCESS, v.NOME, v.ID_CENTRO_CUSTO,
                    CAST(v.SALDO_INICIAL + ISNULL((SELECT SUM(a.VALOR) FROM #A a WHERE a.VINC = v.VINC), 0) AS DECIMAL(18,2)) AS ACCESS_TOTAL,
-                   CAST(ISNULL((SELECT SUM(g.VALOR) FROM FIN.Custo_Linha_Migrada g WHERE g.VINCULADA_ACCESS = v.VINC), 0) AS DECIMAL(18,2)) AS MIGRADO_TOTAL,
+                   CAST(ISNULL((SELECT SUM(g.VALOR) FROM FIN.Custo_Linha_Migrada g WHERE g.VINCULADA_ACCESS = v.VINC AND g.NATUREZA = 'D'), 0) AS DECIMAL(18,2)) AS MIGRADO_TOTAL,
+                   CAST(v.SALDO_RECEITAS + ISNULL((SELECT SUM(a.VALOR_CREDITO) FROM #A a WHERE a.VINC = v.VINC), 0) AS DECIMAL(18,2)) AS ACCESS_RECEITAS,
+                   CAST(ISNULL((SELECT SUM(g.VALOR) FROM FIN.Custo_Linha_Migrada g WHERE g.VINCULADA_ACCESS = v.VINC AND g.NATUREZA = 'R'), 0) AS DECIMAL(18,2)) AS MIGRADO_RECEITAS,
                    (SELECT COUNT(*) FROM FIN.Custo_Linha_Migrada g WHERE g.VINCULADA_ACCESS = v.VINC AND g.TIPO_LINHA = 'MOVIMENTO') AS LINHAS,
                    (SELECT COUNT(*) FROM FIN.Custo_Linha_Migrada g WHERE g.VINCULADA_ACCESS = v.VINC AND g.ID_PLANO_CONTA IS NULL AND g.TIPO_LINHA = 'MOVIMENTO') AS SEM_CONTA_PLANO,
+                   (SELECT COUNT(*) FROM FIN.Custo_Linha_Migrada g WHERE g.VINCULADA_ACCESS = v.VINC AND g.PERMUTA <> '') AS LINHAS_PERMUTA,
+                   CAST(CASE WHEN v.ID_CENTRO_CUSTO IS NULL THEN N'FORA: sem centro de custo no de-para' ELSE N'' END AS NVARCHAR(60)) AS AVISO
+            FROM #V v
+            ORDER BY v.VINC;
+
+            SELECT CAST(ISNULL(@Permuta, N'') AS NVARCHAR(400)) AS PERMUTA_CALCULADA,
+                   CAST(ISNULL(SIS.fn_SIS_Parametro('FIN_CUSTO_PERMUTA_CONTAS'), N'') AS NVARCHAR(400)) AS FIN_CUSTO_PERMUTA_CONTAS;
+
+        IF @Simular = 1 ROLLBACK TRANSACTION; ELSE COMMIT TRANSACTION;
+
+        DROP TABLE IF EXISTS #A;
+        DROP TABLE IF EXISTS #V;
+    END TRY
+    BEGIN CATCH
+        IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;
+        IF XACT_STATE() <> -1
+        BEGIN
+            DROP TABLE IF EXISTS #A;
+            DROP TABLE IF EXISTS #V;
+            IF ERROR_NUMBER() <> 50001
+                INSERT INTO SIS.Log_Erro (ROTINA, ETAPA, NUMERO_ERRO, MENSAGEM, LINHA, DT_ERRO)
+                VALUES (@NomeProc, @EtapaAtual, ERROR_NUMBER(), ERROR_MESSAGE(), ERROR_LINE(), SYSDATETIME());
+        END;
+        THROW;
+    END CATCH;
+END;
+GO
+GO
+
+-- -----------------------------------------------------------------------------
+-- Arquivo: sql/objetos/MIG/MIG.MIG_Nota_Fiscal_Processar.sql
+-- -----------------------------------------------------------------------------
+/*******************************************************************************
+  Objeto      : [MIG].[MIG_Nota_Fiscal_Processar]
+  Autor       : Celso de Freitas
+  Refatorado  : Claude
+  Criação     : 13/12/2026
+  Descrição   : Notas fiscais recebidas na migração (P44b / P46; mesma solução
+                do custo por empresa/obra, P39b). Para cada EmpVinculada do
+                Access com centro de custo no de-para (MIG.DePara_Centro):
+                1) FIN.Nota_Fiscal_Migrada = movimentos do Access (atual e
+                   arquivo morto) com a regra do relatório "Notas Fiscais
+                   Periodo": "Referente nota fiscal" preenchido, Integracao,
+                   débito <> 0, parceiro <> 1 (N/A), data do movimento até
+                   @MigradoAte; parceiro pelo de-para (nome do Access quando
+                   não há);
+                2) parâmetro FIN_NF_MIGRADO_ATE = @MigradoAte.
+                @MigradoAte vazio = o mesmo corte do custo (FIN_CUSTO_MIGRADO_ATE),
+                do livro (FIN_LIVRO_MIGRADO_ATE) ou, sem eles, o último
+                movimento do Access até hoje. Refaz do zero a cada rodada.
+                Devolve a conferência por obra (Access × migrado) e as
+                EmpVinculadas com notas que ficaram de fora (sem centro).
+                @Simular = 1: só a conferência (desfaz tudo).
+  Changelog:
+    v1.0 (13/12/2026) - Criação (P44b).
+
+  Homologação (ensaio SISTEMACMJ):
+    -- EXEC MIG.MIG_Nota_Fiscal_Processar @Simular = 1;
+*******************************************************************************/
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
+CREATE OR ALTER PROCEDURE [MIG].[MIG_Nota_Fiscal_Processar]
+    @MigradoAte  DATE = NULL,
+    @Simular     BIT  = 0
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET XACT_ABORT ON;
+
+    DECLARE @NomeProc   NVARCHAR(128) = N'[MIG].[MIG_Nota_Fiscal_Processar]';
+    DECLARE @EtapaAtual VARCHAR(100)  = 'Corte';
+
+    BEGIN TRY
+        IF @MigradoAte IS NULL
+            SET @MigradoAte = TRY_CONVERT(DATE, NULLIF(LTRIM(RTRIM(ISNULL(SIS.fn_SIS_Parametro('FIN_CUSTO_MIGRADO_ATE'), N''))), N''), 23);
+        IF @MigradoAte IS NULL
+            SET @MigradoAte = TRY_CONVERT(DATE, NULLIF(LTRIM(RTRIM(ISNULL(SIS.fn_SIS_Parametro('FIN_LIVRO_MIGRADO_ATE'), N''))), N''), 23);
+        IF @MigradoAte IS NULL
+            SELECT @MigradoAte = MAX(TRY_CONVERT(DATE, m.DataMovto))
+            FROM MIG.Access_Movimento m
+            WHERE TRY_CONVERT(DATE, m.DataMovto) <= CAST(SYSDATETIME() AS DATE);
+        IF @MigradoAte IS NULL
+            THROW 50001, N'Não há movimentos no Access.', 1;
+
+        SET @EtapaAtual = 'Linhas do Access';
+        DROP TABLE IF EXISTS #A;
+        SELECT TRY_CONVERT(INT, t.NumMovimento) AS NUM, TRY_CONVERT(INT, t.EmpVinculada) AS VINC,
+               TRY_CONVERT(DATE, t.DataMovto) AS DT_MOVIMENTO, TRY_CONVERT(DATE, t.DataVencto) AS DT_VENCIMENTO, TRY_CONVERT(DATE, t.DataPagto) AS DT_PAGAMENTO,
+               CAST(LEFT(LTRIM(RTRIM(t.ReferenteNotaFiscal)), 60) AS NVARCHAR(60)) AS NOTA_FISCAL,
+               TRY_CONVERT(INT, t.CodigoParceiro) AS PARCEIRO_ACCESS,
+               ISNULL(TRY_CONVERT(DECIMAL(18,4), t.ValorDebito), 0) AS VALOR4
+        INTO #A
+        FROM (SELECT NumMovimento, EmpVinculada, DataMovto, DataVencto, DataPagto, ReferenteNotaFiscal, CodigoParceiro, ValorDebito, Integracao
+              FROM MIG.Access_Movimento
+              UNION ALL
+              SELECT NumMovimento, EmpVinculada, DataMovto, DataVencto, DataPagto, ReferenteNotaFiscal, CodigoParceiro, ValorDebito, Integracao
+              FROM MIG.Access_ArquivoMorto) t
+        WHERE LTRIM(RTRIM(ISNULL(t.ReferenteNotaFiscal, N''))) <> N''
+          AND ISNULL(t.Integracao, N'') = N'True'
+          AND ISNULL(TRY_CONVERT(DECIMAL(18,4), t.ValorDebito), 0) <> 0
+          AND ISNULL(TRY_CONVERT(INT, t.CodigoParceiro), 0) <> 1
+          AND TRY_CONVERT(DATE, t.DataMovto) <= @MigradoAte;
+
+        DROP TABLE IF EXISTS #V;
+        SELECT DISTINCT a.VINC, d.ID_CENTRO_CUSTO,
+               CAST(ISNULL((SELECT TOP (1) v.NomeVinculada FROM MIG.Access_EmpVinculada v WHERE TRY_CONVERT(INT, v.CodigoVinculada) = a.VINC), N'') AS NVARCHAR(150)) AS NOME
+        INTO #V
+        FROM #A a
+        LEFT JOIN MIG.DePara_Centro d ON d.CODIGO_VINCULADA = a.VINC;
+
+        BEGIN TRANSACTION;
+
+            SET @EtapaAtual = 'Linhas migradas';
+            DELETE FROM FIN.Nota_Fiscal_Migrada;
+
+            INSERT INTO FIN.Nota_Fiscal_Migrada (ID_CENTRO_CUSTO, DT_MOVIMENTO, DT_VENCIMENTO, DT_PAGAMENTO, NOTA_FISCAL, ID_PESSOA, PARCEIRO,
+                                                 VALOR, VALOR_EXATO, NUM_ACCESS, VINCULADA_ACCESS)
+            SELECT v.ID_CENTRO_CUSTO, a.DT_MOVIMENTO, a.DT_VENCIMENTO, a.DT_PAGAMENTO, a.NOTA_FISCAL, p.ID_PESSOA,
+                   CAST(LEFT(ISNULL(ap.NomeParceiro, N''), 150) AS NVARCHAR(150)),
+                   CAST(ROUND(a.VALOR4, 2) AS DECIMAL(18,2)), a.VALOR4, a.NUM, a.VINC
+            FROM #A a
+            INNER JOIN #V v ON v.VINC = a.VINC
+            OUTER APPLY (SELECT TOP (1) x.ID_PESSOA FROM CAD.Pessoa x WHERE x.CODIGO_ACCESS = a.PARCEIRO_ACCESS ORDER BY x.ID_PESSOA) p
+            OUTER APPLY (SELECT TOP (1) y.NomeParceiro FROM MIG.Access_Parceiros y WHERE TRY_CONVERT(INT, y.CodigoParceiro) = a.PARCEIRO_ACCESS) ap
+            WHERE v.ID_CENTRO_CUSTO IS NOT NULL
+              AND a.DT_MOVIMENTO IS NOT NULL;
+
+            SET @EtapaAtual = 'Parâmetro';
+            UPDATE SIS.Parametro SET VALOR = CONVERT(NVARCHAR(10), @MigradoAte, 23) WHERE CHAVE = 'FIN_NF_MIGRADO_ATE';
+
+            SET @EtapaAtual = 'Conferência';
+            SELECT CONVERT(CHAR(10), @MigradoAte, 23) AS MIGRADO_ATE, v.VINC AS VINCULADA_ACCESS, v.NOME, v.ID_CENTRO_CUSTO,
+                   (SELECT COUNT(*) FROM #A a WHERE a.VINC = v.VINC) AS LINHAS_ACCESS,
+                   (SELECT COUNT(*) FROM FIN.Nota_Fiscal_Migrada g WHERE g.VINCULADA_ACCESS = v.VINC) AS LINHAS_MIGRADAS,
+                   CAST(ISNULL((SELECT SUM(a.VALOR4) FROM #A a WHERE a.VINC = v.VINC), 0) AS DECIMAL(18,2)) AS ACCESS_TOTAL,
+                   CAST(ISNULL((SELECT SUM(g.VALOR_EXATO) FROM FIN.Nota_Fiscal_Migrada g WHERE g.VINCULADA_ACCESS = v.VINC), 0) AS DECIMAL(18,2)) AS MIGRADO_TOTAL,
                    CAST(CASE WHEN v.ID_CENTRO_CUSTO IS NULL THEN N'FORA: sem centro de custo no de-para' ELSE N'' END AS NVARCHAR(60)) AS AVISO
             FROM #V v
             ORDER BY v.VINC;
@@ -5497,6 +5695,98 @@ GO
 GO
 
 -- -----------------------------------------------------------------------------
+-- Arquivo: sql/objetos/MIG/MIG.MIG_Saldo_Contrato_Conferencia_Listar.sql
+-- -----------------------------------------------------------------------------
+/*******************************************************************************
+  Objeto      : [MIG].[MIG_Saldo_Contrato_Conferencia_Listar]
+  Autor       : Celso de Freitas
+  Refatorado  : Claude
+  Criação     : 13/12/2026
+  Descrição   : Conferência do SALDO DEVEDOR por cliente/contrato de venda,
+                Access × SisCMJ (fase 8, item 1, aprovado pelo Celso em
+                23/11/2026: a Renata confere antes da virada; pega os "créditos"
+                manuais e os abatimentos, como os nº 308074 e 308076). Contrato
+                = imóvel + cliente do Access (FIN.Lancamento_Venda_Access).
+                  Access : títulos da venda (MIG.Linha_Destino, papel TITULO)
+                           ainda sem data de pagamento no Access;
+                  SisCMJ : saldo das parcelas abertas ou parciais dos
+                           lançamentos desses títulos;
+                  ABATIDO: abatimentos lançados na migração (baixa só de
+                           abatimento, sem dinheiro) nessas parcelas, que
+                           explicam a diferença.
+                @SoDiferencas = 1: só os contratos com diferença.
+                Devolve uma linha por contrato e, por último, a linha TOTAL.
+                Só leitura. Schema MIG: só migração, NÃO entra no MASTER.
+  Changelog:
+    v1.0 (13/12/2026) - Criação (P44, fase 8).
+
+  Homologação (ensaio SISTEMACMJ):
+    -- EXEC MIG.MIG_Saldo_Contrato_Conferencia_Listar @SoDiferencas = 1;
+*******************************************************************************/
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
+CREATE OR ALTER PROCEDURE [MIG].[MIG_Saldo_Contrato_Conferencia_Listar]
+    @SoDiferencas  BIT = 0
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    DROP TABLE IF EXISTS #T;
+    SELECT d.ID_LANCAMENTO,
+           SUM(CASE WHEN m.DT_PAGTO IS NULL THEN m.VALOR_DEBITO + m.VALOR_CREDITO ELSE 0 END) AS ABERTO_ACCESS,
+           SUM(CASE WHEN m.DT_PAGTO IS NULL THEN 1 ELSE 0 END)                                AS QTD_ACCESS
+    INTO #T
+    FROM MIG.Linha_Destino d
+    INNER JOIN MIG.Movimento m ON m.ORIGEM = d.ORIGEM AND m.NUM = d.NUM
+    WHERE d.PAPEL = 'TITULO'
+      AND d.ID_LANCAMENTO IN (SELECT v.ID_LANCAMENTO FROM FIN.Lancamento_Venda_Access v)
+    GROUP BY d.ID_LANCAMENTO;
+
+    DROP TABLE IF EXISTS #C;
+    SELECT v.CONTRATO,
+           MAX(v.OBRA)    AS OBRA,
+           MAX(v.IMOVEL)  AS IMOVEL,
+           MAX(v.CLIENTE) AS CLIENTE,
+           CAST(SUM(ISNULL(t.ABERTO_ACCESS, 0)) AS DECIMAL(18,2)) AS SALDO_ACCESS,
+           SUM(ISNULL(t.QTD_ACCESS, 0))                             AS PARCELAS_ACCESS,
+           CAST(SUM(ISNULL(s.SALDO, 0)) AS DECIMAL(18,2))           AS SALDO_SISCMJ,
+           SUM(ISNULL(s.QTD, 0))                                    AS PARCELAS_SISCMJ,
+           CAST(SUM(ISNULL(s.ABATIDO, 0)) AS DECIMAL(18,2))         AS ABATIDO
+    INTO #C
+    FROM FIN.Lancamento_Venda_Access v WITH (NOLOCK)
+    LEFT JOIN #T t ON t.ID_LANCAMENTO = v.ID_LANCAMENTO
+    OUTER APPLY (SELECT SUM(p.VALOR - p.VALOR_BAIXADO) AS SALDO, COUNT(*) AS QTD,
+                        (SELECT SUM(b.ABATIMENTO) FROM FIN.Baixa b WITH (NOLOCK) INNER JOIN FIN.Parcela q WITH (NOLOCK) ON q.ID_PARCELA = b.ID_PARCELA
+                         WHERE q.ID_LANCAMENTO = v.ID_LANCAMENTO) AS ABATIDO
+                 FROM FIN.Parcela p WITH (NOLOCK)
+                 WHERE p.ID_LANCAMENTO = v.ID_LANCAMENTO AND p.SITUACAO IN ('ABERTA', 'PARCIAL')) s
+    GROUP BY v.CONTRATO;
+
+    SELECT CAST(c.CONTRATO AS VARCHAR(40)) AS CONTRATO, CAST(c.OBRA AS NVARCHAR(200)) AS OBRA, CAST(c.IMOVEL AS NVARCHAR(200)) AS IMOVEL,
+           CAST(c.CLIENTE AS NVARCHAR(200)) AS CLIENTE, c.PARCELAS_ACCESS, c.SALDO_ACCESS, c.PARCELAS_SISCMJ, c.SALDO_SISCMJ,
+           CAST(c.SALDO_SISCMJ - c.SALDO_ACCESS AS DECIMAL(18,2)) AS DIFERENCA, c.ABATIDO,
+           CAST(CASE WHEN c.SALDO_SISCMJ = c.SALDO_ACCESS THEN N'igual'
+                     WHEN c.SALDO_SISCMJ + c.ABATIDO = c.SALDO_ACCESS THEN N'explicada pelo abatimento (crédito)'
+                     WHEN c.ABATIDO <> 0 THEN N'diferença com abatimento: conferir'
+                     ELSE N'diferença: conferir' END AS NVARCHAR(40)) AS SITUACAO,
+           0 AS ORDEM
+    FROM #C c
+    WHERE @SoDiferencas = 0 OR c.SALDO_SISCMJ <> c.SALDO_ACCESS
+    UNION ALL
+    SELECT 'TOTAL', N'', N'', CAST(CONVERT(NVARCHAR(10), COUNT(*)) + N' contratos, ' + CONVERT(NVARCHAR(10), SUM(CASE WHEN SALDO_SISCMJ <> SALDO_ACCESS THEN 1 ELSE 0 END)) + N' com diferença' AS NVARCHAR(200)),
+           SUM(PARCELAS_ACCESS), SUM(SALDO_ACCESS), SUM(PARCELAS_SISCMJ), SUM(SALDO_SISCMJ), SUM(SALDO_SISCMJ) - SUM(SALDO_ACCESS), SUM(ABATIDO), N'', 1
+    FROM #C
+    ORDER BY ORDEM, OBRA, IMOVEL, CLIENTE;
+
+    DROP TABLE IF EXISTS #T;
+    DROP TABLE IF EXISTS #C;
+END;
+GO
+GO
+
+-- -----------------------------------------------------------------------------
 -- Permissao da API (papel rl_sistemacmj_api, criado no MASTER) nas rotinas do
 -- MIG: a tela "Casos da migracao" roda pelo servico. Sai junto com o MIG.
 -- -----------------------------------------------------------------------------
@@ -5504,7 +5794,7 @@ IF DATABASE_PRINCIPAL_ID(N'rl_sistemacmj_api') IS NOT NULL
     GRANT EXECUTE ON SCHEMA::[MIG] TO [rl_sistemacmj_api];
 GO
 
-PRINT N'MIGRACAO v1.7 concluida sem erro.';
+PRINT N'MIGRACAO v1.9 concluida sem erro.';
 GO
 
 SET NOEXEC OFF;
