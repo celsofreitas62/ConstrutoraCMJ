@@ -20,7 +20,7 @@ Situações: RESPONDIDA · AGUARDA CELSO · APROVADA · FEITA NO LOCAL (falta ir
 | R07 | 15/12/2026 | Defeito | **Data um dia antes** na conciliação: o arquivo traz 04/12 e a tela mostrava 03/12. Só a exibição; os dados gravados estão certos. | Publicar em versão nova. | FEITA NO LOCAL (commit 6444eca) |
 | R08 | 15/12/2026 | Defeito | **Regra de classificação** gravada para todas as contas não podia passar a "Só na conta…" (caixa travada). Ela recriou a regra só para a Sicredi Orion. | Publicar em versão nova. | FEITA NO LOCAL (commit 6444eca) |
 | R09 | 17/12/2026 | Sugestão do Claude (a partir da dúvida dela) | **Resgate de aplicação na conciliação** (BCO-0007): a regra de classificação só lança em conta do plano, e resgate é transferência entre contas. | Decidir: lançar **transferência pela linha do extrato** (escolher a outra conta) e regra de classificação do tipo transferência, para o resgate conciliar sem passar pela BCO-0004. | AGUARDA CELSO |
-| R10 | 17/12/2026 | Melhoria | **Controle do rendimento das aplicações para o IR e a CSLL trimestrais**. Hoje a CMJ não lança os resgates (só o contador, nos controles dele). | Sugestão do Claude: demonstrativo por empresa e trimestre, com rendimento bruto, IR retido, líquido e resgates, com Saídas para o contador. Antes, ela pergunta ao contador se o rendimento conta no mês ou só no resgate, como registrar o IR retido e se entra no livro caixa. Falta também conta do plano para o IR retido. | AGUARDA CONTADOR E CELSO |
+| R10 | 17/12/2026 | Melhoria | **Controle do rendimento das aplicações para o IR e a CSLL trimestrais**. Respostas (17/12): a tributação é **pelo resgate no mês**; o **IR retido é lançado**; o rendimento **não entra no livro caixa**, é controle só para imposto. | Sugestão do Claude: demonstrativo por empresa e trimestre (rendimento bruto dos resgates, IR retido, líquido) com Saídas; tela de resgate que grava os três lançamentos de uma vez (junto com a R09). Decidir também: a conta "IRRF sobre aplicações financeiras" (14.1, próximo livre 14.1.11) já ir na carga da virada. Atenção: "Não integra" tira do livro caixa, mas entra no custo da obra (FIN-0011); contorno: centro de custo próprio por empresa (Renata decide). | AGUARDA CELSO |
 | R11 | 17/12/2026 | Sugestão do Claude | **Conta de aplicação com o mesmo número da corrente**: se nenhuma conta estiver escolhida na tela, a importação do OFX para em "Mais de uma conta do sistema confere" (CONTA_AMBIGUA); se a aplicação estiver escolhida por engano, entra nela sem aviso. Contorno: escolher a conta corrente antes de importar. | Na identificação pelo OFX, dar preferência à conta corrente, ou à que tem "Concilia pelo extrato". | AGUARDA CELSO |
 
 ## Já resolvido ou respondido
@@ -51,3 +51,8 @@ Situações: RESPONDIDA · AGUARDA CELSO · APROVADA · FEITA NO LOCAL (falta ir
 
 ### R12 (17/12/2026)
 > Preciso me lembrar que tenho que cadastrar após a virada a conta Aplicação e os outros detalhes que vc sugeriu, você pode relacionar essas "inclusões importantes após virada para Renata" para me lembrar?
+
+### R10, respostas (17/12/2026)
+> O IR e a CSLL para a tributação deve ser pelo resgate no mês.
+> O IR retido deve ser lançado, alguma sugestão de conta?
+> O rendimento não entra no livro caixa, controle somente para imposto.

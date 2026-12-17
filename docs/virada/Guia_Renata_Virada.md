@@ -15,7 +15,6 @@ Para: Renata (administradora do sistema). A "virada" é o dia em que a CMJ deixa
 - [Renata] Responder e devolver o questionário do livro caixa contábil (`CashBookCMJ\Livro_Caixa\Perguntas_Livro_Caixa_CMJ_P33b.docx`), com o nome e o e-mail do contador (ou do escritório de contabilidade) que recebe o livro.
 - [Renata] Corrigir no Access a data da venda 13514 (está 30/04/2057), para a migração do dia já trazer a data certa.
 - [Renata] Dar ao Celso os saldos de abertura do livro caixa de cada empresa (e de cada conta, se o contador usar por conta), na data combinada com o contador.
-- [Renata] Perguntar ao contador sobre as aplicações financeiras: (1) para o IR e a CSLL, o rendimento conta no mês em que rende ou só no resgate; (2) em qual conta do plano lançar o IR retido pelo banco; (3) se o rendimento entra no livro caixa.
 
 ## No dia da virada
 
@@ -46,12 +45,14 @@ Para: Renata (administradora do sistema). A "virada" é o dia em que a CMJ deixa
 
 O que foi cadastrado no teste não passa para o sistema definitivo. Estes itens precisam ser feitos de novo, ou pela primeira vez, depois da virada.
 
-- [Renata] Cadastrar a conta da aplicação de cada empresa que tiver (Bancos › Contas, `BCO-0001`): tipo Aplicação, mesma agência e número da conta corrente, "Concilia pelo extrato" desmarcado. Saldo inicial e data pelo extrato do investimento, no dia da virada. Conferir bem: depois do primeiro movimento o saldo inicial não muda mais.
+- [Renata] Cadastrar a conta da aplicação de cada empresa que tiver (Bancos › Contas, `BCO-0001`): tipo Aplicação, mesma agência e número da conta corrente, "Concilia pelo extrato" desmarcado. Saldo inicial = só o valor aplicado que ainda não foi resgatado (o principal), no dia da virada, sem o rendimento acumulado. Conferir bem: depois do primeiro movimento o saldo inicial não muda mais.
+- [Renata] Criar no plano de contas (Cadastros › Plano de contas, `CAD-0008`, subgrupo 14.1) a conta "IRRF sobre aplicações financeiras", com o número em branco (o sistema põe o próximo livre, hoje 14.1.11).
+- [Renata] Se decidir deixar o rendimento e o IR fora do custo da obra: criar um centro de custo só para isso em cada empresa que tiver aplicação (Cadastros › Centros de custo, `CAD-0006`), por exemplo "Orion – aplicações financeiras", do tipo administrativo.
 - [Renata] Conferir a ficha de cada conta corrente (`BCO-0001`): marcar "Concilia pelo extrato" nas que usam o OFX (a Sicredi Orion veio do Access desmarcada) e escolher o banco em "Parceiro padrão na conciliação".
 - [Renata] Criar de novo as regras de classificação (Bancos › Conciliação, `BCO-0007`), uma regra por conta bancária, porque o centro de custo é fixo na regra. Não criar regra para resgate de aplicação: resgate é transferência, não receita.
 - [Renata] Incluir de novo a pendência "Aguardando contrato" na venda da Music (Antonio Adriano Couto Junior), se o contrato ainda não estiver assinado. Se já estiver, acertar os vencimentos e passar a data-base ao Celso.
 - [Renata] Em cada importação de extrato (`BCO-0007`): escolher a conta corrente na tela antes de importar o OFX, porque a aplicação tem o mesmo número.
-- [Renata] Em cada resgate ou nova aplicação: lançar em Bancos › Transferências (`BCO-0004`), com a data do extrato, e depois confirmar a sugestão na conciliação (`BCO-0007`).
-- [Renata] Todo mês: lançar o rendimento bruto da aplicação em Contas a receber (`FIN-0003`), conta do plano 20.4.01 – Rendimentos de aplicações, com a baixa na conta da Aplicação. Lançar também o IR retido, na conta que o contador indicar. Campo Contabilidade: "Não integra" até o contador responder.
-- [Renata] Todo mês: conferir se o saldo da aplicação em Bancos › Extrato e saldos (`BCO-0005`) bate com o extrato do investimento.
-- [Renata] Todo trimestre: tirar o total dos rendimentos para o IR e a CSLL em `FIN-0003` (empresa, situação Quitada, conta 20.4.01 e o período), em Excel ou PDF pelo menu Saídas.
+- [Renata] Em cada resgate, com a data do resgate e pelo extrato do investimento, lançar: (1) o rendimento bruto daquele resgate em Contas a receber (`FIN-0003`), conta 20.4.01; (2) o IR retido em Contas a pagar (`FIN-0002`), conta "IRRF sobre aplicações financeiras"; os dois com "Não integra" e baixa na conta da Aplicação; (3) o valor líquido em Bancos › Transferências (`BCO-0004`), da Aplicação para a conta corrente. Depois confirmar a sugestão na conciliação (`BCO-0007`).
+- [Renata] Em cada nova aplicação: só a transferência da conta corrente para a Aplicação (`BCO-0004`).
+- [Renata] Todo mês: conferir se o saldo da conta Aplicação (`BCO-0005`) é igual ao valor aplicado que ainda não foi resgatado (o principal). O saldo do banco é maior, porque inclui o rendimento ainda não resgatado.
+- [Renata] Todo trimestre, para o IR e a CSLL: tirar o total dos rendimentos em `FIN-0003` (conta 20.4.01) e o do IR retido em `FIN-0002` (conta do IRRF), por empresa, situação Quitada e vencimento no trimestre, em Excel ou PDF pelo menu Saídas.
