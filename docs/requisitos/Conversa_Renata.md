@@ -34,6 +34,7 @@ Situações: RESPONDIDA · AGUARDA CELSO · APROVADA · FEITA NO LOCAL (falta ir
 | R09 | 17/12/2026 | Dúvida | Que conta do plano usar no resgate de investimento | Nenhuma: não é receita. Cadastrar a conta do tipo Aplicação, transferir para a conta corrente (BCO-0004) e confirmar a sugestão na conciliação. Só o rendimento é receita (20.4.01). No ensaio da 3.4 não há nenhuma conta do tipo Aplicação cadastrada. | RESPONDIDA |
 | R12 | 17/12/2026 | Pedido | Lista "Inclusões importantes após a virada" para ela se lembrar | Seção nova no guia da virada (fonte `docs/virada/Guia_Renata_Virada.md`) e lista avulsa em `Testes_SisCMJ/17-12-2026`. Acrescentar ali o que surgir nesta conversa e gerar de novo. | RESPONDIDA |
 | R13 | 17/12/2026 | Pedido | Ter as sugestões sobre as aplicações à mão depois da virada | `Passo_a_Passo_Aplicacoes_Financeiras_Renata.docx` em `Testes_SisCMJ/17-12-2026` (gerador `docs/virada/gerar_aplicacoes_financeiras.py`). | RESPONDIDA |
+| R14 | 17/12/2026 | Dúvida | Mensagem ao gravar a conta Aplicação Sicredi Orion no teste (foto em `Testes_SisCMJ/17-12-2026`, BCO-0002) | Era a dica do campo Descrição (texto preto), que abre quando o cursor está nele; não é erro. Ponto de usabilidade: a dica começa com "Obrigatório." mesmo com o campo preenchido, e isso confunde. | RESPONDIDA |
 
 ## Observações
 - R01 a R08 foram reunidas em 17/12/2026 a partir do diário de decisões (14 e 15/12/2026), que guardou o resumo e não as palavras exatas dela. Daqui em diante, guardar o texto original na seção abaixo.
@@ -41,7 +42,7 @@ Situações: RESPONDIDA · AGUARDA CELSO · APROVADA · FEITA NO LOCAL (falta ir
 - O que ela mandou **por documento** (roteiros, questionários, "Duvidas…") continua em `Pedidos_Futuros.md` (P33, P35, P37 a P41, P45 a P48) e no diário.
 
 ## Textos originais da Renata (a partir de 17/12/2026)
-(próximo número: R14)
+(próximo número: R15)
 
 ### R09 (17/12/2026)
 > Duvida: BCO 0007 Na conciliação bancária, quando crio uma Regra de Classificação por exemplo para crédito na conta de Resgate de investimento, não tem no plano de contas algo sobre isso. Como proceder?
@@ -61,3 +62,6 @@ Situações: RESPONDIDA · AGUARDA CELSO · APROVADA · FEITA NO LOCAL (falta ir
 ### R10 (decisão) e R13 (17/12/2026)
 > Prefiro separado, conforme sua sugestão.
 > Essa nossa conversa com as sugestões de contas, gostaria de ter acesso para fazer após a virada... é possível?
+
+### R14 (17/12/2026)
+> Salvei na pasta do dia 17/12 foto da msg que deu ao gravar o registro de inclusão conta aplicação
