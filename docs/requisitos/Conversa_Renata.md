@@ -20,7 +20,7 @@ Situações: RESPONDIDA · AGUARDA CELSO · APROVADA · FEITA NO LOCAL (falta ir
 | R07 | 15/12/2026 | Defeito | **Data um dia antes** na conciliação: o arquivo traz 04/12 e a tela mostrava 03/12. Só a exibição; os dados gravados estão certos. | Publicar em versão nova. | FEITA NO LOCAL (commit 6444eca) |
 | R08 | 15/12/2026 | Defeito | **Regra de classificação** gravada para todas as contas não podia passar a "Só na conta…" (caixa travada). Ela recriou a regra só para a Sicredi Orion. | Publicar em versão nova. | FEITA NO LOCAL (commit 6444eca) |
 | R09 | 17/12/2026 | Sugestão do Claude (a partir da dúvida dela) | **Resgate de aplicação na conciliação** (BCO-0007): a regra de classificação só lança em conta do plano, e resgate é transferência entre contas. | Decidir: lançar **transferência pela linha do extrato** (escolher a outra conta) e regra de classificação do tipo transferência, para o resgate conciliar sem passar pela BCO-0004. | AGUARDA CELSO |
-| R10 | 17/12/2026 | Melhoria | **Controle do rendimento das aplicações para o IR e a CSLL trimestrais**. Respostas (17/12): a tributação é **pelo resgate no mês**; o **IR retido é lançado**; o rendimento **não entra no livro caixa**, é controle só para imposto. | Sugestão do Claude: demonstrativo por empresa e trimestre (rendimento bruto dos resgates, IR retido, líquido) com Saídas; tela de resgate que grava os três lançamentos de uma vez (junto com a R09). Decidir também: a conta "IRRF sobre aplicações financeiras" (14.1, próximo livre 14.1.11) já ir na carga da virada. Atenção: "Não integra" tira do livro caixa, mas entra no custo da obra (FIN-0011); contorno: centro de custo próprio por empresa (Renata decide). | AGUARDA CELSO |
+| R10 | 17/12/2026 | Melhoria | **Controle do rendimento das aplicações para o IR e a CSLL trimestrais**. Respostas (17/12): a tributação é **pelo resgate no mês**; o **IR retido é lançado**; o rendimento **não entra no livro caixa**, é controle só para imposto. | Sugestão do Claude: demonstrativo por empresa e trimestre (rendimento bruto dos resgates, IR retido, líquido) com Saídas; tela de resgate que grava os três lançamentos de uma vez (junto com a R09). Decidir também: a conta "IRRF sobre aplicações financeiras" (14.1, próximo livre 14.1.11) já ir na carga da virada. Atenção: "Não integra" tira do livro caixa, mas entra no custo da obra (FIN-0011); decisão da Renata (17/12): **centro de custo separado** por empresa, do tipo administrativo. | AGUARDA CELSO |
 | R11 | 17/12/2026 | Sugestão do Claude | **Conta de aplicação com o mesmo número da corrente**: se nenhuma conta estiver escolhida na tela, a importação do OFX para em "Mais de uma conta do sistema confere" (CONTA_AMBIGUA); se a aplicação estiver escolhida por engano, entra nela sem aviso. Contorno: escolher a conta corrente antes de importar. | Na identificação pelo OFX, dar preferência à conta corrente, ou à que tem "Concilia pelo extrato". | AGUARDA CELSO |
 
 ## Já resolvido ou respondido
@@ -33,6 +33,7 @@ Situações: RESPONDIDA · AGUARDA CELSO · APROVADA · FEITA NO LOCAL (falta ir
 | R04 | 14 e 15/12/2026 | Conferência | Caso V:13514: chaves da Loja 3 da Orion, R$ 65.931,98, conta Sicredi Orion | Ela corrigiu no Access em 15/12. Conferir na migração da virada. | RESPONDIDA |
 | R09 | 17/12/2026 | Dúvida | Que conta do plano usar no resgate de investimento | Nenhuma: não é receita. Cadastrar a conta do tipo Aplicação, transferir para a conta corrente (BCO-0004) e confirmar a sugestão na conciliação. Só o rendimento é receita (20.4.01). No ensaio da 3.4 não há nenhuma conta do tipo Aplicação cadastrada. | RESPONDIDA |
 | R12 | 17/12/2026 | Pedido | Lista "Inclusões importantes após a virada" para ela se lembrar | Seção nova no guia da virada (fonte `docs/virada/Guia_Renata_Virada.md`) e lista avulsa em `Testes_SisCMJ/17-12-2026`. Acrescentar ali o que surgir nesta conversa e gerar de novo. | RESPONDIDA |
+| R13 | 17/12/2026 | Pedido | Ter as sugestões sobre as aplicações à mão depois da virada | `Passo_a_Passo_Aplicacoes_Financeiras_Renata.docx` em `Testes_SisCMJ/17-12-2026` (gerador `docs/virada/gerar_aplicacoes_financeiras.py`). | RESPONDIDA |
 
 ## Observações
 - R01 a R08 foram reunidas em 17/12/2026 a partir do diário de decisões (14 e 15/12/2026), que guardou o resumo e não as palavras exatas dela. Daqui em diante, guardar o texto original na seção abaixo.
@@ -40,7 +41,7 @@ Situações: RESPONDIDA · AGUARDA CELSO · APROVADA · FEITA NO LOCAL (falta ir
 - O que ela mandou **por documento** (roteiros, questionários, "Duvidas…") continua em `Pedidos_Futuros.md` (P33, P35, P37 a P41, P45 a P48) e no diário.
 
 ## Textos originais da Renata (a partir de 17/12/2026)
-(próximo número: R13)
+(próximo número: R14)
 
 ### R09 (17/12/2026)
 > Duvida: BCO 0007 Na conciliação bancária, quando crio uma Regra de Classificação por exemplo para crédito na conta de Resgate de investimento, não tem no plano de contas algo sobre isso. Como proceder?
@@ -56,3 +57,7 @@ Situações: RESPONDIDA · AGUARDA CELSO · APROVADA · FEITA NO LOCAL (falta ir
 > O IR e a CSLL para a tributação deve ser pelo resgate no mês.
 > O IR retido deve ser lançado, alguma sugestão de conta?
 > O rendimento não entra no livro caixa, controle somente para imposto.
+
+### R10 (decisão) e R13 (17/12/2026)
+> Prefiro separado, conforme sua sugestão.
+> Essa nossa conversa com as sugestões de contas, gostaria de ter acesso para fazer após a virada... é possível?
