@@ -1,0 +1,38 @@
+# Conversa da Renata: dúvidas e melhorias
+
+Registro único do que a Renata trata **direto com o Claude** (autorizado pelo Celso em 14/12/2026 e, para a conversa **"Renata - Dúvidas e Aprimoramento"**, em 17/12/2026).
+
+## Como funciona
+- Nessa conversa, quem escreve é a **Renata**. Ela começa com **duvida:** ou **melhoria:**. Se for o Celso, ele se identifica.
+- **Dúvida**: o Claude responde na hora e registra aqui. Se a dúvida mostrar um defeito, entra como defeito.
+- **Melhoria**: o Claude registra o texto dela, vê o que já existe e o que o mercado faz e deixa a sugestão pronta. **Não desenvolve**: quem aprova é o Celso.
+- **Quando o Celso pedir, na abertura de uma conversa nova**: ler este arquivo, conferir no diário, no Git e em `Pedidos_Futuros.md` o que já foi feito e mostrar **apenas o que falta acrescentar**, pedido por ela. Atualizar as situações aqui.
+- Melhoria aprovada ganha número P em `Pedidos_Futuros.md`, anotado aqui na situação.
+
+Situações: RESPONDIDA · AGUARDA CELSO · APROVADA · FEITA NO LOCAL (falta ir para a CMJ) · NA CMJ (versão) · DEPOIS DA VIRADA · RECUSADA
+
+## A acrescentar ou publicar (o que mostrar ao Celso)
+
+| Nº | Data | Tipo | O que ela pediu ou achou | O que falta | Situação |
+|---|---|---|---|---|---|
+| R05 | 15/12/2026 | Melhoria | **Pagamentos em lote × extrato**: na conciliação da Sicredi Orion, salários e boletos ficaram "sem par", porque o lote gera uma só saída pelo total e o banco mostra um pagamento por linha. Ela usa o lote só para baixar mais rápido. | Decidir: **(1)** baixar várias contas de uma vez com uma saída do banco por pagamento; **(2)** conciliar várias linhas do extrato com um movimento (lotes migrados do Access). | AGUARDA CELSO |
+| R06 | 15/12/2026 | Melhoria | **Baixa automática pelo OFX**: ela foi informada de que o sistema faria isso. Hoje a conciliação não baixa conta em aberto. | Decidir: sugerir e baixar, pela linha do extrato, a conta em aberto com o mesmo valor e vencimento próximo. Combina com a R05; boletos seguem pelo retorno CNAB (fase 6). | AGUARDA CELSO |
+| R07 | 15/12/2026 | Defeito | **Data um dia antes** na conciliação: o arquivo traz 04/12 e a tela mostrava 03/12. Só a exibição; os dados gravados estão certos. | Publicar em versão nova. | FEITA NO LOCAL (commit 6444eca) |
+| R08 | 15/12/2026 | Defeito | **Regra de classificação** gravada para todas as contas não podia passar a "Só na conta…" (caixa travada). Ela recriou a regra só para a Sicredi Orion. | Publicar em versão nova. | FEITA NO LOCAL (commit 6444eca) |
+
+## Já resolvido ou respondido
+
+| Nº | Data | Tipo | Assunto | Resultado | Situação |
+|---|---|---|---|---|---|
+| R01 | 14/12/2026 | Dúvida | Onde fica o extrato do parceiro | Cadastros › Parceiros › ficha › aba Movimentação. Ela achou. | RESPONDIDA |
+| R02 | 14/12/2026 | Dúvida | Relatório "Posição Empresa" do Access | Contas a pagar/receber filtrando a empresa, com Excel, atende. | RESPONDIDA |
+| R03 | 14/12/2026 | Dúvida | Relatórios de Controle de Imóveis (Posição da Venda, Posição do Pagto dos Compradores, Reajusta Parcelas do Imóvel Disponível) | Ela confirmou que podem esperar o módulo de Venda de Imóveis (fase 5). | DEPOIS DA VIRADA |
+| R04 | 14 e 15/12/2026 | Conferência | Caso V:13514: chaves da Loja 3 da Orion, R$ 65.931,98, conta Sicredi Orion | Ela corrigiu no Access em 15/12. Conferir na migração da virada. | RESPONDIDA |
+
+## Observações
+- R01 a R08 foram reunidas em 17/12/2026 a partir do diário de decisões (14 e 15/12/2026), que guardou o resumo e não as palavras exatas dela. Daqui em diante, guardar o texto original na seção abaixo.
+- Sobre as datas da R05: em 15/12, antes de achar o defeito R07, ficou anotado que o OFX trazia 03/12. O arquivo traz **04/12**, igual aos comprovantes e ao Access: nada a corrigir no Access.
+- O que ela mandou **por documento** (roteiros, questionários, "Duvidas…") continua em `Pedidos_Futuros.md` (P33, P35, P37 a P41, P45 a P48) e no diário.
+
+## Textos originais da Renata (a partir de 17/12/2026)
+(próximo número: R09)
