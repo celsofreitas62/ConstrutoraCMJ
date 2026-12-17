@@ -19,6 +19,7 @@ Situações: RESPONDIDA · AGUARDA CELSO · APROVADA · FEITA NO LOCAL (falta ir
 | R06 | 15/12/2026 | Melhoria | **Baixa automática pelo OFX**: ela foi informada de que o sistema faria isso. Hoje a conciliação não baixa conta em aberto. | Decidir: sugerir e baixar, pela linha do extrato, a conta em aberto com o mesmo valor e vencimento próximo. Combina com a R05; boletos seguem pelo retorno CNAB (fase 6). | AGUARDA CELSO |
 | R07 | 15/12/2026 | Defeito | **Data um dia antes** na conciliação: o arquivo traz 04/12 e a tela mostrava 03/12. Só a exibição; os dados gravados estão certos. | Publicar em versão nova. | FEITA NO LOCAL (commit 6444eca) |
 | R08 | 15/12/2026 | Defeito | **Regra de classificação** gravada para todas as contas não podia passar a "Só na conta…" (caixa travada). Ela recriou a regra só para a Sicredi Orion. | Publicar em versão nova. | FEITA NO LOCAL (commit 6444eca) |
+| R09 | 17/12/2026 | Sugestão do Claude (a partir da dúvida dela) | **Resgate de aplicação na conciliação** (BCO-0007): a regra de classificação só lança em conta do plano, e resgate é transferência entre contas. | Decidir: lançar **transferência pela linha do extrato** (escolher a outra conta) e regra de classificação do tipo transferência, para o resgate conciliar sem passar pela BCO-0004. | AGUARDA CELSO |
 
 ## Já resolvido ou respondido
 
@@ -28,6 +29,7 @@ Situações: RESPONDIDA · AGUARDA CELSO · APROVADA · FEITA NO LOCAL (falta ir
 | R02 | 14/12/2026 | Dúvida | Relatório "Posição Empresa" do Access | Contas a pagar/receber filtrando a empresa, com Excel, atende. | RESPONDIDA |
 | R03 | 14/12/2026 | Dúvida | Relatórios de Controle de Imóveis (Posição da Venda, Posição do Pagto dos Compradores, Reajusta Parcelas do Imóvel Disponível) | Ela confirmou que podem esperar o módulo de Venda de Imóveis (fase 5). | DEPOIS DA VIRADA |
 | R04 | 14 e 15/12/2026 | Conferência | Caso V:13514: chaves da Loja 3 da Orion, R$ 65.931,98, conta Sicredi Orion | Ela corrigiu no Access em 15/12. Conferir na migração da virada. | RESPONDIDA |
+| R09 | 17/12/2026 | Dúvida | Que conta do plano usar no resgate de investimento | Nenhuma: não é receita. Cadastrar a conta do tipo Aplicação, transferir para a conta corrente (BCO-0004) e confirmar a sugestão na conciliação. Só o rendimento é receita (20.4.01). No ensaio da 3.4 não há nenhuma conta do tipo Aplicação cadastrada. | RESPONDIDA |
 
 ## Observações
 - R01 a R08 foram reunidas em 17/12/2026 a partir do diário de decisões (14 e 15/12/2026), que guardou o resumo e não as palavras exatas dela. Daqui em diante, guardar o texto original na seção abaixo.
@@ -35,4 +37,7 @@ Situações: RESPONDIDA · AGUARDA CELSO · APROVADA · FEITA NO LOCAL (falta ir
 - O que ela mandou **por documento** (roteiros, questionários, "Duvidas…") continua em `Pedidos_Futuros.md` (P33, P35, P37 a P41, P45 a P48) e no diário.
 
 ## Textos originais da Renata (a partir de 17/12/2026)
-(próximo número: R09)
+(próximo número: R10)
+
+### R09 (17/12/2026)
+> Duvida: BCO 0007 Na conciliação bancária, quando crio uma Regra de Classificação por exemplo para crédito na conta de Resgate de investimento, não tem no plano de contas algo sobre isso. Como proceder?
