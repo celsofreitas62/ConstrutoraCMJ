@@ -1,6 +1,7 @@
 # SistemaCMJ - gera o "Guia da Renata - virada" (.docx) a partir de docs/virada/Guia_Renata_Virada.md
-# Autor: Celso de Freitas / Refatorado: Claude. Criação: 06/12/2026 (P33b3). v1.0.
-# Uso: python docs/virada/gerar_guia_virada.py <raiz do projeto>
+# Autor: Celso de Freitas / Refatorado: Claude. Criação: 06/12/2026 (P33b3). v1.1.
+# v1.1 (17/12/2026): gera também a lista avulsa "Inclusões importantes após a virada" (pedido da Renata).
+# Uso: python docs/virada/gerar_guia_virada.py <raiz do projeto> [pasta da lista avulsa]
 # Grava CashBookCMJ/Virada/Guia_da_Renata_Virada_CMJ.docx (substitui: a lista é a fonte;
 # se a Renata já anotou no arquivo, ela devolve com _RESPONDIDO no nome).
 import os, re, sys, datetime
@@ -13,6 +14,7 @@ from docx.oxml import OxmlElement
 RAIZ = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(__file__), '..', '..')
 FONTE = os.path.join(RAIZ, 'docs', 'virada', 'Guia_Renata_Virada.md')
 DESTINO = os.path.join(RAIZ, 'CashBookCMJ', 'Virada', 'Guia_da_Renata_Virada_CMJ.docx')
+SECAO = 'Inclusões importantes após a virada'
 LARG = [1.0, 2.4, 9.6, 4.0]
 
 
@@ -44,9 +46,12 @@ def tabela(d, linhas, inicio):
     d.add_paragraph()
 
 
-def main():
+def ler():
     linhas = open(FONTE, encoding='utf-8').read()
-    linhas = re.sub(r'<!--.*?-->', '', linhas, flags=re.S).splitlines()
+    return re.sub(r'<!--.*?-->', '', linhas, flags=re.S).splitlines()
+
+
+def gerar(linhas, destino):
     d = Document(); s = d.sections[0]
     s.page_width, s.page_height = Cm(21), Cm(29.7)
     for m in ('left_margin', 'right_margin', 'top_margin', 'bottom_margin'): setattr(s, m, Cm(2))
@@ -68,8 +73,12 @@ def main():
             m = re.match(r'- \[([^\]]+)\]\s*(.*)', l); grupo.append((m.group(1), m.group(2)))
         elif l.strip(): fechar(); texto(d.add_paragraph(), l, 11)
     fechar()
-    os.makedirs(os.path.dirname(DESTINO), exist_ok=True)
-    d.save(DESTINO); print('gerado:', DESTINO, '-', n - 1, 'itens')
+    os.makedirs(os.path.dirname(destino), exist_ok=True)
+    d.save(destino); print('gerado:', destino, '-', n - 1, 'itens')
 
 
-main()
+gerar(ler(), DESTINO)
+if len(sys.argv) > 2:
+    todas = ler(); ini = todas.index('## ' + SECAO)
+    fim = next((i for i in range(ini + 1, len(todas)) if todas[i].startswith('## ')), len(todas))
+    gerar(['# ' + SECAO + ' (Renata)'] + todas[ini + 1:fim], os.path.join(sys.argv[2], 'Inclusoes_Importantes_Apos_a_Virada_Renata.docx'))

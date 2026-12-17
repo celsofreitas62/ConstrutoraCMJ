@@ -15,6 +15,7 @@ Para: Renata (administradora do sistema). A "virada" é o dia em que a CMJ deixa
 - [Renata] Responder e devolver o questionário do livro caixa contábil (`CashBookCMJ\Livro_Caixa\Perguntas_Livro_Caixa_CMJ_P33b.docx`), com o nome e o e-mail do contador (ou do escritório de contabilidade) que recebe o livro.
 - [Renata] Corrigir no Access a data da venda 13514 (está 30/04/2057), para a migração do dia já trazer a data certa.
 - [Renata] Dar ao Celso os saldos de abertura do livro caixa de cada empresa (e de cada conta, se o contador usar por conta), na data combinada com o contador.
+- [Renata] Perguntar ao contador sobre as aplicações financeiras: (1) para o IR e a CSLL, o rendimento conta no mês em que rende ou só no resgate; (2) em qual conta do plano lançar o IR retido pelo banco; (3) se o rendimento entra no livro caixa.
 
 ## No dia da virada
 
@@ -40,3 +41,17 @@ Para: Renata (administradora do sistema). A "virada" é o dia em que a CMJ deixa
 - [Renata] Conferir os lançamentos com a pendência "Veio da migração – conferir" (Contas a pagar / a receber, filtro Pendência).
 - [Renata] Reajuste das parcelas: no primeiro reajuste feito no sistema, comparar alguns valores com a conta manual. Se os centavos não baterem, mudar as casas do fator no parâmetro `FIN_REAJUSTE_CASAS_FATOR` (hoje 8; ex.: 4) ou as casas do número-índice em Cadastros › Índices de reajuste › Configurar índice (hoje 4).
 - [Renata] Livro caixa: conferir no livro de novembro o que são as transferências manuais do "Caixa contábil" (em Orion e Opera elas somam negativo) e se os saldos batem com os do Access de 31/10/2026 (Construtora 1.259.769,69; Holding 178.210,07; Orion 1.993.227,48; Opera 1.709.872,97; Music 0).
+
+## Inclusões importantes após a virada
+
+O que foi cadastrado no teste não passa para o sistema definitivo. Estes itens precisam ser feitos de novo, ou pela primeira vez, depois da virada.
+
+- [Renata] Cadastrar a conta da aplicação de cada empresa que tiver (Bancos › Contas, `BCO-0001`): tipo Aplicação, mesma agência e número da conta corrente, "Concilia pelo extrato" desmarcado. Saldo inicial e data pelo extrato do investimento, no dia da virada. Conferir bem: depois do primeiro movimento o saldo inicial não muda mais.
+- [Renata] Conferir a ficha de cada conta corrente (`BCO-0001`): marcar "Concilia pelo extrato" nas que usam o OFX (a Sicredi Orion veio do Access desmarcada) e escolher o banco em "Parceiro padrão na conciliação".
+- [Renata] Criar de novo as regras de classificação (Bancos › Conciliação, `BCO-0007`), uma regra por conta bancária, porque o centro de custo é fixo na regra. Não criar regra para resgate de aplicação: resgate é transferência, não receita.
+- [Renata] Incluir de novo a pendência "Aguardando contrato" na venda da Music (Antonio Adriano Couto Junior), se o contrato ainda não estiver assinado. Se já estiver, acertar os vencimentos e passar a data-base ao Celso.
+- [Renata] Em cada importação de extrato (`BCO-0007`): escolher a conta corrente na tela antes de importar o OFX, porque a aplicação tem o mesmo número.
+- [Renata] Em cada resgate ou nova aplicação: lançar em Bancos › Transferências (`BCO-0004`), com a data do extrato, e depois confirmar a sugestão na conciliação (`BCO-0007`).
+- [Renata] Todo mês: lançar o rendimento bruto da aplicação em Contas a receber (`FIN-0003`), conta do plano 20.4.01 – Rendimentos de aplicações, com a baixa na conta da Aplicação. Lançar também o IR retido, na conta que o contador indicar. Campo Contabilidade: "Não integra" até o contador responder.
+- [Renata] Todo mês: conferir se o saldo da aplicação em Bancos › Extrato e saldos (`BCO-0005`) bate com o extrato do investimento.
+- [Renata] Todo trimestre: tirar o total dos rendimentos para o IR e a CSLL em `FIN-0003` (empresa, situação Quitada, conta 20.4.01 e o período), em Excel ou PDF pelo menu Saídas.

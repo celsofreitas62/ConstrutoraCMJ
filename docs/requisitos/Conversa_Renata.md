@@ -32,6 +32,7 @@ Situações: RESPONDIDA · AGUARDA CELSO · APROVADA · FEITA NO LOCAL (falta ir
 | R03 | 14/12/2026 | Dúvida | Relatórios de Controle de Imóveis (Posição da Venda, Posição do Pagto dos Compradores, Reajusta Parcelas do Imóvel Disponível) | Ela confirmou que podem esperar o módulo de Venda de Imóveis (fase 5). | DEPOIS DA VIRADA |
 | R04 | 14 e 15/12/2026 | Conferência | Caso V:13514: chaves da Loja 3 da Orion, R$ 65.931,98, conta Sicredi Orion | Ela corrigiu no Access em 15/12. Conferir na migração da virada. | RESPONDIDA |
 | R09 | 17/12/2026 | Dúvida | Que conta do plano usar no resgate de investimento | Nenhuma: não é receita. Cadastrar a conta do tipo Aplicação, transferir para a conta corrente (BCO-0004) e confirmar a sugestão na conciliação. Só o rendimento é receita (20.4.01). No ensaio da 3.4 não há nenhuma conta do tipo Aplicação cadastrada. | RESPONDIDA |
+| R12 | 17/12/2026 | Pedido | Lista "Inclusões importantes após a virada" para ela se lembrar | Seção nova no guia da virada (fonte `docs/virada/Guia_Renata_Virada.md`) e lista avulsa em `Testes_SisCMJ/17-12-2026`. Acrescentar ali o que surgir nesta conversa e gerar de novo. | RESPONDIDA |
 
 ## Observações
 - R01 a R08 foram reunidas em 17/12/2026 a partir do diário de decisões (14 e 15/12/2026), que guardou o resumo e não as palavras exatas dela. Daqui em diante, guardar o texto original na seção abaixo.
@@ -39,7 +40,7 @@ Situações: RESPONDIDA · AGUARDA CELSO · APROVADA · FEITA NO LOCAL (falta ir
 - O que ela mandou **por documento** (roteiros, questionários, "Duvidas…") continua em `Pedidos_Futuros.md` (P33, P35, P37 a P41, P45 a P48) e no diário.
 
 ## Textos originais da Renata (a partir de 17/12/2026)
-(próximo número: R12)
+(próximo número: R13)
 
 ### R09 (17/12/2026)
 > Duvida: BCO 0007 Na conciliação bancária, quando crio uma Regra de Classificação por exemplo para crédito na conta de Resgate de investimento, não tem no plano de contas algo sobre isso. Como proceder?
@@ -47,3 +48,6 @@ Situações: RESPONDIDA · AGUARDA CELSO · APROVADA · FEITA NO LOCAL (falta ir
 ### R10 e R11 (17/12/2026)
 > O numero da conta aplicação é o mesmo da conta corrente.
 > Não lançamos esses resgates, somente o contador faz nos controles dele. Mas gostaria de controle o rendimento certinho, para o calculo do IR e CSLL trimestral
+
+### R12 (17/12/2026)
+> Preciso me lembrar que tenho que cadastrar após a virada a conta Aplicação e os outros detalhes que vc sugeriu, você pode relacionar essas "inclusões importantes após virada para Renata" para me lembrar?
