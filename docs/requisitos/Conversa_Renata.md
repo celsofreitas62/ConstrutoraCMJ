@@ -23,6 +23,7 @@ Situações: RESPONDIDA · AGUARDA CELSO · APROVADA · FEITA NO LOCAL (falta ir
 | R10 | 17/12/2026 | Melhoria | **Controle do rendimento das aplicações para o IR e a CSLL trimestrais**. Respostas (17/12): a tributação é **pelo resgate no mês**; o **IR retido é lançado**; o rendimento **não entra no livro caixa**, é controle só para imposto. | Sugestão do Claude: demonstrativo por empresa e trimestre (rendimento bruto dos resgates, IR retido, líquido) com Saídas; tela de resgate que grava os três lançamentos de uma vez (junto com a R09). Decidir também: a conta "IRRF sobre aplicações financeiras" (14.1, próximo livre 14.1.11) já ir na carga da virada. Atenção: "Não integra" tira do livro caixa, mas entra no custo da obra (FIN-0011); decisão da Renata (17/12): **centro de custo separado** por empresa, do tipo administrativo. | AGUARDA CELSO |
 | R11 | 17/12/2026 | Sugestão do Claude | **Conta de aplicação com o mesmo número da corrente**: se nenhuma conta estiver escolhida na tela, a importação do OFX para em "Mais de uma conta do sistema confere" (CONTA_AMBIGUA); se a aplicação estiver escolhida por engano, entra nela sem aviso. Contorno: escolher a conta corrente antes de importar. | Na identificação pelo OFX, dar preferência à conta corrente, ou à que tem "Concilia pelo extrato". | AGUARDA CELSO |
 | R16 | 18/12/2026 | Melhoria | **Relatório de receitas recebidas no mês** (regime de caixa), que ela faz hoje à mão: uma planilha por empresa (RET ou Lucro Presumido) com cliente, valor da parcela quitada, juros e total recebido, e os três totais no fim; vai por e-mail só para o departamento fiscal do contador (as datas já vão completas no livro caixa). | Sugestão do Claude: tela/relatório por **empresa e mês, pela data do pagamento** (`FIN.Baixa.DT_PAGAMENTO`), com nome e regime da empresa no cabeçalho (`CAD.Empresa.REGIME_TRIBUTARIO`); **uma linha por cliente** com a soma do mês: parcelas quitadas (`VALOR_PRINCIPAL`), **juros + multa numa coluna só**, total recebido; totais no fim; baixas estornadas fora (regra da `fn_FIN_Parcela_Baixa_Viva`); **permuta entra**; **um Excel por empresa** (depois, envio pela fila de e-mail). **Correção monetária entra na coluna dos juros e multa** (decisão dela, 18/12). **Desconto: ela usa o campo Desconto da baixa do SisCMJ** (decisão dela, 18/12); no relatório a coluna "parcela" sai **já com o desconto abatido** (principal − desconto − abatimento, como ela fazia no Access) e o total recebido bate com o que entrou na conta. Módulos: (a) procedure, (b) API, (c) tela com Excel, (d) menu e ajuda. | AGUARDA CELSO |
+| R18 | 18/12/2026 | Dúvida → ajuste | **Livro caixa contábil (FIN-0008), Holding**: pagamento à Camilo & Fonseca feito com o dinheiro do **caixa físico da Opera** aparece no livro da Holding só como saída, como se tivesse saído do caixa do livro. | Causa: a linha automática de CONTRAPARTIDA ("Pagamento pelo banco", `fn_FIN_Livro_Linhas` v1.3) só nasce para pagamento por conta de banco (`BANCO.Conta.TIPO` CORRENTE, POUPANCA, APLICACAO); pagamento por conta CAIXA não gera contrapartida e consome o saldo do livro. Sugestão do Claude: gerar a contrapartida também quando o pagamento sai de conta CAIXA (ex.: "Pagamento pelo caixa – <conta>"), ou ao menos quando a conta é de outra empresa; confirmar com a Renata se é isso que ela espera e com o contador se precisa de algo na Opera. | AGUARDA CELSO |
 
 ## Já resolvido ou respondido
 
@@ -45,7 +46,7 @@ Situações: RESPONDIDA · AGUARDA CELSO · APROVADA · FEITA NO LOCAL (falta ir
 - O que ela mandou **por documento** (roteiros, questionários, "Duvidas…") continua em `Pedidos_Futuros.md` (P33, P35, P37 a P41, P45 a P48) e no diário.
 
 ## Textos originais da Renata (a partir de 17/12/2026)
-(próximo número: R18)
+(próximo número: R19)
 
 ### R09 (17/12/2026)
 > Duvida: BCO 0007 Na conciliação bancária, quando crio uma Regra de Classificação por exemplo para crédito na conta de Resgate de investimento, não tem no plano de contas algo sobre isso. Como proceder?
@@ -81,3 +82,6 @@ Situações: RESPONDIDA · AGUARDA CELSO · APROVADA · FEITA NO LOCAL (falta ir
 
 ### R17 (18/12/2026)
 > Duvida: Preciso relembrar na conciliação, o historico do extrato Saque em dinheiro, como proceder cm o lançamento.
+
+### R18 (18/12/2026)
+> Duvida: Tela FIN-0008 empresa Holding, o pagamento da empresa Camilo & Fonseca não foi pela conta bancária da Holding, neste caso o "credito" no livro caixa não pode aparecer, subentende-se que foi usado o valor do livro-caixa para pagamento desta despesa. Na realidade o dinheiro usado foi do caixa "fisico" do Opera.
