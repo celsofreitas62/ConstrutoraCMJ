@@ -39,6 +39,7 @@ Situações: RESPONDIDA · AGUARDA CELSO · APROVADA · FEITA NO LOCAL (falta ir
 | R14 | 17/12/2026 | Dúvida | Mensagem ao gravar a conta Aplicação Sicredi Orion no teste (foto em `Testes_SisCMJ/17-12-2026`, BCO-0002) | Era a dica do campo Descrição (texto preto), que abre quando o cursor está nele; não é erro. Ponto de usabilidade: a dica começa com "Obrigatório." mesmo com o campo preenchido, e isso confunde. | RESPONDIDA |
 | R15 | 18/12/2026 | Dúvida | FIN-0003: no Contas a receber, filtro "quitada" de 01/12 a 16/12 não trouxe a parcela do Renan Vicente Starling Braga (vencida em 27/11, paga com juros e multa em 03/12) | A baixa está certa. O período do filtro usa só vencimento, emissão ou competência (`FIN_Lancamento_Listar`, `@CampoData`); não há filtro pela data do pagamento. O que ela precisa de fato virou a melhoria **R16**. | RESPONDIDA |
 | R17 | 18/12/2026 | Dúvida | Conciliação (BCO-0007): linha do extrato "Saque em dinheiro", como lançar | Dois casos (regras do Guia da virada): **(1) dinheiro vai para o cofre**: transferência da conta bancária para a conta de caixa do escritório em Bancos › Transferências (BCO-0004) e confirmar a sugestão na conciliação (mesmo caminho do resgate, R09); **(2) saque para pagar despesa de obra sem nota**: baixar a conta a pagar pela conta bancária, forma "Cartão", sem integração contábil; o livro caixa mostra o suprimento de caixa sozinho e a conciliação acha o par. Não usar conta do plano: saque não é despesa. | RESPONDIDA |
+| R19 | 18/12/2026 | Dúvida | Conciliação (BCO-0007): o que acontece se não for finalizada; tem de ficar Pendentes 0 e Sem par 0? | Nada trava: dá para lançar, baixar e fechar o mês sem terminar. Efeitos: a diferença banco × sistema continua no alto da tela; depois de `BANCO_CONCILIA_ATRASO_DIAS` (7) dias, a conta aparece como "conciliação atrasada" em Extrato e saldos e na conciliação (só contas com "Concilia pelo extrato"); movimento não conciliado continua podendo ser estornado. Meta: Pendentes 0 e Sem par 0, com diferença 0,00; o que for só histórico ou não pertencer ao sistema vai para Ignorar (com motivo). Pendências de lote migrado (R05) ficam até a decisão do Celso. | RESPONDIDA |
 
 ## Observações
 - R01 a R08 foram reunidas em 17/12/2026 a partir do diário de decisões (14 e 15/12/2026), que guardou o resumo e não as palavras exatas dela. Daqui em diante, guardar o texto original na seção abaixo.
@@ -46,7 +47,7 @@ Situações: RESPONDIDA · AGUARDA CELSO · APROVADA · FEITA NO LOCAL (falta ir
 - O que ela mandou **por documento** (roteiros, questionários, "Duvidas…") continua em `Pedidos_Futuros.md` (P33, P35, P37 a P41, P45 a P48) e no diário.
 
 ## Textos originais da Renata (a partir de 17/12/2026)
-(próximo número: R19)
+(próximo número: R20)
 
 ### R09 (17/12/2026)
 > Duvida: BCO 0007 Na conciliação bancária, quando crio uma Regra de Classificação por exemplo para crédito na conta de Resgate de investimento, não tem no plano de contas algo sobre isso. Como proceder?
@@ -86,3 +87,6 @@ Situações: RESPONDIDA · AGUARDA CELSO · APROVADA · FEITA NO LOCAL (falta ir
 ### R18 (18/12/2026)
 > Duvida: Tela FIN-0008 empresa Holding, o pagamento da empresa Camilo & Fonseca não foi pela conta bancária da Holding, neste caso o "credito" no livro caixa não pode aparecer, subentende-se que foi usado o valor do livro-caixa para pagamento desta despesa. Na realidade o dinheiro usado foi do caixa "fisico" do Opera.
 > Somente pode entrar no livro caixa, se o pagamento foi feito pela conta padrão da empresa em questão. Se o pagamento foi por outra conta (principalmente caixa fisico) não entra esse credito no livro caixa. Para o contador importa que a despesa tenha sido paga, seja pelo banco ou pelo livro caixa. Se o pagamento foi por caixa fisico que não é da empresa em questão, fazemos controle a parte e acertos manuais.
+
+### R19 (18/12/2026, documento "Solicitação Renata 17-12-26")
+> O que acontece se a conciliação não é finalizada. Tem que ficar Pendência 0, Sem Par 0
