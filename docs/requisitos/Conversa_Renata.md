@@ -37,6 +37,7 @@ Situações: RESPONDIDA · AGUARDA CELSO · APROVADA · FEITA NO LOCAL (falta ir
 | R13 | 17/12/2026 | Pedido | Ter as sugestões sobre as aplicações à mão depois da virada | `Passo_a_Passo_Aplicacoes_Financeiras_Renata.docx` em `Testes_SisCMJ/17-12-2026` (gerador `docs/virada/gerar_aplicacoes_financeiras.py`). Testado por ela no teste da 3.4 em 17/12 (resgate de 14/12): **deu certo**. | RESPONDIDA |
 | R14 | 17/12/2026 | Dúvida | Mensagem ao gravar a conta Aplicação Sicredi Orion no teste (foto em `Testes_SisCMJ/17-12-2026`, BCO-0002) | Era a dica do campo Descrição (texto preto), que abre quando o cursor está nele; não é erro. Ponto de usabilidade: a dica começa com "Obrigatório." mesmo com o campo preenchido, e isso confunde. | RESPONDIDA |
 | R15 | 18/12/2026 | Dúvida | FIN-0003: no Contas a receber, filtro "quitada" de 01/12 a 16/12 não trouxe a parcela do Renan Vicente Starling Braga (vencida em 27/11, paga com juros e multa em 03/12) | A baixa está certa. O período do filtro usa só vencimento, emissão ou competência (`FIN_Lancamento_Listar`, `@CampoData`); não há filtro pela data do pagamento. O que ela precisa de fato virou a melhoria **R16**. | RESPONDIDA |
+| R17 | 18/12/2026 | Dúvida | Conciliação (BCO-0007): linha do extrato "Saque em dinheiro", como lançar | Dois casos (regras do Guia da virada): **(1) dinheiro vai para o cofre**: transferência da conta bancária para a conta de caixa do escritório em Bancos › Transferências (BCO-0004) e confirmar a sugestão na conciliação (mesmo caminho do resgate, R09); **(2) saque para pagar despesa de obra sem nota**: baixar a conta a pagar pela conta bancária, forma "Cartão", sem integração contábil; o livro caixa mostra o suprimento de caixa sozinho e a conciliação acha o par. Não usar conta do plano: saque não é despesa. | RESPONDIDA |
 
 ## Observações
 - R01 a R08 foram reunidas em 17/12/2026 a partir do diário de decisões (14 e 15/12/2026), que guardou o resumo e não as palavras exatas dela. Daqui em diante, guardar o texto original na seção abaixo.
@@ -44,7 +45,7 @@ Situações: RESPONDIDA · AGUARDA CELSO · APROVADA · FEITA NO LOCAL (falta ir
 - O que ela mandou **por documento** (roteiros, questionários, "Duvidas…") continua em `Pedidos_Futuros.md` (P33, P35, P37 a P41, P45 a P48) e no diário.
 
 ## Textos originais da Renata (a partir de 17/12/2026)
-(próximo número: R17)
+(próximo número: R18)
 
 ### R09 (17/12/2026)
 > Duvida: BCO 0007 Na conciliação bancária, quando crio uma Regra de Classificação por exemplo para crédito na conta de Resgate de investimento, não tem no plano de contas algo sobre isso. Como proceder?
@@ -77,3 +78,6 @@ Situações: RESPONDIDA · AGUARDA CELSO · APROVADA · FEITA NO LOCAL (falta ir
 > O que faço mensalmente é, uma planilha por empresa com o nome do cliente, valor da parcela quitada, valor dos juros e o total recebido. No final tem o valor total de parcelas recebeidas, vaor total dos juros e o valor total geral. Sendo a empresa tributada pelo RET ou pelo Lucro Presumido. Não envio dados de data porque no livro caixa essas informações vão completas. E esse reltório de receitas envio somente para o departamento fiscal do contador, por email.
 > Juros e multa em uma coluna só. Permuta entra no relatório. Não tivemos uma situação de desconto ou correção monetária. Em caso de desconto, no Access sempre alterei o valor da parcela para menor.
 > Podemos incluir a correção monetária na mesma coluna de juros e multa. E sobre o desconto podemos usar da forma que está no SisCMJ. Neste caso devo colocar o valor do respectivo desconto, e ele mostra o valor atualizado da parcela, correto?
+
+### R17 (18/12/2026)
+> Duvida: Preciso relembrar na conciliação, o historico do extrato Saque em dinheiro, como proceder cm o lançamento.
