@@ -10,6 +10,8 @@
   Criação     : 26/11/2026 (v1.0). Roda no SISTEMACMJ_LOCAL e no banco do MASTER
                 (no banco sem empresa ou sem o usuário de teste, os casos com
                 dados passam direto).
+                v1.2 (19/12/2026, R05): o lote daqui é o de um movimento só
+                (FIN_BAIXA_MOVIMENTO_POR_PARCELA = N); o novo está no R05.
                 v1.1 (27/11/2026, 04g3): FIN_Baixa_Preparar v1.1 devolve
                 ID_CONTA_SUGERIDA e FORMA_PADRAO (colunas 31 e 32).
   Observação  : não muda nada (tudo desfeito com ROLLBACK). Datas calculadas a
@@ -36,7 +38,7 @@ INSERT @r SELECT N'ações da baixa nas telas de pagar e receber', N'8', CAST(CO
        INNER JOIN SIS.Item i ON i.ID_ITEM = ia.ID_ITEM INNER JOIN SIS.Acao a ON a.ID_ACAO = ia.ID_ACAO
        WHERE i.CODIGO IN ('FIN_PAGAR', 'FIN_RECEBER') AND a.CODIGO IN ('BAIXAR', 'ESTORNAR', 'LIBERAR_PENDENCIA', 'DESCONTO_LIMITE');
 INSERT @r SELECT N'parâmetros da baixa e do caixa de nível 1', N'8', CAST(COUNT(*) AS NVARCHAR(5)) FROM SIS.Parametro
-       WHERE (CHAVE LIKE 'FIN[_]BAIXA[_]%' OR CHAVE IN ('FIN_CAIXA_FECHAMENTO_TIPOS', 'FIN_TRANSF_ENTRE_EMPRESAS')) AND NIVEL_MINIMO = 1 AND CHAVE <> 'FIN_BAIXA_DIAS_FUTURO';
+       WHERE (CHAVE LIKE 'FIN[_]BAIXA[_]%' OR CHAVE IN ('FIN_CAIXA_FECHAMENTO_TIPOS', 'FIN_TRANSF_ENTRE_EMPRESAS')) AND NIVEL_MINIMO = 1 AND CHAVE NOT IN ('FIN_BAIXA_DIAS_FUTURO', 'FIN_BAIXA_MOVIMENTO_POR_PARCELA', 'FIN_BAIXA_MOVIMENTO_UNICO_FORMAS');
 INSERT @r SELECT N'auditoria do fechamento de caixa', N'1', CAST(COUNT(*) AS NVARCHAR(5)) FROM sys.triggers WHERE name = 'tg_BANCO_Caixa_Fechamento_Auditoria';
 
 BEGIN TRAN;
@@ -45,7 +47,8 @@ UPDATE SIS.Item SET HABILITADO = 1 WHERE CODIGO IN ('FIN_PAGAR', 'FIN_RECEBER') 
 UPDATE p SET p.VALOR = v.VALOR
 FROM SIS.Parametro p
 INNER JOIN (VALUES ('FIN_BAIXA_MULTA_PERC', N'2.00'), ('FIN_BAIXA_JUROS_MES_PERC', N'1.00'), ('FIN_BAIXA_CARENCIA_DIAS', N'0'),
-                   ('FIN_BAIXA_CALCULA_PAGAR', N'N'), ('FIN_BAIXA_DESCONTO_LIMITE_PERC', N'5.00'), ('FIN_TRAVA_DATAS_ATIVA', N'S')) v (CHAVE, VALOR) ON v.CHAVE = p.CHAVE;
+                   ('FIN_BAIXA_CALCULA_PAGAR', N'N'), ('FIN_BAIXA_DESCONTO_LIMITE_PERC', N'5.00'), ('FIN_TRAVA_DATAS_ATIVA', N'S'),
+                   ('FIN_BAIXA_MOVIMENTO_POR_PARCELA', N'N')) v (CHAVE, VALOR) ON v.CHAVE = p.CHAVE;
 -- usuário de teste: tudo nas telas de pagar e receber, menos retroativo, liberar pendência e desconto acima do limite
 DELETE up FROM SIS.Usuario_Permissao up WHERE up.ID_USUARIO = @Fin;
 INSERT INTO SIS.Perfil_Permissao (ID_PERFIL, ID_ITEM_ACAO)

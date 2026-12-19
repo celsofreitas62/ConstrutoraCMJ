@@ -43,6 +43,15 @@
     v1.0 (26/11/2026) - Criação (etapa 04g).
     v1.1 (06/12/2026) - DROP das #temp no CATCH só com XACT_STATE() <> -1 (regra
                         19; a transação condenada não aceita escrita).
+    v1.2 (19/12/2026) - R05 parte 1 (Renata, M5): baixa de várias parcelas com
+                        UM BANCO.Movimento POR PARCELA (como o banco mostra no
+                        extrato: um pagamento por linha), para conciliar cada
+                        um. @MovimentoPorParcela: 1 = um por parcela, 0 = um
+                        pelo total (antigo), vazio = parâmetro
+                        FIN_BAIXA_MOVIMENTO_POR_PARCELA (S), menos nas formas
+                        de FIN_BAIXA_MOVIMENTO_UNICO_FORMAS (CHEQUE: um cheque
+                        paga várias parcelas). A tarifa continua num movimento
+                        só, pela soma. ID_MOVIMENTO devolvido = o da 1ª baixa.
 
   Homologação (LOCAL):
     -- EXEC FIN.FIN_Baixa_Gravar @IdUsuario = 2, @DtPagamento = '2026-11-26', @IdConta = 1, @Forma = 'PIX',
@@ -62,7 +71,8 @@ CREATE OR ALTER PROCEDURE [FIN].[FIN_Baixa_Gravar]
     @Observacao         NVARCHAR(400)   = NULL,
     @AvisosConfirmados  NVARCHAR(1000)  = NULL,
     @Motivo             NVARCHAR(400)   = NULL,
-    @SomenteConferir    BIT             = 0
+    @SomenteConferir    BIT             = 0,
+    @MovimentoPorParcela BIT            = NULL
 AS
 BEGIN
     SET NOCOUNT ON;
@@ -85,6 +95,8 @@ BEGIN
     DECLARE @IdPrimeira  BIGINT;
     DECLARE @N           INT;
     DECLARE @Historico   NVARCHAR(200);
+    DECLARE @PorParcela  BIT;
+    DECLARE @MovI TABLE (ORDEM INT NOT NULL, ID_MOVIMENTO BIGINT NOT NULL);
 
     CREATE TABLE #I (ORDEM INT NOT NULL, ID_PARCELA BIGINT NULL, PRINCIPAL DECIMAL(18,2) NULL, JUROS DECIMAL(18,2) NULL, MULTA DECIMAL(18,2) NULL,
                      CORRECAO DECIMAL(18,2) NULL, DESCONTO DECIMAL(18,2) NULL, ABATIMENTO DECIMAL(18,2) NULL, RETENCAO DECIMAL(18,2) NULL,
@@ -305,6 +317,14 @@ BEGIN
                                                   + CASE WHEN i.DOCUMENTO <> N'' THEN N' - doc. ' + i.DOCUMENTO ELSE N'' END FROM #I i)
                                 ELSE N' de ' + CONVERT(NVARCHAR(10), @N) + N' parcelas' END, 200);
 
+        -- R05: uma saída do banco por parcela (padrão pelo parâmetro; cheque fica num movimento só)
+        SET @PorParcela = ISNULL(@MovimentoPorParcela,
+                          CASE WHEN UPPER(ISNULL(SIS.fn_SIS_Parametro('FIN_BAIXA_MOVIMENTO_POR_PARCELA'), N'S')) = N'S'
+                                    AND NOT EXISTS (SELECT 1 FROM STRING_SPLIT(UPPER(ISNULL(SIS.fn_SIS_Parametro('FIN_BAIXA_MOVIMENTO_UNICO_FORMAS'), N'CHEQUE')), N',') s
+                                                    WHERE LTRIM(RTRIM(s.value)) = @Forma)
+                               THEN 1 ELSE 0 END);
+        IF @N <= 1 SET @PorParcela = 0;
+
         SET @EtapaAtual = 'Gravação';
         BEGIN TRANSACTION;
 
@@ -323,7 +343,24 @@ BEGIN
             RETURN;
         END;
 
-        IF @Liquido <> 0
+        IF @PorParcela = 1
+        BEGIN
+            MERGE BANCO.Movimento AS t
+            USING (SELECT i.ORDEM,
+                          i.PRINCIPAL + i.JUROS + i.MULTA + i.CORRECAO - i.DESCONTO - i.ABATIMENTO - i.RETENCAO AS LIQ,
+                          LEFT(CASE @Tipo WHEN 'P' THEN N'Pagamento' ELSE N'Recebimento' END + N' - ' + ISNULL(i.PESSOA, N'') + N' - parc. '
+                               + CONVERT(NVARCHAR(5), i.NUMERO) + N'/' + CONVERT(NVARCHAR(5), i.QTD)
+                               + CASE WHEN i.DOCUMENTO <> N'' THEN N' - doc. ' + i.DOCUMENTO ELSE N'' END, 200) AS HIST,
+                          CASE WHEN @Documento <> N'' THEN @Documento ELSE LEFT(ISNULL(i.DOCUMENTO, N''), 40) END AS DOC
+                   FROM #I i
+                   WHERE i.PRINCIPAL + i.JUROS + i.MULTA + i.CORRECAO - i.DESCONTO - i.ABATIMENTO - i.RETENCAO <> 0) AS s
+            ON 1 = 0
+            WHEN NOT MATCHED THEN
+                INSERT (ID_CONTA, DT_MOVIMENTO, VALOR, TIPO, HISTORICO, DOCUMENTO, ID_LOTE, USUARIO_CRIACAO)
+                VALUES (@IdConta, @DtPagamento, CASE @Tipo WHEN 'P' THEN -s.LIQ ELSE s.LIQ END, 'BAIXA', s.HIST, s.DOC, @IdLote, ISNULL(@Usuario, N'sistema'))
+            OUTPUT s.ORDEM, inserted.ID_MOVIMENTO INTO @MovI (ORDEM, ID_MOVIMENTO);
+        END
+        ELSE IF @Liquido <> 0
         BEGIN
             INSERT INTO BANCO.Movimento (ID_CONTA, DT_MOVIMENTO, VALOR, TIPO, HISTORICO, DOCUMENTO, ID_LOTE, USUARIO_CRIACAO)
             VALUES (@IdConta, @DtPagamento, CASE @Tipo WHEN 'P' THEN -@Liquido ELSE @Liquido END, 'BAIXA', @Historico, @Documento, @IdLote, ISNULL(@Usuario, N'sistema'));
@@ -340,12 +377,16 @@ BEGIN
                                TARIFA, RETENCAO, ID_MOVIMENTO, COMPENSADO, OBSERVACAO, ID_LOTE, USUARIO_CRIACAO)
         OUTPUT inserted.ID_BAIXA, inserted.ID_PARCELA INTO @Ids (ID_BAIXA, ID_PARCELA)
         SELECT i.ID_PARCELA, @DtPagamento, @IdConta, @Forma, i.PRINCIPAL, i.JUROS, i.MULTA, i.CORRECAO, i.DESCONTO, i.ABATIMENTO,
-               i.TARIFA, i.RETENCAO, @IdMovimento, CASE WHEN @Forma = 'CHEQUE' THEN 0 ELSE 1 END, @Observacao, @IdLote, ISNULL(@Usuario, N'sistema')
+               i.TARIFA, i.RETENCAO, CASE WHEN @PorParcela = 1 THEN mi.ID_MOVIMENTO ELSE @IdMovimento END,
+               CASE WHEN @Forma = 'CHEQUE' THEN 0 ELSE 1 END, @Observacao, @IdLote, ISNULL(@Usuario, N'sistema')
         FROM #I i
+        LEFT JOIN @MovI mi ON mi.ORDEM = i.ORDEM
         ORDER BY i.ORDEM;
 
         UPDATE i SET i.ID_BAIXA = d.ID_BAIXA FROM #I i INNER JOIN @Ids d ON d.ID_PARCELA = i.ID_PARCELA;
         SELECT TOP 1 @IdPrimeira = i.ID_BAIXA FROM #I i ORDER BY i.ORDEM;
+        IF @PorParcela = 1
+            SELECT TOP 1 @IdMovimento = mi.ID_MOVIMENTO FROM @MovI mi ORDER BY mi.ORDEM;
 
         -- avisos confirmados e motivos (na baixa da parcela citada; os gerais na primeira)
         INSERT INTO SIS.Aviso_Confirmado (TABELA, ID_REGISTRO, CODIGO_REGRA, NIVEL, MENSAGEM, MOTIVO, ID_REFERENCIA, ID_USUARIO, USUARIO_CRIACAO)

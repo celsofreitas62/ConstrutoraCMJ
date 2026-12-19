@@ -43,13 +43,13 @@
     <li><strong>Desconto</strong>: até o limite da empresa (aparece na dica do campo). Acima do limite, só quem tem a permissão "Desconto na baixa acima do limite", informando o motivo.</li>
     <li>Parcela com <strong>🔒</strong> tem pendência que bloqueia a baixa: resolva a pendência ou peça a quem tem a permissão "Liberar pendência" (que grava com uma justificativa).</li>
     <li>Ao clicar em <strong>Pagar/Receber</strong> (ou Ctrl+S), o sistema pergunta "Gravar?" e mostra os avisos que precisarem de confirmação (ex.: data antes da emissão, conta de outra empresa, data fora da trava). Não deixa baixar em mês fechado, com o caixa da conta fechado nesse dia, nem acima do saldo.</li>
-    <li>Várias parcelas baixadas juntas viram <strong>um só movimento</strong> na conta, pelo total.</li>
+    <li>Várias parcelas baixadas juntas viram <strong>um movimento por parcela</strong> na conta (como no extrato do banco); pagas em cheque, um só movimento pelo total. A tarifa fica num movimento só.</li>
   </ul>
   <h2>Estornar uma baixa</h2>
   <ul>
     <li>Na aba <strong>Baixas</strong>, clique em <strong>Estornar</strong> na baixa errada. Informe a <strong>data do estorno</strong> (padrão hoje) e o <strong>motivo</strong> (obrigatório).</li>
     <li>Nada é apagado: a baixa ganha um estorno, a conta ganha o movimento inverso e a parcela volta a ficar em aberto. As duas linhas ficam riscadas na aba Baixas.</li>
-    <li>Se a baixa foi paga junto com outras (pagamento em lote), a janela avisa: todas as baixas daquele pagamento, inclusive de outros lançamentos, e a tarifa são estornadas juntas.</li>
+    <li>Baixa feita junto com outras: com um movimento por parcela, o estorno leva só ela (a tarifa sai junto com a última). Se o pagamento foi um movimento só pelo total (cheque ou pagamentos antigos), a janela avisa: todas as baixas daquele movimento e a tarifa são estornadas juntas.</li>
     <li>Precisa da permissão <strong>Estornar</strong>. Valem as mesmas travas de data, de mês fechado e de caixa fechado, no dia do estorno.</li>
   </ul>
   <h2>Outras ações</h2>

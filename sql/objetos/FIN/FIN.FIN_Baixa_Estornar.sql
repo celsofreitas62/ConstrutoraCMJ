@@ -28,6 +28,9 @@
                         conciliação antes (sugestão aprovada na 04i).
     v1.2 (06/12/2026) - DROP das #temp no CATCH só com XACT_STATE() <> -1 (regra
                         19; a transação condenada não aceita escrita).
+    v1.3 (19/12/2026) - R05 parte 1 (M5): com um movimento por parcela no lote,
+                        estornar uma baixa leva só o movimento dela; a tarifa
+                        do lote sai junto com a última baixa viva do lote.
 
   Homologação (LOCAL):
     -- EXEC FIN.FIN_Baixa_Estornar @IdUsuario = 2, @IdBaixa = 1, @Motivo = N'Baixa em dobro', @SomenteConferir = 1;
@@ -111,13 +114,18 @@ BEGIN
           AND b.ID_BAIXA_ESTORNADA IS NULL
           AND NOT EXISTS (SELECT 1 FROM FIN.Baixa x WHERE x.ID_BAIXA_ESTORNADA = b.ID_BAIXA);
 
-        -- movimentos: o da baixa e a tarifa do mesmo lote de baixa
+        -- movimentos: o da baixa e a tarifa do mesmo lote de baixa (R05: com um movimento por
+        -- parcela, a tarifa do lote só sai junto com a última baixa viva do lote)
         INSERT INTO #M (ID_MOVIMENTO)
         SELECT m.ID_MOVIMENTO
         FROM BANCO.Movimento m
         WHERE m.SITUACAO = 'ATIVO'
           AND (m.ID_MOVIMENTO = @IdMovimento
-               OR (@OrigemLote = 'BAIXA' AND m.ID_LOTE = @IdLoteOrig AND m.TIPO = 'TARIFA'));
+               OR (@OrigemLote = 'BAIXA' AND m.ID_LOTE = @IdLoteOrig AND m.TIPO = 'TARIFA'
+                   AND NOT EXISTS (SELECT 1 FROM FIN.Baixa o
+                                   WHERE o.ID_LOTE = @IdLoteOrig AND o.ID_BAIXA_ESTORNADA IS NULL
+                                     AND NOT EXISTS (SELECT 1 FROM FIN.Baixa x WHERE x.ID_BAIXA_ESTORNADA = o.ID_BAIXA)
+                                     AND NOT EXISTS (SELECT 1 FROM #B bb WHERE bb.ID_BAIXA = o.ID_BAIXA))));
 
         SELECT @Qtd = COUNT(*), @Valor = SUM(LIQUIDO) FROM #B;
 

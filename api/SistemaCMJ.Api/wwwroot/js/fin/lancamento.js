@@ -380,7 +380,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       if (podeEstornar && !b.estornada && !b.idBaixaEstornada) {
         const bt = Util.el('button', 'botao botao-pequeno', 'Estornar');
         bt.type = 'button';
-        bt.dataset.dica = 'Desfaz esta baixa com data e motivo: a parcela volta a ficar em aberto e a conta ganha o movimento inverso. Pagamento em lote estorna inteiro.';
+        bt.dataset.dica = 'Desfaz esta baixa com data e motivo: a parcela volta a ficar em aberto e a conta ganha o movimento inverso. Pagamento num movimento só pelo total (cheque) estorna inteiro.';
         bt.addEventListener('click', () => estornarBaixa(b));
         tdEstornar.append(bt);
       }
