@@ -26,6 +26,10 @@
                vencimento próximo (POST /api/banco/conciliacao/baixa-auto/conferir); a
                pessoa confirma as marcadas com um clique (POST .../baixa-auto). Nada é
                baixado sem a confirmação.
+               BA-c (19/12/2026): botão "Baixa automática" (a qualquer hora, todas as
+               pendentes da conta), aba "Baixas automáticas" (situação BAIXA_AUTO) e
+               "Estornar a baixa automática" na linha (POST .../baixa-auto/estornar:
+               desfaz a conciliação e estorna a baixa numa só gravação).
    ========================================================================== */
 'use strict';
 
@@ -41,6 +45,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   $('exportar').hidden = !acoes.has('EXPORTAR');
   const podeAlterar = acoes.has('ALTERAR');
   $('lancar-regras').hidden = !podeAlterar;
+  $('baixa-auto').hidden = !podeAlterar;
   $('nova-regra').hidden = !acoes.has('INCLUIR');
   const FORMAS = [['', 'A sugerida pelo extrato'], ['PIX', 'PIX'], ['BOLETO', 'Boleto'], ['TED', 'TED'], ['DOC', 'DOC'], ['DEBITO', 'Débito em conta'],
     ['DINHEIRO', 'Dinheiro'], ['CHEQUE', 'Cheque'], ['CARTAO', 'Cartão'], ['OUTRA', 'Outra']];
@@ -112,7 +117,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   // ------------------------------------------------------------ linhas
   function rotuloSituacao(l) {
-    if (l.SITUACAO === 'CONCILIADA') return Util.el('span', 'etiqueta etiqueta-conciliado', 'Conciliada');
+    if (l.SITUACAO === 'CONCILIADA') return Util.el('span', 'etiqueta etiqueta-conciliado', l.BAIXA_AUTO ? 'Baixa automática' : 'Conciliada');
     if (l.SITUACAO === 'IGNORADA') {
       const e = Util.el('span', 'etiqueta etiqueta-estornado', 'Ignorada');
       if (l.MOTIVO) e.dataset.dica = 'Motivo: ' + l.MOTIVO + (l.USUARIO_SITUACAO ? ' (' + l.USUARIO_SITUACAO + ', ' + Util.dataHora(l.DT_SITUACAO) + ')' : '');
@@ -210,6 +215,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         b.addEventListener('click', (e) => { e.stopPropagation(); fn(); });
         barra2.append(b);
       };
+      if (l.SITUACAO === 'CONCILIADA' && l.BAIXA_AUTO) botao('Estornar a baixa automática', 'A conta foi baixada pela baixa automática e não era esta? Estorna a baixa (a conta volta a ficar em aberto) e a linha volta a pendente, para baixar a conta certa. Pede o motivo.', () => estornarBaixaAuto(l));
       if (l.SITUACAO === 'CONCILIADA') botao('Desfazer a conciliação', 'Solta esta linha dos movimentos ligados; ela volta a pendente. Pede o motivo.', () => mudarSituacao('DESFAZER', [l.ID_EXTRATO_LINHA]));
       if (l.SITUACAO === 'PENDENTE') botao('Ignorar', 'Marca esta linha para não conciliar (ex.: lançamento do banco que não entra no sistema). Pede o motivo.', () => mudarSituacao('IGNORAR', [l.ID_EXTRATO_LINHA]));
       if (l.SITUACAO === 'PENDENTE' && l.ID_DEVOLUCAO_PAR) botao('Ignorar com a devolução', 'Esta linha e a devolução do mesmo valor se anulam: ignora as duas com o mesmo motivo.', () => mudarSituacao('IGNORAR', [l.ID_EXTRATO_LINHA, l.ID_DEVOLUCAO_PAR], 'Saída e devolução do mesmo valor pelo banco'));
@@ -658,7 +664,30 @@ document.addEventListener('DOMContentLoaded', async () => {
     const naoFeitas = (Array.isArray(g.dados && g.dados.itens) ? g.dados.itens : []).filter((i) => !i.baixada)
       .map((i) => '• ' + Util.data(i.data) + ' ' + Util.moeda(i.valor) + ' ' + i.parceiro + ': ' + i.motivo);
     await Mensagens.concluido((g.mensagem || 'Contas baixadas.') + (naoFeitas.length ? '\n\nNão baixadas:\n' + naoFeitas.slice(0, 10).join('\n') : ''));
+    return true;
   }
+
+  async function estornarBaixaAuto(l) {
+    const motivo = await Mensagens.pedirTexto('Estornar a baixa automática',
+      'Recebimento de ' + Util.moeda(Math.abs(Number(l.VALOR))) + ' em ' + Util.data(l.DT_LANCAMENTO) + '. A baixa da conta é estornada com a data de hoje (a conta volta a ficar em aberto) e a linha do extrato volta a pendente.',
+      { rotulo: 'Motivo *', botao: 'Estornar', obrigatorio: true, minimo: 5 });
+    if (motivo === null) return;
+    const g = await Api.post('/api/banco/conciliacao/baixa-auto/estornar', { idExtratoLinha: l.ID_EXTRATO_LINHA, motivo });
+    if (!(await Mensagens.tratar(g))) return;
+    await Mensagens.concluido(g.mensagem || 'Baixa estornada.');
+    await carregar();
+  }
+
+  $('baixa-auto').addEventListener('click', async () => {
+    const idConta = seletor.valor();
+    if (!idConta) { await Mensagens.alerta('Escolha a conta.', 'ATENCAO'); return; }
+    $('baixa-auto').disabled = true;
+    try {
+      if (await baixaAutomatica(idConta, null, false)) await carregar();
+    } finally {
+      $('baixa-auto').disabled = false;
+    }
+  });
 
   $('automatica').addEventListener('click', async () => {
     const idConta = seletor.valor();

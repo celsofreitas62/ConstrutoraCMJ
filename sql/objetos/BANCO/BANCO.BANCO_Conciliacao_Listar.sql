@@ -10,7 +10,8 @@
                 ligados (conciliadas) e o par da devolução do banco.
                 @Situacao: TODAS (padrão), PENDENTE, SUGESTAO (pendente com
                 candidato), SEM_PAR (pendente sem candidato), CONCILIADA,
-                IGNORADA. @Procurar: histórico, documento ou valor.
+                IGNORADA, BAIXA_AUTO (conciliadas pela baixa automática).
+                @Procurar: histórico, documento ou valor.
                 Período padrão: últimos 30 dias; no máximo
                 BANCO_EXTRATO_MAX_DIAS.
                 Permissão: VER em BANCO_CONCILIACAO (recusa por THROW 50001).
@@ -21,7 +22,7 @@
                 documento, pessoa, idLancamento, dias, docIgual, pontos,
                 confianca), MOVIMENTOS (JSON: idMovimento, data, valor, tipo,
                 historico, documento, pessoa, idLancamento),
-                ID_DEVOLUCAO_PAR, ANTES_SALDO_INICIAL.
+                ID_DEVOLUCAO_PAR, ANTES_SALDO_INICIAL, ..., BAIXA_AUTO.
   Changelog:
     v1.0 (30/11/2026) - Criação (etapa 04i2c).
     v1.1 (02/12/2026) - Etapa 04i4b: nas pendentes, LIQUIDACAO (parece
@@ -32,6 +33,9 @@
                         (ID_LINHA_PRINCIPAL) mostra os movimentos da principal.
     v1.3 (19/12/2026) - R09 (M8b): REGRA_RESUMO da regra do tipo
                         transferência ("Transferência · conta").
+    v1.4 (19/12/2026) - BA-c (baixa automática): coluna BAIXA_AUTO e
+                        @Situacao = 'BAIXA_AUTO' (lista das baixas
+                        automáticas, para conferir e estornar).
 
   Homologação (LOCAL): ver sql/testes/BANCO/04i2_Homologacao_Conciliacao.sql.
     -- EXEC BANCO.BANCO_Conciliacao_Listar @IdUsuario = 2, @IdConta = 1, @Situacao = 'PENDENTE';
@@ -129,7 +133,8 @@ BEGIN
                g.ID_REGRA, CAST(ISNULL(g.LANCAR_AUTOMATICO, 0) AS BIT) AS REGRA_AUTOMATICA,
                CASE WHEN g.ID_REGRA IS NULL THEN N''
                     WHEN g.ID_CONTA_TRANSFERENCIA IS NOT NULL THEN N'Transferência · ' + ISNULL(rct.DESCRICAO, N'')
-                    ELSE ISNULL(ISNULL(NULLIF(rp.NOME_FANTASIA, N''), rp.NOME) + N' · ', N'') + rpc.DESCRICAO + N' · ' + rcc.DESCRICAO END AS REGRA_RESUMO
+                    ELSE ISNULL(ISNULL(NULLIF(rp.NOME_FANTASIA, N''), rp.NOME) + N' · ', N'') + rpc.DESCRICAO + N' · ' + rcc.DESCRICAO END AS REGRA_RESUMO,
+               l.BAIXA_AUTO
         FROM BANCO.Extrato_Linha l WITH (NOLOCK)
         INNER JOIN BANCO.Conta c WITH (NOLOCK) ON c.ID_CONTA = l.ID_CONTA
         INNER JOIN BANCO.Extrato_Arquivo a WITH (NOLOCK) ON a.ID_EXTRATO_ARQUIVO = l.ID_EXTRATO_ARQUIVO
@@ -144,6 +149,7 @@ BEGIN
           AND l.DT_LANCAMENTO BETWEEN @De AND @Ate
           AND (@Situacao = 'TODAS'
                OR (@Situacao IN ('PENDENTE', 'CONCILIADA', 'IGNORADA') AND l.SITUACAO = @Situacao)
+               OR (@Situacao = 'BAIXA_AUTO' AND l.SITUACAO = 'CONCILIADA' AND l.BAIXA_AUTO = 1)
                OR (@Situacao = 'SUGESTAO' AND l.SITUACAO = 'PENDENTE' AND EXISTS (SELECT 1 FROM #LC x WHERE x.ID_EXTRATO_LINHA = l.ID_EXTRATO_LINHA))
                OR (@Situacao = 'SEM_PAR' AND l.SITUACAO = 'PENDENTE' AND NOT EXISTS (SELECT 1 FROM #LC x WHERE x.ID_EXTRATO_LINHA = l.ID_EXTRATO_LINHA)))
           AND (@Procurar IS NULL OR l.HISTORICO LIKE N'%' + @Procurar + N'%' OR l.DOCUMENTO LIKE N'%' + @Procurar + N'%'

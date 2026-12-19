@@ -26,6 +26,7 @@
         <button data-dica="Escolhe o arquivo OFX baixado do site do banco e importa as linhas do extrato. Mostra uma prévia antes de gravar." type="button" class="botao botao-principal" id="importar" hidden>Importar extrato (OFX)</button>
         <input type="file" id="arquivo" accept=".ofx,.OFX" hidden>
         <button data-dica="Liga sozinho as linhas pendentes que têm um único movimento igual no sistema (e o movimento só serve para aquela linha). Mostra quantas antes de gravar." type="button" class="botao" id="automatica" hidden>Conciliar automaticamente</button>
+        <button data-dica="Procura as linhas pendentes que têm uma única conta a receber em aberto com o mesmo valor, da mesma empresa e com vencimento próximo. Mostra a lista para conferir e só baixa as que você deixar marcadas." type="button" class="botao" id="baixa-auto" hidden>Baixa automática</button>
         <button data-dica="Mostra ou esconde as regras de classificação: o que o sistema já sabe sobre cada histórico do banco (parceiro, conta do plano e centro de custo) para lançar as linhas sem par." type="button" class="botao" id="mostrar-regras" aria-expanded="false">Regras de classificação</button>
         <a data-dica="Abre o extrato da conta no mesmo período." class="botao" href="/banco/extrato.html" id="link-extrato" hidden>Extrato</a>
         <button type="button" class="botao botao-ajuda" id="botao-ajuda" aria-label="Ajuda desta tela">?</button>
@@ -69,6 +70,7 @@
             <button type="button" class="botao botao-pequeno" data-situacao="SEM_PAR" data-dica="Pendentes sem nenhum movimento parecido no sistema: falta lançar ou o valor está diferente.">Sem par <span data-qtd></span></button>
             <button type="button" class="botao botao-pequeno" data-situacao="CONCILIADA" data-dica="Linhas já ligadas a movimentos do sistema.">Conciliadas <span data-qtd></span></button>
             <button type="button" class="botao botao-pequeno" data-situacao="IGNORADA" data-dica="Linhas que alguém decidiu não conciliar (com o motivo).">Ignoradas <span data-qtd></span></button>
+            <button type="button" class="botao botao-pequeno" data-situacao="BAIXA_AUTO" data-dica="Linhas conciliadas pela baixa automática: confira a conta baixada e, se estiver errada, estorne pela linha.">Baixas automáticas</button>
             <button type="button" class="botao botao-pequeno" data-situacao="TODAS" data-dica="Todas as linhas do período.">Todas</button>
           </div>
           <button data-dica="Mostra as linhas que têm um único movimento do sistema muito parecido (alta confiança) para você aceitar de uma vez, desmarcando as que não quiser." type="button" class="botao botao-principal" id="altas" hidden>Aceitar as de alta confiança</button>

@@ -58,6 +58,10 @@
 //                     { idConta, linhas } (só as linhas que a pessoa
 //                     confirmou na prévia)
 //                dados: qtdAptas, qtdFora, qtdBaixadas, itens.
+//              BA-c (19/12/2026): POST /api/banco/conciliacao/baixa-auto/estornar
+//                { idExtratoLinha, motivo } (BANCO_Conciliacao_Baixa_Auto_Estornar:
+//                desfaz a conciliação e estorna a baixa); a lista usa
+//                situacao=BAIXA_AUTO em /linhas.
 // =============================================================================
 using System.Globalization;
 using System.Security.Cryptography;
@@ -89,6 +93,8 @@ public sealed record ConciliacaoAplicarPedido(int? IdConta, long[]? Linhas);
 
 public sealed record ConciliacaoBaixaAutoPedido(int? IdConta, long? IdExtratoArquivo = null, long[]? Linhas = null);
 
+public sealed record ConciliacaoBaixaAutoEstornarPedido(long? IdExtratoLinha, string? Motivo);
+
 public static class ConciliacaoEndpoints
 {
     public static void Mapear(WebApplication app)
@@ -114,6 +120,7 @@ public static class ConciliacaoEndpoints
         app.MapPost("/api/banco/conciliacao/lancar", (ConciliacaoLancarPedido p, HttpContext h, Banco b, ILogger<Program> l) => Lancar(p, h, b, l, conferir: false));
         app.MapPost("/api/banco/conciliacao/baixa-auto/conferir", (ConciliacaoBaixaAutoPedido p, HttpContext h, Banco b, ILogger<Program> l) => BaixaAuto(p, h, b, l, conferir: true));
         app.MapPost("/api/banco/conciliacao/baixa-auto", (ConciliacaoBaixaAutoPedido p, HttpContext h, Banco b, ILogger<Program> l) => BaixaAuto(p, h, b, l, conferir: false));
+        app.MapPost("/api/banco/conciliacao/baixa-auto/estornar", BaixaAutoEstornar);
         app.MapGet("/api/banco/conciliacao/regras", RegrasListar);
         app.MapPost("/api/banco/conciliacao/regras", RegraGravar);
         app.MapPost("/api/banco/conciliacao/regras/{id:int}/excluir", RegraExcluir);
@@ -365,6 +372,26 @@ public static class ConciliacaoEndpoints
                 qtdBaixadas = linha.Int("QTD_BAIXADAS") ?? 0,
                 itens = ComoJson(linha.Texto("ITENS"))
             };
+            var mensagem = linha.Texto("MENSAGEM");
+            if (!linha.Bool("SUCESSO"))
+                return Results.Json(new { sucesso = false, tipo = "ATENCAO", mensagem, dados });
+            return Resposta.Ok(dados, mensagem);
+        });
+
+    // BA-c: estornar a baixa automática (desfaz a conciliação e estorna a baixa)
+    private static Task<IResult> BaixaAutoEstornar(ConciliacaoBaixaAutoEstornarPedido p, HttpContext http, Banco banco, ILogger<Program> logger) =>
+        Resposta.Rodar(http, banco, logger, async () =>
+        {
+            var usuario = http.Usuario();
+            if (p.IdExtratoLinha is not > 0)
+                return Resposta.Atencao("Escolha a linha do extrato.");
+            var linha = await banco.ExecutarUmaLinhaAsync("BANCO.BANCO_Conciliacao_Baixa_Auto_Estornar", new Dictionary<string, object?>
+            {
+                ["IdUsuario"] = usuario.IdUsuario,
+                ["IdExtratoLinha"] = p.IdExtratoLinha,
+                ["Motivo"] = Banco.Cortar(p.Motivo?.Trim(), 300)
+            }, usuario, http.RequestAborted);
+            var dados = new { id = linha.Long("ID"), qtdBaixas = linha.Int("QTD_BAIXAS") ?? 0 };
             var mensagem = linha.Texto("MENSAGEM");
             if (!linha.Bool("SUCESSO"))
                 return Results.Json(new { sucesso = false, tipo = "ATENCAO", mensagem, dados });

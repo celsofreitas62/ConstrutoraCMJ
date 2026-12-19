@@ -3,7 +3,8 @@
                 (fn_BANCO_Baixa_Auto_Candidatas, BANCO_Conciliacao_Baixa_Auto,
                 Extrato_Linha v1.3 BAIXA_AUTO, parâmetros BANCO_CONCILIA_BAIXA_AUTO*).
   Autor       : Celso de Freitas / Refatorado: Claude
-  Criação     : 19/12/2026 (v1.0). Roda no LOCAL ou no ensaio. Não muda nada
+  Criação     : 19/12/2026 (v1.0; v1.1: estorno da baixa automática,
+                BANCO_Conciliacao_Baixa_Auto_Estornar, e lista BAIXA_AUTO). Roda no LOCAL ou no ensaio. Não muda nada
                 (ROLLBACK no fim).
 *******************************************************************************/
 SET NOCOUNT ON;
@@ -128,6 +129,32 @@ BEGIN
     INSERT @r SELECT N'a de atraso fica pendente', N'PENDENTE|0|ABERTA',
            (SELECT CONCAT(l.SITUACAO, '|', CAST(l.BAIXA_AUTO AS INT)) FROM BANCO.Extrato_Linha l WHERE l.ID_EXTRATO_LINHA = @L8)
            + N'|' + (SELECT SITUACAO FROM FIN.Parcela WHERE ID_PARCELA = @G1);
+
+    -- 4b) estorno da baixa automática
+    INSERT @r SELECT N'lista das baixas automáticas: só a baixada', CAST(@L1 AS NVARCHAR(20)),
+           ISNULL((SELECT STRING_AGG(CONVERT(NVARCHAR(20), ID_EXTRATO_LINHA), N',') FROM BANCO.Extrato_Linha WHERE ID_CONTA = @Cta AND SITUACAO = 'CONCILIADA' AND BAIXA_AUTO = 1), N'-');
+    EXEC BANCO.BANCO_Conciliacao_Baixa_Auto_Estornar @IdUsuario = @Fin, @IdExtratoLinha = @L1, @Motivo = N'', @SemResultado = 1,
+         @SucessoSaida = @Ok OUTPUT, @MensagemSaida = @Msg OUTPUT;
+    INSERT @r SELECT N'estorno sem motivo: recusa', N'0/Informe o motivo do estorno.', CONCAT(CAST(@Ok AS INT), '/', @Msg);
+    EXEC BANCO.BANCO_Conciliacao_Baixa_Auto_Estornar @IdUsuario = @Fin, @IdExtratoLinha = @L8, @Motivo = N'Teste', @SemResultado = 1,
+         @SucessoSaida = @Ok OUTPUT, @MensagemSaida = @Msg OUTPUT;
+    INSERT @r SELECT N'estorno de linha que não é baixa automática: recusa', N'0/S', CONCAT(CAST(@Ok AS INT), '/', CASE WHEN @Msg LIKE N'%não é uma baixa automática%' THEN 'S' ELSE @Msg END);
+    EXEC BANCO.BANCO_Conciliacao_Baixa_Auto_Estornar @IdUsuario = @Fin, @IdExtratoLinha = @L1, @Motivo = N'Conta errada no teste', @SemResultado = 1,
+         @SucessoSaida = @Ok OUTPUT, @MensagemSaida = @Msg OUTPUT;
+    INSERT @r SELECT N'estorno gravado', N'1', CAST(@Ok AS NVARCHAR(1)) + CASE WHEN @Ok = 1 THEN N'' ELSE N' ' + ISNULL(@Msg, N'') END;
+    INSERT @r SELECT N'depois do estorno: linha pendente, sem marca; conta em aberto; movimentos zerados', N'PENDENTE|0|ABERTA|0.00|0',
+           (SELECT CONCAT(l.SITUACAO, '|', CAST(l.BAIXA_AUTO AS INT)) FROM BANCO.Extrato_Linha l WHERE l.ID_EXTRATO_LINHA = @L1)
+           + N'|' + (SELECT SITUACAO FROM FIN.Parcela WHERE ID_PARCELA = @A1)
+           + N'|' + CONVERT(NVARCHAR(20), (SELECT ISNULL(SUM(m.VALOR), 0) FROM BANCO.Movimento m WHERE m.ID_CONTA = @Cta AND m.TIPO = 'BAIXA' AND m.HISTORICO <> N'BA mov'))
+           + N'|' + CONVERT(NVARCHAR(5), (SELECT COUNT(*) FROM BANCO.Movimento m WHERE m.ID_CONTA = @Cta AND m.CONCILIADO = 1));
+    INSERT @r SELECT N'motivo do estorno na linha', N'S',
+           (SELECT CASE WHEN l.MOTIVO LIKE N'Baixa automática estornada:%' THEN 'S' ELSE l.MOTIVO END FROM BANCO.Extrato_Linha l WHERE l.ID_EXTRATO_LINHA = @L1);
+    EXEC BANCO.BANCO_Conciliacao_Baixa_Auto @IdUsuario = @Fin, @IdConta = @Cta, @SomenteConferir = 1, @SemResultado = 1,
+         @SucessoSaida = @Ok OUTPUT, @MensagemSaida = @Msg OUTPUT, @QtdAptasSaida = @Aptas OUTPUT, @QtdBaixadasSaida = @Baixadas OUTPUT, @ItensSaida = @Itens OUTPUT;
+    INSERT @r SELECT N'estornada volta a ser apta', N'1/1', CONCAT(CAST(@Ok AS INT), '/', @Aptas);
+    EXEC BANCO.BANCO_Conciliacao_Baixa_Auto @IdUsuario = @Fin, @IdConta = @Cta, @Linhas = @Lista, @SomenteConferir = 0, @SemResultado = 1,
+         @SucessoSaida = @Ok OUTPUT, @MensagemSaida = @Msg OUTPUT, @QtdAptasSaida = @Aptas OUTPUT, @QtdBaixadasSaida = @Baixadas OUTPUT, @ItensSaida = @Itens OUTPUT;
+    INSERT @r SELECT N'baixar de novo depois do estorno', N'1/1', CONCAT(CAST(@Ok AS INT), '/', @Baixadas);
 
     -- 5) de novo: nada a baixar
     EXEC BANCO.BANCO_Conciliacao_Baixa_Auto @IdUsuario = @Fin, @IdConta = @Cta, @SomenteConferir = 1, @SemResultado = 1,

@@ -2444,8 +2444,8 @@ foreach (var (rota, oque) in new[] { ("/api/cad/consulta/cep/37701000", "consult
     catch (Exception erro) { await Foto("falha_aplicacoes_r10"); Linha(false, "aplicações financeiras R10 (passo: " + passo34 + ")", erro.Message.Split('\n')[0]); }
 }
 
-// ---------------------------------------------------------------- 35) Baixa automática na conciliação (BA-b, 19/12/2026)
-// Só leitura: prévia da baixa automática da conta "Sicredi Orion" (POST /api/banco/conciliacao/baixa-auto/conferir)
+// ---------------------------------------------------------------- 35) Baixa automática na conciliação (BA-b e BA-c, 19/12/2026)
+// Só leitura: botão "Baixa automática" abre a lista ou o aviso (fecha sem gravar), aba "Baixas automáticas" e prévia da baixa automática da conta "Sicredi Orion" (POST /api/banco/conciliacao/baixa-auto/conferir)
 // e a gravação sem linhas marcadas (recusada). A gravação de verdade é conferida pelo teste SQL
 // sql/testes/BANCO/BA_Homologacao_Baixa_Automatica.sql.
 {
@@ -2470,8 +2470,21 @@ foreach (var (rota, oque) in new[] { ("/api/cad/consulta/cep/37701000", "consult
         passo35 = "gravar sem linhas";
         var vazio35 = await pagina.EvaluateAsync<JsonElement>("async (c) => (await fetch('/api/banco/conciliacao/baixa-auto', { method: 'POST', headers: { 'X-CMJ': '1', 'Content-Type': 'application/json' }, credentials: 'same-origin', body: JSON.stringify({ idConta: c, linhas: [] }) })).json()", idOrion35);
         if (vazio35.GetProperty("sucesso").GetBoolean()) throw new Exception("gravar sem linhas foi aceito");
+        passo35 = "botão Baixa automática";
+        await pagina.Locator("#baixa-auto").ClickAsync();
+        await pagina.Locator("dialog[open]").First.WaitForAsync(new() { Timeout = 15000 });
+        await Foto("visual_baixa_auto");
+        var cancelar35 = pagina.Locator("dialog[open] button", new() { HasText = "Cancelar" });
+        if (await cancelar35.CountAsync() > 0) await cancelar35.First.ClickAsync();
+        else await pagina.Locator("dialog[open] button", new() { HasText = "OK" }).First.ClickAsync();
+        await pagina.Locator("dialog[open]").WaitForAsync(new() { State = WaitForSelectorState.Detached, Timeout = 5000 });
+        passo35 = "aba Baixas automáticas";
+        await pagina.Locator("#situacoes button[data-situacao=BAIXA_AUTO]").ClickAsync();
+        await pagina.WaitForFunctionAsync("() => document.querySelector('#situacoes button[data-situacao=BAIXA_AUTO]').getAttribute('aria-pressed') === 'true'", null, new() { Timeout = 15000 });
+        await pagina.WaitForLoadStateAsync(LoadState.NetworkIdle);
+        var qtdAuto35 = await pagina.Locator("#linhas tr.clicavel").CountAsync();
         var motivo35 = errosJs.Count > 0 ? "erro de JavaScript: " + errosJs[0] : "";
-        Linha(motivo35.Length == 0, "baixa automática (BA-b): prévia da Sicredi Orion com " + aptas35 + " apta(s) e " + fora35 + " para baixar pela linha; gravar sem linhas recusado", motivo35);
+        Linha(motivo35.Length == 0, "baixa automática (BA-b/BA-c): prévia da Sicredi Orion com " + aptas35 + " apta(s) e " + fora35 + " para baixar pela linha; gravar sem linhas recusado; botão abre a janela; aba com " + qtdAuto35 + " linha(s)", motivo35);
     }
     catch (Exception erro) { await Foto("falha_baixa_auto_ba"); Linha(false, "baixa automática BA-b (passo: " + passo35 + ")", erro.Message.Split('\n')[0]); }
 }
