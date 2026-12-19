@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SistemaCMJ – Receitas recebidas</title>
+  <link rel="stylesheet" href="/css/app.css">
+  <script src="/js/api.js" defer></script>
+  <script src="/js/mensagens.js" defer></script>
+  <script src="/js/dicas.js" defer></script>
+  <script src="/js/layout.js" defer></script>
+  <script src="/js/saidas.js" defer></script>
+  <script src="/js/fin/receitas-recebidas.js" defer></script>
+</head>
+<body data-tela="fin/receitas-recebidas.html" data-ajuda="fin-receitas-recebidas" data-exige-tela>
+  <header class="topo" id="topo"></header>
+  <div class="corpo">
+    <nav class="menu" id="menu"></nav>
+    <main class="conteudo">
+      <div class="cabecalho">
+        <div class="cabecalho-titulo">
+          <div class="caminho" id="caminho">Financeiro › Receitas recebidas</div>
+          <h1>Receitas recebidas</h1>
+        </div>
+        <button type="button" class="botao" id="botao-excel-empresas" data-dica="Baixa uma planilha Excel para cada empresa da lista (como a que vai ao contador), com o nome e o regime da empresa no cabeçalho e os totais no fim." hidden>Excel por empresa</button>
+        <button type="button" class="botao" id="botao-saidas" hidden>Saídas ▾</button>
+        <button type="button" class="botao botao-ajuda" id="botao-ajuda" aria-label="Ajuda desta tela">?</button>
+      </div>
+
+      <form class="cartao filtros" id="filtros" role="search">
+        <label data-dica="Empresa. &quot;Todas&quot; mostra as receitas de todas as empresas, separadas por empresa, cada uma com o seu total." class="campo f-1">Empresa
+          <select id="empresa"><option value="">Todas</option></select>
+        </label>
+        <label data-dica="Mês do recebimento (pela data do pagamento da baixa). A tela já abre no mês anterior." data-obrigatorio class="campo">Mês *
+          <input type="month" id="mes" required>
+        </label>
+        <button data-dica="Busca as receitas recebidas no mês." type="submit" class="botao botao-principal" id="botao-mostrar">Mostrar</button>
+        <label data-dica="Digite parte do nome ou do CPF/CNPJ do cliente. Só esconde linhas: os totais do quadro continuam contando tudo." class="campo f-3">Cliente ou CPF/CNPJ
+          <input type="search" id="busca" maxlength="100" autocomplete="off">
+        </label>
+      </form>
+
+      <div class="contadores" id="quadro" aria-live="polite" hidden>
+        <div class="contador" data-dica="Soma das parcelas quitadas no mês, já com o desconto abatido.">
+          <span class="contador-rotulo">Parcelas quitadas</span><span class="contador-valor numero" id="valor-parcelas"></span>
+        </div>
+        <div class="contador" data-dica="Soma dos juros, da multa e da correção monetária recebidos no mês.">
+          <span class="contador-rotulo">Juros e multa</span><span class="contador-valor numero" id="valor-juros"></span>
+        </div>
+        <div class="contador" data-dica="Total recebido no mês (o que entrou nas contas).">
+          <span class="contador-rotulo">Total recebido</span><span class="contador-valor numero" id="valor-total"></span><span class="contador-qtd" id="qtd-total"></span>
+        </div>
+      </div>
+
+      <div class="area-lista">
+        <div class="cartao">
+          <div class="rolagem">
+            <table class="tabela tabela-larga tabela-lancamentos tabela-notas">
+              <thead>
+                <tr>
+                  <th scope="col">Cliente</th>
+                  <th scope="col">CPF/CNPJ</th>
+                  <th scope="col" class="numero" data-dica="Quantas parcelas do cliente tiveram recebimento no mês.">Parcelas</th>
+                  <th scope="col" class="numero" data-dica="Valor das parcelas quitadas, já com o desconto abatido.">Valor das parcelas</th>
+                  <th scope="col" class="numero" data-dica="Juros, multa e correção monetária.">Juros e multa</th>
+                  <th scope="col" class="numero">Total recebido</th>
+                </tr>
+              </thead>
+              <tbody id="linhas"><tr><td class="vazio" colspan="6">Escolha a empresa e o mês e clique em Mostrar.</td></tr></tbody>
+            </table>
+          </div>
+          <div class="rodape-lista"><span id="contagem" aria-live="polite"></span><span id="legenda"></span></div>
+        </div>
+      </div>
+    </main>
+  </div>
+</body>
+</html>

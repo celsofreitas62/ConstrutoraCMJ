@@ -63,6 +63,8 @@
 //                   quadro e PDF (só simulação).
 //                32) dica "Obrigatório" (R14): na ficha nova da conta bancária, a dica da Descrição
 //                   começa com "Obrigatório." vazia e não traz mais isso depois de preenchida (sem gravar).
+//                33) receitas recebidas (R16): nov/2026, todas as empresas, total = soma das linhas,
+//                   Excel da tela e "Excel por empresa" (um arquivo por empresa).
 //              Resultado: uma linha por conferência, "RESULTADO: OK" ou
 //              "RESULTADO: FALHAS (n)" no fim; código de saída = falhas.
 //              Foto da tela em cada falha em %LOCALAPPDATA%\SistemaCMJ\testes_telas.
@@ -2356,6 +2358,49 @@ foreach (var (rota, oque) in new[] { ("/api/cad/consulta/cep/37701000", "consult
         Linha(motivo32.Length == 0, "dica Obrigatório (R14): some com a Descrição preenchida (sem gravar)", motivo32);
     }
     catch (Exception erro) { await Foto("falha_dica_r14"); Linha(false, "dica Obrigatório R14 (passo: " + passo32 + ")", erro.Message.Split('\n')[0]); }
+}
+
+// ---------------------------------------------------------------- 33) Receitas recebidas (R16, 19/12/2026)
+// Só leitura: nov/2026, todas as empresas; quadro = soma da coluna Total; Excel da tela e Excel por empresa.
+{
+    errosJs.Clear();
+    errosApi.Clear();
+    var passo33 = "abrir";
+    try
+    {
+        var pastaSaida33 = config.TryGetProperty("pastaSaida", out var ps33) ? ps33.GetString()! : pastaFotos;
+        await pagina.GotoAsync(endereco + "/fin/receitas-recebidas.html", new() { WaitUntil = WaitUntilState.NetworkIdle, Timeout = 30000 });
+        passo33 = "mostrar";
+        await pagina.Locator("#mes").FillAsync("2026-11");
+        await pagina.Locator("#botao-mostrar").ClickAsync();
+        await pagina.Locator("#quadro").WaitForAsync(new() { State = WaitForSelectorState.Visible, Timeout = 30000 });
+        await pagina.WaitForFunctionAsync("() => !document.querySelector('#botao-mostrar').disabled", null, new() { Timeout = 30000 });
+        var tot33 = await pagina.Locator("#valor-total").InnerTextAsync();
+        var soma33 = await pagina.EvaluateAsync<double>("() => [...document.querySelectorAll('#linhas tr:not(.linha-grupo):not(.linha-total-grupo)')].reduce((s, tr) => { const c = tr.cells[5]; return c ? s + Number(c.textContent.replace(/\\./g, '').replace(',', '.')) : s; }, 0)");
+        var totNum33 = double.Parse(tot33.Replace("R$", "").Replace(".", "").Replace(",", ".").Trim(), System.Globalization.CultureInfo.InvariantCulture);
+        if (totNum33 <= 0) throw new Exception("nenhuma receita em nov/2026");
+        if (Math.Abs(totNum33 - soma33) > 0.05) throw new Exception("total " + tot33 + " diferente da soma " + soma33);
+        var emp33 = await pagina.Locator("#linhas tr.linha-grupo").CountAsync();
+        await Foto("visual_receitas_recebidas");
+        passo33 = "Excel da tela";
+        await pagina.Locator("#botao-saidas").ClickAsync();
+        var d33 = await pagina.RunAndWaitForDownloadAsync(() => pagina.Locator(".menu-saidas-item", new() { HasText = "Baixar Excel" }).ClickAsync(), new() { Timeout = 60000 });
+        var x33 = Path.Combine(pastaSaida33, "Receitas_recebidas_teste.xlsx");
+        await d33.SaveAsAsync(x33);
+        if (new FileInfo(x33).Length < 1000) throw new Exception("Excel invalido");
+        passo33 = "Excel por empresa";
+        var baixados33 = 0;
+        pagina.Download += Contar33;
+        void Contar33(object? s, IDownload d) { baixados33++; }
+        await pagina.Locator("#botao-excel-empresas").ClickAsync();
+        await pagina.WaitForFunctionAsync("() => !document.querySelector('#botao-excel-empresas').disabled", null, new() { Timeout = 120000 });
+        await pagina.WaitForTimeoutAsync(1500);
+        pagina.Download -= Contar33;
+        if (baixados33 != emp33) throw new Exception("Excel por empresa: " + baixados33 + " arquivo(s) para " + emp33 + " empresa(s)");
+        var motivo33 = errosJs.Count > 0 ? "erro de JavaScript: " + errosJs[0] : (errosApi.Count > 0 ? "API respondeu " + errosApi[0] : "");
+        Linha(motivo33.Length == 0, "receitas recebidas (R16): nov/2026, " + emp33 + " empresa(s), total " + tot33 + ", Excel e Excel por empresa", motivo33);
+    }
+    catch (Exception erro) { await Foto("falha_receitas_r16"); Linha(false, "receitas recebidas R16 (passo: " + passo33 + ")", erro.Message.Split('\n')[0]); }
 }
 
 // ---------------------------------------------------------------- Fim

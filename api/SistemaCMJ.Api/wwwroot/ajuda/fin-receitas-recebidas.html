@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <title>Ajuda: Receitas recebidas</title>
+</head>
+<body>
+  <p><strong>Para que serve:</strong> tirar as receitas recebidas no mês (regime de caixa), por empresa, com o cliente, o valor das parcelas quitadas, os juros e a multa e o total recebido. É a planilha que vai todo mês ao departamento fiscal do contador.</p>
+  <h2>Como usar</h2>
+  <ul>
+    <li>Escolha a <strong>Empresa</strong> (ou "Todas") e o <strong>Mês</strong>. A tela já abre no mês anterior.</li>
+    <li>Clique em <strong>Mostrar</strong>. Cada empresa aparece com o nome, o CNPJ e o regime (RET ou Lucro Presumido), uma linha por cliente com a soma do mês, e o total da empresa.</li>
+    <li><strong>Excel por empresa</strong>: baixa uma planilha para cada empresa da lista, já com o nome e o regime da empresa no cabeçalho e os totais no fim. É o jeito mais rápido de preparar os arquivos do contador.</li>
+    <li><strong>Saídas</strong>: imprimir, baixar em PDF ou Excel o que está na tela, ou enviar por e-mail (escolha o fiscal do contador como destinatário).</li>
+    <li>A <strong>busca</strong> só esconde linhas; os totais do quadro continuam contando tudo.</li>
+  </ul>
+  <h2>De onde vêm os valores</h2>
+  <ul>
+    <li>Entram os recebimentos (baixas) das contas a receber pela <strong>data do pagamento</strong> dentro do mês. Recebimento estornado fica de fora.</li>
+    <li><strong>Valor das parcelas</strong>: a parcela quitada, já com o <strong>desconto</strong> abatido (use o campo Desconto na baixa).</li>
+    <li><strong>Juros e multa</strong>: juros, multa e correção monetária, numa coluna só.</li>
+    <li><strong>Total recebido</strong>: o que entrou na conta (parcelas + juros e multa).</li>
+    <li>A permuta entra. Os lançamentos marcados como "Não integra" (sem integração contábil) ficam fora; quais integrações entram fica em Parâmetros de uso (FIN_RECEITAS_INTEGRACOES).</li>
+  </ul>
+  <h2>Cuidados</h2>
+  <ul>
+    <li>Confira o regime de cada empresa em Cadastros › Empresas: ele sai no cabeçalho da planilha.</li>
+    <li>Só aparecem os botões e as saídas que o seu usuário pode usar.</li>
+  </ul>
+</body>
+</html>

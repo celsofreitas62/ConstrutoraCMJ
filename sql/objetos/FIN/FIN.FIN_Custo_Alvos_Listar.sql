@@ -16,6 +16,8 @@
   Changelog:
     v1.0 (13/12/2026) - Criação (P39c).
     v1.1 (13/12/2026) - P44b: @Tela (FIN_CUSTO ou FIN_NOTAS_FISCAIS).
+    v1.2 (19/12/2026) - R16: @Tela = FIN_RECEITAS_RECEBIDAS (VER nela; a tela
+                        usa só as empresas).
 
   Homologação (LOCAL):
     -- EXEC FIN.FIN_Custo_Alvos_Listar @IdUsuario = 2;
@@ -37,7 +39,7 @@ BEGIN
 
     BEGIN TRY
         SET @Tela = UPPER(LTRIM(RTRIM(ISNULL(@Tela, 'FIN_CUSTO'))));
-        IF @Tela NOT IN ('FIN_CUSTO', 'FIN_NOTAS_FISCAIS')
+        IF @Tela NOT IN ('FIN_CUSTO', 'FIN_NOTAS_FISCAIS', 'FIN_RECEITAS_RECEBIDAS')
             THROW 50001, N'Tela inválida.', 1;
         IF SIS.fn_SIS_Tem_Permissao(@IdUsuario, @Tela, 'VER') = 0
             THROW 50001, N'Você não tem permissão para ver esta tela.', 1;

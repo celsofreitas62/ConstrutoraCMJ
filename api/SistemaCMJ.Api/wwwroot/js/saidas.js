@@ -26,6 +26,8 @@
                uma lista simples (tipos deduzidos pelos valores; opcoes.tipos manda).
                Saidas.ligarExportar(botao, acoes, gerar) troca o antigo botão Exportar
                (Util.exportarCsv) pelo menu, aproveitando o código da tela.
+               Saidas.baixar(modelo, 'XLSX'|'PDF') baixa um arquivo direto, sem
+               o menu (R16: um Excel por empresa); registra a saída igual.
    ========================================================================== */
 'use strict';
 
@@ -367,5 +369,13 @@ const Saidas = (() => {
     }, opcoes);
   }
 
-  return { ligar, ligarExportar, deLista, filtrosDoForm };
+  /** Baixa um arquivo direto (sem o menu), com o mesmo registro em SIS.Saida. Devolve true se baixou. */
+  async function baixar(m, formato = 'XLSX') {
+    const r = await Api.baixar('/api/saidas/arquivo', { tela: telaAtual(), acao: 'EXPORTAR', formato: formato === 'PDF' ? 'PDF' : 'XLSX', modelo: m });
+    if (!r.arquivo) { await Mensagens.tratar(r); return false; }
+    salvar(r.arquivo, r.nome);
+    return true;
+  }
+
+  return { ligar, ligarExportar, deLista, filtrosDoForm, baixar };
 })();

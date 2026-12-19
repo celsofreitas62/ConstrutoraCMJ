@@ -343,7 +343,7 @@ ORDEM_P44A_MIG = ['objetos/MIG/MIG.MIG_Custo_Processar.sql']
 ORDEM_P39E = ['objetos/SIS/Carga_SIS_Versao_Nota.sql', 'objetos/SIS/Carga_SIS_Versao.sql']
 ORDEM_P44V = list(ORDEM_P39E)
 ORDEM_R18 = ['objetos/FIN/Carga_FIN_Parametro.sql', 'objetos/FIN/FIN.fn_FIN_Livro_Linhas.sql']
-ORDEM_R16A = ['objetos/FIN/Carga_FIN_Parametro.sql', 'objetos/FIN/Carga_FIN_Item.sql', 'objetos/SIS/Carga_SIS_Tela_Codigo.sql', 'objetos/SIS/Carga_SIS_Saida_Acoes.sql', 'objetos/FIN/FIN.FIN_Receitas_Recebidas_Listar.sql']
+ORDEM_R16A = ['objetos/FIN/Carga_FIN_Parametro.sql', 'objetos/FIN/Carga_FIN_Item.sql', 'objetos/SIS/Carga_SIS_Tela_Codigo.sql', 'objetos/SIS/Carga_SIS_Saida_Acoes.sql', 'objetos/FIN/FIN.FIN_Receitas_Recebidas_Listar.sql', 'objetos/FIN/FIN.FIN_Custo_Alvos_Listar.sql']
 ORDEM_R11 = ['objetos/FIN/Carga_FIN_Parametro.sql', 'objetos/BANCO/BANCO.BANCO_Extrato_Importar.sql']
 PARTE = sys.argv[1] if len(sys.argv) > 1 else '02a'
 
