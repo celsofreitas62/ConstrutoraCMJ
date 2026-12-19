@@ -172,6 +172,11 @@ document.addEventListener('DOMContentLoaded', async () => {
       b2.dataset.dica = 'Lista os movimentos do sistema ainda sem conciliar perto desta data (30 dias antes e depois) para você marcar um ou mais. A soma tem que bater com o valor da linha.';
       b2.addEventListener('click', (e) => { e.stopPropagation(); procurarMovimentos(l); });
       barra.append(b2);
+      const b2c = Util.el('button', 'botao botao-pequeno', l.VALOR < 0 ? 'Baixar conta a pagar' : 'Baixar conta a receber');
+      b2c.type = 'button';
+      b2c.dataset.dica = 'Para quando a conta já existe no sistema, em aberto: mostra as contas com vencimento perto desta data (as de valor igual primeiro). A conta marcada fica paga (ou recebida) nesta conta e data, e a linha fica conciliada.';
+      b2c.addEventListener('click', (e) => { e.stopPropagation(); baixarPelaLinha(l); });
+      barra.append(b2c);
       const b2b = Util.el('button', 'botao botao-pequeno', 'Juntar com outras linhas');
       b2b.type = 'button';
       b2b.dataset.dica = 'Para quando várias linhas do extrato correspondem a um movimento só no sistema (ex.: pagamento em lote antigo, uma saída pelo total no sistema e um pagamento por linha no banco): marque as outras linhas e depois o movimento. A soma das linhas tem que bater com a dos movimentos.';
@@ -365,6 +370,57 @@ document.addEventListener('DOMContentLoaded', async () => {
       itens, alvo: Number(l.VALOR), textoBotao: 'Conciliar'
     });
     if (ids && ids.length) await confirmarLinha(l, ids);
+  }
+
+  // R06 (M7): baixar pela linha do extrato a conta em aberto
+  async function baixarPelaLinha(l) {
+    const v = Number(l.VALOR);
+    const r = await Api.get('/api/banco/conciliacao/parcelas/' + encodeURIComponent(l.ID_EXTRATO_LINHA));
+    if (!(await Mensagens.tratar(r))) return;
+    const lista = r.dados || [];
+    if (!lista.length) {
+      await Mensagens.alerta('Nenhuma conta ' + (v < 0 ? 'a pagar' : 'a receber') + ' em aberto com vencimento perto desta data. Use "Procurar outros movimentos" (se já foi baixada) ou "Lançar".', 'ATENCAO');
+      return;
+    }
+    const sinal = v < 0 ? -1 : 1;
+    const itens = lista.map((p) => ({
+      id: p.ID_PARCELA, data: p.DT_VENCIMENTO, valor: sinal * Number(p.SALDO), marcado: false,
+      confianca: p.VALOR_IGUAL ? 'ALTA' : '',
+      texto: (p.PARCEIRO || p.HISTORICO || '') + ' · parc. ' + p.PARCELA + (p.DOCUMENTO ? ' · ' + p.DOCUMENTO : '') + (p.MESMA_EMPRESA ? '' : ' · ' + p.EMPRESA)
+    }));
+    const iguais = itens.filter((i) => i.confianca === 'ALTA');
+    if (iguais.length === 1) iguais[0].marcado = true;
+    const ids = await janelaEscolha({
+      titulo: 'Baixar pela linha de ' + Util.data(l.DT_LANCAMENTO) + ' · ' + Util.moeda(v),
+      explicacao: l.HISTORICO + (l.DOCUMENTO ? ' · ' + l.DOCUMENTO : '') + '. Contas em aberto com vencimento perto desta data ("Alta" = saldo igual ao valor da linha). A data mostrada é o vencimento. Com juros, multa ou desconto, baixe pela ficha do lançamento e depois concilie.',
+      itens, alvo: v, textoBotao: 'Baixar e conciliar', procurar: true
+    });
+    if (!ids || !ids.length) return;
+    const corpo = { idExtratoLinha: l.ID_EXTRATO_LINHA, parcelas: ids, avisosConfirmados: [], motivo: null };
+    let previa = true;
+    for (let volta = 0; volta < 4; volta++) {
+      const g = await Api.post('/api/banco/conciliacao/baixar' + (previa ? '/conferir' : ''), corpo);
+      const todos = g.dados && Array.isArray(g.dados.avisos) ? g.dados.avisos : [];
+      const novos = todos.filter((a) => a.nivel === 'BLOQUEIO' || (a.nivel === 'MOTIVO' && !corpo.motivo) || (a.nivel === 'AVISO' && !corpo.avisosConfirmados.includes(a.codigo)));
+      if (!g.sucesso && !novos.length) { await Mensagens.tratar(g); return; }
+      if (novos.length) {
+        const resposta = await Mensagens.avisos(todos, { titulo: 'Confira antes de baixar' });
+        if (!resposta) return;
+        corpo.avisosConfirmados = [...new Set([...corpo.avisosConfirmados, ...resposta.confirmados])];
+        if (resposta.motivo) corpo.motivo = resposta.motivo;
+        continue;
+      }
+      if (previa) {
+        if (!(await Mensagens.confirmar('Baixar?', (v < 0 ? 'Pagamento' : 'Recebimento') + ' de ' + Util.moeda(Math.abs(v)) + ' em ' + Util.data(l.DT_LANCAMENTO)
+          + ' (' + ids.length + (ids.length === 1 ? ' conta' : ' contas') + '), nesta conta, conciliado com a linha do extrato.', 'Baixar'))) return;
+        previa = false;
+        continue;
+      }
+      await Mensagens.concluido(g.mensagem || 'Conta baixada e linha conciliada.');
+      await carregar();
+      return;
+    }
+    await Mensagens.alerta('Os avisos mudaram durante a gravação. Confira e tente de novo.', 'ATENCAO');
   }
 
   // R05 parte 2 (M6): várias linhas do extrato = um movimento do sistema

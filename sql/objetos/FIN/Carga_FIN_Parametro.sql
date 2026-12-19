@@ -83,6 +83,8 @@
     v3.6 (19/12/2026) - R16 (Renata): FIN_RECEITAS_INTEGRACOES.
     v3.7 (19/12/2026) - R05 (Renata): FIN_BAIXA_MOVIMENTO_POR_PARCELA (S) e
                         FIN_BAIXA_MOVIMENTO_UNICO_FORMAS (CHEQUE).
+    v3.8 (19/12/2026) - R06 (Renata): BANCO_CONCILIA_BAIXA_DIAS (10) e
+                        BANCO_CONCILIA_BAIXA_SO_VALOR_IGUAL (N).
     v2.9 (12/12/2026) - P02g M2b1: FIN_LIVRO_INCLUI_SO_CONTABIL = S (como o
                         Access; troca o N antigo) e FIN_LIVRO_MIGRADO_ATE
                         (período do livro trazido do Access).
@@ -194,6 +196,10 @@ FROM (VALUES
          N'Baixa de várias parcelas: formas que continuam com um movimento só pelo total (ex.: um cheque que paga várias parcelas), separadas por vírgula.', 1, N''),
         ('FIN_BAIXA_FORMA_PADRAO', N'PIX', 'TEXTO',
          N'Janela de baixa: forma de pagamento que já vem escolhida (o usuário pode trocar).', 1, N'PIX;BOLETO;TED;DOC;DEBITO;DINHEIRO;CHEQUE;PERMUTA;CARTAO;OUTRA'),
+        ('BANCO_CONCILIA_BAIXA_DIAS', N'10', 'INTEIRO',
+         N'Conciliação, baixar pela linha do extrato: contas em aberto com vencimento até estes dias antes ou depois da data da linha.', 1, N''),
+        ('BANCO_CONCILIA_BAIXA_SO_VALOR_IGUAL', N'N', 'SN',
+         N'Conciliação, baixar pela linha do extrato: S = mostrar só as contas com o saldo igual ao valor da linha; N = também as outras (para juntar várias).', 1, N''),
         ('BANCO_OFX_PREFERE_CORRENTE', N'S', 'SN',
          N'Importação do OFX: S = quando mais de uma conta tem o número do arquivo (aplicação com o mesmo número da corrente), usar a que tem "Concilia pelo extrato" e, entre elas, a conta corrente; N = pedir para escolher a conta.', 1, N''),
         ('BANCO_OFX_TAMANHO_MAX_KB', N'5120', 'INTEIRO',
