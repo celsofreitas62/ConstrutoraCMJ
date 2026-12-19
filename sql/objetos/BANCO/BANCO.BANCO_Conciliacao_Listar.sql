@@ -28,6 +28,8 @@
                         liquidação de cobrança) e a regra de classificação que
                         vale para a linha (ID_REGRA, REGRA_AUTOMATICA e
                         REGRA_RESUMO: parceiro · conta do plano · centro).
+    v1.2 (19/12/2026) - R05 parte 2 (M6): linha conciliada junto com outra
+                        (ID_LINHA_PRINCIPAL) mostra os movimentos da principal.
 
   Homologação (LOCAL): ver sql/testes/BANCO/04i2_Homologacao_Conciliacao.sql.
     -- EXEC BANCO.BANCO_Conciliacao_Listar @IdUsuario = 2, @IdConta = 1, @Situacao = 'PENDENTE';
@@ -116,7 +118,7 @@ BEGIN
                                     INNER JOIN FIN.Lancamento lc WITH (NOLOCK) ON lc.ID_LANCAMENTO = p.ID_LANCAMENTO
                                     LEFT  JOIN CAD.Pessoa pe     WITH (NOLOCK) ON pe.ID_PESSOA = lc.ID_PESSOA
                                     WHERE bx.ID_MOVIMENTO = m.ID_MOVIMENTO ORDER BY bx.ID_BAIXA) o
-                       WHERE m.ID_EXTRATO_LINHA = l.ID_EXTRATO_LINHA AND l.SITUACAO = 'CONCILIADA'
+                       WHERE m.ID_EXTRATO_LINHA = ISNULL(l.ID_LINHA_PRINCIPAL, l.ID_EXTRATO_LINHA) AND l.SITUACAO = 'CONCILIADA'
                        ORDER BY m.DT_MOVIMENTO, m.ID_MOVIMENTO
                        FOR JSON PATH), N'[]') AS MOVIMENTOS,
                (SELECT TOP 1 d.ID_B FROM #LD d WHERE d.ID_A = l.ID_EXTRATO_LINHA) AS ID_DEVOLUCAO_PAR,

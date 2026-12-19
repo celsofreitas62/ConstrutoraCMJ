@@ -16,6 +16,12 @@
                         linhas vêm do arquivo do banco). Linha anterior ao
                         saldo inicial da conta já entra IGNORADA, com o
                         motivo.
+    v1.2 (19/12/2026) - R05 parte 2 (Renata, M6): ID_LINHA_PRINCIPAL. Várias
+                        linhas do extrato conciliadas com um movimento só
+                        (ex.: pagamento em lote antigo, uma saída pelo total
+                        no sistema e uma linha por pagamento no banco): os
+                        movimentos ficam ligados à linha principal; as outras
+                        linhas do grupo apontam para ela.
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -56,4 +62,13 @@ IF COL_LENGTH(N'BANCO.Extrato_Linha', N'DT_SITUACAO') IS NULL
     ALTER TABLE [BANCO].[Extrato_Linha] ADD DT_SITUACAO DATETIME2(0) NULL;
 IF COL_LENGTH(N'BANCO.Extrato_Linha', N'USUARIO_SITUACAO') IS NULL
     ALTER TABLE [BANCO].[Extrato_Linha] ADD USUARIO_SITUACAO NVARCHAR(100) NULL;
+GO
+
+-- v1.2 (R05 parte 2): grupo de linhas conciliadas juntas
+IF COL_LENGTH(N'BANCO.Extrato_Linha', N'ID_LINHA_PRINCIPAL') IS NULL
+    ALTER TABLE [BANCO].[Extrato_Linha] ADD ID_LINHA_PRINCIPAL BIGINT NULL
+        CONSTRAINT FK_Extrato_Linha_Principal FOREIGN KEY REFERENCES [BANCO].[Extrato_Linha] (ID_EXTRATO_LINHA);
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_Extrato_Linha_PRINCIPAL' AND object_id = OBJECT_ID(N'BANCO.Extrato_Linha'))
+    CREATE INDEX IX_Extrato_Linha_PRINCIPAL ON [BANCO].[Extrato_Linha] (ID_LINHA_PRINCIPAL) WHERE ID_LINHA_PRINCIPAL IS NOT NULL;
 GO

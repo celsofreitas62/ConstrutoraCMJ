@@ -28,6 +28,9 @@
     v1.0 (30/11/2026) - Criação (etapa 04i2b).
     v1.1 (06/12/2026) - DROP das #temp no CATCH só com XACT_STATE() <> -1 (regra
                         19; a transação condenada não aceita escrita).
+    v1.2 (19/12/2026) - R05 parte 2 (M6): DESFAZER de uma linha de um grupo
+                        conciliado junto (ID_LINHA_PRINCIPAL) desfaz o grupo
+                        inteiro; as linhas saem do grupo.
 
   Homologação (LOCAL): ver sql/testes/BANCO/04i2_Homologacao_Conciliacao.sql.
 *******************************************************************************/
@@ -72,6 +75,18 @@ BEGIN
         SELECT DISTINCT TRY_CONVERT(BIGINT, LTRIM(RTRIM(s.value)))
         FROM STRING_SPLIT(ISNULL(@Linhas, N''), N',') s
         WHERE TRY_CONVERT(BIGINT, LTRIM(RTRIM(s.value))) IS NOT NULL;
+
+        -- R05 parte 2: desfazer leva o grupo inteiro (principal e linhas juntadas)
+        IF @Acao = 'DESFAZER'
+        BEGIN
+            INSERT INTO #SL (ID_EXTRATO_LINHA)
+            SELECT DISTINCT l.ID_LINHA_PRINCIPAL FROM BANCO.Extrato_Linha l INNER JOIN #SL s ON s.ID_EXTRATO_LINHA = l.ID_EXTRATO_LINHA
+            WHERE l.ID_LINHA_PRINCIPAL IS NOT NULL AND NOT EXISTS (SELECT 1 FROM #SL x WHERE x.ID_EXTRATO_LINHA = l.ID_LINHA_PRINCIPAL);
+            INSERT INTO #SL (ID_EXTRATO_LINHA)
+            SELECT l.ID_EXTRATO_LINHA FROM BANCO.Extrato_Linha l
+            WHERE l.ID_LINHA_PRINCIPAL IN (SELECT ID_EXTRATO_LINHA FROM #SL)
+              AND NOT EXISTS (SELECT 1 FROM #SL x WHERE x.ID_EXTRATO_LINHA = l.ID_EXTRATO_LINHA);
+        END;
         SET @Qtd = (SELECT COUNT(*) FROM #SL);
 
         IF SIS.fn_SIS_Tem_Permissao(@IdUsuario, 'BANCO_CONCILIACAO', 'ALTERAR') = 0
@@ -130,6 +145,7 @@ BEGIN
 
         UPDATE l
         SET l.SITUACAO = @Para, l.MOTIVO = LEFT(@Texto, 400),
+            l.ID_LINHA_PRINCIPAL = CASE WHEN @Acao = 'DESFAZER' THEN NULL ELSE l.ID_LINHA_PRINCIPAL END,
             l.DT_SITUACAO = @Agora, l.USUARIO_SITUACAO = @Usuario, l.DT_ALTERACAO = @Agora, l.USUARIO_ALTERACAO = @Usuario
         FROM BANCO.Extrato_Linha l
         INNER JOIN #SL s ON s.ID_EXTRATO_LINHA = l.ID_EXTRATO_LINHA

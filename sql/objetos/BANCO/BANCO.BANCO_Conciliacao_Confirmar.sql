@@ -29,6 +29,14 @@
     v1.0 (30/11/2026) - Criação (etapa 04i2b).
     v1.1 (06/12/2026) - DROP das #temp no CATCH só com XACT_STATE() <> -1 (regra
                         19; a transação condenada não aceita escrita).
+    v1.2 (19/12/2026) - R05 parte 2 (Renata, M6): @LinhasExtras, outras linhas
+                        pendentes do extrato da mesma conta conciliadas junto
+                        (várias linhas = um ou mais movimentos; ex.: lote
+                        antigo com uma saída só pelo total). A soma das
+                        linhas tem que bater com a dos movimentos; as linhas
+                        extras ficam CONCILIADA com ID_LINHA_PRINCIPAL.
+                        BLOQUEIO LINHA_EXTRA (inexistente, de outra conta ou
+                        não pendente). VALOR_LINHA devolvido = soma das linhas.
 
   Homologação (LOCAL): ver sql/testes/BANCO/04i2_Homologacao_Conciliacao.sql.
 *******************************************************************************/
@@ -41,7 +49,8 @@ CREATE OR ALTER PROCEDURE [BANCO].[BANCO_Conciliacao_Confirmar]
     @IdExtratoLinha     BIGINT,
     @Movimentos         NVARCHAR(MAX)   = NULL,
     @AvisosConfirmados  NVARCHAR(1000)  = NULL,
-    @SomenteConferir    BIT             = 0
+    @SomenteConferir    BIT             = 0,
+    @LinhasExtras       NVARCHAR(MAX)   = NULL
 AS
 BEGIN
     SET NOCOUNT ON;
@@ -66,6 +75,8 @@ BEGIN
     DECLARE @Agora       DATETIME2(0) = SYSDATETIME();
 
     CREATE TABLE #CM (ID_MOVIMENTO BIGINT NOT NULL PRIMARY KEY);
+    CREATE TABLE #EL (ID_EXTRATO_LINHA BIGINT NOT NULL PRIMARY KEY);
+    DECLARE @QtdExtras INT = 0;
     CREATE TABLE #Regra (ORDEM INT IDENTITY(1,1), CODIGO VARCHAR(40) NOT NULL, NIVEL VARCHAR(12) NOT NULL,
                          MENSAGEM NVARCHAR(400) NOT NULL, ID_REFERENCIA BIGINT NULL, CAMPO VARCHAR(40) NOT NULL DEFAULT (''));
 
@@ -96,6 +107,27 @@ BEGIN
         SELECT @Qtd = COUNT(*), @Soma = ISNULL(SUM(m.VALOR), 0)
         FROM #CM c INNER JOIN BANCO.Movimento m ON m.ID_MOVIMENTO = c.ID_MOVIMENTO;
 
+        -- R05 parte 2: outras linhas do extrato conciliadas junto
+        INSERT INTO #EL (ID_EXTRATO_LINHA)
+        SELECT DISTINCT TRY_CONVERT(BIGINT, LTRIM(RTRIM(s.value)))
+        FROM STRING_SPLIT(ISNULL(@LinhasExtras, N''), N',') s
+        WHERE TRY_CONVERT(BIGINT, LTRIM(RTRIM(s.value))) IS NOT NULL
+          AND TRY_CONVERT(BIGINT, LTRIM(RTRIM(s.value))) > 0
+          AND TRY_CONVERT(BIGINT, LTRIM(RTRIM(s.value))) <> @IdExtratoLinha;
+        SET @QtdExtras = (SELECT COUNT(*) FROM #EL);
+        IF @QtdExtras > 0
+        BEGIN
+            INSERT INTO #Regra (CODIGO, NIVEL, MENSAGEM, ID_REFERENCIA)
+            SELECT TOP 1 'LINHA_EXTRA', 'BLOQUEIO',
+                   CASE WHEN l.ID_EXTRATO_LINHA IS NULL THEN N'Linha do extrato escolhida para juntar não encontrada.'
+                        WHEN l.ID_CONTA <> @IdConta THEN N'Há linha de outra conta na escolha para juntar.'
+                        ELSE N'Há linha escolhida para juntar que não está pendente (' + LOWER(l.SITUACAO) + N').' END, e.ID_EXTRATO_LINHA
+            FROM #EL e LEFT JOIN BANCO.Extrato_Linha l ON l.ID_EXTRATO_LINHA = e.ID_EXTRATO_LINHA
+            WHERE l.ID_EXTRATO_LINHA IS NULL OR l.ID_CONTA <> @IdConta OR l.SITUACAO <> 'PENDENTE';
+            SELECT @ValorLinha = @ValorLinha + ISNULL(SUM(l.VALOR), 0)
+            FROM #EL e INNER JOIN BANCO.Extrato_Linha l ON l.ID_EXTRATO_LINHA = e.ID_EXTRATO_LINHA;
+        END;
+
         IF @Situacao <> 'PENDENTE'
             INSERT INTO #Regra (CODIGO, NIVEL, MENSAGEM)
             VALUES ('LINHA_SITUACAO', 'BLOQUEIO', N'Esta linha do extrato não está pendente (' + LOWER(@Situacao) + N').');
@@ -121,7 +153,8 @@ BEGIN
 
         IF @Soma <> @ValorLinha
             INSERT INTO #Regra (CODIGO, NIVEL, MENSAGEM)
-            VALUES ('SOMA_DIFERENTE', 'BLOQUEIO', N'A soma dos movimentos escolhidos (' + FORMAT(@Soma, 'N2', 'pt-BR') + N') é diferente do valor da linha do extrato ('
+            VALUES ('SOMA_DIFERENTE', 'BLOQUEIO', N'A soma dos movimentos escolhidos (' + FORMAT(@Soma, 'N2', 'pt-BR') + N') é diferente do valor '
+                    + CASE WHEN @QtdExtras > 0 THEN N'das linhas do extrato escolhidas (' ELSE N'da linha do extrato (' END
                     + FORMAT(@ValorLinha, 'N2', 'pt-BR') + N'). Diferença: ' + FORMAT(@ValorLinha - @Soma, 'N2', 'pt-BR') + N'.');
 
         INSERT INTO #Regra (CODIGO, NIVEL, MENSAGEM)
@@ -171,7 +204,8 @@ BEGIN
 
         UPDATE l
         SET l.SITUACAO = 'CONCILIADA',
-            l.MOTIVO = N'Conciliada manualmente com ' + CONVERT(NVARCHAR(10), @Qtd) + CASE WHEN @Qtd = 1 THEN N' movimento.' ELSE N' movimentos.' END,
+            l.MOTIVO = N'Conciliada manualmente com ' + CONVERT(NVARCHAR(10), @Qtd) + CASE WHEN @Qtd = 1 THEN N' movimento' ELSE N' movimentos' END
+                       + CASE WHEN @QtdExtras > 0 THEN N', junto com mais ' + CONVERT(NVARCHAR(10), @QtdExtras) + CASE WHEN @QtdExtras = 1 THEN N' linha do extrato.' ELSE N' linhas do extrato.' END ELSE N'.' END,
             l.DT_SITUACAO = @Agora, l.USUARIO_SITUACAO = @Usuario, l.DT_ALTERACAO = @Agora, l.USUARIO_ALTERACAO = @Usuario
         FROM BANCO.Extrato_Linha l
         WHERE l.ID_EXTRATO_LINHA = @IdExtratoLinha AND l.SITUACAO = 'PENDENTE';
@@ -181,6 +215,25 @@ BEGIN
             ROLLBACK TRANSACTION;
             SET @Mensagem = N'Esta linha acabou de ser alterada por outra pessoa. Atualize a tela.';
             GOTO Fim;
+        END;
+
+        IF @QtdExtras > 0
+        BEGIN
+            UPDATE l
+            SET l.SITUACAO = 'CONCILIADA', l.ID_LINHA_PRINCIPAL = @IdExtratoLinha,
+                l.MOTIVO = N'Conciliada junto com a linha de ' + CONVERT(NVARCHAR(10), @DtLinha, 103) + N' (' + FORMAT(p.VALOR, 'N2', 'pt-BR') + N'): '
+                           + LEFT(p.HISTORICO, 200) + N'.',
+                l.DT_SITUACAO = @Agora, l.USUARIO_SITUACAO = @Usuario, l.DT_ALTERACAO = @Agora, l.USUARIO_ALTERACAO = @Usuario
+            FROM BANCO.Extrato_Linha l
+            INNER JOIN #EL e ON e.ID_EXTRATO_LINHA = l.ID_EXTRATO_LINHA
+            CROSS JOIN (SELECT VALOR, HISTORICO FROM BANCO.Extrato_Linha WHERE ID_EXTRATO_LINHA = @IdExtratoLinha) p
+            WHERE l.SITUACAO = 'PENDENTE' AND l.ID_CONTA = @IdConta;
+            IF @@ROWCOUNT <> @QtdExtras
+            BEGIN
+                ROLLBACK TRANSACTION;
+                SET @Mensagem = N'Alguma linha do extrato acabou de ser alterada por outra pessoa. Atualize a tela.';
+                GOTO Fim;
+            END;
         END;
 
         UPDATE m
@@ -203,14 +256,14 @@ BEGIN
         COMMIT TRANSACTION;
 
         SET @Sucesso  = 1;
-        SET @Mensagem = N'Linha conciliada.';
+        SET @Mensagem = CASE WHEN @QtdExtras > 0 THEN CONVERT(NVARCHAR(10), @QtdExtras + 1) + N' linhas conciliadas juntas.' ELSE N'Linha conciliada.' END;
 
 Fim:
         SELECT @Sucesso AS SUCESSO, CAST(@Mensagem AS NVARCHAR(400)) AS MENSAGEM, CAST(@IdExtratoLinha AS BIGINT) AS ID,
                CAST(@Qtd AS INT) AS QTD_MOVIMENTOS, CAST(@Soma AS DECIMAL(18,2)) AS SOMA, CAST(@ValorLinha AS DECIMAL(18,2)) AS VALOR_LINHA,
                @Pendente AS PENDENTE, CAST(@Avisos AS NVARCHAR(MAX)) AS AVISOS;
 
-        DROP TABLE IF EXISTS #CM; DROP TABLE IF EXISTS #Regra;
+        DROP TABLE IF EXISTS #CM; DROP TABLE IF EXISTS #EL; DROP TABLE IF EXISTS #Regra;
     END TRY
     BEGIN CATCH
         IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;
@@ -221,7 +274,7 @@ Fim:
 
         IF XACT_STATE() <> -1
         BEGIN
-            DROP TABLE IF EXISTS #CM; DROP TABLE IF EXISTS #Regra;
+            DROP TABLE IF EXISTS #CM; DROP TABLE IF EXISTS #EL; DROP TABLE IF EXISTS #Regra;
         END;
 
         SELECT CAST(0 AS BIT) AS SUCESSO, CAST(N'Não foi possível conciliar. O erro foi registrado para análise.' AS NVARCHAR(400)) AS MENSAGEM,

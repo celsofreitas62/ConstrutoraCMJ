@@ -172,6 +172,11 @@ document.addEventListener('DOMContentLoaded', async () => {
       b2.dataset.dica = 'Lista os movimentos do sistema ainda sem conciliar perto desta data (30 dias antes e depois) para você marcar um ou mais. A soma tem que bater com o valor da linha.';
       b2.addEventListener('click', (e) => { e.stopPropagation(); procurarMovimentos(l); });
       barra.append(b2);
+      const b2b = Util.el('button', 'botao botao-pequeno', 'Juntar com outras linhas');
+      b2b.type = 'button';
+      b2b.dataset.dica = 'Para quando várias linhas do extrato correspondem a um movimento só no sistema (ex.: pagamento em lote antigo, uma saída pelo total no sistema e um pagamento por linha no banco): marque as outras linhas e depois o movimento. A soma das linhas tem que bater com a dos movimentos.';
+      b2b.addEventListener('click', (e) => { e.stopPropagation(); juntarLinhas(l); });
+      barra.append(b2b);
       const b3 = Util.el('button', 'botao botao-pequeno' + (!itens.length && !l.LIQUIDACAO ? ' botao-principal' : ''), 'Lançar');
       b3.type = 'button';
       b3.dataset.dica = 'Para linha que não existe no sistema (tarifa, IOF, PIX avulso, rendimento): cria o lançamento já pago ou recebido nesta conta e data e concilia. '
@@ -336,8 +341,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
   }
 
-  async function confirmarLinha(l, movimentos) {
-    const pedido = { idExtratoLinha: l.ID_EXTRATO_LINHA, movimentos, avisosConfirmados: [] };
+  async function confirmarLinha(l, movimentos, extras) {
+    const pedido = { idExtratoLinha: l.ID_EXTRATO_LINHA, movimentos, avisosConfirmados: [], linhasExtras: extras || [] };
     const p = await Api.post('/api/banco/conciliacao/confirmar/conferir', pedido);
     const avisos = p.dados && Array.isArray(p.dados.avisos) ? p.dados.avisos : [];
     if (!p.sucesso && !avisos.length) { await Mensagens.tratar(p); return; }
@@ -362,7 +367,27 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (ids && ids.length) await confirmarLinha(l, ids);
   }
 
-  async function procurarMovimentos(l) {
+  // R05 parte 2 (M6): várias linhas do extrato = um movimento do sistema
+  async function juntarLinhas(l) {
+    const v = Number(l.VALOR);
+    const outras = linhas.filter((x) => x.ID_EXTRATO_LINHA !== l.ID_EXTRATO_LINHA && x.SITUACAO === 'PENDENTE' && !x.ANTES_SALDO_INICIAL && Math.sign(Number(x.VALOR)) === Math.sign(v));
+    if (!outras.length) {
+      await Mensagens.alerta('Não há outras linhas pendentes do mesmo tipo (' + (v < 0 ? 'saídas' : 'entradas') + ') na lista. Mostre "Pendentes" ou "Todas" e um período que pegue as linhas.', 'ATENCAO');
+      return;
+    }
+    const extras = await janelaEscolha({
+      titulo: 'Juntar linhas do extrato com a de ' + Util.data(l.DT_LANCAMENTO) + ' · ' + Util.moeda(v),
+      explicacao: 'Marque as outras linhas do extrato que correspondem ao mesmo movimento do sistema. No passo seguinte você escolhe o movimento; a soma das linhas tem que bater com a dele.',
+      itens: outras.map((x) => ({ id: x.ID_EXTRATO_LINHA, data: x.DT_LANCAMENTO, valor: Number(x.VALOR), texto: (x.HISTORICO || '') + (x.DOCUMENTO ? ' · ' + x.DOCUMENTO : '') })),
+      textoBotao: 'Próximo: escolher o movimento', procurar: true
+    });
+    if (!extras || !extras.length) return;
+    const total = Math.round((v + outras.filter((x) => extras.includes(x.ID_EXTRATO_LINHA)).reduce((s, x) => s + Number(x.VALOR), 0)) * 100) / 100;
+    await procurarMovimentos(l, extras, total);
+  }
+
+  async function procurarMovimentos(l, extras, total) {
+    const alvo = total !== undefined ? total : Number(l.VALOR);
     const d = new Date(l.DT_LANCAMENTO + 'T12:00:00');
     const de = new Date(d); de.setDate(de.getDate() - 30);
     const ate = new Date(d); ate.setDate(ate.getDate() + 30);
@@ -373,11 +398,14 @@ document.addEventListener('DOMContentLoaded', async () => {
       texto: (m.PESSOA || m.HISTORICO || '') + (m.DOCUMENTO ? ' · ' + m.DOCUMENTO : '') + (m.PESSOA && m.HISTORICO ? ' · ' + m.HISTORICO : '')
     }));
     const ids = await janelaEscolha({
-      titulo: 'Conciliar a linha de ' + Util.data(l.DT_LANCAMENTO) + ' · ' + Util.moeda(l.VALOR),
-      explicacao: l.HISTORICO + (l.DOCUMENTO ? ' · ' + l.DOCUMENTO : '') + '. Movimentos sem conciliar de ' + Util.data(iso(de)) + ' a ' + Util.data(iso(ate)) + '.',
-      itens, alvo: Number(l.VALOR), textoBotao: 'Conciliar', procurar: true
+      titulo: extras && extras.length
+        ? 'Conciliar ' + (extras.length + 1) + ' linhas do extrato · ' + Util.moeda(alvo)
+        : 'Conciliar a linha de ' + Util.data(l.DT_LANCAMENTO) + ' · ' + Util.moeda(l.VALOR),
+      explicacao: l.HISTORICO + (l.DOCUMENTO ? ' · ' + l.DOCUMENTO : '') + (extras && extras.length ? ' e mais ' + extras.length + (extras.length === 1 ? ' linha' : ' linhas') : '')
+        + '. Movimentos sem conciliar de ' + Util.data(iso(de)) + ' a ' + Util.data(iso(ate)) + '.',
+      itens, alvo, textoBotao: 'Conciliar', procurar: true
     });
-    if (ids && ids.length) await confirmarLinha(l, ids);
+    if (ids && ids.length) await confirmarLinha(l, ids, extras);
   }
 
   // ------------------------------------------------------------ desfazer, ignorar, voltar (04i3d2)

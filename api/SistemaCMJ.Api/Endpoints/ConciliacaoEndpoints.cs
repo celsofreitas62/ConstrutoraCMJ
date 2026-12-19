@@ -58,7 +58,7 @@ namespace SistemaCMJ.Api.Endpoints;
 
 public sealed record ConciliacaoContaPedido(int? IdConta, string[]? Pares = null);
 
-public sealed record ConciliacaoConfirmarPedido(long? IdExtratoLinha, long[]? Movimentos, string[]? AvisosConfirmados = null);
+public sealed record ConciliacaoConfirmarPedido(long? IdExtratoLinha, long[]? Movimentos, string[]? AvisosConfirmados = null, long[]? LinhasExtras = null);
 
 public sealed record ConciliacaoSituacaoPedido(string? Acao, long[]? Linhas, string? Motivo);
 
@@ -213,7 +213,9 @@ public static class ConciliacaoEndpoints
                 ["IdExtratoLinha"] = p.IdExtratoLinha,
                 ["Movimentos"] = string.Join(",", movimentos.Select(m => m.ToString(CultureInfo.InvariantCulture))),
                 ["AvisosConfirmados"] = Banco.Cortar(string.Join(",", (p.AvisosConfirmados ?? []).Select(a => a.Trim().ToUpperInvariant())), 1000),
-                ["SomenteConferir"] = conferir
+                ["SomenteConferir"] = conferir,
+                ["LinhasExtras"] = (p.LinhasExtras ?? []).Where(x => x > 0).Distinct().ToArray() is { Length: > 0 } extras
+                    ? string.Join(",", extras.Select(x => x.ToString(CultureInfo.InvariantCulture))) : null
             }, usuario, http.RequestAborted);
             var dados = new
             {
