@@ -14,7 +14,8 @@
                 3) Cada rotina roda com o contexto do usuário interno
                    "sistema" (a auditoria mostra "sistema" e a origem
                    "rotina:<CODIGO>"), por EXEC da procedure cadastrada em
-                   SIS.Rotina (precisa existir e não ter parâmetros).
+                   SIS.Rotina (precisa existir; só aceita os parâmetros
+                   opcionais de teste @bRunLocal e @Hoje, que ficam no padrão).
                 4) Grava o resultado em SIS.Rotina_Execucao e em SIS.Rotina e
                    calcula a próxima execução (fn_SIS_Rotina_Proxima). Erro
                    da rotina vai também para SIS.Log_Erro e não impede as
@@ -26,6 +27,13 @@
 
   Changelog:
     v1.0 (16/11/2026) - Criação (etapa 02d).
+    v1.1 (19/12/2026) - Achado antes da 3.5: as rotinas LIXEIRA_LIMPEZA,
+                        OCORRENCIA_GERAR e LIVRO_ENTREGA_CONFERIR nunca rodavam
+                        ("não pode ter parâmetros"), porque as procedures têm os
+                        parâmetros opcionais de teste @bRunLocal e @Hoje (regra
+                        36). Esses dois passam a ser aceitos (a rotina chama sem
+                        argumento, valem os padrões); qualquer outro continua
+                        recusado.
 
   Homologação (LOCAL):
     -- EXEC SIS.SIS_Rotina_Processar @Servidor = N'TESTE';
@@ -136,7 +144,7 @@ BEGIN
                 SET @ObjId = OBJECT_ID(@Proc, N'P');
                 IF @ObjId IS NULL
                     THROW 50001, N'A procedure cadastrada para a rotina não existe.', 1;
-                IF EXISTS (SELECT 1 FROM sys.parameters p WHERE p.object_id = @ObjId)
+                IF EXISTS (SELECT 1 FROM sys.parameters p WHERE p.object_id = @ObjId AND p.name NOT IN (N'@bRunLocal', N'@Hoje'))
                     THROW 50001, N'A procedure da rotina não pode ter parâmetros.', 1;
 
                 SET @Sql = N'EXEC ' + QUOTENAME(OBJECT_SCHEMA_NAME(@ObjId)) + N'.' + QUOTENAME(OBJECT_NAME(@ObjId)) + N';';

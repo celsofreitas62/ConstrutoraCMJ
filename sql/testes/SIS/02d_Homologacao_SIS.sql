@@ -145,7 +145,7 @@ INSERT INTO #Teste (TESTE, ESPERADO, OBTIDO) VALUES
  (N'Parâmetros novos da 02d', N'5', CONVERT(NVARCHAR(5), (SELECT COUNT(*) FROM SIS.Parametro p WHERE p.CHAVE IN ('EMAIL_DOMINIO_INTERNO','EMAIL_MINUTOS_PRESO','BACKUP_PASTA','BACKUP_PASTA_EXTERNA','ATUALIZACAO_PASTA')))),
  (N'Rotinas da carga (com próxima execução)', N'2', CONVERT(NVARCHAR(5), (SELECT COUNT(*) FROM #ProxRotina p WHERE p.CODIGO IN ('LOG_LIMPEZA','EMAIL_PRESOS') AND p.PROXIMA IS NOT NULL))),
  (N'Comandos da carga', N'14', CONVERT(NVARCHAR(5), (SELECT COUNT(*) FROM SIS.Comando c WHERE c.ATIVO = 1))),
- (N'Triggers de auditoria (13 + 4 + 2 da 04b + 1 da P30)', N'20', CONVERT(NVARCHAR(5), (SELECT COUNT(*) FROM sys.triggers t WHERE t.name LIKE N'tg[_]SIS[_]%[_]Auditoria' AND t.name <> N'tg_SIS_Auditoria_Protecao'
+ (N'Triggers de auditoria (13 + 4 + 2 da 04b + 1 da P30 + 1 do Feriado, P01)', N'21', CONVERT(NVARCHAR(5), (SELECT COUNT(*) FROM sys.triggers t WHERE t.name LIKE N'tg[_]SIS[_]%[_]Auditoria' AND t.name <> N'tg_SIS_Auditoria_Protecao'
                                                                            AND t.name NOT LIKE N'tg[_]SIS[_]Comunicado%'))),
  (N'Fila de e-mail não é auditada', N'0', CONVERT(NVARCHAR(5), (SELECT COUNT(*) FROM sys.triggers t WHERE t.parent_id = OBJECT_ID(N'SIS.Email_Fila')))),
  (N'celso: Rotinas/EXECUTAR e Instalação/EXECUTAR', N'1/1',

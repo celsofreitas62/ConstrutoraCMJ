@@ -7,7 +7,7 @@
                 (gravar, recusas, assinatura, desatualizada, rotina de aviso,
                 cancelar))
   Autor       : Celso de Freitas / Refatorado: Claude
-  Criação     : 06/12/2026 (v1.0 P33b1; v1.1 P33b2; v1.2 P33b3: 8 procedures, 5 ações e 9 parâmetros; e-mail sem destinatário = grupo vazio e nada informado). Roda no SISTEMACMJ_LOCAL com o movimento
+  Criação     : 06/12/2026 (v1.0 P33b1; v1.1 P33b2; v1.2 P33b3: 8 procedures, 5 ações e 9 parâmetros; e-mail sem destinatário = grupo vazio e nada informado; v1.3 em 19/12/2026: coluna HISTORICO_PADRAO da lista, 6 ações e 19 parâmetros FIN_LIVRO_*, só empresas do livro no REAL, FIN_LIVRO_MIGRADO_ATE vazio no teste e linha da baixa no teste da entrega desatualizada). Roda no SISTEMACMJ_LOCAL com o movimento
                 migrado; usa a empresa com mais baixas integradas.
   Observação  : não muda nada (tudo desfeito com ROLLBACK).
 *******************************************************************************/
@@ -15,7 +15,7 @@ SET NOCOUNT ON;
 DECLARE @r TABLE (CASO NVARCHAR(150), ESPERADO NVARCHAR(200), OBTIDO NVARCHAR(200));
 DECLARE @L TABLE (MODO VARCHAR(10), ID_EMPRESA INT, EMPRESA NVARCHAR(120), ID_CONTA INT, CONTA NVARCHAR(200), DATA DATE, ORIGEM VARCHAR(15),
                   ID_LANCAMENTO BIGINT, ID_BAIXA BIGINT, ID_TRANSFERENCIA BIGINT, TIPO_LANCAMENTO CHAR(1), DOCUMENTO NVARCHAR(40), PARCELA NVARCHAR(30),
-                  PARCEIRO NVARCHAR(200), PLANO NVARCHAR(200), CONTA_CONTABIL_REF VARCHAR(30), CENTRO NVARCHAR(200), HISTORICO NVARCHAR(400),
+                  PARCEIRO NVARCHAR(200), PLANO NVARCHAR(200), CONTA_CONTABIL_REF VARCHAR(30), CENTRO NVARCHAR(200), HISTORICO NVARCHAR(400), HISTORICO_PADRAO NVARCHAR(80),
                   OUTRA_CONTA NVARCHAR(60), ENTRADA DECIMAL(18,2), SAIDA DECIMAL(18,2), VALOR DECIMAL(18,2), SALDO_CONTA DECIMAL(18,2),
                   SALDO_EMPRESA DECIMAL(18,2), ESTORNADO BIT, CONTA_SALDO BIT, INTEGRACAO VARCHAR(12), SEQ INT IDENTITY(1,1));
 DECLARE @R2 TABLE (MODO VARCHAR(10), NIVEL VARCHAR(10), ID_EMPRESA INT, EMPRESA NVARCHAR(120), ID_CONTA INT, CONTA NVARCHAR(200), TIPO_CONTA VARCHAR(10),
@@ -31,7 +31,7 @@ FROM FIN.Baixa b JOIN FIN.Parcela p ON p.ID_PARCELA = b.ID_PARCELA JOIN FIN.Lanc
 WHERE b.DT_PAGAMENTO BETWEEN @De AND @Ate AND l.INTEGRACAO = 'COMPLETA'
 GROUP BY l.ID_EMPRESA ORDER BY COUNT(*) DESC;
 
-INSERT @r SELECT N'estrutura: 2 tabelas, 4 funções, 8 procedures, tela FIN_LIVRO_CAIXA com 5 ações, 9 parâmetros, rotina, grupo CONTABILIDADE', N'2|4|8|5|9|1|1',
+INSERT @r SELECT N'estrutura: 2 tabelas, 4 funções, 8 procedures, tela FIN_LIVRO_CAIXA com 6 ações, 19 parâmetros, rotina, grupo CONTABILIDADE', N'2|4|8|6|19|1|1',
        CAST((SELECT COUNT(*) FROM sys.tables WHERE object_id IN (OBJECT_ID(N'FIN.Livro_Abertura'), OBJECT_ID(N'FIN.Livro_Entrega'))) AS NVARCHAR(5)) + N'|'
      + CAST((SELECT COUNT(*) FROM sys.objects WHERE object_id IN (OBJECT_ID(N'FIN.fn_FIN_Livro_Linhas'), OBJECT_ID(N'FIN.fn_FIN_Livro_Aberturas'),
                                                                  OBJECT_ID(N'FIN.fn_FIN_Livro_Regras'), OBJECT_ID(N'FIN.fn_FIN_Livro_Assinatura'))) AS NVARCHAR(5)) + N'|'
@@ -50,14 +50,16 @@ BEGIN
     UPDATE SIS.Parametro SET VALOR = N'Caixa contábil' WHERE CHAVE = 'FIN_LIVRO_CAIXA_CONTABIL';
     UPDATE SIS.Parametro SET VALOR = N'S' WHERE CHAVE IN ('FIN_LIVRO_SO_CENTRO_CONTABIL', 'FIN_LIVRO_INCLUI_SO_CONTABIL');
     UPDATE SIS.Parametro SET VALOR = N'400' WHERE CHAVE = 'FIN_LIVRO_MAX_DIAS';
+    UPDATE SIS.Parametro SET VALOR = N'' WHERE CHAVE = 'FIN_LIVRO_MIGRADO_ATE';  -- v1.3: só as regras do SisCMJ (sem as linhas trazidas do Access)
     DELETE FROM FIN.Livro_Abertura;
 
     -- 1) Modo REAL: o saldo final de cada conta = saldo da conta no sistema (fonte única com o BANCO)
     INSERT INTO @R2 (MODO, NIVEL, ID_EMPRESA, EMPRESA, ID_CONTA, CONTA, TIPO_CONTA, SALDO_ANTERIOR, ENTRADAS, SAIDAS, ABERTURA, SALDO_FINAL, QTD_LINHAS,
                      SALDO_SISTEMA, SALDO_EXTRATO, DT_SALDO_EXTRATO, DIFERENCA_SISTEMA, DT_DE, DT_ATE)
     EXEC FIN.FIN_Livro_Caixa_Resumo @IdUsuario = @Geral, @DtDe = '2026-11-01', @DtAte = '2026-11-30', @Modo = 'REAL';
-    INSERT @r SELECT N'REAL, todas as empresas, nov/26: contas com saldo diferente do sistema; linha GERAL', N'0|1',
-           CAST((SELECT COUNT(*) FROM @R2 WHERE NIVEL = 'CONTA' AND SALDO_SISTEMA IS NOT NULL AND DIFERENCA_SISTEMA <> 0) AS NVARCHAR(10)) + N'|'
+    INSERT @r SELECT N'REAL, todas as empresas, nov/26: contas (das empresas do livro) com saldo diferente do sistema; linha GERAL', N'0|1',
+           CAST((SELECT COUNT(*) FROM @R2 x WHERE x.NIVEL = 'CONTA' AND x.SALDO_SISTEMA IS NOT NULL AND x.DIFERENCA_SISTEMA <> 0
+                  AND EXISTS (SELECT 1 FROM CAD.Empresa e WHERE e.ID_EMPRESA = x.ID_EMPRESA AND e.LIVRO_CONTABIL = 1)) AS NVARCHAR(10)) + N'|'
          + CAST((SELECT COUNT(*) FROM @R2 WHERE NIVEL = 'GERAL') AS NVARCHAR(5));
     INSERT @r SELECT N'REAL: total da empresa = soma das contas; GERAL = soma das empresas', N'0|S',
            CAST((SELECT COUNT(*) FROM @R2 e WHERE e.NIVEL = 'EMPRESA'
@@ -67,7 +69,7 @@ BEGIN
 
     -- 2) INTEGRADOS: listar e resumo batem; saldos encadeiam de um mês para o outro
     INSERT INTO @L (MODO, ID_EMPRESA, EMPRESA, ID_CONTA, CONTA, DATA, ORIGEM, ID_LANCAMENTO, ID_BAIXA, ID_TRANSFERENCIA, TIPO_LANCAMENTO, DOCUMENTO, PARCELA,
-                    PARCEIRO, PLANO, CONTA_CONTABIL_REF, CENTRO, HISTORICO, OUTRA_CONTA, ENTRADA, SAIDA, VALOR, SALDO_CONTA, SALDO_EMPRESA, ESTORNADO, CONTA_SALDO, INTEGRACAO)
+                    PARCEIRO, PLANO, CONTA_CONTABIL_REF, CENTRO, HISTORICO, HISTORICO_PADRAO, OUTRA_CONTA, ENTRADA, SAIDA, VALOR, SALDO_CONTA, SALDO_EMPRESA, ESTORNADO, CONTA_SALDO, INTEGRACAO)
     EXEC FIN.FIN_Livro_Caixa_Listar @IdUsuario = @Geral, @IdEmpresa = @Emp, @DtDe = @De, @DtAte = @Ate;
     INSERT INTO @R2 (MODO, NIVEL, ID_EMPRESA, EMPRESA, ID_CONTA, CONTA, TIPO_CONTA, SALDO_ANTERIOR, ENTRADAS, SAIDAS, ABERTURA, SALDO_FINAL, QTD_LINHAS,
                      SALDO_SISTEMA, SALDO_EXTRATO, DT_SALDO_EXTRATO, DIFERENCA_SISTEMA, DT_DE, DT_ATE)
@@ -92,7 +94,7 @@ BEGIN
     UPDATE SIS.Parametro SET VALOR = N'N' WHERE CHAVE = 'FIN_LIVRO_INCLUI_SO_CONTABIL';
     UPDATE SIS.Parametro SET VALOR = N'(nenhuma)' WHERE CHAVE = 'FIN_LIVRO_CAIXA_CONTABIL';
     INSERT INTO @L (MODO, ID_EMPRESA, EMPRESA, ID_CONTA, CONTA, DATA, ORIGEM, ID_LANCAMENTO, ID_BAIXA, ID_TRANSFERENCIA, TIPO_LANCAMENTO, DOCUMENTO, PARCELA,
-                    PARCEIRO, PLANO, CONTA_CONTABIL_REF, CENTRO, HISTORICO, OUTRA_CONTA, ENTRADA, SAIDA, VALOR, SALDO_CONTA, SALDO_EMPRESA, ESTORNADO, CONTA_SALDO, INTEGRACAO)
+                    PARCEIRO, PLANO, CONTA_CONTABIL_REF, CENTRO, HISTORICO, HISTORICO_PADRAO, OUTRA_CONTA, ENTRADA, SAIDA, VALOR, SALDO_CONTA, SALDO_EMPRESA, ESTORNADO, CONTA_SALDO, INTEGRACAO)
     EXEC FIN.FIN_Livro_Caixa_Listar @IdUsuario = @Geral, @IdEmpresa = @Emp, @DtDe = @De, @DtAte = @Ate;
     INSERT @r SELECT N'FIN_LIVRO_INCLUI_SO_CONTABIL = N e caixa contábil sem conta: sem "só contábil" e sem transferências', N'0|0',
            CAST((SELECT COUNT(*) FROM @L WHERE INTEGRACAO = 'SO_CONTABIL') AS NVARCHAR(10)) + N'|' + CAST((SELECT COUNT(*) FROM @L WHERE ORIGEM = 'TRANSFERENCIA') AS NVARCHAR(10));
@@ -103,7 +105,7 @@ BEGIN
     -- 4) Modo pelo parâmetro: REAL traz lançamentos sem integração (se houver) e o MODO certo
     UPDATE SIS.Parametro SET VALOR = N'REAL' WHERE CHAVE = 'FIN_LIVRO_MODO';
     INSERT INTO @L (MODO, ID_EMPRESA, EMPRESA, ID_CONTA, CONTA, DATA, ORIGEM, ID_LANCAMENTO, ID_BAIXA, ID_TRANSFERENCIA, TIPO_LANCAMENTO, DOCUMENTO, PARCELA,
-                    PARCEIRO, PLANO, CONTA_CONTABIL_REF, CENTRO, HISTORICO, OUTRA_CONTA, ENTRADA, SAIDA, VALOR, SALDO_CONTA, SALDO_EMPRESA, ESTORNADO, CONTA_SALDO, INTEGRACAO)
+                    PARCEIRO, PLANO, CONTA_CONTABIL_REF, CENTRO, HISTORICO, HISTORICO_PADRAO, OUTRA_CONTA, ENTRADA, SAIDA, VALOR, SALDO_CONTA, SALDO_EMPRESA, ESTORNADO, CONTA_SALDO, INTEGRACAO)
     EXEC FIN.FIN_Livro_Caixa_Listar @IdUsuario = @Geral, @IdEmpresa = @Emp, @DtDe = @De, @DtAte = @Ate;
     INSERT @r SELECT N'FIN_LIVRO_MODO = REAL: todas as linhas dizem REAL e nenhuma baixa sem movimento no banco', N'S|0',
            CASE WHEN NOT EXISTS (SELECT 1 FROM @L WHERE MODO <> 'REAL') AND EXISTS (SELECT 1 FROM @L) THEN N'S' ELSE N'N' END + N'|'
@@ -122,7 +124,7 @@ BEGIN
             FROM @R2 WHERE NIVEL = 'EMPRESA');
     DELETE @R2;
     INSERT INTO @L (MODO, ID_EMPRESA, EMPRESA, ID_CONTA, CONTA, DATA, ORIGEM, ID_LANCAMENTO, ID_BAIXA, ID_TRANSFERENCIA, TIPO_LANCAMENTO, DOCUMENTO, PARCELA,
-                    PARCEIRO, PLANO, CONTA_CONTABIL_REF, CENTRO, HISTORICO, OUTRA_CONTA, ENTRADA, SAIDA, VALOR, SALDO_CONTA, SALDO_EMPRESA, ESTORNADO, CONTA_SALDO, INTEGRACAO)
+                    PARCEIRO, PLANO, CONTA_CONTABIL_REF, CENTRO, HISTORICO, HISTORICO_PADRAO, OUTRA_CONTA, ENTRADA, SAIDA, VALOR, SALDO_CONTA, SALDO_EMPRESA, ESTORNADO, CONTA_SALDO, INTEGRACAO)
     EXEC FIN.FIN_Livro_Caixa_Listar @IdUsuario = @Geral, @IdEmpresa = @Emp, @DtDe = @De, @DtAte = @Ate;
     INSERT @r SELECT N'a abertura aparece como linha ABERTURA (sem entrada nem saída)', N'1|0.00',
            CAST((SELECT COUNT(*) FROM @L WHERE ORIGEM = 'ABERTURA') AS NVARCHAR(5)) + N'|' + CAST((SELECT ENTRADA + SAIDA FROM @L WHERE ORIGEM = 'ABERTURA') AS NVARCHAR(20));
@@ -131,7 +133,7 @@ BEGIN
 
     -- 6) Ocultar estornos e busca por texto
     INSERT INTO @L (MODO, ID_EMPRESA, EMPRESA, ID_CONTA, CONTA, DATA, ORIGEM, ID_LANCAMENTO, ID_BAIXA, ID_TRANSFERENCIA, TIPO_LANCAMENTO, DOCUMENTO, PARCELA,
-                    PARCEIRO, PLANO, CONTA_CONTABIL_REF, CENTRO, HISTORICO, OUTRA_CONTA, ENTRADA, SAIDA, VALOR, SALDO_CONTA, SALDO_EMPRESA, ESTORNADO, CONTA_SALDO, INTEGRACAO)
+                    PARCEIRO, PLANO, CONTA_CONTABIL_REF, CENTRO, HISTORICO, HISTORICO_PADRAO, OUTRA_CONTA, ENTRADA, SAIDA, VALOR, SALDO_CONTA, SALDO_EMPRESA, ESTORNADO, CONTA_SALDO, INTEGRACAO)
     EXEC FIN.FIN_Livro_Caixa_Listar @IdUsuario = @Geral, @DtDe = '2026-01-01', @DtAte = '2026-11-30', @OcultarEstornados = 1, @Texto = N'a';
     INSERT @r SELECT N'ocultar estornados (todas as empresas, 2026): nenhuma linha de estorno', N'0', CAST((SELECT COUNT(*) FROM @L WHERE ESTORNADO = 1) AS NVARCHAR(10));
     DELETE @L;
@@ -159,6 +161,7 @@ BEGIN
     UPDATE SIS.Parametro SET VALOR = N'INTEGRADOS' WHERE CHAVE = 'FIN_LIVRO_MODO';
     UPDATE SIS.Parametro SET VALOR = N'SISTEMA_AVISO' WHERE CHAVE = 'FIN_LIVRO_AVISO_GRUPO';
     UPDATE SIS.Parametro SET VALOR = N'400' WHERE CHAVE = 'FIN_LIVRO_MAX_DIAS';
+    UPDATE SIS.Parametro SET VALOR = N'' WHERE CHAVE = 'FIN_LIVRO_MIGRADO_ATE';  -- v1.3
 
     SELECT @A1 = ASSINATURA FROM FIN.fn_FIN_Livro_Assinatura(@Emp, @De, @Ate, 'INTEGRADOS', N'Caixa contábil', 1, 1);
     SELECT @A2 = ASSINATURA FROM FIN.fn_FIN_Livro_Assinatura(@Emp, @De, @Ate, 'INTEGRADOS', N'Caixa contábil', 1, 1);
@@ -200,7 +203,7 @@ BEGIN
 
     -- muda o histórico de um lançamento do período: a entrega fica desatualizada
     SELECT TOP 1 @IdLanc = f.ID_LANCAMENTO FROM FIN.fn_FIN_Livro_Linhas(@Emp, @Ate, 'INTEGRADOS', N'Caixa contábil', 1, 1) f
-    WHERE f.DATA BETWEEN @De AND @Ate AND f.ID_LANCAMENTO IS NOT NULL ORDER BY f.ID_BAIXA;
+    WHERE f.DATA BETWEEN @De AND @Ate AND f.ID_LANCAMENTO IS NOT NULL AND f.ORIGEM = 'BAIXA' ORDER BY f.ID_BAIXA;  -- v1.3: só linha da baixa (a contrapartida tem texto próprio)
     UPDATE FIN.Lancamento SET HISTORICO = LEFT(ISNULL(HISTORICO, N'') + N' (alterado no teste)', 200) WHERE ID_LANCAMENTO = @IdLanc;
     INSERT @E EXEC FIN.FIN_Livro_Entrega_Listar @IdUsuario = @Geral, @IdEmpresa = @Emp;
     INSERT @r SELECT N'lançamento alterado depois da entrega: lista mostra DESATUALIZADA', N'1', CAST((SELECT CAST(DESATUALIZADA AS INT) FROM @E WHERE ID_LIVRO_ENTREGA = @IdEnt) AS NVARCHAR(1));
