@@ -9,7 +9,7 @@ MÓDULO 0 - ANTES (semana anterior)
 [ ] 0.1 Critérios de aprovação assinados e DATA DA VIRADA combinada (sexta à tarde ou sábado,
         de preferência logo depois de um fechamento de mês).
 [ ] 0.2 Índices INCC-M cadastrados até o mês da virada.
-[ ] 0.3 Versão da virada publicada: 3.5 (pacote SisCMJ_3.5.0_<data> em C:\SisCMJ_Publicacao). Se sair versão
+[ ] 0.3 Versão da virada publicada: 3.5 (pacote C:\SisCMJ_Publicacao\SisCMJ_3.5.0_20261219_1617). Se sair versão
         nova antes da virada, usar a mais nova.
 [ ] 0.4 Avisar os usuários do dia e da hora em que o Access para.
 
