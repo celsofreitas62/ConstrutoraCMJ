@@ -32,6 +32,7 @@
     v1.1 (13/12/2026) - P39b: FIN_CUSTO = FIN-0011.
     v1.2 (13/12/2026) - P44b: FIN_NOTAS_FISCAIS = FIN-0012.
     v1.3 (13/12/2026) - P44e: ficha Valor atualizado das parcelas = FIN-0013.
+    v1.4 (19/12/2026) - R16: FIN_RECEITAS_RECEBIDAS = FIN-0014.
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -75,6 +76,7 @@ FROM (VALUES
         ('FIN_ARQUIVO_MORTO',   'FIN-0010'),
         ('FIN_CUSTO',           'FIN-0011'),
         ('FIN_NOTAS_FISCAIS',   'FIN-0012'),
+        ('FIN_RECEITAS_RECEBIDAS', 'FIN-0014'),
         -- Bancos
         ('BANCO_CONTA',         'BCO-0001'),
         ('BANCO_BANCO',         'BCO-0003'),

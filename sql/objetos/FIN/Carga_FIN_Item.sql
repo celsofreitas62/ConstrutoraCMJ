@@ -70,6 +70,9 @@
     v2.4 (13/12/2026) - P44b: tela FIN_NOTAS_FISCAIS (Notas fiscais recebidas;
                         o "Notas Fiscais Periodo" do Access; nasce
                         desligada): VER e EXPORTAR.
+    v2.5 (19/12/2026) - R16 (Renata): tela FIN_RECEITAS_RECEBIDAS (Receitas
+                        recebidas no mês, por empresa e cliente; nasce
+                        desligada): VER e EXPORTAR.
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -415,6 +418,21 @@ INSERT INTO SIS.Item_Acao (ID_ITEM, ID_ACAO)
 SELECT i.ID_ITEM, a.ID_ACAO
 FROM (VALUES (CAST('VER' AS VARCHAR(20))), ('EXPORTAR')) v (ACAO)
 INNER JOIN SIS.Item i ON i.CODIGO = 'FIN_NOTAS_FISCAIS'
+INNER JOIN SIS.Acao a ON a.CODIGO = v.ACAO
+WHERE NOT EXISTS (SELECT 1 FROM SIS.Item_Acao ia WHERE ia.ID_ITEM = i.ID_ITEM AND ia.ID_ACAO = a.ID_ACAO);
+GO
+
+-- R16: Receitas recebidas no mês
+INSERT INTO SIS.Item (ID_MODULO, ID_ITEM_PAI, CODIGO, NOME, TIPO, CAMINHO, ORDEM, EXCLUSIVO_GERAL, HABILITADO, TABELAS_DA_TELA)
+SELECT m.ID_MODULO, NULL, 'FIN_RECEITAS_RECEBIDAS', N'Receitas recebidas', 'TELA', 'fin/receitas-recebidas.html', 39, 0, 0, ''
+FROM SIS.Modulo m
+WHERE m.CODIGO = 'FIN'
+  AND NOT EXISTS (SELECT 1 FROM SIS.Item i WHERE i.CODIGO = 'FIN_RECEITAS_RECEBIDAS');
+
+INSERT INTO SIS.Item_Acao (ID_ITEM, ID_ACAO)
+SELECT i.ID_ITEM, a.ID_ACAO
+FROM (VALUES (CAST('VER' AS VARCHAR(20))), ('EXPORTAR')) v (ACAO)
+INNER JOIN SIS.Item i ON i.CODIGO = 'FIN_RECEITAS_RECEBIDAS'
 INNER JOIN SIS.Acao a ON a.CODIGO = v.ACAO
 WHERE NOT EXISTS (SELECT 1 FROM SIS.Item_Acao ia WHERE ia.ID_ITEM = i.ID_ITEM AND ia.ID_ACAO = a.ID_ACAO);
 GO
