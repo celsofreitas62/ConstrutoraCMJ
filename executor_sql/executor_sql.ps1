@@ -44,6 +44,11 @@
                       instalacao\levantamento_servidor.ps1 (so leitura; ensaio no notebook,
                       sem administrador); resultado em saida\levantamento.txt. Comando fixo.
                       Autorizado pelo Celso (P28a, 28/11/2026).
+  v1.8 (19/12/2026) - Pedido de reiniciar o sistema: entrada\reiniciar_sistema.pedido fecha a
+                      janela do api\rodar.cmd (dotnet watch e programa) e abre de novo,
+                      minimizada; confere /api/saude; resultado em saida\reiniciar_sistema.txt.
+                      Autorizado pelo Celso em 19/12/2026 (visao prejudicada: o Claude roda o
+                      Git, envia ao GitHub e fecha/reabre o rodar.cmd quando precisar).
   Uso: iniciado pela tarefa "SistemaCMJ - Executor SQL" (instalar_executor.cmd).
 #>
 param(
@@ -320,6 +325,38 @@ function Levantamento {
     return $Codigo
 }
 
+function Reiniciar-Sistema {
+    # v1.8: fecha a janela do api\rodar.cmd (com o dotnet watch e o programa) e abre de novo; confere /api/saude
+    $ErrorActionPreference = 'Continue'
+    $Ini = Get-Date
+    $Log = New-Object System.Collections.Generic.List[string]
+    $Rodar = Join-Path (Split-Path $Raiz -Parent) 'api\rodar.cmd'
+    $Janelas = @(Get-CimInstance Win32_Process -Filter "Name = 'cmd.exe'" | Where-Object { $_.CommandLine -like '*rodar.cmd*' })
+    foreach ($J in $Janelas) { & taskkill.exe /PID $J.ProcessId /T /F 2>&1 | Out-Null; $Log.Add('Fechada a janela do rodar.cmd (processo ' + $J.ProcessId + ').') }
+    $Resto = @(Get-CimInstance Win32_Process | Where-Object { ($_.Name -eq 'dotnet.exe' -and $_.CommandLine -like '*watch*' -and $_.CommandLine -notlike '*TestesTelas*') -or ($_.Name -eq 'SistemaCMJ.Api.exe' -and $_.ExecutablePath -like '*SistemaCMJ*artifacts*') })
+    foreach ($P in $Resto) { & taskkill.exe /PID $P.ProcessId /T /F 2>&1 | Out-Null; $Log.Add('Encerrado ' + $P.Name + ' (processo ' + $P.ProcessId + ').') }
+    if ($Janelas.Count -eq 0 -and $Resto.Count -eq 0) { $Log.Add('O sistema nao estava rodando.') }
+    Start-Sleep -Seconds 3
+    Start-Process -FilePath 'cmd.exe' -ArgumentList @('/c', ('"' + $Rodar + '"')) -WorkingDirectory (Split-Path $Rodar -Parent) -WindowStyle Minimized
+    $Log.Add('Aberta a janela nova do rodar.cmd (minimizada).')
+    $Codigo = 1
+    [System.Net.ServicePointManager]::ServerCertificateValidationCallback = { $true }
+    [System.Net.ServicePointManager]::SecurityProtocol = [System.Net.SecurityProtocolType]::Tls12
+    for ($i = 0; $i -lt 60; $i++) {
+        Start-Sleep -Seconds 5
+        try {
+            $R = (New-Object System.Net.WebClient).DownloadString('https://localhost:5443/api/saude')
+            $Log.Add('Saude: ' + $R); $Codigo = 0; break
+        } catch { }
+    }
+    if ($Codigo -ne 0) { $Log.Add('O sistema nao respondeu em 5 minutos (https://localhost:5443/api/saude).') }
+    $Texto = 'SistemaCMJ - reiniciar o sistema (executor v1.8)' + "`r`n" + 'Inicio : ' + $Ini.ToString('dd/MM/yyyy HH:mm:ss') + "`r`n" + 'Fim    : ' + (Get-Date).ToString('dd/MM/yyyy HH:mm:ss') + "`r`n" + ('=' * 70) + "`r`n" + ($Log -join "`r`n") + "`r`n" + ('=' * 70) + "`r`n" + 'CODIGO_SAIDA=' + $Codigo + "`r`n" + 'RESULTADO: ' + $(if ($Codigo -eq 0) { 'OK' } else { 'ERRO' }) + "`r`n"
+    $Destino = Join-Path (Join-Path $Raiz 'saida') 'reiniciar_sistema.txt'
+    [System.IO.File]::WriteAllText($Destino + '.tmp', $Texto, $Utf8)
+    Move-Item -LiteralPath ($Destino + '.tmp') -Destination $Destino -Force
+    return $Codigo
+}
+
 Gravar-Status 'ativo (iniciado)'
 $UltimoStatus = Get-Date
 $TextoStatus = 'ativo'
@@ -378,6 +415,14 @@ while ($true) {
             Gravar-Status 'levantamento do servidor'
             $C = Levantamento
             $TextoStatus = 'ativo; ultimo levantamento -> CODIGO ' + $C
+            Gravar-Status $TextoStatus; $UltimoStatus = Get-Date
+        }
+        $Pedido = Join-Path $Entrada 'reiniciar_sistema.pedido'
+        if (Test-Path -LiteralPath $Pedido) {
+            Remove-Item -LiteralPath $Pedido -Force
+            Gravar-Status 'reiniciando o sistema (rodar.cmd)'
+            $C = Reiniciar-Sistema
+            $TextoStatus = 'ativo; ultimo reinicio do sistema -> ' + $(if ($C -eq 0) { 'OK' } else { 'ERRO' })
             Gravar-Status $TextoStatus; $UltimoStatus = Get-Date
         }
         # Sinal de vida a cada minuto (sem regravar a cada ciclo, para nao encher a sincronizacao do Drive)
