@@ -48,6 +48,16 @@
 //              Depois de importar (gravação), lança sozinho pelas regras
 //              marcadas (BANCO_REGRA_LANCAR_AUTOMATICO = S); a resposta
 //              traz qtdLancadasRegra (falha aqui só vai para o registro).
+//              BA-b (19/12/2026): baixa automática na conciliação (linha com
+//              uma única conta a receber de mesmo valor, mesma empresa e
+//              vencimento próximo; BANCO_Conciliacao_Baixa_Auto):
+//                POST /api/banco/conciliacao/baixa-auto/conferir  prévia
+//                     { idConta, idExtratoArquivo? } (a tela chama depois de
+//                     importar, só com o arquivo importado)
+//                POST /api/banco/conciliacao/baixa-auto           gravar
+//                     { idConta, linhas } (só as linhas que a pessoa
+//                     confirmou na prévia)
+//                dados: qtdAptas, qtdFora, qtdBaixadas, itens.
 // =============================================================================
 using System.Globalization;
 using System.Security.Cryptography;
@@ -77,6 +87,8 @@ public sealed record ConciliacaoRegraPedido(int? IdRegra, int? IdConta, string? 
 
 public sealed record ConciliacaoAplicarPedido(int? IdConta, long[]? Linhas);
 
+public sealed record ConciliacaoBaixaAutoPedido(int? IdConta, long? IdExtratoArquivo = null, long[]? Linhas = null);
+
 public static class ConciliacaoEndpoints
 {
     public static void Mapear(WebApplication app)
@@ -100,6 +112,8 @@ public static class ConciliacaoEndpoints
         app.MapPost("/api/banco/conciliacao/baixar", (ConciliacaoBaixarPedido p, HttpContext h, Banco b, ILogger<Program> l) => Baixar(p, h, b, l, conferir: false));
         app.MapPost("/api/banco/conciliacao/lancar/conferir", (ConciliacaoLancarPedido p, HttpContext h, Banco b, ILogger<Program> l) => Lancar(p, h, b, l, conferir: true));
         app.MapPost("/api/banco/conciliacao/lancar", (ConciliacaoLancarPedido p, HttpContext h, Banco b, ILogger<Program> l) => Lancar(p, h, b, l, conferir: false));
+        app.MapPost("/api/banco/conciliacao/baixa-auto/conferir", (ConciliacaoBaixaAutoPedido p, HttpContext h, Banco b, ILogger<Program> l) => BaixaAuto(p, h, b, l, conferir: true));
+        app.MapPost("/api/banco/conciliacao/baixa-auto", (ConciliacaoBaixaAutoPedido p, HttpContext h, Banco b, ILogger<Program> l) => BaixaAuto(p, h, b, l, conferir: false));
         app.MapGet("/api/banco/conciliacao/regras", RegrasListar);
         app.MapPost("/api/banco/conciliacao/regras", RegraGravar);
         app.MapPost("/api/banco/conciliacao/regras/{id:int}/excluir", RegraExcluir);
@@ -323,6 +337,37 @@ public static class ConciliacaoEndpoints
                 return Results.Json(new { sucesso = false, tipo = linha.Bool("PENDENTE") ? "PENDENTE" : "ATENCAO", mensagem, dados });
             if (conferir && linha.Bool("PENDENTE"))
                 return Results.Json(new { sucesso = true, tipo = "PENDENTE", mensagem, dados });
+            return Resposta.Ok(dados, mensagem);
+        });
+
+    // BA-b: baixa automática na conciliação (prévia e gravação das linhas confirmadas)
+    private static Task<IResult> BaixaAuto(ConciliacaoBaixaAutoPedido p, HttpContext http, Banco banco, ILogger<Program> logger, bool conferir) =>
+        Resposta.Rodar(http, banco, logger, async () =>
+        {
+            var usuario = http.Usuario();
+            if (p.IdConta is not > 0)
+                return Resposta.Atencao("Escolha a conta.");
+            var linhasEscolhidas = (p.Linhas ?? []).Where(x => x > 0).Distinct().ToArray();
+            if (!conferir && linhasEscolhidas.Length == 0)
+                return Resposta.Atencao("Marque pelo menos uma linha para baixar.");
+            var linha = await banco.ExecutarUmaLinhaAsync("BANCO.BANCO_Conciliacao_Baixa_Auto", new Dictionary<string, object?>
+            {
+                ["IdUsuario"] = usuario.IdUsuario,
+                ["IdConta"] = p.IdConta,
+                ["IdExtratoArquivo"] = p.IdExtratoArquivo is > 0 ? p.IdExtratoArquivo : null,
+                ["Linhas"] = conferir ? null : string.Join(",", linhasEscolhidas.Select(x => x.ToString(CultureInfo.InvariantCulture))),
+                ["SomenteConferir"] = conferir
+            }, usuario, http.RequestAborted);
+            var dados = new
+            {
+                qtdAptas = linha.Int("QTD_APTAS") ?? 0,
+                qtdFora = linha.Int("QTD_FORA") ?? 0,
+                qtdBaixadas = linha.Int("QTD_BAIXADAS") ?? 0,
+                itens = ComoJson(linha.Texto("ITENS"))
+            };
+            var mensagem = linha.Texto("MENSAGEM");
+            if (!linha.Bool("SUCESSO"))
+                return Results.Json(new { sucesso = false, tipo = "ATENCAO", mensagem, dados });
             return Resposta.Ok(dados, mensagem);
         });
 

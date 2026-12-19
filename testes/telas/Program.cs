@@ -2444,6 +2444,38 @@ foreach (var (rota, oque) in new[] { ("/api/cad/consulta/cep/37701000", "consult
     catch (Exception erro) { await Foto("falha_aplicacoes_r10"); Linha(false, "aplicações financeiras R10 (passo: " + passo34 + ")", erro.Message.Split('\n')[0]); }
 }
 
+// ---------------------------------------------------------------- 35) Baixa automática na conciliação (BA-b, 19/12/2026)
+// Só leitura: prévia da baixa automática da conta "Sicredi Orion" (POST /api/banco/conciliacao/baixa-auto/conferir)
+// e a gravação sem linhas marcadas (recusada). A gravação de verdade é conferida pelo teste SQL
+// sql/testes/BANCO/BA_Homologacao_Baixa_Automatica.sql.
+{
+    errosJs.Clear();
+    errosApi.Clear();
+    var passo35 = "conta";
+    try
+    {
+        long idOrion35 = 0;
+        var saldos35 = await Api("/api/banco/saldos?todas=true&inativas=true");
+        foreach (var s in saldos35.GetProperty("dados").EnumerateArray())
+            if (s.GetProperty("DESCRICAO").GetString() == "Sicredi Orion") idOrion35 = s.GetProperty("ID_CONTA").GetInt64();
+        if (idOrion35 == 0) throw new Exception("conta Sicredi Orion nao encontrada");
+        await pagina.GotoAsync(endereco + "/banco/conciliacao.html?conta=" + idOrion35 + "&de=2026-08-01&ate=2026-10-31", new() { WaitUntil = WaitUntilState.NetworkIdle, Timeout = 30000 });
+        passo35 = "prévia";
+        var previa35 = await pagina.EvaluateAsync<JsonElement>("async (c) => (await fetch('/api/banco/conciliacao/baixa-auto/conferir', { method: 'POST', headers: { 'X-CMJ': '1', 'Content-Type': 'application/json' }, credentials: 'same-origin', body: JSON.stringify({ idConta: c }) })).json()", idOrion35);
+        if (!previa35.GetProperty("sucesso").GetBoolean()) throw new Exception("prévia recusada: " + previa35.GetProperty("mensagem").GetString());
+        var dados35 = previa35.GetProperty("dados");
+        if (dados35.GetProperty("itens").ValueKind != JsonValueKind.Array) throw new Exception("prévia sem a lista de itens");
+        var aptas35 = dados35.GetProperty("qtdAptas").GetInt32();
+        var fora35 = dados35.GetProperty("qtdFora").GetInt32();
+        passo35 = "gravar sem linhas";
+        var vazio35 = await pagina.EvaluateAsync<JsonElement>("async (c) => (await fetch('/api/banco/conciliacao/baixa-auto', { method: 'POST', headers: { 'X-CMJ': '1', 'Content-Type': 'application/json' }, credentials: 'same-origin', body: JSON.stringify({ idConta: c, linhas: [] }) })).json()", idOrion35);
+        if (vazio35.GetProperty("sucesso").GetBoolean()) throw new Exception("gravar sem linhas foi aceito");
+        var motivo35 = errosJs.Count > 0 ? "erro de JavaScript: " + errosJs[0] : "";
+        Linha(motivo35.Length == 0, "baixa automática (BA-b): prévia da Sicredi Orion com " + aptas35 + " apta(s) e " + fora35 + " para baixar pela linha; gravar sem linhas recusado", motivo35);
+    }
+    catch (Exception erro) { await Foto("falha_baixa_auto_ba"); Linha(false, "baixa automática BA-b (passo: " + passo35 + ")", erro.Message.Split('\n')[0]); }
+}
+
 // ---------------------------------------------------------------- Fim
 try { await pagina.EvaluateAsync("() => fetch('/api/logout', { method: 'POST', headers: { 'X-CMJ': '1' } })"); } catch { }
 Console.WriteLine(new string('=', 70));

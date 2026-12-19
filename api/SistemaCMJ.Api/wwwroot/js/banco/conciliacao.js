@@ -21,6 +21,11 @@
                classificação" (lista, nova, alterar, desativar, excluir).
                Endereço: ?conta=ID[&de=aaaa-mm-dd&ate=aaaa-mm-dd].
                P39d (13/12/2026): menu Saídas (imprimir, PDF, Excel, e-mail) no lugar do Exportar CSV.
+               BA-b (19/12/2026): baixa automática depois de importar o OFX: prévia das
+               linhas com uma única conta a receber de mesmo valor, mesma empresa e
+               vencimento próximo (POST /api/banco/conciliacao/baixa-auto/conferir); a
+               pessoa confirma as marcadas com um clique (POST .../baixa-auto). Nada é
+               baixado sem a confirmação.
    ========================================================================== */
 'use strict';
 
@@ -615,11 +620,45 @@ document.addEventListener('DOMContentLoaded', async () => {
       const pelasRegras = g.dados && g.dados.qtdLancadasRegra ? ' ' + g.dados.qtdLancadasRegra + (g.dados.qtdLancadasRegra === 1 ? ' linha lançada' : ' linhas lançadas') + ' sozinha(s) pelas regras de classificação.' : '';
       await Mensagens.concluido((g.mensagem || 'Extrato importado.') + pelasRegras);
       if (g.dados && g.dados.idConta && g.dados.idConta !== seletor.valor()) await seletor.definir(g.dados.idConta);
+      if (g.dados && g.dados.idConta) await baixaAutomatica(g.dados.idConta, g.dados.id, true);
       await carregar();
     } finally {
       $('importar').disabled = false;
     }
   });
+
+  // ------------------------------------------------------------ baixa automática (BA-b)
+  // idArquivo: só as linhas desse arquivo (depois de importar); silenciosa: sem nada a baixar, não mostra mensagem.
+  async function baixaAutomatica(idConta, idArquivo, silenciosa) {
+    if (!podeAlterar || !idConta) return;
+    const p = await Api.post('/api/banco/conciliacao/baixa-auto/conferir', { idConta, idExtratoArquivo: idArquivo || null });
+    if (!p.sucesso) { if (!silenciosa) await Mensagens.tratar(p); return; }
+    const itens = Array.isArray(p.dados && p.dados.itens) ? p.dados.itens : [];
+    const aptas = itens.filter((i) => i.apta);
+    const fora = itens.filter((i) => !i.apta).map((i) => '• ' + Util.data(i.data) + ' ' + Util.moeda(i.valor) + ' ' + i.parceiro + ': ' + i.motivo);
+    if (!aptas.length) {
+      if (!silenciosa) await Mensagens.alerta((p.mensagem || 'Nenhuma linha para baixa automática.') + (fora.length ? '\n\n' + fora.slice(0, 10).join('\n') : ''), 'ATENCAO');
+      return;
+    }
+    const escolha = aptas.map((i) => ({
+      id: i.idExtratoLinha, data: i.data, valor: Number(i.valor), marcado: true,
+      texto: (i.historicoLinha || 'Extrato') + ' → ' + i.parceiro + ' · parcela ' + i.parcela + ' · vence ' + Util.data(i.vencimento)
+        + (i.documento ? ' · ' + i.documento : '')
+    }));
+    const marcados = await janelaEscolha({
+      titulo: 'Baixa automática: ' + aptas.length + (aptas.length === 1 ? ' conta a receber encontrada' : ' contas a receber encontradas'),
+      explicacao: 'Cada linha marcada tem uma única conta em aberto com o mesmo valor, da mesma empresa e com vencimento próximo. '
+        + 'Ao confirmar, a conta é baixada nesta data e a linha fica conciliada (dá para estornar depois). Desmarque o que não for.'
+        + (fora.length ? '\n\nFicam para baixar pela linha (botão "Baixar conta a receber" da linha):\n' + fora.slice(0, 10).join('\n') : ''),
+      itens: escolha, textoBotao: 'Baixar as marcadas'
+    });
+    if (!marcados || !marcados.length) return;
+    const g = await Api.post('/api/banco/conciliacao/baixa-auto', { idConta, linhas: marcados });
+    if (!(await Mensagens.tratar(g))) return;
+    const naoFeitas = (Array.isArray(g.dados && g.dados.itens) ? g.dados.itens : []).filter((i) => !i.baixada)
+      .map((i) => '• ' + Util.data(i.data) + ' ' + Util.moeda(i.valor) + ' ' + i.parceiro + ': ' + i.motivo);
+    await Mensagens.concluido((g.mensagem || 'Contas baixadas.') + (naoFeitas.length ? '\n\nNão baixadas:\n' + naoFeitas.slice(0, 10).join('\n') : ''));
+  }
 
   $('automatica').addEventListener('click', async () => {
     const idConta = seletor.valor();
