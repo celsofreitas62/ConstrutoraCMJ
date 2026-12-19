@@ -65,6 +65,8 @@
 //                   começa com "Obrigatório." vazia e não traz mais isso depois de preenchida (sem gravar).
 //                33) receitas recebidas (R16): nov/2026, todas as empresas, total = soma das linhas,
 //                   Excel da tela e "Excel por empresa" (um arquivo por empresa).
+//                34) aplicações financeiras (R10): contas, demonstrativo do trimestre, PDF e a janela
+//                   do resgate abre com as sugestões (sem gravar).
 //              Resultado: uma linha por conferência, "RESULTADO: OK" ou
 //              "RESULTADO: FALHAS (n)" no fim; código de saída = falhas.
 //              Foto da tela em cada falha em %LOCALAPPDATA%\SistemaCMJ\testes_telas.
@@ -2401,6 +2403,45 @@ foreach (var (rota, oque) in new[] { ("/api/cad/consulta/cep/37701000", "consult
         Linha(motivo33.Length == 0, "receitas recebidas (R16): nov/2026, " + emp33 + " empresa(s), total " + tot33 + ", Excel e Excel por empresa", motivo33);
     }
     catch (Exception erro) { await Foto("falha_receitas_r16"); Linha(false, "receitas recebidas R16 (passo: " + passo33 + ")", erro.Message.Split('\n')[0]); }
+}
+
+// ---------------------------------------------------------------- 34) Aplicações financeiras (R10, 19/12/2026)
+// Só leitura: abre a tela, mostra o trimestre anterior, baixa o PDF e abre/fecha a janela do resgate (se houver conta de aplicação).
+{
+    errosJs.Clear();
+    errosApi.Clear();
+    var passo34 = "abrir";
+    try
+    {
+        var pastaSaida34 = config.TryGetProperty("pastaSaida", out var ps34) ? ps34.GetString()! : pastaFotos;
+        await pagina.GotoAsync(endereco + "/fin/aplicacoes.html", new() { WaitUntil = WaitUntilState.NetworkIdle, Timeout = 30000 });
+        passo34 = "mostrar";
+        await pagina.Locator("#botao-mostrar").ClickAsync();
+        await pagina.Locator("#quadro").WaitForAsync(new() { State = WaitForSelectorState.Visible, Timeout = 30000 });
+        var contas34 = await pagina.Locator("#contas tr:not(:has(td.vazio))").CountAsync();
+        await Foto("visual_aplicacoes");
+        passo34 = "PDF";
+        await pagina.Locator("#botao-saidas").ClickAsync();
+        var d34 = await pagina.RunAndWaitForDownloadAsync(async () =>
+        {
+            await pagina.Locator(".menu-saidas-item", new() { HasText = "Baixar PDF" }).ClickAsync();
+            var botaoTirar = pagina.Locator("dialog[open] button", new() { HasText = "Tirar assim mesmo" });
+            try { await botaoTirar.ClickAsync(new() { Timeout = 3000 }); } catch { }
+        }, new() { Timeout = 60000 });
+        var pdf34 = Path.Combine(pastaSaida34, "Aplicacoes_teste.pdf");
+        await d34.SaveAsAsync(pdf34);
+        if (new FileInfo(pdf34).Length < 1000) throw new Exception("PDF invalido");
+        if (contas34 > 0)
+        {
+            passo34 = "janela do resgate";
+            await pagina.Locator("#botao-resgate").ClickAsync();
+            await pagina.Locator("dialog[open] h2", new() { HasText = "Resgate de aplicação" }).WaitForAsync(new() { Timeout = 10000 });
+            await pagina.Keyboard.PressAsync("Escape");
+        }
+        var motivo34 = errosJs.Count > 0 ? "erro de JavaScript: " + errosJs[0] : (errosApi.Count > 0 ? "API respondeu " + errosApi[0] : "");
+        Linha(motivo34.Length == 0, "aplicações financeiras (R10): " + contas34 + " conta(s) de aplicação, trimestre, PDF" + (contas34 > 0 ? ", janela do resgate" : ""), motivo34);
+    }
+    catch (Exception erro) { await Foto("falha_aplicacoes_r10"); Linha(false, "aplicações financeiras R10 (passo: " + passo34 + ")", erro.Message.Split('\n')[0]); }
 }
 
 // ---------------------------------------------------------------- Fim

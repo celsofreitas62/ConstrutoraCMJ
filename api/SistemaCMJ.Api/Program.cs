@@ -144,6 +144,7 @@ SaidaEndpoints.Mapear(app);
 CustoEndpoints.Mapear(app);
 NotaFiscalEndpoints.Mapear(app);
 ReceitaRecebidaEndpoints.Mapear(app);
+AplicacaoEndpoints.Mapear(app);
 ValorAtualizadoEndpoints.Mapear(app);
 BaixaEndpoints.Mapear(app);
 CaixaEndpoints.Mapear(app);

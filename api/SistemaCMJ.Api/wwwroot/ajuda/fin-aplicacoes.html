@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <title>Ajuda: Aplicações financeiras</title>
+</head>
+<body>
+  <p><strong>Para que serve:</strong> lançar os resgates das aplicações financeiras de uma vez e tirar, por trimestre, o rendimento e o IR retido para o cálculo do IR e da CSLL. É controle só para o imposto: nada disso entra no livro caixa nem no custo da obra.</p>
+  <h2>Contas de aplicação</h2>
+  <ul>
+    <li>Aparecem as contas do tipo <strong>Aplicação</strong> (cadastro em Bancos › Contas, BCO-0001), com a conta corrente e o centro de custo que o resgate já sugere.</li>
+    <li>O <strong>saldo</strong> é o do sistema: deve ser o <strong>principal</strong> ainda aplicado. O banco mostra mais, porque inclui o rendimento ainda não resgatado.</li>
+  </ul>
+  <h2>Lançar um resgate</h2>
+  <ul>
+    <li>Clique em <strong>+ Resgate</strong> e preencha com o extrato do investimento: a data, o <strong>principal</strong> resgatado, o <strong>rendimento bruto</strong> e o <strong>IR retido</strong>. O líquido é calculado (principal + rendimento − IR) e é o que entra na conta corrente.</li>
+    <li>O sistema grava, tudo na data do resgate: o rendimento em Contas a receber (conta 20.4.01) e o IR retido em Contas a pagar (conta "IRRF sobre aplicações financeiras"), os dois "Não integra" e já baixados na conta da aplicação, e a transferência do líquido da aplicação para a conta corrente.</li>
+    <li>Na conciliação, a linha do resgate da conta corrente encontra a transferência como sugestão: é só confirmar.</li>
+    <li>O centro de custo deve ser o das aplicações da empresa (administrativo, sem "Vai para a contabilidade"). Ele vem sugerido quando tem a conta da aplicação como conta bancária padrão.</li>
+  </ul>
+  <h2>Demonstrativo do trimestre</h2>
+  <ul>
+    <li>Escolha a empresa (ou "Todas"), o ano e o trimestre e clique em <strong>Mostrar</strong>: cada mês com o rendimento bruto, o IR retido e o líquido, pela data do resgate, e o total do trimestre.</li>
+    <li>Entram também os rendimentos e o IR lançados à mão nessas contas do plano. Recebimento ou pagamento estornado fica de fora.</li>
+    <li><strong>Saídas</strong>: imprimir, PDF, Excel ou e-mail para o contador.</li>
+  </ul>
+  <h2>Cuidados</h2>
+  <ul>
+    <li>As contas do plano usadas ficam em Parâmetros de uso (FIN_APLIC_PLANO_RENDIMENTO e FIN_APLIC_PLANO_IRRF), e a integração contábil em FIN_APLIC_INTEGRACAO.</li>
+    <li>Para desfazer um resgate: estorne a transferência (Bancos › Transferências) e as baixas do rendimento e do IR (na ficha de cada lançamento).</li>
+  </ul>
+</body>
+</html>
