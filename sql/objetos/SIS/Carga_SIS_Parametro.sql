@@ -71,6 +71,8 @@
                         instalados; o valor nunca é mexido).
     v2.9 (13/12/2026) - P39a (P42, menu "Saídas"): SAIDA_PDF_MAX_LINHAS,
                         SAIDA_EMAIL_MAX_DESTINATARIOS e SAIDA_EMAIL_CONTA.
+    v3.0 (19/12/2026) - Versão 3.5: SAUDE_DIARIA_GRUPO (SISTEMA_AVISO) e
+                        SAUDE_DIARIA_SEM_NOVIDADE (S) do resumo diário.
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -240,7 +242,11 @@ FROM (VALUES
         ('SAIDA_EMAIL_MAX_DESTINATARIOS', N'10', 'INTEIRO',
          N'Menu Saídas: máximo de destinatários (Para + Cópia) num envio por e-mail.', 'SIS', 1),
         ('SAIDA_EMAIL_CONTA', N'INTERNA', 'TEXTO',
-         N'Menu Saídas: conta de e-mail que envia os arquivos (INTERNA ou EXTERNA, as contas da configuração do e-mail).', 'SIS', 0)
+         N'Menu Saídas: conta de e-mail que envia os arquivos (INTERNA ou EXTERNA, as contas da configuração do e-mail).', 'SIS', 0),
+        ('SAUDE_DIARIA_GRUPO', N'SISTEMA_AVISO', 'TEXTO',
+         N'Resumo diário do sistema (rotina SAUDE_DIARIA, 07:30): grupo de e-mail que recebe (erros, rotinas, e-mails com erro e conciliação pendente).', 'SIS', 1),
+        ('SAUDE_DIARIA_SEM_NOVIDADE', N'S', 'SN',
+         N'Resumo diário do sistema: S = manda todo dia, mesmo sem erro ("tudo certo"); N = só quando houver erro.', 'SIS', 1)
      ) v (CHAVE, VALOR, TIPO, DESCRICAO, MODULO, EDITAVEL_ADMIN)
 INNER JOIN SIS.Modulo m ON m.CODIGO = v.MODULO
 WHERE NOT EXISTS (SELECT 1 FROM SIS.Parametro p WHERE p.CHAVE = v.CHAVE);
