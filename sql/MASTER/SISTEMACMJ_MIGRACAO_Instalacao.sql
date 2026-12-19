@@ -2,7 +2,7 @@
   Arquivo     : SISTEMACMJ_MIGRACAO_Instalacao.sql   (MIGRACAO v1.9)
   Autor       : Celso de Freitas
   Refatorado  : Claude
-  Gerado em   : 15/12/2026 por sql/ferramentas/montar_migracao.py, juntando
+  Gerado em   : 19/12/2026 por sql/ferramentas/montar_migracao.py, juntando
                 os arquivos de sql/objetos/MIG dos pacotes homologados (03c_mig,
                 03c2 e 03c2b). NAO EDITAR: corrigir o arquivo do objeto e gerar de
                 novo.

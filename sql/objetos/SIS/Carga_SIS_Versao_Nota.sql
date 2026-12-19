@@ -9,7 +9,7 @@
                 Sincroniza a tabela com o .md (as notas são do sistema, não da
                 CMJ): inclui o que falta, acerta o texto do que mudou e tira o
                 item que saiu do .md. Idempotente.
-                Versões no arquivo: 3.4, 3.3, 3.2, 3.1, 3.0, 2.9, 2.8, 2.7, 2.6, 2.5, 2.4, 2.3, 2.2, 2.1, 2.0, 1.9, 1.8.
+                Versões no arquivo: 3.5, 3.4, 3.3, 3.2, 3.1, 3.0, 2.9, 2.8, 2.7, 2.6, 2.5, 2.4, 2.3, 2.2, 2.1, 2.0, 1.9, 1.8.
   Changelog:
     v1.0 (23/11/2026) - Criação (etapa 04c, P22).
 *******************************************************************************/
@@ -21,8 +21,44 @@ DROP TABLE IF EXISTS #CargaNota;
 SELECT v.VERSAO, SIS.fn_SIS_Versao_Numero(v.VERSAO) AS VERSAO_NUMERO, v.DT_VERSAO, v.ORDEM, v.TIPO, v.PUBLICO, v.TEXTO, v.TEXTO_HTML
 INTO #CargaNota
 FROM (VALUES
-       (CAST('3.4' AS VARCHAR(20)), CAST('2026-12-15' AS DATE), CAST(1 AS SMALLINT), CAST('NOVO' AS VARCHAR(10)), CAST('TODOS' AS VARCHAR(10)),
-         CAST(N'na tela Financeiro › Custo por empresa/obra, a aba Receitas e despesas (por plano): receitas, despesas e saldo de cada conta do plano, com o Anterior, o No período e o Total. As permutas aparecem à parte e ficam fora do total, como no Access.' AS NVARCHAR(2000)), CAST(N'na tela <b>Financeiro › Custo por empresa/obra</b>, a aba <b>Receitas e despesas (por plano)</b>: receitas, despesas e saldo de cada conta do plano, com o <b>Anterior</b>, o <b>No período</b> e o <b>Total</b>. As <b>permutas</b> aparecem à parte e ficam fora do total, como no Access.' AS NVARCHAR(4000)))
+       (CAST('3.5' AS VARCHAR(20)), CAST('2026-12-19' AS DATE), CAST(1 AS SMALLINT), CAST('NOVO' AS VARCHAR(10)), CAST('TODOS' AS VARCHAR(10)),
+         CAST(N'em Bancos › Conciliação, a baixa automática: depois de importar o extrato (OFX), o sistema mostra os recebimentos que têm uma única conta a receber em aberto com o mesmo valor, da mesma empresa e com vencimento próximo. Você confere a lista e clica em Baixar as marcadas. Nada é baixado sem a sua confirmação. Também há o botão Baixa automática e a aba Baixas automáticas, com Estornar a baixa automática se a conta não era aquela.' AS NVARCHAR(2000)), CAST(N'em <b>Bancos › Conciliação</b>, a <b>baixa automática</b>: depois de importar o extrato (OFX), o sistema mostra os recebimentos que têm <b>uma única conta a receber</b> em aberto com o mesmo valor, da mesma empresa e com vencimento próximo. Você confere a lista e clica em <b>Baixar as marcadas</b>. Nada é baixado sem a sua confirmação. Também há o botão <b>Baixa automática</b> e a aba <b>Baixas automáticas</b>, com <b>Estornar a baixa automática</b> se a conta não era aquela.' AS NVARCHAR(4000)))
+      ,('3.5', '2026-12-19', 2, 'NOVO', 'TODOS',
+         N'na linha do extrato, Baixar conta a pagar / a receber: baixa a conta que já está no sistema, em aberto, na data e na conta do extrato, e concilia.',
+         N'na linha do extrato, <b>Baixar conta a pagar / a receber</b>: baixa a conta que já está no sistema, em aberto, na data e na conta do extrato, e concilia.')
+      ,('3.5', '2026-12-19', 3, 'NOVO', 'TODOS',
+         N'na linha do extrato, Transferência: para resgate e aplicação financeira e transferência entre contas do grupo (não entra como receita nem despesa). A regra de classificação pode ser do tipo transferência.',
+         N'na linha do extrato, <b>Transferência</b>: para resgate e aplicação financeira e transferência entre contas do grupo (não entra como receita nem despesa). A regra de classificação pode ser do tipo transferência.')
+      ,('3.5', '2026-12-19', 4, 'NOVO', 'TODOS',
+         N'Juntar com outras linhas: várias linhas do extrato conciliadas com um movimento só do sistema.',
+         N'<b>Juntar com outras linhas</b>: várias linhas do extrato conciliadas com um movimento só do sistema.')
+      ,('3.5', '2026-12-19', 5, 'MELHORIA', 'TODOS',
+         N'a baixa de várias contas de uma vez sai com uma saída no banco para cada conta, como o banco mostra no extrato (o cheque continua com uma saída só).',
+         N'a baixa de várias contas de uma vez sai com <b>uma saída no banco para cada conta</b>, como o banco mostra no extrato (o cheque continua com uma saída só).')
+      ,('3.5', '2026-12-19', 6, 'MELHORIA', 'TODOS',
+         N'na importação do OFX, quando a aplicação tem o mesmo número da conta corrente, o extrato vai para a conta corrente.',
+         N'na importação do OFX, quando a aplicação tem o mesmo número da conta corrente, o extrato vai para a <b>conta corrente</b>.')
+      ,('3.5', '2026-12-19', 7, 'NOVO', 'TODOS',
+         N'tela Financeiro › Receitas recebidas (FIN-0014): as receitas recebidas no mês por empresa e cliente, para mandar ao contador, com Excel (inclusive um arquivo por empresa).',
+         N'tela <b>Financeiro › Receitas recebidas</b> (FIN-0014): as receitas recebidas no mês por empresa e cliente, para mandar ao contador, com Excel (inclusive um arquivo por empresa).')
+      ,('3.5', '2026-12-19', 8, 'NOVO', 'TODOS',
+         N'tela Financeiro › Aplicações financeiras (FIN-0015): o resgate numa gravação só (rendimento, IR retido e transferência para a corrente) e o demonstrativo do trimestre para o IR e a CSLL.',
+         N'tela <b>Financeiro › Aplicações financeiras</b> (FIN-0015): o resgate numa gravação só (rendimento, IR retido e transferência para a corrente) e o demonstrativo do trimestre para o IR e a CSLL.')
+      ,('3.5', '2026-12-19', 9, 'MELHORIA', 'TODOS',
+         N'no livro caixa contábil, a entrada automática de contrapartida ("Pagamento pelo banco") só entra quando o pagamento foi pela conta padrão da empresa do lançamento.',
+         N'no <b>livro caixa contábil</b>, a entrada automática de contrapartida ("Pagamento pelo banco") só entra quando o pagamento foi pela <b>conta padrão da empresa</b> do lançamento.')
+      ,('3.5', '2026-12-19', 10, 'MELHORIA', 'TODOS',
+         N'a dica dos campos obrigatórios não começa mais com "Obrigatório." quando o campo já está preenchido.',
+         N'a dica dos campos obrigatórios não começa mais com "Obrigatório." quando o campo já está preenchido.')
+      ,('3.5', '2026-12-19', 11, 'NOVO', 'TODOS',
+         N'resumo diário por e-mail às 07:30 para o administrador geral e a administradora: erros, rotinas com erro, e-mails que não saíram, baixas automáticas e linhas do extrato pendentes de conciliar.',
+         N'<b>resumo diário por e-mail</b> às 07:30 para o administrador geral e a administradora: erros, rotinas com erro, e-mails que não saíram, baixas automáticas e linhas do extrato pendentes de conciliar.')
+      ,('3.5', '2026-12-19', 12, 'CORRECAO', 'TODOS',
+         N'as rotinas automáticas limpeza da lixeira, geração das ocorrências mensais e conferência das entregas do livro caixa não rodavam; agora rodam todo dia.',
+         N'as rotinas automáticas <b>limpeza da lixeira</b>, <b>geração das ocorrências mensais</b> e <b>conferência das entregas do livro caixa</b> não rodavam; agora rodam todo dia.')
+      ,('3.4', '2026-12-15', 1, 'NOVO', 'TODOS',
+         N'na tela Financeiro › Custo por empresa/obra, a aba Receitas e despesas (por plano): receitas, despesas e saldo de cada conta do plano, com o Anterior, o No período e o Total. As permutas aparecem à parte e ficam fora do total, como no Access.',
+         N'na tela <b>Financeiro › Custo por empresa/obra</b>, a aba <b>Receitas e despesas (por plano)</b>: receitas, despesas e saldo de cada conta do plano, com o <b>Anterior</b>, o <b>No período</b> e o <b>Total</b>. As <b>permutas</b> aparecem à parte e ficam fora do total, como no Access.')
       ,('3.4', '2026-12-15', 2, 'NOVO', 'TODOS',
          N'tela Financeiro › Notas fiscais recebidas (FIN-0012): a relação das notas fiscais da obra ou da empresa no período, com imprimir, PDF, Excel e e-mail.',
          N'tela <b>Financeiro › Notas fiscais recebidas</b> (FIN-0012): a relação das notas fiscais da obra ou da empresa no período, com imprimir, PDF, Excel e e-mail.')

@@ -34,6 +34,7 @@
 # v3.0 (13/12/2026) - P44 (sem versao ainda): pacotes p44a, p44a2, p44b e p44e (custo com receitas, notas fiscais, valor
 #                     atualizado), antes do p39e (notas e versao); o MASTER so e gerado na versao da virada.
 # v3.1 (15/12/2026) - Versao 3.4 (virada): p44h e p44d incluidos; p39e (notas e versao) por ultimo, agora com a 3.4.
+# v3.3 (19/12/2026) - Versao 3.5 (virada): r18, r11, r16a, r05a, r05b, r06, r09a, r09b, r10a, ba_a, ba_c e v35a; p39e por ultimo, com a 3.5.
 # v3.2 (15/12/2026) - MASTER do zero: CAD.vw_CAD_Plano_Conta (so tabelas) antes das functions (parte 4b), porque a
 #                     fn_FIN_Custo_Linhas v1.1 (P44a1, inline) le a view e falhava em banco novo.
 # v1.7 (23/11/2026) - Etapa 04c: pacote 04c (versoes e notas, P22); gera antes a carga das notas (montar_notas.py).

@@ -4,6 +4,20 @@ Fonte única das notas de cada versão (o que foi corrigido e o que é novo), em
 O `api\publicar.cmd` copia a seção da versão do pacote para `NOTAS_DA_VERSAO.txt`; o `atualizar.cmd` mostra e grava no banco (`SIS.Atualizacao`), base da futura tela **Sistema › Versões** (pedido P22).
 **Regra**: toda versão nova ganha a sua seção aqui **antes** de publicar (o publicar recusa pacote sem nota). Título da seção = versão do banco (`## 1.8 (22/11/2026)`). Itens começam por **Novo:**, **Melhoria:** ou **Correção:**.
 
+## 3.5 (19/12/2026)
+- Novo: em **Bancos › Conciliação**, a **baixa automática**: depois de importar o extrato (OFX), o sistema mostra os recebimentos que têm **uma única conta a receber** em aberto com o mesmo valor, da mesma empresa e com vencimento próximo. Você confere a lista e clica em **Baixar as marcadas**. Nada é baixado sem a sua confirmação. Também há o botão **Baixa automática** e a aba **Baixas automáticas**, com **Estornar a baixa automática** se a conta não era aquela.
+- Novo: na linha do extrato, **Baixar conta a pagar / a receber**: baixa a conta que já está no sistema, em aberto, na data e na conta do extrato, e concilia.
+- Novo: na linha do extrato, **Transferência**: para resgate e aplicação financeira e transferência entre contas do grupo (não entra como receita nem despesa). A regra de classificação pode ser do tipo transferência.
+- Novo: **Juntar com outras linhas**: várias linhas do extrato conciliadas com um movimento só do sistema.
+- Melhoria: a baixa de várias contas de uma vez sai com **uma saída no banco para cada conta**, como o banco mostra no extrato (o cheque continua com uma saída só).
+- Melhoria: na importação do OFX, quando a aplicação tem o mesmo número da conta corrente, o extrato vai para a **conta corrente**.
+- Novo: tela **Financeiro › Receitas recebidas** (FIN-0014): as receitas recebidas no mês por empresa e cliente, para mandar ao contador, com Excel (inclusive um arquivo por empresa).
+- Novo: tela **Financeiro › Aplicações financeiras** (FIN-0015): o resgate numa gravação só (rendimento, IR retido e transferência para a corrente) e o demonstrativo do trimestre para o IR e a CSLL.
+- Melhoria: no **livro caixa contábil**, a entrada automática de contrapartida ("Pagamento pelo banco") só entra quando o pagamento foi pela **conta padrão da empresa** do lançamento.
+- Melhoria: a dica dos campos obrigatórios não começa mais com "Obrigatório." quando o campo já está preenchido.
+- Novo (GERAL): **resumo diário por e-mail** às 07:30 para o administrador geral e a administradora: erros, rotinas com erro, e-mails que não saíram, baixas automáticas e linhas do extrato pendentes de conciliar.
+- Correção (GERAL): as rotinas automáticas **limpeza da lixeira**, **geração das ocorrências mensais** e **conferência das entregas do livro caixa** não rodavam; agora rodam todo dia.
+
 ## 3.4 (15/12/2026)
 - Novo: na tela **Financeiro › Custo por empresa/obra**, a aba **Receitas e despesas (por plano)**: receitas, despesas e saldo de cada conta do plano, com o **Anterior**, o **No período** e o **Total**. As **permutas** aparecem à parte e ficam fora do total, como no Access.
 - Novo: tela **Financeiro › Notas fiscais recebidas** (FIN-0012): a relação das notas fiscais da obra ou da empresa no período, com imprimir, PDF, Excel e e-mail.
