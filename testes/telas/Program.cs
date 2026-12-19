@@ -61,6 +61,8 @@
 //                   conferidas enquanto digita (sem gravar).
 //                31) valor atualizado (P44e): botão na ficha de um lançamento a receber vencido, cálculo,
 //                   quadro e PDF (só simulação).
+//                32) dica "Obrigatório" (R14): na ficha nova da conta bancária, a dica da Descrição
+//                   começa com "Obrigatório." vazia e não traz mais isso depois de preenchida (sem gravar).
 //              Resultado: uma linha por conferência, "RESULTADO: OK" ou
 //              "RESULTADO: FALHAS (n)" no fim; código de saída = falhas.
 //              Foto da tela em cada falha em %LOCALAPPDATA%\SistemaCMJ\testes_telas.
@@ -2326,6 +2328,34 @@ foreach (var (rota, oque) in new[] { ("/api/cad/consulta/cep/37701000", "consult
         Linha(motivo31.Length == 0, "valor atualizado: lancamento " + id31 + ", " + lin31 + " parcela(s), total " + tot31 + ", PDF (so simulacao)", motivo31);
     }
     catch (Exception erro) { await Foto("falha_valor_atualizado_p44e"); Linha(false, "valor atualizado (passo: " + passo31 + ")", erro.Message.Split('\n')[0]); }
+}
+
+// ---------------------------------------------------------------- 32) Dica "Obrigatório" com campo preenchido (R14, 19/12/2026)
+// Só leitura: ficha nova da conta bancária; foco na Descrição vazia (dica com "Obrigatório."), digita e confere a dica sem ele.
+{
+    errosJs.Clear();
+    errosApi.Clear();
+    var passo32 = "abrir";
+    try
+    {
+        await pagina.GotoAsync(endereco + "/banco/conta.html", new() { WaitUntil = WaitUntilState.NetworkIdle, Timeout = 30000 });
+        passo32 = "vazio";
+        await pagina.Locator("#descricao").FillAsync("");
+        await pagina.Locator("#descricao").FocusAsync();
+        var dica = pagina.Locator("#dica-flutuante");
+        await dica.WaitForAsync(new() { State = WaitForSelectorState.Visible, Timeout = 5000 });
+        var vazio32 = await dica.InnerTextAsync();
+        if (!vazio32.StartsWith("Obrigatório.")) throw new Exception("vazio sem 'Obrigatório.': " + vazio32);
+        passo32 = "preenchido";
+        await pagina.Locator("#descricao").PressSequentiallyAsync("Teste R14");
+        var cheio32 = await dica.InnerTextAsync();
+        if (cheio32.Contains("Obrigatório.")) throw new Exception("preenchido ainda com 'Obrigatório.': " + cheio32);
+        await pagina.Locator("#descricao").FillAsync("");
+        await pagina.GotoAsync(endereco + "/", new() { WaitUntil = WaitUntilState.NetworkIdle, Timeout = 30000 });
+        var motivo32 = errosJs.Count > 0 ? "erro de JavaScript: " + errosJs[0] : (errosApi.Count > 0 ? "API respondeu " + errosApi[0] : "");
+        Linha(motivo32.Length == 0, "dica Obrigatório (R14): some com a Descrição preenchida (sem gravar)", motivo32);
+    }
+    catch (Exception erro) { await Foto("falha_dica_r14"); Linha(false, "dica Obrigatório R14 (passo: " + passo32 + ")", erro.Message.Split('\n')[0]); }
 }
 
 // ---------------------------------------------------------------- Fim

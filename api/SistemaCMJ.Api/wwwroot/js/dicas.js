@@ -20,6 +20,10 @@
                logo abaixo dele (classe ajuda-campo, ligado pelo
                aria-describedby) e não flutua: nas telas pequenas de senha a
                dica flutuante cobria o campo de cima.
+   Alteração : 19/12/2026 (R14, Renata) - com o campo já preenchido, a dica
+               não mostra "Obrigatório." (nem o data-obrigatorio nem a frase
+               "Obrigatório." escrita no texto); "Obrigatório quando..." fica.
+               A dica aberta se atualiza enquanto o usuário digita.
    ========================================================================== */
 'use strict';
 
@@ -45,13 +49,25 @@
     return elemento.closest('[data-dica]');
   }
 
-  function textoDe(alvo) {
-    const obrigatorio = alvo.hasAttribute('data-obrigatorio') ? 'Obrigatório. ' : '';
-    return obrigatorio + alvo.dataset.dica;
-  }
-
   function campoDe(alvo) {
     return alvo.matches('input, select, textarea, button, a') ? alvo : alvo.querySelector('input, select, textarea');
+  }
+
+  // R14: campo preenchido (texto, lista escolhida ou caixa marcada).
+  function preenchido(campo) {
+    if (!campo || !campo.matches('input, select, textarea')) return false;
+    if (campo.type === 'checkbox' || campo.type === 'radio') return campo.checked;
+    return String(campo.value ?? '').trim() !== '';
+  }
+
+  function textoDe(alvo) {
+    let texto = alvo.dataset.dica || '';
+    if (preenchido(campoDe(alvo))) {
+      // tira só a frase "Obrigatório." sozinha; "Obrigatório quando..." continua
+      return texto.replace(/(^|\s)Obrigatório\.(?=\s|$)/g, ' ').replace(/\s{2,}/g, ' ').trim();
+    }
+    const obrigatorio = alvo.hasAttribute('data-obrigatorio') ? 'Obrigatório. ' : '';
+    return obrigatorio + texto;
   }
 
   // Rótulo que fica logo acima do campo (label for=, ou label que envolve o campo).
@@ -142,5 +158,9 @@
   document.addEventListener('focusin', (e) => { const alvo = alvoDe(e.target); if (alvo) { contador++; mostrar(alvo, true); } });
   document.addEventListener('focusout', (e) => { const alvo = alvoDe(e.target); if (alvo) esconder(alvo); });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') esconder(); });
+  document.addEventListener('input', (e) => {
+    const alvo = alvoDe(e.target);
+    if (alvo && alvo === alvoAtual && caixa && !caixa.hidden) caixa.textContent = textoDe(alvo);
+  });
   window.addEventListener('scroll', () => esconder(), true);
 })();
