@@ -22,6 +22,9 @@
                         no sistema e uma linha por pagamento no banco): os
                         movimentos ficam ligados à linha principal; as outras
                         linhas do grupo apontam para ela.
+    v1.3 (19/12/2026) - BA-a (baixa automática na conciliação): BAIXA_AUTO
+                        = 1 na linha conciliada pela baixa automática (lista
+                        das baixas automáticas e estorno).
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -71,4 +74,9 @@ IF COL_LENGTH(N'BANCO.Extrato_Linha', N'ID_LINHA_PRINCIPAL') IS NULL
 GO
 IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_Extrato_Linha_PRINCIPAL' AND object_id = OBJECT_ID(N'BANCO.Extrato_Linha'))
     CREATE INDEX IX_Extrato_Linha_PRINCIPAL ON [BANCO].[Extrato_Linha] (ID_LINHA_PRINCIPAL) WHERE ID_LINHA_PRINCIPAL IS NOT NULL;
+GO
+
+-- v1.3 (BA-a): linha conciliada pela baixa automática
+IF COL_LENGTH(N'BANCO.Extrato_Linha', N'BAIXA_AUTO') IS NULL
+    ALTER TABLE [BANCO].[Extrato_Linha] ADD BAIXA_AUTO BIT NOT NULL CONSTRAINT DF_Extrato_Linha_BAIXA_AUTO DEFAULT (0);
 GO

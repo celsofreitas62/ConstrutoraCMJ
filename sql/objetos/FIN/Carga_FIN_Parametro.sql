@@ -88,6 +88,9 @@
     v3.9 (19/12/2026) - R10 (Renata): FIN_APLIC_PLANO_RENDIMENTO (20.4.01),
                         FIN_APLIC_PLANO_IRRF (14.1.11) e FIN_APLIC_INTEGRACAO
                         (NENHUMA).
+    v4.0 (19/12/2026) - BA-a (baixa automática na conciliação):
+                        BANCO_CONCILIA_BAIXA_AUTO (S), BANCO_CONCILIA_BAIXA_AUTO_DIAS
+                        (5) e BANCO_CONCILIA_BAIXA_AUTO_TIPOS (R).
     v2.9 (12/12/2026) - P02g M2b1: FIN_LIVRO_INCLUI_SO_CONTABIL = S (como o
                         Access; troca o N antigo) e FIN_LIVRO_MIGRADO_ATE
                         (período do livro trazido do Access).
@@ -203,6 +206,12 @@ FROM (VALUES
          N'Conciliação, baixar pela linha do extrato: contas em aberto com vencimento até estes dias antes ou depois da data da linha.', 1, N''),
         ('BANCO_CONCILIA_BAIXA_SO_VALOR_IGUAL', N'N', 'SN',
          N'Conciliação, baixar pela linha do extrato: S = mostrar só as contas com o saldo igual ao valor da linha; N = também as outras (para juntar várias).', 1, N''),
+        ('BANCO_CONCILIA_BAIXA_AUTO', N'S', 'SN',
+         N'Conciliação, baixa automática: S = ao importar o OFX, o sistema separa as linhas que têm uma única conta em aberto com o mesmo valor, da mesma empresa e com vencimento próximo, para baixar com um clique (sempre com prévia); N = não separa.', 1, N''),
+        ('BANCO_CONCILIA_BAIXA_AUTO_DIAS', N'5', 'INTEIRO',
+         N'Conciliação, baixa automática: diferença máxima de dias entre a data da linha do extrato e o vencimento da conta em aberto.', 1, N''),
+        ('BANCO_CONCILIA_BAIXA_AUTO_TIPOS', N'R', 'TEXTO',
+         N'Conciliação, baixa automática: tipos de conta que entram, separados por vírgula (R = a receber; P = a pagar).', 1, N''),
         ('BANCO_OFX_PREFERE_CORRENTE', N'S', 'SN',
          N'Importação do OFX: S = quando mais de uma conta tem o número do arquivo (aplicação com o mesmo número da corrente), usar a que tem "Concilia pelo extrato" e, entre elas, a conta corrente; N = pedir para escolher a conta.', 1, N''),
         ('BANCO_OFX_TAMANHO_MAX_KB', N'5120', 'INTEIRO',

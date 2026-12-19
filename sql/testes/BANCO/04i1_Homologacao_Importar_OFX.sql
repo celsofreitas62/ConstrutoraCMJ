@@ -9,7 +9,7 @@
                 arquivo repetido, nada novo, conta sem banco, JSON inválido,
                 linha sem data e permissão.
   Autor       : Celso de Freitas / Refatorado: Claude
-  Criação     : 30/11/2026 (v1.0; v1.1 em 30/11/2026: 3 colunas novas da importação, 04i2a; v1.2: formato de conta do Sicredi). Roda no SISTEMACMJ_LOCAL e no banco do MASTER
+  Criação     : 30/11/2026 (v1.0; v1.1 em 30/11/2026: 3 colunas novas da importação, 04i2a; v1.2: formato de conta do Sicredi; v1.3 em 19/12/2026: 8 ações da tela, com IMPRIMIR e ENVIAR do P39a). Roda no SISTEMACMJ_LOCAL e no banco do MASTER
                 (sem empresa ou sem o usuário de teste, os casos com dados
                 passam direto).
   Observação  : não muda nada (tudo desfeito com ROLLBACK). Datas calculadas a
@@ -38,7 +38,7 @@ INSERT @r SELECT N'função e procedure da importação', N'2', CAST(COUNT(*) AS
        WHERE object_id IN (OBJECT_ID('BANCO.fn_BANCO_Conta_Identificar'), OBJECT_ID('BANCO.BANCO_Extrato_Importar'));
 INSERT @r SELECT N'tela BANCO_CONCILIACAO no módulo Bancos', N'1', CAST(COUNT(*) AS NVARCHAR(5)) FROM SIS.Item i INNER JOIN SIS.Modulo m ON m.ID_MODULO = i.ID_MODULO AND m.CODIGO = 'BANCO'
        WHERE i.CODIGO = 'BANCO_CONCILIACAO' AND i.CAMINHO = 'banco/conciliacao.html';
-INSERT @r SELECT N'ações da tela', N'6', CAST(COUNT(*) AS NVARCHAR(5)) FROM SIS.Item_Acao ia INNER JOIN SIS.Item i ON i.ID_ITEM = ia.ID_ITEM WHERE i.CODIGO = 'BANCO_CONCILIACAO';
+INSERT @r SELECT N'ações da tela', N'8', CAST(COUNT(*) AS NVARCHAR(5)) FROM SIS.Item_Acao ia INNER JOIN SIS.Item i ON i.ID_ITEM = ia.ID_ITEM WHERE i.CODIGO = 'BANCO_CONCILIACAO';
 INSERT @r SELECT N'parâmetros da conciliação', N'4', CAST(COUNT(*) AS NVARCHAR(5)) FROM SIS.Parametro
        WHERE CHAVE IN ('BANCO_OFX_TAMANHO_MAX_KB', 'BANCO_CONCILIA_DIAS_TOLERANCIA', 'BANCO_CONCILIA_AUTOMATICA', 'BANCO_CONCILIA_ATRASO_DIAS');
 
