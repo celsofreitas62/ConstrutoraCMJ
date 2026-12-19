@@ -32,6 +32,9 @@
     v1.0 (02/12/2026) - Criação (etapa 04i4b).
     v1.1 (06/12/2026) - DROP das #temp no CATCH só com XACT_STATE() <> -1 (regra
                         19; a transação condenada não aceita escrita).
+    v1.2 (19/12/2026) - R09 (M8b): linha com regra do tipo transferência vai
+                        pela BANCO_Conciliacao_Transferir (a outra conta é a
+                        da regra; soma um uso na regra ao gravar).
   Homologação (LOCAL): ver sql/testes/BANCO/04i4_Homologacao_Lancar_Regras.sql.
 *******************************************************************************/
 SET ANSI_NULLS ON;
@@ -59,7 +62,7 @@ BEGIN
     DECLARE @Tolerancia  INT = ISNULL(SIS.fn_SIS_Parametro_Inteiro('BANCO_CONCILIA_DIAS_TOLERANCIA'), 3);
     DECLARE @Ordem       INT = 0;
     DECLARE @IdLinha     BIGINT;
-    DECLARE @Suc BIT, @Pen BIT, @Msg NVARCHAR(400), @IdLanc BIGINT;
+    DECLARE @Suc BIT, @Pen BIT, @Msg NVARCHAR(400), @IdLanc BIGINT, @IdRg INT, @ContaTransf INT, @IdTr BIGINT;
     DECLARE @Qtd INT = 0, @QtdOk INT = 0, @QtdPen INT = 0, @QtdRec INT = 0;
 
     DROP TABLE IF EXISTS #RaLinha;
@@ -98,9 +101,19 @@ BEGIN
         SET @EtapaAtual = CASE WHEN @SomenteConferir = 1 THEN 'Prévia' ELSE 'Lançamento' END;
         WHILE 1 = 1
         BEGIN
-            SELECT TOP 1 @Ordem = r.ORDEM, @IdLinha = r.ID_EXTRATO_LINHA FROM #RaLinha r WHERE r.ORDEM > @Ordem ORDER BY r.ORDEM;
+            SELECT TOP 1 @Ordem = r.ORDEM, @IdLinha = r.ID_EXTRATO_LINHA, @IdRg = r.ID_REGRA FROM #RaLinha r WHERE r.ORDEM > @Ordem ORDER BY r.ORDEM;
             IF @@ROWCOUNT = 0 BREAK;
-            SELECT @Suc = NULL, @Pen = NULL, @Msg = NULL, @IdLanc = NULL;
+            SELECT @Suc = NULL, @Pen = NULL, @Msg = NULL, @IdLanc = NULL, @IdTr = NULL;
+            SET @ContaTransf = (SELECT g.ID_CONTA_TRANSFERENCIA FROM BANCO.Regra_Classificacao g WHERE g.ID_REGRA = @IdRg);
+            IF @ContaTransf IS NOT NULL
+            BEGIN
+                EXEC BANCO.BANCO_Conciliacao_Transferir @IdUsuario = @IdUsuario, @IdExtratoLinha = @IdLinha, @IdOutraConta = @ContaTransf,
+                     @SomenteConferir = @SomenteConferir, @SemResultado = 1,
+                     @SucessoSaida = @Suc OUTPUT, @PendenteSaida = @Pen OUTPUT, @MensagemSaida = @Msg OUTPUT, @IdTransferenciaSaida = @IdTr OUTPUT;
+                IF @SomenteConferir = 0 AND ISNULL(@Suc, 0) = 1 AND ISNULL(@Pen, 0) = 0
+                    UPDATE BANCO.Regra_Classificacao SET QTD_USOS = QTD_USOS + 1, DT_ULTIMO_USO = SYSDATETIME() WHERE ID_REGRA = @IdRg;
+            END
+            ELSE
             EXEC BANCO.BANCO_Conciliacao_Lancar @IdUsuario = @IdUsuario, @IdExtratoLinha = @IdLinha, @LembrarRegra = 1,
                  @SomenteConferir = @SomenteConferir, @SemResultado = 1,
                  @SucessoSaida = @Suc OUTPUT, @PendenteSaida = @Pen OUTPUT, @MensagemSaida = @Msg OUTPUT, @IdLancamentoSaida = @IdLanc OUTPUT;
@@ -129,14 +142,16 @@ Fim:
                @QtdRec AS QTD_RECUSADAS,
                CAST(ISNULL((SELECT r.ID_EXTRATO_LINHA AS idLinha, CONVERT(VARCHAR(10), l.DT_LANCAMENTO, 23) AS data, l.VALOR AS valor,
                                    l.HISTORICO AS historico, r.ID_REGRA AS idRegra,
-                                   ISNULL(ISNULL(NULLIF(pe.NOME_FANTASIA, N''), pe.NOME) + N' · ', N'') + pc.DESCRICAO + N' · ' + cc.DESCRICAO AS regra,
+                                   CASE WHEN g.ID_CONTA_TRANSFERENCIA IS NOT NULL THEN N'Transferência · ' + ISNULL(ct.DESCRICAO, N'')
+                                        ELSE ISNULL(ISNULL(NULLIF(pe.NOME_FANTASIA, N''), pe.NOME) + N' · ', N'') + pc.DESCRICAO + N' · ' + cc.DESCRICAO END AS regra,
                                    r.RESULTADO AS resultado, r.MENSAGEM AS mensagem, r.ID_LANCAMENTO AS idLancamento
                             FROM #RaLinha r
                             INNER JOIN BANCO.Extrato_Linha l ON l.ID_EXTRATO_LINHA = r.ID_EXTRATO_LINHA
                             INNER JOIN BANCO.Regra_Classificacao g ON g.ID_REGRA = r.ID_REGRA
                             LEFT  JOIN CAD.Pessoa pe ON pe.ID_PESSOA = g.ID_PESSOA
-                            INNER JOIN CAD.Plano_Conta pc ON pc.ID_PLANO_CONTA = g.ID_PLANO_CONTA
-                            INNER JOIN CAD.Centro_Custo cc ON cc.ID_CENTRO_CUSTO = g.ID_CENTRO_CUSTO
+                            LEFT  JOIN CAD.Plano_Conta pc ON pc.ID_PLANO_CONTA = g.ID_PLANO_CONTA
+                            LEFT  JOIN CAD.Centro_Custo cc ON cc.ID_CENTRO_CUSTO = g.ID_CENTRO_CUSTO
+                            LEFT  JOIN BANCO.Conta ct ON ct.ID_CONTA = g.ID_CONTA_TRANSFERENCIA
                             ORDER BY r.ORDEM
                             FOR JSON PATH), N'[]') AS NVARCHAR(MAX)) AS LINHAS;
 

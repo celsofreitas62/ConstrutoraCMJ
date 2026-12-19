@@ -14,6 +14,9 @@
                 Permissão: VER em BANCO_CONCILIACAO.
   Changelog:
     v1.0 (02/12/2026) - Criação (etapa 04i4a).
+    v1.2 (19/12/2026) - R09 (M8b): ID_CONTA_TRANSFERENCIA no fim (a regra
+                        da linha é do tipo transferência: a tela abre a
+                        transferência em vez do lançamento).
     v1.1 (02/12/2026) - Etapa 04i4b: classificação pela regra que vale para a
                         linha (ID_REGRA, REGRA_TEXTO, REGRA_CONDICAO,
                         REGRA_AUTOMATICA, ID_CENTRO_CUSTO, ID_PLANO_CONTA,
@@ -56,7 +59,8 @@ BEGIN
                CAST(CASE WHEN SIS.fn_SIS_Tem_Permissao(@IdUsuario, 'BANCO_CONCILIACAO', 'ALTERAR') = 1
                           AND SIS.fn_SIS_Tem_Permissao(@IdUsuario, CASE s.TIPO WHEN 'P' THEN 'FIN_PAGAR' ELSE 'FIN_RECEBER' END, 'INCLUIR') = 1
                           AND SIS.fn_SIS_Tem_Permissao(@IdUsuario, CASE s.TIPO WHEN 'P' THEN 'FIN_PAGAR' ELSE 'FIN_RECEBER' END, 'BAIXAR') = 1
-                         THEN 1 ELSE 0 END AS BIT) AS PODE_LANCAR
+                         THEN 1 ELSE 0 END AS BIT) AS PODE_LANCAR,
+               g.ID_CONTA_TRANSFERENCIA
         FROM BANCO.Extrato_Linha l WITH (NOLOCK)
         INNER JOIN BANCO.Conta c WITH (NOLOCK) ON c.ID_CONTA = l.ID_CONTA
         CROSS APPLY BANCO.fn_BANCO_Linha_Sugestao(l.ID_EXTRATO_LINHA) s

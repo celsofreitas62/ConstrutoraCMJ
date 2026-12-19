@@ -17,6 +17,12 @@
                 aviso). DT_EXCLUSAO preenchida = excluída (não volta).
   Changelog:
     v1.0 (02/12/2026) - Criação (etapa 04i4b).
+    v1.1 (19/12/2026) - R09 (Renata, M8b): regra do tipo transferência.
+                        ID_CONTA_TRANSFERENCIA preenchida = a linha vira uma
+                        transferência com essa conta (ex.: resgate da
+                        aplicação); aí parceiro, centro e conta do plano
+                        ficam vazios. ID_CENTRO_CUSTO e ID_PLANO_CONTA passam a
+                        aceitar vazio só nesse caso (CK_..._DESTINO).
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -59,4 +65,19 @@ BEGIN
     );
     CREATE INDEX IX_Regra_Classificacao_TEXTO ON [BANCO].[Regra_Classificacao] (SINAL, TEXTO) WHERE DT_EXCLUSAO IS NULL;
 END;
+GO
+
+-- v1.1 (R09): regra do tipo transferência
+IF COL_LENGTH(N'BANCO.Regra_Classificacao', N'ID_CONTA_TRANSFERENCIA') IS NULL
+    ALTER TABLE [BANCO].[Regra_Classificacao] ADD ID_CONTA_TRANSFERENCIA INT NULL
+        CONSTRAINT FK_Regra_Classificacao_Transf FOREIGN KEY REFERENCES [BANCO].[Conta] (ID_CONTA);
+GO
+IF EXISTS (SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID(N'BANCO.Regra_Classificacao') AND name = N'ID_CENTRO_CUSTO' AND is_nullable = 0)
+    ALTER TABLE [BANCO].[Regra_Classificacao] ALTER COLUMN ID_CENTRO_CUSTO INT NULL;
+IF EXISTS (SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID(N'BANCO.Regra_Classificacao') AND name = N'ID_PLANO_CONTA' AND is_nullable = 0)
+    ALTER TABLE [BANCO].[Regra_Classificacao] ALTER COLUMN ID_PLANO_CONTA INT NULL;
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.check_constraints WHERE name = N'CK_Regra_Classificacao_DESTINO')
+    ALTER TABLE [BANCO].[Regra_Classificacao] ADD CONSTRAINT CK_Regra_Classificacao_DESTINO
+        CHECK (ID_CONTA_TRANSFERENCIA IS NOT NULL OR (ID_CENTRO_CUSTO IS NOT NULL AND ID_PLANO_CONTA IS NOT NULL));
 GO

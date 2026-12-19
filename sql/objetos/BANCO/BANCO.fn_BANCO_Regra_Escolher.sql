@@ -13,6 +13,8 @@
                 lançamento automático. Function em linha.
   Changelog:
     v1.0 (02/12/2026) - Criação (etapa 04i4b).
+    v1.1 (19/12/2026) - R09 (M8b): devolve ID_CONTA_TRANSFERENCIA (regra do
+                        tipo transferência).
   Homologação (LOCAL):
     -- SELECT * FROM BANCO.fn_BANCO_Regra_Escolher(1);
 *******************************************************************************/
@@ -25,7 +27,8 @@ RETURNS TABLE
 AS
 RETURN
     SELECT TOP 1 r.ID_REGRA, r.ID_CONTA, r.SINAL, r.CONDICAO, r.TEXTO, r.ID_PESSOA, r.ID_CENTRO_CUSTO, r.ID_PLANO_CONTA,
-           r.HISTORICO, r.FORMA, r.LANCAR_AUTOMATICO, r.ORIGEM, r.QTD_USOS, k.CHAVE AS TEXTO_CHAVE
+           r.HISTORICO, r.FORMA, r.LANCAR_AUTOMATICO, r.ORIGEM, r.QTD_USOS, k.CHAVE AS TEXTO_CHAVE,
+           r.ID_CONTA_TRANSFERENCIA
     FROM BANCO.Extrato_Linha l WITH (NOLOCK)
     CROSS APPLY (SELECT BANCO.fn_BANCO_Texto_Chave(l.HISTORICO) AS CHAVE) k
     INNER JOIN BANCO.Regra_Classificacao r WITH (NOLOCK)

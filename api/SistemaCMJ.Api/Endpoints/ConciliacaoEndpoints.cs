@@ -62,6 +62,8 @@ public sealed record ConciliacaoConfirmarPedido(long? IdExtratoLinha, long[]? Mo
 
 public sealed record ConciliacaoBaixarPedido(long? IdExtratoLinha, long[]? Parcelas, string? Forma = null, string[]? AvisosConfirmados = null, string? Motivo = null);
 
+public sealed record ConciliacaoTransferirPedido(long? IdExtratoLinha, int? IdOutraConta, string? Historico = null, string[]? AvisosConfirmados = null, string? Motivo = null, bool LembrarRegra = false);
+
 public sealed record ConciliacaoSituacaoPedido(string? Acao, long[]? Linhas, string? Motivo);
 
 public sealed record ConciliacaoLancarPedido(long? IdExtratoLinha, int? IdPessoa, int? IdCentroCusto, int? IdPlanoConta, int? IdHistoricoPadrao,
@@ -71,7 +73,7 @@ public sealed record ConciliacaoLancarPedido(long? IdExtratoLinha, int? IdPessoa
 
 public sealed record ConciliacaoRegraPedido(int? IdRegra, int? IdConta, string? Sinal, string? Condicao, string? Texto, int? IdPessoa,
                                             int? IdCentroCusto, int? IdPlanoConta, string? Historico, string? Forma,
-                                            bool LancarAutomatico = false, bool Ativo = true);
+                                            bool LancarAutomatico = false, bool Ativo = true, int? IdContaTransferencia = null);
 
 public sealed record ConciliacaoAplicarPedido(int? IdConta, long[]? Linhas);
 
@@ -92,6 +94,8 @@ public static class ConciliacaoEndpoints
         app.MapPost("/api/banco/conciliacao/situacao", Situacao);
         app.MapGet("/api/banco/conciliacao/lancar/{idLinha:long}", LancarObter);
         app.MapGet("/api/banco/conciliacao/parcelas/{idLinha:long}", ParcelasListar);
+        app.MapPost("/api/banco/conciliacao/transferir/conferir", (ConciliacaoTransferirPedido p, HttpContext h, Banco b, ILogger<Program> l) => Transferir(p, h, b, l, conferir: true));
+        app.MapPost("/api/banco/conciliacao/transferir", (ConciliacaoTransferirPedido p, HttpContext h, Banco b, ILogger<Program> l) => Transferir(p, h, b, l, conferir: false));
         app.MapPost("/api/banco/conciliacao/baixar/conferir", (ConciliacaoBaixarPedido p, HttpContext h, Banco b, ILogger<Program> l) => Baixar(p, h, b, l, conferir: true));
         app.MapPost("/api/banco/conciliacao/baixar", (ConciliacaoBaixarPedido p, HttpContext h, Banco b, ILogger<Program> l) => Baixar(p, h, b, l, conferir: false));
         app.MapPost("/api/banco/conciliacao/lancar/conferir", (ConciliacaoLancarPedido p, HttpContext h, Banco b, ILogger<Program> l) => Lancar(p, h, b, l, conferir: true));
@@ -322,6 +326,40 @@ public static class ConciliacaoEndpoints
             return Resposta.Ok(dados, mensagem);
         });
 
+    // R09 (M8): transferência pela linha do extrato (resgate e aplicação)
+    private static Task<IResult> Transferir(ConciliacaoTransferirPedido p, HttpContext http, Banco banco, ILogger<Program> logger, bool conferir) =>
+        Resposta.Rodar(http, banco, logger, async () =>
+        {
+            var usuario = http.Usuario();
+            if (p.IdExtratoLinha is not > 0)
+                return Resposta.Atencao("Escolha a linha do extrato.");
+            var linha = await banco.ExecutarUmaLinhaAsync("BANCO.BANCO_Conciliacao_Transferir", new Dictionary<string, object?>
+            {
+                ["IdUsuario"] = usuario.IdUsuario,
+                ["IdExtratoLinha"] = p.IdExtratoLinha,
+                ["IdOutraConta"] = p.IdOutraConta is > 0 ? p.IdOutraConta : null,
+                ["Historico"] = Banco.Cortar(p.Historico?.Trim(), 200),
+                ["AvisosConfirmados"] = Banco.Cortar(string.Join(",", (p.AvisosConfirmados ?? []).Select(a => a.Trim().ToUpperInvariant())), 1000),
+                ["Motivo"] = Banco.Cortar(p.Motivo?.Trim(), 400),
+                ["SomenteConferir"] = conferir,
+                ["LembrarRegra"] = p.LembrarRegra
+            }, usuario, http.RequestAborted);
+            var dados = new
+            {
+                id = linha.Long("ID"),
+                idTransferencia = linha.GetValueOrDefault("ID_TRANSFERENCIA"),
+                idMovimento = linha.GetValueOrDefault("ID_MOVIMENTO"),
+                pendente = linha.Bool("PENDENTE"),
+                avisos = ComoJson(linha.Texto("AVISOS"))
+            };
+            var mensagem = linha.Texto("MENSAGEM");
+            if (!linha.Bool("SUCESSO"))
+                return Results.Json(new { sucesso = false, tipo = linha.Bool("PENDENTE") ? "PENDENTE" : "ATENCAO", mensagem, dados });
+            if (conferir && linha.Bool("PENDENTE"))
+                return Results.Json(new { sucesso = true, tipo = "PENDENTE", mensagem, dados });
+            return Resposta.Ok(dados, mensagem);
+        });
+
     private static Task<IResult> Lancar(ConciliacaoLancarPedido p, HttpContext http, Banco banco, ILogger<Program> logger, bool conferir) =>
         Resposta.Rodar(http, banco, logger, async () =>
         {
@@ -397,7 +435,8 @@ public static class ConciliacaoEndpoints
                 ["Historico"] = Banco.Cortar(p.Historico?.Trim(), 200),
                 ["Forma"] = Banco.Cortar(p.Forma?.Trim().ToUpperInvariant(), 12),
                 ["LancarAutomatico"] = p.LancarAutomatico,
-                ["Ativo"] = p.Ativo
+                ["Ativo"] = p.Ativo,
+                ["IdContaTransferencia"] = p.IdContaTransferencia is > 0 ? p.IdContaTransferencia : null
             }, usuario, http.RequestAborted);
             return Resposta.DeGravacao(resultado);
         });

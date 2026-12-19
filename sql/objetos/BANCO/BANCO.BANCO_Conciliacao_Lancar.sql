@@ -58,6 +58,10 @@
                         prova que houve as duas saídas (ex.: tarifas de saque).
     v1.2 (06/12/2026) - DROP das #temp no CATCH só com XACT_STATE() <> -1 (regra
                         19; a transação condenada não aceita escrita).
+    v1.3 (19/12/2026) - R09 (M8b): regra do tipo transferência não preenche o
+                        lançamento (é a BANCO_Conciliacao_Transferir que usa);
+                        ao aprender pela linha lançada, a regra IGUAL deixa
+                        de ser de transferência.
   Homologação (LOCAL): ver sql/testes/BANCO/04i4_Homologacao_Lancar_Regras.sql.
 *******************************************************************************/
 SET ANSI_NULLS ON;
@@ -157,7 +161,8 @@ BEGIN
         -- campos não informados vêm da regra (04i4b) e do padrão da conta
         SELECT @RgId = g.ID_REGRA, @RgPessoa = g.ID_PESSOA, @RgCentro = g.ID_CENTRO_CUSTO, @RgPlano = g.ID_PLANO_CONTA,
                @RgHist = NULLIF(g.HISTORICO, N''), @RgForma = NULLIF(g.FORMA, ''), @RgCondicao = g.CONDICAO
-        FROM BANCO.fn_BANCO_Regra_Escolher(@IdExtratoLinha) g;
+        FROM BANCO.fn_BANCO_Regra_Escolher(@IdExtratoLinha) g
+        WHERE g.ID_CONTA_TRANSFERENCIA IS NULL;
         SET @IdPessoa      = ISNULL(@IdPessoa, ISNULL(@RgPessoa, @PessoaConta));
         SET @IdCentroCusto = ISNULL(@IdCentroCusto, @RgCentro);
         SET @IdPlanoConta  = ISNULL(@IdPlanoConta, @RgPlano);
@@ -352,6 +357,7 @@ BEGIN
                    r.HISTORICO = CASE WHEN @Historico = LEFT(@HistLinha, 200) THEN N'' ELSE @Historico END,
                    r.FORMA = CASE WHEN @Forma = @FormaSug THEN '' ELSE @Forma END,
                    r.LANCAR_AUTOMATICO = ISNULL(@LancarAutomatico, r.LANCAR_AUTOMATICO), r.ORIGEM = 'APRENDIDA', r.ATIVO = 1,
+                   r.ID_CONTA_TRANSFERENCIA = NULL,
                    r.QTD_USOS = r.QTD_USOS + 1, r.DT_ULTIMO_USO = @Agora, r.DT_ALTERACAO = @Agora, r.USUARIO_ALTERACAO = @Usuario
             FROM BANCO.Regra_Classificacao r
             WHERE r.DT_EXCLUSAO IS NULL AND r.ID_CONTA = @IdConta AND r.SINAL = @Sinal AND r.CONDICAO = 'IGUAL' AND r.TEXTO = @Chave;

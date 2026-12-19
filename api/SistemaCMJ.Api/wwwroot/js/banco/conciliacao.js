@@ -177,6 +177,11 @@ document.addEventListener('DOMContentLoaded', async () => {
       b2c.dataset.dica = 'Para quando a conta já existe no sistema, em aberto: mostra as contas com vencimento perto desta data (as de valor igual primeiro). A conta marcada fica paga (ou recebida) nesta conta e data, e a linha fica conciliada.';
       b2c.addEventListener('click', (e) => { e.stopPropagation(); baixarPelaLinha(l); });
       barra.append(b2c);
+      const b2d = Util.el('button', 'botao botao-pequeno', 'Transferência');
+      b2d.type = 'button';
+      b2d.dataset.dica = 'Para resgate ou aplicação financeira e transferência entre contas do grupo: lança a transferência entre esta conta e a outra que você escolher, na data e no valor da linha, e concilia. Não entra como receita nem despesa.';
+      b2d.addEventListener('click', (e) => { e.stopPropagation(); transferirPelaLinha(l); });
+      barra.append(b2d);
       const b2b = Util.el('button', 'botao botao-pequeno', 'Juntar com outras linhas');
       b2b.type = 'button';
       b2b.dataset.dica = 'Para quando várias linhas do extrato correspondem a um movimento só no sistema (ex.: pagamento em lote antigo, uma saída pelo total no sistema e um pagamento por linha no banco): marque as outras linhas e depois o movimento. A soma das linhas tem que bater com a dos movimentos.';
@@ -370,6 +375,73 @@ document.addEventListener('DOMContentLoaded', async () => {
       itens, alvo: Number(l.VALOR), textoBotao: 'Conciliar'
     });
     if (ids && ids.length) await confirmarLinha(l, ids);
+  }
+
+  // R09 (M8): transferência pela linha do extrato (resgate, aplicação, entre contas)
+  function transferirPelaLinha(l, idOutraSugerida) {
+    const v = Number(l.VALOR);
+    const entrada = v > 0;
+    const janela = document.createElement('dialog');
+    janela.className = 'janela janela-baixa';
+    const topo = Util.el('div', 'janela-topo');
+    topo.append(Util.el('h2', null, 'Transferência de ' + Util.moeda(Math.abs(v)) + ' em ' + Util.data(l.DT_LANCAMENTO)));
+    const explica = Util.el('p', 'janela-texto', 'Extrato: ' + l.HISTORICO + (l.DOCUMENTO ? ' · ' + l.DOCUMENTO : '') + '.\n'
+      + (entrada ? 'O dinheiro entrou nesta conta vindo da conta que você escolher (ex.: resgate da aplicação).'
+                 : 'O dinheiro saiu desta conta para a conta que você escolher (ex.: aplicação).')
+      + ' O sistema lança a transferência e concilia esta linha. Não entra como receita nem despesa.');
+    const grade = Util.el('div', 'grade');
+    const outra = seletorJanela('CONTA', entrada ? 'Veio da conta' : 'Foi para a conta');
+    const hist = document.createElement('input'); hist.maxLength = 200; hist.value = l.HISTORICO || '';
+    const lembrar = document.createElement('input'); lembrar.type = 'checkbox'; lembrar.checked = true;
+    const labLembrar = Util.el('label', 'marcacao', ''); labLembrar.append(lembrar, ' Lembrar para as próximas linhas com este histórico');
+    labLembrar.dataset.dica = 'Grava a regra de classificação do tipo transferência: nas próximas vezes a linha igual já vem com a outra conta e pode ir no "Lançar pelas regras".';
+    const marcasT = Util.el('div', 'campo s-4 marcacoes'); marcasT.append(labLembrar);
+    grade.append(
+      campoJanela((entrada ? 'Veio da conta' : 'Foi para a conta') + ' *', 'A outra ponta da transferência (ex.: a conta de aplicação, mesmo com o número igual ao da corrente). Obrigatória.', outra.div, 's-4'),
+      campoJanela('Histórico', 'Texto da transferência. Já vem o do extrato.', hist, 's-4'),
+      marcasT);
+    const barra = Util.el('div', 'janela-botoes');
+    const cancelar = Util.el('button', 'botao', 'Cancelar'); cancelar.type = 'button';
+    const ok = Util.el('button', 'botao botao-principal', 'Lançar a transferência'); ok.type = 'button';
+    barra.append(cancelar, ok);
+    janela.append(topo, explica, grade, barra);
+    document.body.append(janela);
+    const fechar = () => { janela.close(); janela.remove(); };
+    cancelar.addEventListener('click', fechar);
+    janela.addEventListener('cancel', (e) => { e.preventDefault(); fechar(); });
+    janela.showModal();
+    if (idOutraSugerida) outra.s.definir(idOutraSugerida); else outra.s.focar();
+    ok.addEventListener('click', async () => {
+      if (!outra.s.valor()) { await Mensagens.alerta('Escolha a outra conta da transferência.', 'ATENCAO', { foco: outra.s.campo }); return; }
+      if (outra.s.valor() === seletor.valor()) { await Mensagens.alerta('A outra conta tem que ser diferente desta.', 'ATENCAO', { foco: outra.s.campo }); return; }
+      const corpo = { idExtratoLinha: l.ID_EXTRATO_LINHA, idOutraConta: outra.s.valor(), historico: hist.value.trim(), avisosConfirmados: [], motivo: null, lembrarRegra: lembrar.checked };
+      ok.disabled = true;
+      try {
+        let previa = true;
+        for (let volta = 0; volta < 4; volta++) {
+          const g = await Api.post('/api/banco/conciliacao/transferir' + (previa ? '/conferir' : ''), corpo);
+          const todos = g.dados && Array.isArray(g.dados.avisos) ? g.dados.avisos : [];
+          const novos = todos.filter((a) => a.nivel === 'BLOQUEIO' || (a.nivel === 'MOTIVO' && !corpo.motivo) || (a.nivel === 'AVISO' && !corpo.avisosConfirmados.includes(a.codigo)));
+          if (!g.sucesso && !novos.length) { await Mensagens.tratar(g); return; }
+          if (novos.length) {
+            const resposta = await Mensagens.avisos(todos, { titulo: 'Confira antes de transferir' });
+            if (!resposta) return;
+            corpo.avisosConfirmados = [...new Set([...corpo.avisosConfirmados, ...resposta.confirmados])];
+            if (resposta.motivo) corpo.motivo = resposta.motivo;
+            continue;
+          }
+          if (previa) { previa = false; continue; }
+          fechar();
+          await Mensagens.concluido(g.mensagem || 'Transferência lançada e linha conciliada.');
+          await carregar();
+          if (!$('cartao-regras').hidden) await carregarRegras();
+          return;
+        }
+        await Mensagens.alerta('Os avisos mudaram durante a gravação. Confira e tente de novo.', 'ATENCAO');
+      } finally {
+        ok.disabled = false;
+      }
+    });
   }
 
   // R06 (M7): baixar pela linha do extrato a conta em aberto
@@ -589,6 +661,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     const r = await Api.get('/api/banco/conciliacao/lancar/' + l.ID_EXTRATO_LINHA);
     if (!(await Mensagens.tratar(r))) return;
     const f = r.dados;
+    if (f.ID_CONTA_TRANSFERENCIA) { transferirPelaLinha(l, f.ID_CONTA_TRANSFERENCIA); return; }
     const pagar = f.TIPO === 'P';
     const janela = document.createElement('dialog');
     janela.className = 'janela janela-baixa';
@@ -755,7 +828,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       const tdA = Util.el('td');
       tdA.append(Util.el('span', 'etiqueta ' + (g.ATIVO ? 'etiqueta-conciliado' : 'etiqueta-apaga'), g.ATIVO ? 'Ativa' : 'Desativada'));
       tr.append(tdT, Util.el('td', null, g.SINAL === 'D' ? 'Saída' : 'Entrada'), Util.el('td', null, g.CONTA_DESCRICAO), Util.el('td', null, g.PESSOA || '(padrão da conta)'),
-        Util.el('td', null, g.PLANO), Util.el('td', null, g.CENTRO), Util.el('td', 'numero', String(g.QTD_USOS)), Util.el('td', null, g.LANCAR_AUTOMATICO ? 'Sim' : ''), tdA);
+        Util.el('td', null, g.ID_CONTA_TRANSFERENCIA ? 'Transferência · ' + g.CONTA_TRANSFERENCIA : g.PLANO), Util.el('td', null, g.ID_CONTA_TRANSFERENCIA ? '' : g.CENTRO), Util.el('td', 'numero', String(g.QTD_USOS)), Util.el('td', null, g.LANCAR_AUTOMATICO ? 'Sim' : ''), tdA);
       tr.addEventListener('click', () => editarRegra(g));
       tr.addEventListener('keydown', (e) => { if (e.key === 'Enter') editarRegra(g); });
       corpo.append(tr);
@@ -785,6 +858,9 @@ document.addEventListener('DOMContentLoaded', async () => {
     const soConta = document.createElement('input'); soConta.type = 'checkbox'; soConta.checked = g ? !!g.ID_CONTA : !!contaDaRegra; soConta.disabled = !contaDaRegra;
     const labConta = Util.el('label', 'marcacao', ''); labConta.append(soConta, ' Só na conta ' + nomeConta);
     labConta.dataset.dica = 'Marcada: a regra vale só para esta conta bancária. Desmarcada: vale para todas as contas.';
+    const tipoRegra = opcoes(document.createElement('select'), [['LANCAMENTO', 'Lançamento (despesa ou receita)'], ['TRANSFERENCIA', 'Transferência entre contas']],
+      g && g.ID_CONTA_TRANSFERENCIA ? 'TRANSFERENCIA' : 'LANCAMENTO');
+    const ctr = seletorJanela('CONTA', 'Outra conta');
     const pes = seletorJanela('PESSOA', 'Parceiro');
     const cen = seletorJanela('CENTRO', 'Centro de custo');
     const pla = seletorJanela('PLANO', 'Conta do plano');
@@ -797,7 +873,10 @@ document.addEventListener('DOMContentLoaded', async () => {
     const labAt = Util.el('label', 'marcacao', ''); labAt.append(ativa, ' Ativa');
     labAt.dataset.dica = 'Desmarque para parar de usar a regra por um tempo, sem perder o que ela sabe.';
     const marcas = Util.el('div', 'campo s-4 marcacoes'); marcas.append(labConta, labSoz, labAt);
+    const cTipoRegra = campoJanela('A linha vira *', 'Lançamento: despesa ou receita com parceiro, centro e conta do plano. Transferência: resgate ou aplicação financeira e transferência entre contas (não é despesa nem receita).', tipoRegra, 's-2');
+    const cCtr = campoJanela('Outra conta *', 'A outra ponta da transferência (ex.: a conta de aplicação). Obrigatória na transferência.', ctr.div, 's-2');
     grade.append(
+      cTipoRegra, cCtr,
       campoJanela('Tipo *', 'Se a regra vale para saídas (débitos) ou entradas (créditos) do extrato. Obrigatório.', sinal),
       campoJanela('Condição *', '"É igual a": o histórico inteiro, sem os números. "Contém": basta ter o trecho (ex.: IOF).', cond),
       campoJanela('Texto do histórico *', 'Palavras do histórico do banco, sem números (ex.: TARIFA PACOTE). Obrigatório. Maiúsculas e acentos não importam.', texto, 's-2'),
@@ -820,8 +899,13 @@ document.addEventListener('DOMContentLoaded', async () => {
     const fechar = () => { janela.close(); janela.remove(); };
     cancelar.addEventListener('click', fechar);
     janela.addEventListener('cancel', (e) => { e.preventDefault(); fechar(); });
-    if (g) await Promise.all([pes.s.definir(g.ID_PESSOA || null), cen.s.definir(g.ID_CENTRO_CUSTO), pla.s.definir(g.ID_PLANO_CONTA)]);
-    if (!podeGravar) { for (const el of grade.querySelectorAll('input, select')) el.disabled = true; [pes, cen, pla].forEach((x) => x.s.habilitar(false)); }
+    const camposLanc = [...grade.children].filter((c) => c.contains(pes.div) || c.contains(cen.div) || c.contains(pla.div) || c.contains(forma) || c.contains(hist));
+    const ajustarTipo = () => { const tr = tipoRegra.value === 'TRANSFERENCIA'; cCtr.hidden = !tr; for (const c of camposLanc) c.hidden = tr; };
+    tipoRegra.addEventListener('change', ajustarTipo);
+    ajustarTipo();
+    if (g) await Promise.all([pes.s.definir(g.ID_PESSOA || null), cen.s.definir(g.ID_CENTRO_CUSTO || null), pla.s.definir(g.ID_PLANO_CONTA || null),
+      ctr.s.definir(g.ID_CONTA_TRANSFERENCIA || null)]);
+    if (!podeGravar) { for (const el of grade.querySelectorAll('input, select')) el.disabled = true; [pes, cen, pla, ctr].forEach((x) => x.s.habilitar(false)); }
     janela.showModal();
     (podeGravar ? texto : cancelar).focus();
 
@@ -834,14 +918,17 @@ document.addEventListener('DOMContentLoaded', async () => {
       await carregarRegras(); await carregarLinhas();
     });
     ok.addEventListener('click', async () => {
-      const falta = !texto.value.trim() ? ['Informe o texto do histórico.', texto] : !cen.s.valor() ? ['Escolha o centro de custo.', cen.s.campo]
+      const transf = tipoRegra.value === 'TRANSFERENCIA';
+      const falta = !texto.value.trim() ? ['Informe o texto do histórico.', texto]
+        : transf ? (!ctr.s.valor() ? ['Escolha a outra conta da transferência.', ctr.s.campo] : null)
+        : !cen.s.valor() ? ['Escolha o centro de custo.', cen.s.campo]
         : !pla.s.valor() ? ['Escolha a conta do plano.', pla.s.campo] : null;
       if (falta) { await Mensagens.alerta(falta[0], 'ATENCAO', { foco: falta[1] }); return; }
       if (!(await Mensagens.confirmar('Gravar?', 'Confirma a gravação da regra "' + texto.value.trim() + '"?', 'Gravar'))) return;
       const r = await Api.post('/api/banco/conciliacao/regras', {
         idRegra: g ? g.ID_REGRA : null, idConta: soConta.checked ? contaDaRegra : null, sinal: sinal.value, condicao: cond.value, texto: texto.value.trim(),
         idPessoa: pes.s.valor(), idCentroCusto: cen.s.valor(), idPlanoConta: pla.s.valor(), historico: hist.value.trim(), forma: forma.value,
-        lancarAutomatico: sozinha.checked, ativo: ativa.checked
+        lancarAutomatico: sozinha.checked, ativo: ativa.checked, idContaTransferencia: transf ? ctr.s.valor() : null
       });
       if (!(await Mensagens.tratar(r))) return;
       fechar();
