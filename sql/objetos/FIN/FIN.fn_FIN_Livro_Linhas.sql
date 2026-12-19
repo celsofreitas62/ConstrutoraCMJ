@@ -51,6 +51,12 @@
     v1.2 (12/12/2026) - P02g (teste da Renata): a linha de SUPRIMENTO entra no
                         livro da empresa da CONTA do cheque (não da empresa do
                         lançamento) e sem o parceiro.
+    v1.4 (19/12/2026) - R18 (Renata): a CONTRAPARTIDA só entra quando o
+                        pagamento foi pela conta padrão da empresa do
+                        lançamento (CAD.Empresa.ID_CONTA_BANCARIA_PADRAO);
+                        por outra conta (ex.: caixa físico de outra empresa)
+                        a despesa fica no livro paga pelo caixa. Parâmetro
+                        FIN_LIVRO_CONTRAPARTIDA_SO_PADRAO (S; N = como antes).
 
   Homologação (LOCAL):
     -- SELECT TOP 50 * FROM FIN.fn_FIN_Livro_Linhas(29, '2026-10-31', 'INTEGRADOS', N'Caixa contábil', 1, 1) ORDER BY DATA DESC;
@@ -79,7 +85,8 @@ RETURN
                CAST(N',' + REPLACE(UPPER(ISNULL(SIS.fn_SIS_Parametro('FIN_LIVRO_SUPRIMENTO_FORMAS'), N'CHEQUE,CARTAO')), N' ', N'') + N',' AS NVARCHAR(200)) AS FORMAS,
                CAST(ISNULL(NULLIF(SIS.fn_SIS_Parametro('FIN_LIVRO_CONTRAPARTIDA_TEXTO'), N''), N'Pagamento pelo banco') AS NVARCHAR(100)) AS TEXTO_CONTRAPARTIDA,
                CAST(ISNULL(NULLIF(SIS.fn_SIS_Parametro('FIN_LIVRO_SUPRIMENTO_TEXTO'), N''), N'Suprimento de caixa') AS NVARCHAR(100)) AS TEXTO_SUPRIMENTO,
-               TRY_CONVERT(DATE, NULLIF(LTRIM(RTRIM(SIS.fn_SIS_Parametro('FIN_LIVRO_MIGRADO_ATE'))), N''), 23) AS MIGRADO_ATE
+               TRY_CONVERT(DATE, NULLIF(LTRIM(RTRIM(SIS.fn_SIS_Parametro('FIN_LIVRO_MIGRADO_ATE'))), N''), 23) AS MIGRADO_ATE,
+               CAST(CASE WHEN UPPER(ISNULL(SIS.fn_SIS_Parametro('FIN_LIVRO_CONTRAPARTIDA_SO_PADRAO'), N'S')) = N'S' THEN 1 ELSE 0 END AS BIT) AS SO_PADRAO
     ),
     Base AS
     (
@@ -150,6 +157,7 @@ RETURN
         INNER JOIN BANCO.Conta k     WITH (NOLOCK) ON k.ID_CONTA = b.ID_CONTA
         LEFT  JOIN BANCO.Movimento m WITH (NOLOCK) ON m.ID_MOVIMENTO = b.ID_MOVIMENTO
         LEFT  JOIN CAD.Centro_Custo cc WITH (NOLOCK) ON cc.ID_CENTRO_CUSTO = l.ID_CENTRO_CUSTO
+        LEFT  JOIN CAD.Empresa ep      WITH (NOLOCK) ON ep.ID_EMPRESA = l.ID_EMPRESA
         WHERE @Modo <> 'REAL'
           AND r.DESDE IS NOT NULL
           AND b.DT_PAGAMENTO >= r.DESDE
@@ -161,7 +169,9 @@ RETURN
                OR (l.INTEGRACAO = 'NENHUMA' AND ISNULL(k.ID_EMPRESA, l.ID_EMPRESA) = @IdEmpresa))
           AND (   (r.CONTRAPARTIDA = 1
                    AND (l.INTEGRACAO = 'COMPLETA' OR (l.INTEGRACAO = 'SO_CONTABIL' AND ISNULL(@IncluiSoContabil, 1) = 1))
-                   AND (ISNULL(@SoCentroContabil, 1) = 0 OR ISNULL(cc.CONTABIL, 1) = 1))
+                   AND (ISNULL(@SoCentroContabil, 1) = 0 OR ISNULL(cc.CONTABIL, 1) = 1)
+                   -- v1.4 (R18): só pela conta padrão da empresa do lançamento
+                   AND (r.SO_PADRAO = 0 OR b.ID_CONTA = ep.ID_CONTA_BANCARIA_PADRAO))
                OR (r.SUPRIMENTO = 1
                    AND l.INTEGRACAO = 'NENHUMA'
                    AND CHARINDEX(N',' + b.FORMA + N',', r.FORMAS) > 0))
