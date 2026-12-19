@@ -79,6 +79,7 @@
                         (S: os "só contábil" ficam fora das listas de contas
                         a pagar/receber e da movimentação do parceiro).
     v3.4 (19/12/2026) - R18 (Renata): FIN_LIVRO_CONTRAPARTIDA_SO_PADRAO (S).
+    v3.5 (19/12/2026) - R11 (Renata): BANCO_OFX_PREFERE_CORRENTE (S).
     v2.9 (12/12/2026) - P02g M2b1: FIN_LIVRO_INCLUI_SO_CONTABIL = S (como o
                         Access; troca o N antigo) e FIN_LIVRO_MIGRADO_ATE
                         (período do livro trazido do Access).
@@ -186,6 +187,8 @@ FROM (VALUES
          N'Fechamento de caixa: dias com movimento sem fechar até a conta aparecer como "fechamento atrasado". 0 = não avisa.', 1, N''),
         ('FIN_BAIXA_FORMA_PADRAO', N'PIX', 'TEXTO',
          N'Janela de baixa: forma de pagamento que já vem escolhida (o usuário pode trocar).', 1, N'PIX;BOLETO;TED;DOC;DEBITO;DINHEIRO;CHEQUE;PERMUTA;CARTAO;OUTRA'),
+        ('BANCO_OFX_PREFERE_CORRENTE', N'S', 'SN',
+         N'Importação do OFX: S = quando mais de uma conta tem o número do arquivo (aplicação com o mesmo número da corrente), usar a que tem "Concilia pelo extrato" e, entre elas, a conta corrente; N = pedir para escolher a conta.', 1, N''),
         ('BANCO_OFX_TAMANHO_MAX_KB', N'5120', 'INTEIRO',
          N'Conciliação: tamanho máximo de cada arquivo OFX importado, em KB.', 1, N''),
         ('BANCO_CONCILIA_DIAS_TOLERANCIA', N'3', 'INTEIRO',

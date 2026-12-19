@@ -50,6 +50,13 @@
                         QTD_SUGESTOES e QTD_SEM_PAR.
     v1.2 (06/12/2026) - DROP das #temp no CATCH só com XACT_STATE() <> -1 (regra
                         19; a transação condenada não aceita escrita).
+    v1.3 (19/12/2026) - R11 (Renata): conta de aplicação com o mesmo número da
+                        corrente. Com BANCO_OFX_PREFERE_CORRENTE = S, quando
+                        mais de uma conta confere, o sistema fica com a que
+                        tem "Concilia pelo extrato" e, entre elas, a corrente
+                        (depois poupança, depois aplicação), se só uma ficar
+                        na frente. Conta escolhida que não é a preferida e
+                        confere igual com o arquivo: aviso CONTA_PREFERIDA.
 
   Homologação (LOCAL): ver sql/testes/BANCO/04i1_Homologacao_Importar_OFX.sql.
 *******************************************************************************/
@@ -101,6 +108,9 @@ BEGIN
     DECLARE @TemSaldo      BIT;
     DECLARE @Prioridade    TINYINT;
     DECLARE @QtdCand       INT;
+    DECLARE @PrefereCorr   BIT;
+    DECLARE @OrdemMin      TINYINT;
+    DECLARE @Preferida     NVARCHAR(60);
     DECLARE @DadosArquivo  NVARCHAR(200);
     DECLARE @Quando        NVARCHAR(200);
     DECLARE @QtdConciliadas INT = 0;
@@ -112,7 +122,7 @@ BEGIN
     CREATE TABLE #L (SEQ INT IDENTITY(1,1) PRIMARY KEY, FITID VARCHAR(100) NOT NULL, DT DATE NULL, VALOR DECIMAL(18,2) NULL,
                      TIPO_OFX VARCHAR(20) NOT NULL, DOCUMENTO NVARCHAR(40) NOT NULL, HISTORICO NVARCHAR(255) NOT NULL,
                      REPETIDA BIT NOT NULL DEFAULT (0), ANTES BIT NOT NULL DEFAULT (0));
-    CREATE TABLE #Cand (ID_CONTA INT NOT NULL PRIMARY KEY, DESCRICAO NVARCHAR(60) NOT NULL, PRIORIDADE TINYINT NOT NULL);
+    CREATE TABLE #Cand (ID_CONTA INT NOT NULL PRIMARY KEY, DESCRICAO NVARCHAR(60) NOT NULL, PRIORIDADE TINYINT NOT NULL, ORDEM TINYINT NOT NULL DEFAULT (0));
     CREATE TABLE #Regra (ORDEM INT IDENTITY(1,1), CODIGO VARCHAR(40) NOT NULL, NIVEL VARCHAR(12) NOT NULL,
                          MENSAGEM NVARCHAR(400) NOT NULL, ID_REFERENCIA BIGINT NULL, CAMPO VARCHAR(40) NOT NULL DEFAULT (''));
 
@@ -175,16 +185,36 @@ BEGIN
         IF @Quando IS NOT NULL
             INSERT INTO #Regra (CODIGO, NIVEL, MENSAGEM) VALUES ('ARQUIVO_REPETIDO', 'BLOQUEIO', @Quando);
 
-        INSERT INTO #Cand (ID_CONTA, DESCRICAO, PRIORIDADE)
-        SELECT f.ID_CONTA, f.DESCRICAO, MIN(f.PRIORIDADE)
+        -- ORDEM (R11): 0 = concilia pelo extrato e corrente ... 12 = não concilia e aplicação
+        INSERT INTO #Cand (ID_CONTA, DESCRICAO, PRIORIDADE, ORDEM)
+        SELECT f.ID_CONTA, f.DESCRICAO, MIN(f.PRIORIDADE),
+               MIN(CASE WHEN f.CONCILIA = 1 THEN 0 ELSE 10 END
+                   + CASE f.TIPO WHEN 'CORRENTE' THEN 0 WHEN 'POUPANCA' THEN 1 ELSE 2 END)
         FROM BANCO.fn_BANCO_Conta_Identificar(@BancoOfx, @AgenciaOfx, @ContaOfx) f
         GROUP BY f.ID_CONTA, f.DESCRICAO;
 
         SELECT @Prioridade = MIN(PRIORIDADE) FROM #Cand;
         SELECT @QtdCand = COUNT(*) FROM #Cand WHERE PRIORIDADE = @Prioridade;
+
+        -- R11: mais de uma conta confere (aplicação com o número da corrente): fica com a preferida, se for uma só
+        SET @PrefereCorr = CASE WHEN UPPER(ISNULL(SIS.fn_SIS_Parametro('BANCO_OFX_PREFERE_CORRENTE'), N'S')) = N'S' THEN 1 ELSE 0 END;
+        SELECT @OrdemMin = MIN(ORDEM) FROM #Cand WHERE PRIORIDADE = @Prioridade;
+        IF @PrefereCorr = 1 AND ISNULL(@QtdCand, 0) > 1
+           AND (SELECT COUNT(*) FROM #Cand WHERE PRIORIDADE = @Prioridade AND ORDEM = @OrdemMin) = 1
+        BEGIN
+            SELECT @Preferida = DESCRICAO FROM #Cand WHERE PRIORIDADE = @Prioridade AND ORDEM = @OrdemMin;
+            IF @IdConta IS NULL
+                SELECT @IdContaUsada = ID_CONTA, @QtdCand = 1 FROM #Cand WHERE PRIORIDADE = @Prioridade AND ORDEM = @OrdemMin;
+            ELSE IF EXISTS (SELECT 1 FROM #Cand WHERE ID_CONTA = @IdConta AND PRIORIDADE = @Prioridade AND ORDEM > @OrdemMin)
+                INSERT INTO #Regra (CODIGO, NIVEL, MENSAGEM, ID_REFERENCIA, CAMPO)
+                SELECT 'CONTA_PREFERIDA', 'AVISO',
+                       N'A conta escolhida (' + c.DESCRICAO + N') tem o mesmo número da conta ' + @Preferida
+                       + N', que é a usada para o extrato. Confirme que o arquivo é mesmo desta conta.', @IdConta, 'idConta'
+                FROM #Cand c WHERE c.ID_CONTA = @IdConta;
+        END;
         SET @Contas = ISNULL((SELECT c.ID_CONTA AS idConta, c.DESCRICAO AS descricao FROM #Cand c ORDER BY c.PRIORIDADE, c.DESCRICAO FOR JSON PATH), N'[]');
 
-        IF @IdConta IS NULL AND ISNULL(@QtdCand, 0) = 1
+        IF @IdConta IS NULL AND @IdContaUsada IS NULL AND ISNULL(@QtdCand, 0) = 1
             SELECT @IdContaUsada = ID_CONTA FROM #Cand WHERE PRIORIDADE = @Prioridade;
         IF @IdConta IS NOT NULL
             SET @IdContaUsada = @IdConta;
