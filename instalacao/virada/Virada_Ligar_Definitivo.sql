@@ -3,13 +3,16 @@
   Autor       : Celso de Freitas
   Refatorado  : Claude
   Criação     : 15/12/2026 (P44 V3; roteiro docs/virada/Roteiro_Dia_da_Virada.md, seção 3)
+  Changelog   : v1.1 (19/12/2026) - versão 3.5: exige 3.5; confere a conta IRRF das
+                aplicações (R10), a baixa automática, as rotinas automáticas e o
+                grupo SISTEMA_AVISO do resumo diário (a lista tem de ter o Celso e a Renata).
   Quando      : SÓ NO DIA DA VIRADA, no SSMS do servidor, depois de restaurar o
                 banco da virada (MASTER do zero + migração do Access do último
                 dia, conferido no notebook) e do P28e_Pos_Restauracao_Teste.sql
                 (dono do banco, acesso do programa, pastas de backup), com o
                 serviço parado. Depois: Start-Service SisCMJ.
                 NÃO usar no banco de teste: ele deixa o sistema OFICIAL.
-  O que faz   : 1) confere: banco SISTEMACMJ, versão 3.4 ou mais nova e migração
+  O que faz   : 1) confere: banco SISTEMACMJ, versão 3.5 ou mais nova e migração
                    feita (lançamentos e corte do livro caixa); mostra os casos
                    da migração ainda com valor em aberto (devem ser 0: se não
                    forem, PARAR, a virada é adiada);
@@ -28,11 +31,11 @@
 USE [SISTEMACMJ];
 GO
 IF DB_NAME() <> N'SISTEMACMJ'
-   OR SIS.fn_SIS_Versao_Numero(SIS.fn_SIS_Versao_Banco()) < SIS.fn_SIS_Versao_Numero('3.4')
+   OR SIS.fn_SIS_Versao_Numero(SIS.fn_SIS_Versao_Banco()) < SIS.fn_SIS_Versao_Numero('3.5')
    OR NOT EXISTS (SELECT 1 FROM FIN.Lancamento)
    OR ISNULL(SIS.fn_SIS_Parametro('FIN_LIVRO_MIGRADO_ATE'), N'') = N''
 BEGIN
-    RAISERROR(N'Este script só roda no banco SISTEMACMJ da virada (versão 3.4 ou mais nova, com a migração feita). Nada foi feito.', 16, 1);
+    RAISERROR(N'Este script só roda no banco SISTEMACMJ da virada (versão 3.5 ou mais nova, com a migração feita). Nada foi feito.', 16, 1);
     SET NOEXEC ON;
 END;
 GO
@@ -103,6 +106,19 @@ WHERE CODIGO = 'COMUNICADO_PREVIA' AND ATIVA = 0;
 SELECT CODIGO, NOME, CASE WHEN ATIVA = 1 THEN N'ligada' ELSE N'desligada' END AS SITUACAO, PROXIMA_EXECUCAO FROM SIS.Rotina ORDER BY CODIGO;
 SELECT CHAVE, VALOR FROM SIS.Parametro WHERE CHAVE = 'AMBIENTE';
 SELECT SIS.fn_SIS_Versao_Banco() AS VERSAO_BANCO;
+GO
+-- 5) versão 3.5: conferências (tudo tem de vir preenchido)
+SELECT N'Conta do IRRF das aplicações (R10)' AS CONFERENCIA,
+       ISNULL((SELECT VALOR FROM SIS.Parametro WHERE CHAVE = 'FIN_APLIC_PLANO_IRRF'), N'') AS VALOR,
+       CASE WHEN EXISTS (SELECT 1 FROM CAD.vw_CAD_Plano_Conta v WHERE CONVERT(NVARCHAR(20), v.CODIGO) = (SELECT VALOR FROM SIS.Parametro WHERE CHAVE = 'FIN_APLIC_PLANO_IRRF'))
+            THEN N'OK' ELSE N'FALTA: rodar sql\local\R10_Plano_IRRF.sql no notebook antes do backup' END AS SITUACAO
+UNION ALL
+SELECT N'Baixa automática na conciliação', ISNULL((SELECT VALOR FROM SIS.Parametro WHERE CHAVE = 'BANCO_CONCILIA_BAIXA_AUTO'), N''), N'S = ligada (sempre com prévia)'
+UNION ALL
+SELECT N'Destinatários do SISTEMA_AVISO (resumo diário e alertas)', ISNULL(SIS.fn_SIS_Emails_Do_Grupo('SISTEMA_AVISO'), N''),
+       CASE WHEN ISNULL(SIS.fn_SIS_Emails_Do_Grupo('SISTEMA_AVISO'), N'') = N'' THEN N'FALTA: cadastrar o Celso e a Renata no grupo' ELSE N'conferir os nomes' END;
+SELECT CODIGO, NOME, CASE WHEN ATIVA = 1 THEN N'ligada' ELSE N'desligada' END AS SITUACAO, PROXIMA_EXECUCAO
+FROM SIS.Rotina WHERE CODIGO IN ('SAUDE_DIARIA', 'OCORRENCIA_GERAR', 'LIXEIRA_LIMPEZA', 'LIVRO_ENTREGA_CONFERIR') ORDER BY CODIGO;
 GO
 SET NOEXEC OFF;
 GO

@@ -1,5 +1,5 @@
 ﻿SisCMJ - PASSO A PASSO DO DIA DA VIRADA (deixar o Access e ligar o SisCMJ oficial)
-Preparado em 15/12/2026 com a versão 3.4. Abra no Bloco de Notas. Marque [x] ao terminar cada passo.
+Preparado em 15/12/2026 com a versão 3.4; atualizado em 19/12/2026 para a versão 3.5 (virada em 21/12/2026). Abra no Bloco de Notas. Marque [x] ao terminar cada passo.
 Detalhes e motivos: C:\SistemaCMJ\docs\virada\Roteiro_Dia_da_Virada.md. O que a Renata faz: Guia da Renata.
 Regra de ouro: se QUALQUER conferência do módulo B falhar, PARAR. A CMJ continua no Access e marca outra data.
 
@@ -9,7 +9,7 @@ MÓDULO 0 - ANTES (semana anterior)
 [ ] 0.1 Critérios de aprovação assinados e DATA DA VIRADA combinada (sexta à tarde ou sábado,
         de preferência logo depois de um fechamento de mês).
 [ ] 0.2 Índices INCC-M cadastrados até o mês da virada.
-[ ] 0.3 Versão da virada publicada (hoje: 3.4, pacote SisCMJ_3.4.0_20261215_0817). Se sair versão
+[ ] 0.3 Versão da virada publicada: 3.5 (pacote SisCMJ_3.5.0_<data> em C:\SisCMJ_Publicacao). Se sair versão
         nova antes da virada, usar a mais nova.
 [ ] 0.4 Avisar os usuários do dia e da hora em que o Access para.
 
@@ -25,7 +25,8 @@ MÓDULO B - RODADA FINAL DA MIGRAÇÃO NO NOTEBOOK (cerca de 1h30; o Claude faz 
 =====================================================================
 [ ] B1. Extração do Access pelo executor (pedido extrair_access, cerca de 20 min).
 [ ] B2. SSMS no notebook: rodar C:\SistemaCMJ\sql\local\P02g_M1c_Recriar_Banco_Ensaio.sql (F5).
-[ ] B3. Claude: MASTER do zero, MIGRACAO, correções dos casos do LOCAL e rodada na ordem certa.
+[ ] B3. Claude: MASTER do zero, MIGRACAO, correções dos casos do LOCAL e rodada na ordem certa;
+        depois sql\local\R10_Plano_IRRF.sql (conta do IRRF das aplicações, depois do plano migrado).
 [ ] B4. Conferências (TODAS têm de passar):
         - títulos a pagar e a receber por ano: diferença 0;
         - nenhum caso da migração com valor em aberto;
@@ -41,8 +42,9 @@ MÓDULO C - NO SERVIDOR DA CMJ (cerca de 1h)
 =====================================================================
 [ ] C1. AnyViewer > Arquivos: o .bak da virada para C:\SisCMJ_Instalacao\ (e o pacote, se a versão
         for mais nova que a instalada) e a pasta C:\SistemaCMJ\instalacao\virada para a Área de Trabalho.
-[ ] C2. Se a versão for nova: Terminal (Administrador) > cd na pasta do pacote > .\atualizar.cmd
-        (esperar ATUALIZAÇÃO CONCLUÍDA).
+[ ] C2. A CMJ está na 3.4: Terminal (Administrador) > cd na pasta do pacote 3.5 > .\atualizar.cmd
+        (esperar ATUALIZAÇÃO CONCLUÍDA). Ponto de volta: o atualizar faz o backup antes; o banco de
+        teste também vai para D:\SisCMJ_Backup\Atualizacao\ no C5.
 [ ] C3. Recortar o .bak para C:\Program Files\Microsoft SQL Server\MSSQL17.SQL2025\MSSQL\Backup
 [ ] C4. Terminal (Administrador):   Stop-Service SisCMJ
 [ ] C5. SSMS: restaurar o banco da virada (o Claude gera o script de restauração com o nome do .bak
@@ -50,7 +52,9 @@ MÓDULO C - NO SERVIDOR DA CMJ (cerca de 1h)
 [ ] C6. SSMS > Abrir > teste_cmj\P28e_Pos_Restauracao_Teste.sql > F5 (dono do banco, acesso do programa).
 [ ] C7. SSMS > Abrir > virada\Virada_Ligar_Definitivo.sql > F5
         Conferir: a lista CASO_COM_VALOR_EM_ABERTO VAZIA (se vier algum: PARAR), AMBIENTE = PRODUCAO,
-        telas todas ligadas menos o arquivo morto, rotina COMUNICADO_PREVIA ligada.
+        telas todas ligadas menos o arquivo morto, rotina COMUNICADO_PREVIA ligada; parte 5: conta do
+        IRRF OK, baixa automática S, rotinas SAUDE_DIARIA/OCORRENCIA_GERAR/LIXEIRA_LIMPEZA/
+        LIVRO_ENTREGA_CONFERIR ligadas.
 [ ] C8. Terminal (Administrador):   Start-Service SisCMJ
 [ ] C9. https://localhost:5443/instalacao.html: senhas dos administradores (celso e admin).
 [ ] C10. Entrar como celso: SEM a faixa AMBIENTE DE TESTE, versão certa, aviso "O que há de novo".
@@ -63,7 +67,8 @@ MÓDULO D - PARÂMETROS E CADASTROS DO DIA (Celso e Renata, cerca de 1h)
 [ ] D2. Usuários: Renata (Administrador), a funcionária auxiliar e os proprietários, cada um com o
         seu; conta admin de reserva com a senha guardada com a CMJ.
 [ ] D3. Saldo de cada conta bancária e de cada caixa no dia = extrato (Bancos > Contas bancárias).
-[ ] D4. Grupos de e-mail: CONTABILIDADE (contador), SISTEMA_AVISO, LIXEIRA_AVISO, VERSAO_AVISO.
+[ ] D4. Grupos de e-mail: CONTABILIDADE (contador), SISTEMA_AVISO (Celso e Renata: recebe o resumo
+        diário das 07:30 e os alertas), LIXEIRA_AVISO, VERSAO_AVISO.
 [ ] D5. Permissão do reajuste só para a Renata e a Danielle.
 [ ] D6. Atalhos nos computadores da CMJ e o NetBird da Renata (o endereço não muda).
 
@@ -73,10 +78,18 @@ MÓDULO E - PRIMEIRO DIA DE USO (D+1)
 [ ] E1. Backup das 23h em C:\SisCMJ\Backup\<ano_mês>\ e no Google Drive; nenhum e-mail de alerta.
 [ ] E2. Renata faz os primeiros lançamentos e uma baixa; o Celso acompanha pelo AnyViewer.
 [ ] E3. Primeiro e-mail das ocorrências mensais (quando houver) conferido.
+[ ] E4. 07:30: chegou o "Resumo diário" para o Celso e a Renata. "Atenção" = abrir Sistema > Log de
+        erros e resolver no mesmo dia.
+[ ] E5. Primeira semana: baixa automática só com a prévia (a Renata confirma cada lista); conferir a
+        aba Bancos > Conciliação > Baixas automáticas no fim do dia. Depois de uma semana sem estorno,
+        avaliar com a Renata incluir as contas a pagar (BANCO_CONCILIA_BAIXA_AUTO_TIPOS = R,P).
 
 =====================================================================
 SE DER ERRADO (plano de volta)
 =====================================================================
+Critério para voltar ao Access no próprio dia (decidir até as 14h do primeiro dia de uso):
+  o sistema não abre ou não grava; saldo de alguma conta diferente do extrato sem explicação;
+  conferência do C7 ou do C10 errada. Qualquer outra coisa se corrige no SisCMJ.
 - Antes de ligar o definitivo (módulos B e C até o C7): parar; a CMJ continua no Access.
 - Depois de ligado, no mesmo dia: restaurar a cópia do banco de teste (D:\SisCMJ_Backup\Atualizacao\)
   e voltar ao Access; a Renata refaz no Access o que lançou no SisCMJ nesse dia.

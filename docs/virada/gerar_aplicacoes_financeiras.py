@@ -1,5 +1,7 @@
 # SistemaCMJ - gera o "Passo a passo: aplicações financeiras" (.docx) para a Renata
-# Autor: Celso de Freitas / Refatorado: Claude. Criação: 17/12/2026 (Conversa_Renata, R09, R10 e R13). v1.0.
+# Autor: Celso de Freitas / Refatorado: Claude. Criação: 17/12/2026 (Conversa_Renata, R09, R10 e R13). v1.1.
+# v1.1 (19/12/2026): versão 3.5 - resgate e trimestre pela tela Financeiro › Aplicações financeiras (FIN-0015);
+#                   a conta do IRRF é criada pelo Celso na virada; regra do resgate do tipo Transferência.
 # Uso: python docs/virada/gerar_aplicacoes_financeiras.py <pasta de destino>
 import os, re, sys, datetime
 from docx import Document
@@ -76,33 +78,37 @@ tabela(CAMPOS, [
     ['Conta bancária padrão', 'A conta Aplicação do passo A (assim ela já vem sugerida na baixa)'],
     ['Vai para a contabilidade', '**Desmarcado**']], L2)
 sub('C. Conta do IR retido: Cadastros › Plano de contas (CAD-0008)')
-par('No subgrupo **14.1**, clique em **+ Conta**. Deixe o número em branco (hoje, o próximo livre é 14.1.11) e use a descrição **IRRF sobre aplicações financeiras**.')
+par('O Celso cria na virada a conta **IRRF sobre aplicações financeiras** (subgrupo **14.1**, hoje 14.1.11) e acerta o parâmetro FIN_APLIC_PLANO_IRRF. Você só **confere** se ela está lá.')
 par('A conta do rendimento já existe: **20.4.01 – Rendimentos de aplicações**.')
 
-tit('2. Em cada resgate')
-par('Tenha em mãos o extrato do investimento, com o principal, o rendimento e o IR daquele resgate. Use a **data do resgate** em todas as datas. Exemplo inventado: principal de R$ 10.000,00, rendimento de R$ 200,00 e IR de R$ 40,00.')
-tabela(['Campo', 'Rendimento: Contas a receber (FIN-0003)', 'IR retido: Contas a pagar (FIN-0002)'], [
-    ['Parceiro', 'Banco Sicred - tarifas', 'Banco Sicred - tarifas'],
-    ['Centro de custo', 'Orion – aplicações financeiras', 'Orion – aplicações financeiras'],
-    ['Conta do plano', '20.4.01 – Rendimentos de aplicações', 'IRRF sobre aplicações financeiras'],
-    ['Contabilidade', '**Não integra**', '**Não integra**'],
-    ['Valor total', 'R$ 200,00 (o rendimento **bruto**)', 'R$ 40,00'],
-    ['Baixa', 'Receber na conta **Aplicação**', 'Pagar na conta **Aplicação**; a forma não pode ser cheque nem cartão']], [3.6, 6.7, 6.7])
-par('Depois, em **Bancos › Transferências (BCO-0004)**, clique em **+ Transferir**: origem **Aplicação**, destino **conta corrente**, valor **líquido** (no exemplo, 10.000,00 + 200,00 − 40,00 = **R$ 10.160,00**). É o valor que aparece no extrato da conta corrente.')
-par('Por fim, na **Conciliação (BCO-0007)**, clique na linha do resgate e em **Confirmar esta sugestão**.')
+tit('2. Em cada resgate: Financeiro › Aplicações financeiras (FIN-0015)')
+par('Tenha em mãos o extrato do investimento daquele resgate e clique em **+ Resgate**. Exemplo inventado: principal de R$ 10.000,00, rendimento de R$ 200,00 e IR de R$ 40,00.')
+tabela(CAMPOS, [
+    ['Conta da aplicação', 'A conta Aplicação da empresa (ex.: Aplicação Sicredi Orion)'],
+    ['Conta corrente', 'Para onde foi o dinheiro (vem sugerida)'],
+    ['Data do resgate', 'A data do resgate: vale para tudo e para o IR/CSLL do mês'],
+    ['Documento', 'Número do documento do banco (opcional)'],
+    ['Principal resgatado', 'R$ 10.000,00 (o valor aplicado que saiu, **sem** o rendimento)'],
+    ['Rendimento bruto', 'R$ 200,00 (antes do IR; pode ser zero)'],
+    ['IR retido', 'R$ 40,00 (pode ser zero)'],
+    ['Líquido', 'Calculado: 10.000,00 + 200,00 − 40,00 = **R$ 10.160,00**, o valor do extrato da conta corrente'],
+    ['Centro de custo', 'O das aplicações da empresa (passo B; vem sugerido)'],
+    ['Parceiro', 'Normalmente o banco']], L2)
+par('Ao gravar, o sistema lança numa vez só: o rendimento (Contas a receber, 20.4.01) e o IR (Contas a pagar, IRRF), os dois **Não integra** e já baixados na conta Aplicação, e a **transferência** do líquido para a conta corrente.')
+par('Depois, na **Conciliação (BCO-0007)**, clique na linha do resgate da conta corrente e em **Confirmar esta sugestão**.')
+par('Errou? Estorne a transferência (Bancos › Transferências, BCO-0004) e as baixas do rendimento e do IR (na ficha de cada lançamento) e lance de novo.')
 
 tit('3. Em cada nova aplicação')
-par('Só a transferência (BCO-0004): origem **conta corrente**, destino **Aplicação**, pelo valor aplicado.')
+par('Só a transferência (BCO-0004): origem **conta corrente**, destino **Aplicação**, pelo valor aplicado. Na conciliação, o botão **Transferência** da linha faz o mesmo.')
 
 tit('4. Todo mês: conferir o saldo')
-par('Em **Bancos › Extrato e saldos (BCO-0005)**, o saldo da conta Aplicação deve ser igual ao **principal** que ainda está aplicado. O saldo do banco é maior, porque inclui o rendimento ainda não resgatado.')
+par('Em **Bancos › Extrato e saldos (BCO-0005)**, ou na própria tela FIN-0015, o saldo da conta Aplicação deve ser igual ao **principal** que ainda está aplicado. O saldo do banco é maior, porque inclui o rendimento ainda não resgatado.')
 
 tit('5. Todo trimestre: total para o IR e a CSLL')
-par('**Rendimentos**: Contas a receber (FIN-0003), com a empresa, a situação **Quitada**, a conta **20.4.01** e o vencimento dentro do trimestre.', 'List Bullet')
-par('**IR retido**: Contas a pagar (FIN-0002), com os mesmos filtros e a conta **IRRF sobre aplicações financeiras**.', 'List Bullet')
-par('O total aparece no fim da lista. Para mandar ao contador, use **Saídas** (Excel ou PDF).', 'List Bullet')
+par('Em **Financeiro › Aplicações financeiras (FIN-0015)**, escolha a empresa (ou Todas), o ano e o trimestre e clique em **Mostrar**: rendimento bruto, IR retido e líquido de cada mês, pela data do resgate, e o total.', 'List Bullet')
+par('Para mandar ao contador, use **Saídas** (PDF, Excel ou e-mail).', 'List Bullet')
 
 tit('Cuidados')
-par('Antes de importar o OFX (BCO-0007), **escolha a conta corrente** na tela, porque a aplicação tem o mesmo número.', 'List Bullet')
-par('**Não crie regra de classificação para resgate**: ela lançaria o resgate como receita.', 'List Bullet')
+par('Antes de importar o OFX (BCO-0007), confira a conta escolhida: o sistema prefere a **conta corrente**, porque a aplicação tem o mesmo número.', 'List Bullet')
+par('Regra de classificação para resgate só do tipo **Transferência** (botão "Transferência" com "Lembrar"). Nunca de lançamento: resgate não é receita.', 'List Bullet')
 d.save(DESTINO); print('gerado:', DESTINO)

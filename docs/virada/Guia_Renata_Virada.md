@@ -13,7 +13,7 @@ Para: Renata (administradora do sistema). A "virada" é o dia em que a CMJ deixa
 
 - [Renata] Responder e devolver o questionário do reajuste das parcelas de venda (`CashBookCMJ\Reajuste_INCC\Perguntas_Reajuste_INCC_CMJ_P33a.docx`).
 - [Renata] Responder e devolver o questionário do livro caixa contábil (`CashBookCMJ\Livro_Caixa\Perguntas_Livro_Caixa_CMJ_P33b.docx`), com o nome e o e-mail do contador (ou do escritório de contabilidade) que recebe o livro.
-- [Renata] Corrigir no Access a data da venda 13514 (está 30/04/2057), para a migração do dia já trazer a data certa.
+- [Renata] Corrigir no Access a data da venda 13514 (está 30/04/2057), para a migração do dia já trazer a data certa. (Feito em 15/12.)
 - [Renata] Dar ao Celso os saldos de abertura do livro caixa de cada empresa (e de cada conta, se o contador usar por conta), na data combinada com o contador.
 
 ## No dia da virada
@@ -21,8 +21,8 @@ Para: Renata (administradora do sistema). A "virada" é o dia em que a CMJ deixa
 - [Renata] Informar o saldo de cada conta bancária e de cada caixa no dia da virada, igual ao extrato do banco (Bancos › Contas bancárias, em cada conta).
 - [Renata] Cadastrar o e-mail do contador no grupo de e-mail CONTABILIDADE (Sistema › E-mails › Grupos de e-mail). É para esse grupo que o sistema manda o livro caixa contábil com a planilha anexada. Conferir: o e-mail está escrito certo e o grupo está ativo.
 - [Renata] Conferir os saldos de abertura do livro caixa (Financeiro › Livro caixa contábil, aba Saldos de abertura): um por empresa (ou por conta), com a data e o valor que o contador passou.
-- [Renata] Conferir os e-mails dos grupos de avisos do sistema (Sistema › E-mails › Grupos de e-mail): "Avisos do sistema" (SISTEMA_AVISO), aviso da lixeira (LIXEIRA_AVISO) e aviso de versão nova (VERSAO_AVISO). Devem estar o seu e o do Celso (ou os que a CMJ escolher).
-- [Renata e Celso] Ligar a geração automática das ocorrências mensais (Sistema › Parâmetros de uso, FIN_OCORRENCIA_AUTO_ATIVA = S). Só no dia da virada: antes disso o Access ainda lança as contas do mês e ficaria em dobro.
+- [Renata] Conferir os e-mails dos grupos de avisos do sistema (Sistema › E-mails › Grupos de e-mail): "Avisos do sistema" (SISTEMA_AVISO), aviso da lixeira (LIXEIRA_AVISO) e aviso de versão nova (VERSAO_AVISO). Devem estar o seu e o do Celso (ou os que a CMJ escolher). O SISTEMA_AVISO recebe também o **resumo diário** das 07:30 (versão 3.5).
+- [Renata e Celso] Conferir a geração automática das ocorrências mensais ligada (Sistema › Parâmetros de uso, FIN_OCORRENCIA_AUTO_ATIVA = S; o script da virada liga). Só no banco definitivo: antes disso o Access ainda lança as contas do mês e ficaria em dobro.
 - [Renata e Celso] Decidir a data a partir da qual as pendências automáticas dos lançamentos passam a valer (Sistema › Parâmetros de uso, FIN_PEND_A_PARTIR_DE): a data da virada (só o que for lançado no SisCMJ) ou 01/01/2022 (todo o movimento migrado).
 
 - [Celso] No banco definitivo: `FIN_LIVRO_AUTO_DESDE` = dia da virada (contrapartida e suprimento de caixa automáticos no livro caixa a partir dele), `FIN_OCORRENCIA_AUTO_ATIVA` = S, backup na nuvem em `C:\SisCMJ\Backup` (31 completos, ou o que a CMJ decidir) e todas as telas desenvolvidas habilitadas (como o script `instalacao\teste_cmj\P02f_Habilitar_3_1_Teste.sql` fez no teste).
@@ -32,9 +32,14 @@ Para: Renata (administradora do sistema). A "virada" é o dia em que a CMJ deixa
 
 ## Na primeira semana depois da virada
 
+- [Renata] Todo dia às 07:30 chega o e-mail **Resumo diário do sistema**. "Tudo certo": nada a fazer. "Atenção": avisar o Celso no mesmo dia (o e-mail diz onde foi o erro).
+- [Renata] **Baixa automática na conciliação** (Bancos › Conciliação, `BCO-0007`): depois de importar o OFX, abre a lista dos recebimentos que têm uma única conta a receber com o mesmo valor. Conferir o cliente e a parcela de cada linha, desmarcar o que não for e clicar em **Baixar as marcadas**. O que ficou de fora (ex.: pago com atraso sem os juros) se baixa pelo botão "Baixar conta a receber" da linha.
+- [Renata] No fim de cada dia da primeira semana, conferir a aba **Baixas automáticas**. Se alguma conta foi baixada errada: abrir a linha e **Estornar a baixa automática** (pede o motivo) e baixar a conta certa. No fim da semana, contar ao Celso como foi (se não houve estorno, dá para incluir as contas a pagar).
+
 - [Renata] Mostrar aos usuários o código de cada tela (em cinza ao lado do caminho, por exemplo FIN-0008) e pedir que informem esse código ao pedir uma melhoria ou avisar um problema; mostrar também a busca do topo, que abre a tela pelo código ou pelo nome. Avisar que o Enter passa para o próximo campo, como no Access (quem preferir desliga em ⚙ Minhas preferências › Digitação).
 
 - [Renata] Enviar um livro caixa de teste ao contador (Financeiro › Livro caixa contábil, aba Entregas, botão "Registrar / enviar ao contador" › "Enviar por e-mail pelo sistema") e confirmar com ele que recebeu o e-mail e conseguiu abrir a planilha.
+- [Renata] Todo mês, para o fiscal do contador: Financeiro › Receitas recebidas (`FIN-0014`), escolher o mês e mandar o Excel (um arquivo por empresa, se preferir) no lugar da planilha feita à mão.
 - [Renata] Conferir o primeiro e-mail da geração automática das ocorrências mensais (resumo do que foi lançado ou aviso das recusadas) e se as contas do mês apareceram em Contas a pagar.
 - [Renata] Trabalhar a lista "Pendências de cadastro" dos parceiros (Cadastros › Parceiros): endereços sem número, e-mail para boleto e outros dados que faltam.
 - [Renata] Conferir os lançamentos com a pendência "Veio da migração – conferir" (Contas a pagar / a receber, filtro Pendência).
