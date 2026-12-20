@@ -67,17 +67,17 @@ PAINEL_RENATA = [
      "texto do e-mail ao cliente.", "—"),
 ]
 PAINEL_CELSO = [
-    ("2", "Segunda 21/12", "Primeiro dia: backup das 23h, resumo das 07h30, primeiros lançamentos da Renata, "
+    ("1", "Segunda 21/12", "Primeiro dia: backup das 23h, resumo das 07h30, primeiros lançamentos da Renata, "
      "prévia da baixa automática. Decisão do plano de volta até as 14h.",
      "CELSO_01_Primeiro_Dia_Conferencias.docx (vem em seguida)"),
-    ("3", "Primeira semana", "Sugestões do Claude para aprovar: não instalar versão nova antes de uns 5 dias "
+    ("2", "Primeira semana", "Sugestões do Claude para aprovar: não instalar versão nova antes de uns 5 dias "
      "estáveis; restaurar uma vez o backup oficial num banco separado; conferir todo dia o saldo de cada banco "
      "com o extrato.", "—"),
-    ("4", "Com a CMJ", "Servidor: senha do Windows, nobreak e tela 1280×720 (emulador de HDMI).", "—"),
-    ("5", "Versão 3.6", "Boleto Sicredi; P49 (Renata corrige o saldo inicial da conta); P50 (número único "
+    ("3", "Com a CMJ", "Servidor: senha do Windows, nobreak e tela 1280×720 (emulador de HDMI).", "—"),
+    ("4", "Versão 3.6", "Boleto Sicredi; P49 (Renata corrige o saldo inicial da conta); P50 (número único "
      "nos parâmetros); Arquivo morto (consulta, relatório e \"Retornar ao movimento\"). Ícone da CMJ já embutido no preparar_computador_usuario e no _externo (o _externo passa a criar atalho .lnk, não .url). Você ainda vai passar "
      "mais instruções.", "—"),
-    ("6", "Depois (a decidir)", "Pedidos guardados: P35 pagamentos sem nota e caixa em dinheiro; P37 aviso de "
+    ("5", "Depois (a decidir)", "Pedidos guardados: P35 pagamentos sem nota e caixa em dinheiro; P37 aviso de "
      "falta de nota fiscal; P38 aviso de anexos que vencem; P40 renegociação de parcela; P43 envio programado "
      "de relatórios; P09 pagamento a maior da parcela; módulos Imóveis, Vendas, Compras, Cobrança, Custos de "
      "obra e Painel.", "docs\\requisitos\\Pedidos_Futuros.md"),
