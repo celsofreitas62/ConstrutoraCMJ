@@ -1,9 +1,9 @@
-# SisCMJ - coloca o icone da CMJ no atalho SisCMJ da area de trabalho (v1.1, 20/12/2026)
+# SisCMJ - coloca o icone da CMJ no atalho SisCMJ da area de trabalho (v1.2, 20/12/2026: fundo branco; nome novo do .ico para o Windows nao usar o icone guardado)
 # Serve para o atalho .lnk (computadores da CMJ) e o .url (computadores de fora, pelo NetBird).
 $ErrorActionPreference = "Stop"
 $Pasta = Join-Path $env:ProgramData "SisCMJ"
 if (-not (Test-Path -LiteralPath $Pasta)) { New-Item -ItemType Directory -Path $Pasta | Out-Null }
-$Ico = Join-Path $Pasta "SisCMJ.ico"
+$Ico = Join-Path $Pasta "SisCMJ_v2.ico"
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot "SisCMJ.ico") -Destination $Ico -Force
 $Achou = 0
 $Sh = New-Object -ComObject WScript.Shell
