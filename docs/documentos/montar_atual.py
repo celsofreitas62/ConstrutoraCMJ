@@ -67,7 +67,7 @@ PAINEL_RENATA = [
      "texto do e-mail ao cliente.", "—"),
 ]
 PAINEL_CELSO = [
-    ("1", "Hoje 20/12", "D6: atalho do SisCMJ nos computadores do escritório da CMJ (mesma rede do servidor, sem NetBird: https://192.168.1.50:5443/) e tirar o atalho do Access da área de trabalho. Renata em casa: só conferir o atalho dela pelo NetBird (instalado em 05/12).", "—"),
+    ("1", "Hoje 20/12", "D6: atalho do SisCMJ nos computadores do escritório da CMJ (mesma rede do servidor, sem NetBird: https://192.168.1.50:5443/) e tirar o atalho do Access da área de trabalho. Ícone da CMJ no atalho: instalacao\\icone\\aplicar_icone_SisCMJ.cmd + SisCMJ.ico (como administrador, depois do preparar). Renata em casa: só conferir o atalho dela pelo NetBird (instalado em 05/12).", "—"),
     ("2", "Segunda 21/12", "Primeiro dia: backup das 23h, resumo das 07h30, primeiros lançamentos da Renata, "
      "prévia da baixa automática. Decisão do plano de volta até as 14h.",
      "CELSO_01_Primeiro_Dia_Conferencias.docx (vem em seguida)"),
@@ -76,7 +76,7 @@ PAINEL_CELSO = [
      "com o extrato.", "—"),
     ("4", "Com a CMJ", "Servidor: senha do Windows, nobreak e tela 1280×720 (emulador de HDMI).", "—"),
     ("5", "Versão 3.6", "Boleto Sicredi; P49 (Renata corrige o saldo inicial da conta); P50 (número único "
-     "nos parâmetros); Arquivo morto (consulta, relatório e \"Retornar ao movimento\"). Você ainda vai passar "
+     "nos parâmetros); Arquivo morto (consulta, relatório e \"Retornar ao movimento\"). Ícone da CMJ já embutido no preparar_computador_usuario e no _externo. Você ainda vai passar "
      "mais instruções.", "—"),
     ("6", "Depois (a decidir)", "Pedidos guardados: P35 pagamentos sem nota e caixa em dinheiro; P37 aviso de "
      "falta de nota fiscal; P38 aviso de anexos que vencem; P40 renegociação de parcela; P43 envio programado "
