@@ -40,25 +40,25 @@ MÓDULO B - RODADA FINAL DA MIGRAÇÃO NO NOTEBOOK (cerca de 1h30; o Claude faz 
 =====================================================================
 MÓDULO C - NO SERVIDOR DA CMJ (cerca de 1h)
 =====================================================================
-[ ] C1. AnyViewer > Arquivos: o .bak da virada para C:\SisCMJ_Instalacao\ (e o pacote, se a versão
+[x] C1. AnyViewer > Arquivos: o .bak da virada para C:\SisCMJ_Instalacao\ (e o pacote, se a versão
         for mais nova que a instalada) e a pasta C:\SistemaCMJ\instalacao\virada para a Área de Trabalho.
-[ ] C2. A CMJ está na 3.4: Terminal (Administrador) > cd na pasta do pacote 3.5 > .\atualizar.cmd
+[x] C2. A CMJ está na 3.4: Terminal (Administrador) > cd na pasta do pacote 3.5 > .\atualizar.cmd
         (esperar ATUALIZAÇÃO CONCLUÍDA). Ponto de volta: o atualizar faz o backup antes; o banco de
         teste também vai para D:\SisCMJ_Backup\Atualizacao\ no C5.
-[ ] C3. Recortar o .bak para C:\Program Files\Microsoft SQL Server\MSSQL17.SQL2025\MSSQL\Backup
-[ ] C4. Terminal (Administrador):   Stop-Service SisCMJ
-[ ] C5. SSMS > Abrir > virada\Virada_Restaurar_20261220.sql > F5 (restaura o banco da virada; antes
+[x] C3. Recortar o .bak para C:\Program Files\Microsoft SQL Server\MSSQL17.SQL2025\MSSQL\Backup
+[x] C4. Terminal (Administrador):   Stop-Service SisCMJ
+[x] C5. SSMS > Abrir > virada\Virada_Restaurar_20261220.sql > F5 (restaura o banco da virada; antes
         faz a cópia do banco de teste em D:\SisCMJ_Backup\Atualizacao\). Conferir no fim: ONLINE,
         MULTI_USER e VERSAO_DO_BANCO = 3.5.
-[ ] C6. SSMS > Abrir > teste_cmj\P28e_Pos_Restauracao_Teste.sql > F5 (dono do banco, acesso do programa).
-[ ] C7. SSMS > Abrir > virada\Virada_Ligar_Definitivo.sql > F5
+[x] C6. SSMS > Abrir > teste_cmj\P28e_Pos_Restauracao_Teste.sql > F5 (dono do banco, acesso do programa).
+[x] C7. SSMS > Abrir > virada\Virada_Ligar_Definitivo.sql > F5
         Conferir: a lista CASO_COM_VALOR_EM_ABERTO VAZIA (se vier algum: PARAR), AMBIENTE = PRODUCAO,
         telas todas ligadas menos o arquivo morto, rotina COMUNICADO_PREVIA ligada; parte 5: conta do
         IRRF OK, baixa automática S, rotinas SAUDE_DIARIA/OCORRENCIA_GERAR/LIXEIRA_LIMPEZA/
         LIVRO_ENTREGA_CONFERIR ligadas.
-[ ] C8. Terminal (Administrador):   Start-Service SisCMJ
-[ ] C9. https://localhost:5443/instalacao.html: senhas dos administradores (celso e admin).
-[ ] C10. Entrar como celso: SEM a faixa AMBIENTE DE TESTE, versão certa, aviso "O que há de novo".
+[x] C8. Terminal (Administrador):   Start-Service SisCMJ
+[x] C9. https://localhost:5443/instalacao.html: senhas dos administradores (celso e admin).
+[x] C10. Entrar como celso: SEM a faixa AMBIENTE DE TESTE, versão certa, aviso "O que há de novo".
 
 =====================================================================
 MÓDULO D - PARÂMETROS E CADASTROS DO DIA (Celso e Renata, cerca de 1h)

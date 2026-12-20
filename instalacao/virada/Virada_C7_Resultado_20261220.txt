@@ -1,0 +1,121 @@
+CASO_COM_VALOR_EM_ABERTO                 MOTIVO                                                                                                                                                                                                                                                           VALOR_DEBITO                            VALOR_CREDITO
+---------------------------------------- ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- --------------------------------------- ---------------------------------------
+
+MODULO     TELA                                     NOME                                                                             SITUACAO
+---------- ---------------------------------------- -------------------------------------------------------------------------------- ---------
+BANCO      BANCO_BANCO                              Bancos                                                                           ligada
+BANCO      BANCO_CAIXA                              Fechamento de caixa                                                              ligada
+BANCO      BANCO_CONCILIACAO                        Conciliação                                                                      ligada
+BANCO      BANCO_CONTA                              Contas bancárias                                                                 ligada
+BANCO      BANCO_EXTRATO                            Extrato e saldos                                                                 ligada
+BANCO      BANCO_TRANSFERENCIA                      Transferências                                                                   ligada
+CAD        CAD_CENTRO_CUSTO                         Centros de custo                                                                 ligada
+CAD        CAD_EMPRESA                              Empresas                                                                         ligada
+CAD        CAD_FERIADO                              Feriados                                                                         ligada
+CAD        CAD_INDICE                               Índices de reajuste                                                              ligada
+CAD        CAD_PARCEIRO_TIPO                        Tipos de parceiro                                                                ligada
+CAD        CAD_PESSOA                               Pessoas                                                                          ligada
+CAD        CAD_PLANO_CONTA                          Plano de contas                                                                  ligada
+FIN        FIN_AGENDA                               Agenda financeira                                                                ligada
+FIN        FIN_APLICACOES                           Aplicações financeiras                                                           ligada
+FIN        FIN_ARQUIVO_MORTO                        Arquivo morto                                                                    desligada
+FIN        FIN_CUSTO                                Custo por empresa/obra                                                           ligada
+FIN        FIN_LIVRO_CAIXA                          Livro caixa contábil                                                             ligada
+FIN        FIN_NOTAS_FISCAIS                        Notas fiscais recebidas                                                          ligada
+FIN        FIN_OCORRENCIA                           Ocorrências mensais                                                              ligada
+FIN        FIN_PAGAR                                Contas a pagar                                                                   ligada
+FIN        FIN_PENDENCIA_TIPO                       Tipos de pendência                                                               ligada
+FIN        FIN_REAJUSTE                             Reajuste das parcelas de venda                                                   ligada
+FIN        FIN_RECEBER                              Contas a receber                                                                 ligada
+FIN        FIN_RECEITAS_RECEBIDAS                   Receitas recebidas                                                               ligada
+SIS        MIG_CASOS                                Casos da migração                                                                ligada
+SIS        SIS_AJUDA_GERAL                          Ajuda do administrador geral                                                     ligada
+SIS        SIS_AUDITORIA                            Auditoria                                                                        ligada
+SIS        SIS_BACKUP                               Backups e restauração                                                            ligada
+SIS        SIS_COMUNICADO                           Comunicados                                                                      ligada
+SIS        SIS_EMAIL_FILA                           E-mails enviados                                                                 ligada
+SIS        SIS_GRUPO_EMAIL                          Grupos de e-mail                                                                 ligada
+SIS        SIS_INSTALACAO                           Instalação e manutenção                                                          ligada
+SIS        SIS_LICENCA                              Licença                                                                          ligada
+SIS        SIS_LIXEIRA                              Lixeira                                                                          ligada
+SIS        SIS_LOG_ERRO                             Log de erros                                                                     ligada
+SIS        SIS_LOTE                                 Lotes                                                                            ligada
+SIS        SIS_MODULO                               Módulos e telas                                                                  ligada
+SIS        SIS_PARAMETRO                            Parâmetros                                                                       ligada
+SIS        SIS_PARAMETRO_USO                        Parâmetros de uso                                                                ligada
+SIS        SIS_PERFIL                               Perfis e permissões                                                              ligada
+SIS        SIS_ROTINA                               Rotinas automáticas                                                              ligada
+SIS        SIS_USUARIO                              Usuários                                                                         ligada
+SIS        SIS_VERSOES                              Versões                                                                          ligada
+
+CHAVE                                                        VALOR
+------------------------------------------------------------ ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+AMBIENTE                                                     PRODUCAO
+BACKUP_NUVEM_LOGS                                            N
+BACKUP_NUVEM_MANTER                                          31
+BACKUP_NUVEM_SUBPASTA                                        AAAA_MM
+BACKUP_PASTA                                                 D:\SisCMJ_Backup
+BACKUP_PASTA_EXTERNA                                         C:\SisCMJ\Backup
+FIN_LIVRO_AUTO_DESDE                                         2026-12-21
+FIN_LIVRO_INCLUI_SO_CONTABIL                                 S
+FIN_LIVRO_MIGRADO_ATE                                        2026-12-20
+FIN_OCORRENCIA_AUTO_ATIVA                                    S
+FIN_REAJUSTE_MESES_APOS_INDICE                               1
+TEMA_PADRAO                                                  CLARO
+
+NOME_FANTASIA                                                                                        LIVRO_CAIXA
+---------------------------------------------------------------------------------------------------- -----------
+Construtora Marcilio Judice                                                                          sim
+Holding Judice e Filhos                                                                              sim
+Music                                                                                                sim
+Opera                                                                                                sim
+Orion                                                                                                sim
+Ilha das Galès                                                                                       não
+La Sante                                                                                             não
+Maui                                                                                                 não
+Res. Square                                                                                          não
+Villagio Allegro                                                                                     não
+
+CONFERENCIA               ANTERIOR                                NO_PERIODO                              TOTAL
+------------------------- --------------------------------------- --------------------------------------- ---------------------------------------
+Orion nov/2026 - despesas 6877460.42                              252865.06                               7130325.48
+
+CONFERENCIA                    LINHAS      TOTAL
+------------------------------ ----------- ---------------------------------------
+Orion nov/2026 - notas fiscais 27          63134.07
+
+CODIGO                                   NOME                                                                             SITUACAO  PROXIMA_EXECUCAO
+---------------------------------------- -------------------------------------------------------------------------------- --------- ---------------------------
+BACKUP_CONFERIR                          Conferir o backup                                                                ligada    2026-12-20 09:24:57
+CALENDARIO_ESTENDER                      Calendário: estender                                                             ligada    2027-01-01 05:20:00
+COMUNICADO_PREVIA                        Prévia dos comunicados semanais                                                  ligada    2026-12-25 09:00:00
+EMAIL_PRESOS                             Liberar e-mails presos                                                           ligada    2026-12-20 08:34:54
+LIVRO_ENTREGA_CONFERIR                   Livro caixa: conferir entregas                                                   ligada    2026-12-21 06:15:00
+LIXEIRA_LIMPEZA                          Lixeira: limpeza e aviso                                                         ligada    2026-12-21 06:40:00
+LOG_LIMPEZA                              Limpeza do log passo a passo                                                     ligada    2026-12-21 03:10:00
+OCORRENCIA_GERAR                         Ocorrências mensais: gerar                                                       ligada    2026-12-21 05:40:00
+SAUDE_DIARIA                             Resumo diário do sistema                                                         ligada    2026-12-21 07:30:00
+
+CHAVE                                                        VALOR
+------------------------------------------------------------ ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+AMBIENTE                                                     PRODUCAO
+
+VERSAO_BANCO
+--------------------
+3.5
+
+CONFERENCIA                                              VALOR                                                                                                                                                                                                                                                            SITUACAO
+-------------------------------------------------------- ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- ---------------------------------------------------------------------
+Conta do IRRF das aplicações (R10)                       14.1.11                                                                                                                                                                                                                                                          OK
+Baixa automática na conciliação                          S                                                                                                                                                                                                                                                                S = ligada (sempre com prévia)
+Destinatários do SISTEMA_AVISO (resumo diário e alertas) celsofreitas62@gmail.com; construtora.m.judice@gmail.com                                                                                                                                                                                                         conferir os nomes
+
+CODIGO                                   NOME                                                                             SITUACAO  PROXIMA_EXECUCAO
+---------------------------------------- -------------------------------------------------------------------------------- --------- ---------------------------
+LIVRO_ENTREGA_CONFERIR                   Livro caixa: conferir entregas                                                   ligada    2026-12-21 06:15:00
+LIXEIRA_LIMPEZA                          Lixeira: limpeza e aviso                                                         ligada    2026-12-21 06:40:00
+OCORRENCIA_GERAR                         Ocorrências mensais: gerar                                                       ligada    2026-12-21 05:40:00
+SAUDE_DIARIA                             Resumo diário do sistema                                                         ligada    2026-12-21 07:30:00
+
+
+Horário de conclusão: 2026-12-20T09:56:13.2981701-03:00
