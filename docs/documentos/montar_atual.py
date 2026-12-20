@@ -67,7 +67,7 @@ PAINEL_RENATA = [
      "texto do e-mail ao cliente.", "—"),
 ]
 PAINEL_CELSO = [
-    ("1", "Hoje 20/12", "D6: atalhos do SisCMJ nos computadores da CMJ e o NetBird da Renata.", "—"),
+    ("1", "Hoje 20/12", "D6: atalho do SisCMJ nos computadores do escritório da CMJ (mesma rede do servidor, sem NetBird: https://192.168.1.50:5443/) e tirar o atalho do Access da área de trabalho. Renata em casa: só conferir o atalho dela pelo NetBird (instalado em 05/12).", "—"),
     ("2", "Segunda 21/12", "Primeiro dia: backup das 23h, resumo das 07h30, primeiros lançamentos da Renata, "
      "prévia da baixa automática. Decisão do plano de volta até as 14h.",
      "CELSO_01_Primeiro_Dia_Conferencias.docx (vem em seguida)"),
