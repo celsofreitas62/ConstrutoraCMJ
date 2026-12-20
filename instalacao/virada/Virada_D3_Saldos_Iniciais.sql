@@ -12,6 +12,10 @@
                 21/12/2026 (o que veio do Access) vira só histórico e não mexe
                 no saldo (regra da migração). Pode rodar de novo para corrigir
                 um valor (só enquanto a conta não tiver conciliação a partir de 21/12).
+  Parte 2 (D4): grupos de e-mail com as respostas da Renata (20/12):
+                CONTABILIDADE = contabil6@camilocontabilidade.com.br (setor
+                contábil: livro caixa e extratos); SISTEMA_AVISO + escritorio.cmj@gmail.com
+                (resumo diário das 07h30 e alertas). Idempotente.
   Como usar   : 1) preencher na lista abaixo, no lugar de NULL, o saldo de cada
                    conta no fim do dia 20/12/2026 (= extrato do banco; caixa =
                    dinheiro contado). Ponto nos centavos, sem separador de milhar:
@@ -97,4 +101,21 @@ INNER JOIN CAD.Empresa e ON e.ID_EMPRESA = c.ID_EMPRESA
 CROSS APPLY BANCO.fn_BANCO_Conta_Saldo(c.ID_CONTA, '2026-12-21') x
 WHERE c.ATIVO = 1 AND c.DT_EXCLUSAO IS NULL
 ORDER BY e.NOME_FANTASIA, c.DESCRICAO;
+GO
+
+-- ===================== PARTE 2 (D4): grupos de e-mail =====================
+SET NOCOUNT ON;
+DECLARE @Dest TABLE (GRUPO VARCHAR(30), EMAIL NVARCHAR(256), NOME NVARCHAR(100));
+INSERT INTO @Dest VALUES
+    ('CONTABILIDADE', N'contabil6@camilocontabilidade.com.br', N'Camilo Contabilidade - setor contábil'),
+    ('SISTEMA_AVISO', N'escritorio.cmj@gmail.com',             N'Renata (escritório CMJ)');
+INSERT INTO SIS.Grupo_Email_Destinatario (ID_GRUPO_EMAIL, EMAIL, NOME)
+SELECT g.ID_GRUPO_EMAIL, d.EMAIL, d.NOME
+FROM @Dest d INNER JOIN SIS.Grupo_Email g ON g.CODIGO = d.GRUPO
+WHERE NOT EXISTS (SELECT 1 FROM SIS.Grupo_Email_Destinatario x WHERE x.ID_GRUPO_EMAIL = g.ID_GRUPO_EMAIL AND x.EMAIL = d.EMAIL);
+UPDATE x SET x.ATIVO = 1 FROM SIS.Grupo_Email_Destinatario x INNER JOIN SIS.Grupo_Email g ON g.ID_GRUPO_EMAIL = x.ID_GRUPO_EMAIL
+INNER JOIN @Dest d ON d.GRUPO = g.CODIGO AND d.EMAIL = x.EMAIL WHERE x.ATIVO = 0;
+SELECT g.CODIGO AS GRUPO, (SELECT STRING_AGG(x.EMAIL, N'; ') FROM SIS.Grupo_Email_Destinatario x
+        WHERE x.ID_GRUPO_EMAIL = g.ID_GRUPO_EMAIL AND x.ATIVO = 1) AS DESTINATARIOS
+FROM SIS.Grupo_Email g WHERE g.ATIVO = 1 ORDER BY g.CODIGO;
 GO
