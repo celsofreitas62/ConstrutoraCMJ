@@ -16,18 +16,18 @@ MÓDULO 0 - ANTES (semana anterior)
 =====================================================================
 MÓDULO A - ÚLTIMO DIA NO ACCESS (Renata)
 =====================================================================
-[ ] A1. Renata termina os lançamentos do dia no Access e AVISA QUE PAROU.
-[ ] A2. Cópia do CashBookCMJ_be.mdb para o Google Drive e para o notebook (C:\SistemaCMJ\CashBookCMJ\).
-[ ] A3. Guardar também uma cópia do .mdb com a data no nome, SOMENTE LEITURA (registro oficial).
+[x] A1. Renata termina os lançamentos do dia no Access e AVISA QUE PAROU.
+[x] A2. Cópia do CashBookCMJ_be.mdb para o Google Drive e para o notebook (C:\SistemaCMJ\CashBookCMJ\).
+[x] A3. Guardar também uma cópia do .mdb com a data no nome, SOMENTE LEITURA (registro oficial).
 
 =====================================================================
 MÓDULO B - RODADA FINAL DA MIGRAÇÃO NO NOTEBOOK (cerca de 1h30; o Claude faz pelo executor)
 =====================================================================
-[ ] B1. Extração do Access pelo executor (pedido extrair_access, cerca de 20 min).
-[ ] B2. SSMS no notebook: rodar C:\SistemaCMJ\sql\local\P02g_M1c_Recriar_Banco_Ensaio.sql (F5).
-[ ] B3. Claude: MASTER do zero, MIGRACAO, correções dos casos do LOCAL e rodada na ordem certa;
+[x] B1. Extração do Access pelo executor (pedido extrair_access, cerca de 20 min).
+[x] B2. SSMS no notebook: rodar C:\SistemaCMJ\sql\local\P02g_M1c_Recriar_Banco_Ensaio.sql (F5).
+[x] B3. Claude: MASTER do zero, MIGRACAO, correções dos casos do LOCAL e rodada na ordem certa;
         depois sql\local\R10_Plano_IRRF.sql (conta do IRRF das aplicações, depois do plano migrado).
-[ ] B4. Conferências (TODAS têm de passar):
+[x] B4. Conferências (TODAS têm de passar):
         - títulos a pagar e a receber por ano: diferença 0;
         - nenhum caso da migração com valor em aberto;
         - ocorrências mensais: nenhuma sem migrar;
@@ -35,7 +35,7 @@ MÓDULO B - RODADA FINAL DA MIGRAÇÃO NO NOTEBOOK (cerca de 1h30; o Claude faz 
         - custo, receitas e notas fiscais iguais ao Access;
         - saldo devedor por contrato: só diferenças explicadas (abatimentos Orival e Vanessa);
         - teste automático da migração e testes SQL: tudo OK.
-[ ] B5. Backup conferido: C:\SisCMJ_Publicacao\SISTEMACMJ_VIRADA_<data>.bak
+[x] B5. Backup conferido: C:\SisCMJ_Publicacao\SISTEMACMJ_VIRADA_20261220.bak (20/12, 08h31)
 
 =====================================================================
 MÓDULO C - NO SERVIDOR DA CMJ (cerca de 1h)
@@ -47,8 +47,9 @@ MÓDULO C - NO SERVIDOR DA CMJ (cerca de 1h)
         teste também vai para D:\SisCMJ_Backup\Atualizacao\ no C5.
 [ ] C3. Recortar o .bak para C:\Program Files\Microsoft SQL Server\MSSQL17.SQL2025\MSSQL\Backup
 [ ] C4. Terminal (Administrador):   Stop-Service SisCMJ
-[ ] C5. SSMS: restaurar o banco da virada (o Claude gera o script de restauração com o nome do .bak
-        do dia; ele faz antes a cópia do banco de teste em D:\SisCMJ_Backup\Atualizacao\).
+[ ] C5. SSMS > Abrir > virada\Virada_Restaurar_20261220.sql > F5 (restaura o banco da virada; antes
+        faz a cópia do banco de teste em D:\SisCMJ_Backup\Atualizacao\). Conferir no fim: ONLINE,
+        MULTI_USER e VERSAO_DO_BANCO = 3.5.
 [ ] C6. SSMS > Abrir > teste_cmj\P28e_Pos_Restauracao_Teste.sql > F5 (dono do banco, acesso do programa).
 [ ] C7. SSMS > Abrir > virada\Virada_Ligar_Definitivo.sql > F5
         Conferir: a lista CASO_COM_VALOR_EM_ABERTO VAZIA (se vier algum: PARAR), AMBIENTE = PRODUCAO,
