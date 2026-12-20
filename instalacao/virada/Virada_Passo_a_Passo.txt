@@ -72,7 +72,7 @@ MÓDULO D - PARÂMETROS E CADASTROS DO DIA (Celso e Renata, cerca de 1h)
 [x] D4. Grupos de e-mail: CONTABILIDADE (contador), SISTEMA_AVISO (Celso e Renata: recebe o resumo
         diário das 07:30 e os alertas), LIXEIRA_AVISO, VERSAO_AVISO.
 [x] D5. Permissão do reajuste só para a Renata e a Danielle.
-[ ] D6. Atalhos nos computadores da CMJ e o NetBird da Renata (o endereço não muda).
+[x] D6. Atalhos nos computadores da CMJ e o NetBird da Renata (o endereço não muda). FEITO 20/12 13h51: escritório da CMJ pela rede (https://192.168.1.50:5443/) e Renata pelo NetBird, os dois com o ícone da CMJ (instalacao\icone, v1.3).
 
 =====================================================================
 MÓDULO E - PRIMEIRO DIA DE USO (D+1)
