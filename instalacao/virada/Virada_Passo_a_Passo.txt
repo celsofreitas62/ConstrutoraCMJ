@@ -63,14 +63,15 @@ MÓDULO C - NO SERVIDOR DA CMJ (cerca de 1h)
 =====================================================================
 MÓDULO D - PARÂMETROS E CADASTROS DO DIA (Celso e Renata, cerca de 1h)
 =====================================================================
-[ ] D1. Sistema > Parâmetros: FIN_LIVRO_AUTO_DESDE = dia seguinte ao último dia do Access (o script
+[x] D1. Sistema > Parâmetros: FIN_LIVRO_AUTO_DESDE = dia seguinte ao último dia do Access (o script
         da migração já põe; conferir) e FIN_PEND_A_PARTIR_DE (decisão do guia da Renata).
-[ ] D2. Usuários: Renata (Administrador), a funcionária auxiliar e os proprietários, cada um com o
+[x] D2. Usuários: Renata (Administrador), a funcionária auxiliar e os proprietários, cada um com o
         seu; conta admin de reserva com a senha guardada com a CMJ.
-[ ] D3. Saldo de cada conta bancária e de cada caixa no dia = extrato (Bancos > Contas bancárias).
-[ ] D4. Grupos de e-mail: CONTABILIDADE (contador), SISTEMA_AVISO (Celso e Renata: recebe o resumo
+[x] D3. Saldo de cada conta bancária e de cada caixa no dia = extrato: pelo script
+        virada\Virada_D3_Saldos_Iniciais.sql (a tela não muda o saldo de conta com movimento migrado).
+[x] D4. Grupos de e-mail: CONTABILIDADE (contador), SISTEMA_AVISO (Celso e Renata: recebe o resumo
         diário das 07:30 e os alertas), LIXEIRA_AVISO, VERSAO_AVISO.
-[ ] D5. Permissão do reajuste só para a Renata e a Danielle.
+[x] D5. Permissão do reajuste só para a Renata e a Danielle.
 [ ] D6. Atalhos nos computadores da CMJ e o NetBird da Renata (o endereço não muda).
 
 =====================================================================
