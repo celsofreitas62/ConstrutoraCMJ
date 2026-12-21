@@ -1,0 +1,15 @@
+SisCMJ - KIT DE INSTALACAO DO ACESSO AO SISTEMA (atalho + icone da CMJ)
+=======================================================================
+
+Escolha a pasta pelo lugar onde fica o computador:
+
+  1_Rede_Local_CMJ\           computador DENTRO da CMJ, na mesma rede do servidor (sem NetBird)
+                               endereco: https://192.168.1.50:5443/
+
+  2_Rede_NetBird_Fora_da_CMJ\ computador FORA da CMJ (casa da Renata, proprietarios), pelo NetBird
+                               endereco: https://servidor.netbird.cloud:5443/
+
+Cada pasta tem o seu LEIA_ME.txt com o passo a passo.
+As duas precisam do SisCMJ_certificado.cer, que vem do servidor da CMJ:
+  C:\SisCMJ_Instalacao\SisCMJ_3.5.0_20261219_1617\instalacao\SisCMJ_certificado.cer
+Copie esse arquivo para DENTRO das duas pastas (uma vez so).

@@ -1,0 +1,26 @@
+SisCMJ - COMPUTADOR FORA DA CMJ, PELO NETBIRD (21/12/2026)
+==========================================================
+
+Esta pasta deve ter 6 arquivos:
+  SisCMJ_certificado.cer            (vem do servidor da CMJ, ver abaixo)
+  preparar_computador_externo.cmd
+  preparar_computador_externo.ps1
+  aplicar_icone_SisCMJ.cmd
+  aplicar_icone_SisCMJ.ps1
+  SisCMJ.ico
+
+O certificado esta no servidor da CMJ, em
+  C:\SisCMJ_Instalacao\SisCMJ_3.5.0_20261219_1617\instalacao\SisCMJ_certificado.cer
+
+No computador de fora:
+  1. Instalar o NetBird (se ainda nao tiver): https://pkgs.netbird.io/windows/x64
+  2. Copiar esta pasta inteira para C:\SisCMJ_Atalho\
+  3. Ter em maos a chave do NetBird (painel do NetBird > Setup Keys). Nunca gravar a chave em arquivo.
+  4. Abrir o Terminal como administrador e digitar:
+       cd C:\SisCMJ_Atalho
+       .\preparar_computador_externo.cmd -ChaveNetBird COLE_A_CHAVE_AQUI
+     (se o NetBird ja estiver conectado, basta: .\preparar_computador_externo.cmd)
+  5. Botao direito em C:\SisCMJ_Atalho\aplicar_icone_SisCMJ.cmd > Executar como administrador
+  6. F5 na area de trabalho e abrir o atalho SisCMJ (https://servidor.netbird.cloud:5443/)
+
+Se der erro, tire um print da janela e mande para o Claude.

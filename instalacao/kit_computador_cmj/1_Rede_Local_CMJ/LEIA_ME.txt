@@ -1,4 +1,4 @@
-SisCMJ - KIT PARA UM COMPUTADOR NOVO NA REDE DA CMJ (21/12/2026)
+SisCMJ - COMPUTADOR DENTRO DA CMJ, NA REDE LOCAL (21/12/2026)
 =================================================================
 
 Esta pasta deve ter 5 arquivos:
@@ -12,7 +12,7 @@ Os 2 primeiros estao no servidor da CMJ, em
   C:\SisCMJ_Instalacao\SisCMJ_3.5.0_20261219_1617\instalacao\
 
 No computador novo (na rede da CMJ, sem NetBird):
-  1. Copiar esta pasta inteira para C:\SisCMJ_Atalho\
+  1. Copiar esta pasta (1_Rede_Local_CMJ) inteira para C:\SisCMJ_Atalho\
   2. Botao direito em C:\SisCMJ_Atalho\preparar_computador_usuario.cmd > Executar como administrador
   3. Botao direito em C:\SisCMJ_Atalho\aplicar_icone_SisCMJ.cmd > Executar como administrador
   4. F5 na area de trabalho e abrir o atalho SisCMJ (https://192.168.1.50:5443/)
