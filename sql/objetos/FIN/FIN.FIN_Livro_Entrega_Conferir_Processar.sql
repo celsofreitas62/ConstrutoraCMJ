@@ -19,6 +19,7 @@
     v1.1 (08/12/2026) - P02f5: aviso do livro do mês anterior ainda não entregue, no dia
                         FIN_LIVRO_ENTREGA_DIA_LIMITE (padrão 7; 0 = não avisa), só empresas com
                         LIVRO_CONTABIL = 1 (entrega ENTREGUE da empresa ou de todas cobrindo o mês).
+    v1.2 (21/12/2026) - P50: o e-mail cita o número do parâmetro.
 
   Homologação (LOCAL):
     -- EXEC FIN.FIN_Livro_Entrega_Conferir_Processar @bRunLocal = 1;
@@ -126,7 +127,7 @@ BEGIN
                     SET @Texto = N'<p>Hoje é dia ' + CAST(@DiaLimite AS NVARCHAR(2)) + N' e o <b>livro caixa contábil de '
                                + RIGHT(CONVERT(NVARCHAR(10), @MesDe, 103), 7) + N'</b> ainda não foi registrado como entregue ao contador para:</p><ul>'
                                + @Pendentes + N'</ul><p>O que fazer: em <b>Financeiro › Livro caixa contábil</b>, mostre o mês, confira e use a aba '
-                               + N'<b>Entregas › Registrar / enviar ao contador</b> (em mãos ou por e-mail). O dia do aviso fica no parâmetro FIN_LIVRO_ENTREGA_DIA_LIMITE.</p>';
+                               + N'<b>Entregas › Registrar / enviar ao contador</b> (em mãos ou por e-mail). O dia do aviso fica no ' + SIS.fn_SIS_Parametro_Numerar(N'parâmetro FIN_LIVRO_ENTREGA_DIA_LIMITE') + N'.</p>';
                     SET @Corpo   = SIS.fn_SIS_Email_HTML(N'Livro caixa contábil ainda não entregue', 'ALERTA', @Texto, @NomeProc, @Grupo, 0);
                     SET @Assunto = LEFT(@Sistema + N' - Livro caixa de ' + RIGHT(CONVERT(NVARCHAR(10), @MesDe, 103), 7) + N' ainda não entregue', 400);
                     SET @Chave   = N'LIVRO_PENDENTE_' + CONVERT(NVARCHAR(6), @MesDe, 112)

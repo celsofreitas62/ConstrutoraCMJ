@@ -29,6 +29,8 @@
                         alteração foi feita; obrigatório quando afrouxa uma
                         regra de bloqueio ou a trava de datas, sugestão (c));
                         vai para a auditoria junto com o valor.
+    v1.4 (21/12/2026) - P50: NUMERO, número único e fixo do parâmetro (0 = ainda
+                        sem número), dado só pela Carga_SIS_Parametro_Numero.
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -82,4 +84,11 @@ IF COL_LENGTH(N'SIS.Parametro', N'OPCOES') IS NULL
 GO
 IF COL_LENGTH(N'SIS.Parametro', N'MOTIVO_ALTERACAO') IS NULL
     ALTER TABLE [SIS].[Parametro] ADD MOTIVO_ALTERACAO NVARCHAR(400) NOT NULL CONSTRAINT DF_Parametro_MOTIVO_ALTERACAO DEFAULT (N'');
+GO
+IF COL_LENGTH(N'SIS.Parametro', N'NUMERO') IS NULL
+    ALTER TABLE [SIS].[Parametro] ADD NUMERO INT NOT NULL CONSTRAINT DF_Parametro_NUMERO DEFAULT (0)
+        CONSTRAINT CK_Parametro_NUMERO CHECK (NUMERO >= 0);
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes i WHERE i.object_id = OBJECT_ID(N'[SIS].[Parametro]') AND i.name = N'UX_Parametro_NUMERO')
+    CREATE UNIQUE NONCLUSTERED INDEX UX_Parametro_NUMERO ON [SIS].[Parametro] (NUMERO) WHERE NUMERO > 0;
 GO

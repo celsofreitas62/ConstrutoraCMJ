@@ -1,6 +1,6 @@
 {
- "versaoPrograma": "3.1.0",
- "versaoBanco": "3.1",
+ "versaoPrograma": "3.5.0",
+ "versaoBanco": "3.5",
  "paginas": [
   {
    "pagina": "instalacao",
@@ -28,7 +28,7 @@
    "ordem": 50,
    "titulo": "Parâmetros",
    "resumo": "Como os parâmetros funcionam e a lista completa, lida do banco na hora, com valor atual, padrão e descrição.",
-   "busca": "parâmetros como os parâmetros funcionam e a lista completa, lida do banco na hora, com valor atual, padrão e descrição. parametro sis.parametro configuracao valor padrao editavel backup senha email identidade cor logomarca como funcionam tudo o que muda de cliente para cliente, ou com o tempo, fica em sis.parametro (chave, valor, valor padrão, tipo, descrição, módulo). nada de valor de negócio fixo no código (padrao_sql, regra 33). as rotinas leem o parâmetro a cada execução : mudou o valor, vale na próxima vez, sem reiniciar. editável pelo administrador ( editavel_admin ): os marcados \"não\" são técnicos, só mudam pelo celso ou por carga. o master só insere parâmetro que falta : nunca sobrescreve o que foi ajustado no cliente. a tela de parâmetros (sistema › configuração) vem na fase 4. até lá, pelo ssms, no banco certo: -- trocar chave e o valor; conferir com o select. update sis.parametro set valor = n'novo valor' where chave = 'chave_do_parametro'; select chave, valor, valor_padrao from sis.parametro where chave = 'chave_do_parametro'; lista atual (lida do banco agora)"
+   "busca": "parâmetros como os parâmetros funcionam e a lista completa, lida do banco na hora, com valor atual, padrão e descrição. parametro sis.parametro configuracao valor padrao editavel backup senha email identidade cor logomarca como funcionam tudo o que muda de cliente para cliente, ou com o tempo, fica em sis.parametro (chave, valor, valor padrão, tipo, descrição, módulo). nada de valor de negócio fixo no código (padrao_sql, regra 33). cada parâmetro tem um número único e fixo ( numero ), igual em todas as instalações e nunca reaproveitado. fonte única: sql/objetos/sis/carga_sis_parametro_numero.sql ; parâmetro novo entra no fim da lista. as rotinas leem o parâmetro a cada execução : mudou o valor, vale na próxima vez, sem reiniciar. editável pelo administrador ( editavel_admin ): os marcados \"não\" são técnicos, só mudam pelo celso ou por carga. o master só insere parâmetro que falta : nunca sobrescreve o que foi ajustado no cliente. alterar pela tela sistema › configuração › parâmetros (sis-0002), que confere o valor e guarda o histórico; buscar pelo número. pelo ssms, só os que a tela não deixa mudar: -- trocar chave e o valor; conferir com o select. update sis.parametro set valor = n'novo valor' where chave = 'chave_do_parametro'; select chave, valor, valor_padrao from sis.parametro where chave = 'chave_do_parametro'; lista atual (lida do banco agora)"
   },
   {
    "pagina": "backup",

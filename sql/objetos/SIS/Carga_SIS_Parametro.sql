@@ -11,6 +11,8 @@
                 EDITAVEL_ADMIN = 0: só o instalador muda, por script.
                 Depende de Carga_SIS_Modulo.sql.
 
+                Parâmetro NOVO: pôr também o número dele no fim da
+                Carga_SIS_Parametro_Numero.sql (P50), no mesmo pacote.
   Changelog:
     v1.0 (15/11/2026) - Criação (etapa 02a).
     v1.1 (15/11/2026) - Etapa 02b: SENHA_PBKDF2_ITERACOES.

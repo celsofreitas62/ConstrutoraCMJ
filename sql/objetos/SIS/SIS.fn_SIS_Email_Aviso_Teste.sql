@@ -15,6 +15,7 @@
   Changelog:
     v1.0 (28/11/2026) - Criação (etapa P28b1).
     v1.1 (28/11/2026) - Etapa P28b2: dicas de configuração do tipo de e-mail.
+    v1.2 (21/12/2026) - P50: as dicas citam o número de cada parâmetro.
 
   Homologação:
     -- SELECT SIS.fn_SIS_Email_Aviso_Teste(N'a@b.com.br', 'COMUNICADO', 'VERSAO_AVISO');
@@ -32,7 +33,7 @@ BEGIN
     DECLARE @Dicas    NVARCHAR(MAX) = N'';
 
     IF @Ambiente = N'TESTE' AND SIS.fn_SIS_Parametro_SN('AMBIENTE_TESTE_DICAS') = 1
-        SELECT @Dicas = ISNULL(STRING_AGG(CONVERT(NVARCHAR(MAX), N'<li>' + SIS.fn_SIS_Texto_HTML(LTRIM(RTRIM(x.value))) + N'</li>'), N'')
+        SELECT @Dicas = ISNULL(STRING_AGG(CONVERT(NVARCHAR(MAX), N'<li>' + SIS.fn_SIS_Texto_HTML(SIS.fn_SIS_Parametro_Numerar(LTRIM(RTRIM(x.value)))) + N'</li>'), N'')
                                WITHIN GROUP (ORDER BY CASE WHEN d.TIPO = '*' THEN 1 ELSE 0 END, x.ordinal), N'')
         FROM SIS.Email_Tipo_Dica d
         CROSS APPLY STRING_SPLIT(d.DICAS, N'|', 1) x

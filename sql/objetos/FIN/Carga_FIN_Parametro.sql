@@ -11,6 +11,8 @@
                 que a CMJ já alterou. NIVEL_MINIMO e OPCOES são da instalação
                 e são acertados sempre. Os parâmetros de uso têm NIVEL_MINIMO
                 1 (os dois administradores alteram em "Parâmetros de uso").
+                Parâmetro NOVO: pôr também o número dele no fim da
+                Carga_SIS_Parametro_Numero.sql (P50), no mesmo pacote.
   Changelog:
     v1.0 (25/11/2026) - Criação (etapa 04f).
     v1.1 (25/11/2026) - Etapa 04f2a: parâmetros da lista (dias "a vencer",

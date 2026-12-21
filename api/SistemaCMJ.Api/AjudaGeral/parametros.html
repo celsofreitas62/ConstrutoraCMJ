@@ -4,16 +4,17 @@
   <meta charset="utf-8">
   <title>Parâmetros</title>
   <meta name="gerado-por" content="api/ferramentas/montar_ajuda.py a partir de docs/ajuda_geral/50_parametros.md (NÃO EDITAR)">
-  <meta name="fonte-hash" content="b9ebf6be0b6e8f22">
+  <meta name="fonte-hash" content="863d8335f3d760b0">
 </head>
 <body>
 <h2>Como funcionam</h2>
 <ul>
 <li>Tudo o que muda de cliente para cliente, ou com o tempo, fica em <strong><code>SIS.Parametro</code></strong> (chave, valor, valor padrão, tipo, descrição, módulo). Nada de valor de negócio fixo no código (PADRAO_SQL, regra 33).</li>
+<li>Cada parâmetro tem um <strong>número único e fixo</strong> (<code>NUMERO</code>), igual em todas as instalações e nunca reaproveitado. Fonte única: <code>sql/objetos/SIS/Carga_SIS_Parametro_Numero.sql</code>; parâmetro novo entra no fim da lista.</li>
 <li>As rotinas leem o parâmetro <strong>a cada execução</strong>: mudou o valor, vale na próxima vez, sem reiniciar.</li>
 <li><strong>Editável pelo administrador</strong> (<code>EDITAVEL_ADMIN</code>): os marcados "não" são técnicos, só mudam pelo Celso ou por carga.</li>
 <li>O MASTER <strong>só insere parâmetro que falta</strong>: nunca sobrescreve o que foi ajustado no cliente.</li>
-<li>A tela de Parâmetros (Sistema › Configuração) vem na fase 4. Até lá, pelo SSMS, no banco certo:</li>
+<li>Alterar pela tela <strong>Sistema › Configuração › Parâmetros</strong> (SIS-0002), que confere o valor e guarda o histórico; buscar pelo número. Pelo SSMS, só os que a tela não deixa mudar:</li>
 </ul>
 <pre><code class="language-sql">-- Trocar CHAVE e o valor; conferir com o SELECT.
 UPDATE SIS.Parametro SET VALOR = N'novo valor' WHERE CHAVE = 'CHAVE_DO_PARAMETRO';

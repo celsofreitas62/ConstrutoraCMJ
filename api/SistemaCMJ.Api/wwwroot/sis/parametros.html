@@ -29,8 +29,11 @@
       </div>
 
       <form class="cartao filtros" id="filtros" role="search">
-        <label data-dica="Digite parte da descrição ou do nome do parâmetro (ex.: anexo, duplicado, vencida). A lista atualiza sozinha." class="campo f-3">Buscar
-          <input type="search" id="busca" maxlength="100" placeholder="Ex.: anexo, trava, vencida" autocomplete="off">
+        <label data-dica="Digite o número do parâmetro (ex.: 37) ou parte da descrição ou do nome (ex.: anexo, duplicado, vencida). A lista atualiza sozinha." class="campo f-3">Buscar
+          <input type="search" id="busca" maxlength="100" placeholder="Ex.: 37, anexo, trava, vencida" autocomplete="off">
+        </label>
+        <label data-dica="Mostra só os parâmetros de um módulo do sistema. Opcional. A busca por número acha em qualquer módulo." class="campo f-1">Módulo
+          <select id="modulo"><option value="">Todos</option></select>
         </label>
         <label data-dica="Mostra só os parâmetros que já foram mudados (valor diferente do padrão de fábrica)." class="marcacao">
           <input type="checkbox" id="so-alterados"> Só os diferentes do padrão

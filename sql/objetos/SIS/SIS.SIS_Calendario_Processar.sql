@@ -16,6 +16,7 @@
 
   Changelog:
     v1.0 (05/12/2026) - Criação (P01b).
+    v1.1 (21/12/2026) - P50: o e-mail cita o número do parâmetro.
 
   Homologação:
     -- EXEC SIS.SIS_Calendario_Processar @bRunLocal = 1;
@@ -74,7 +75,7 @@ BEGIN
                                   ELSE N'' END
                            + N'<p>O calendário de dias úteis pronto vai '
                            + CASE WHEN @Fim IS NULL THEN N'<b>vazio</b>' ELSE N'só até <b>' + CONVERT(NVARCHAR(10), @Fim, 103) + N'</b> (' + CAST(@Frente AS NVARCHAR(5)) + N' ano(s) à frente)' END
-                           + N'. O mínimo combinado é de ' + CAST(@Minimo AS NVARCHAR(5)) + N' anos (parâmetro CALENDARIO_AVISO_ANOS).</p>'
+                           + N'. O mínimo combinado é de ' + CAST(@Minimo AS NVARCHAR(5)) + N' anos (' + SIS.fn_SIS_Parametro_Numerar(N'parâmetro CALENDARIO_AVISO_ANOS') + N').</p>'
                            + N'<p><b>Nada parou:</b> as datas fora do calendário pronto continuam certas, só são calculadas na hora (um pouco mais devagar).</p>'
                            + N'<p>O que fazer: abra <b>Cadastros › Feriados</b> e clique em <b>Refazer calendário</b>. Se o aviso voltar, confira a rotina '
                            + N'<b>Calendário: estender</b> (agenda das rotinas) e o log de erros.</p>';

@@ -15,6 +15,8 @@
                 Catálogo: insere o que falta e acerta nome, descrição, grupo,
                 tipo, opções, faixa e ordem (é da instalação, nunca do
                 usuário); as escolhas dos usuários ficam intocadas.
+                Parâmetro NOVO: pôr também o número dele no fim da
+                Carga_SIS_Parametro_Numero.sql (P50), no mesmo pacote.
   Changelog:
     v1.0 (27/11/2026) - Criação (etapa 04h1).
     v1.1 (27/11/2026) - AGENDA_ATUALIZAR_MIN (sugestão aprovada na 04h2).

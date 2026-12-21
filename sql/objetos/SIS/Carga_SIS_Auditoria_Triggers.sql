@@ -25,12 +25,15 @@
                         (habilitação, só teste, usuário de teste).
     v1.4 (05/12/2026) - P01: SIS.Feriado (o SIS.Calendario não é auditado:
                         é refeito a partir dos feriados).
+    v1.5 (21/12/2026) - P50: SIS.Parametro ignora NUMERO (fixo, dado só pela
+                        carga; não é alteração de ninguém).
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
 GO
 
-EXEC SIS.SIS_Auditoria_Trigger_Gerar @Tabela = N'SIS.Parametro',         @Criar = 1;
+EXEC SIS.SIS_Auditoria_Trigger_Gerar @Tabela = N'SIS.Parametro',         @Criar = 1,
+     @CamposIgnorados = N'NUMERO';
 EXEC SIS.SIS_Auditoria_Trigger_Gerar @Tabela = N'SIS.Modulo',            @Criar = 1;
 EXEC SIS.SIS_Auditoria_Trigger_Gerar @Tabela = N'SIS.Item',              @Criar = 1;
 EXEC SIS.SIS_Auditoria_Trigger_Gerar @Tabela = N'SIS.Acao',              @Criar = 1;

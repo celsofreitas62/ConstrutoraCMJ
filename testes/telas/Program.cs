@@ -719,6 +719,40 @@ foreach (var (rota, oque) in new[] { ("/api/cad/consulta/cep/37701000", "consult
             await pagina.Locator("dialog.janela .botao:not(.botao-principal)").First.ClickAsync();
             await campoPend.FillAsync(dias);
 
+            // P50: número único, busca pelo número, filtro por módulo e endereço ?numero=
+            if (motivo11.Length == 0)
+            {
+                var numPend = (await linhaPend.Locator(".parametro-numero").InnerTextAsync()).Trim();
+                if (!int.TryParse(numPend, out _)) motivo11 = "parametro sem numero na coluna N.: " + numPend;
+                else
+                {
+                    async Task<string> SoUm(string onde)
+                    {
+                        await pagina.WaitForTimeoutAsync(500);
+                        var linhas = pagina.Locator(".tabela-parametros tbody tr");
+                        var qtd = await linhas.CountAsync();
+                        return qtd == 1 && (await linhas.First.InnerTextAsync()).Contains("FIN_PEND_VENCIDA_DIAS") ? "" : onde + ": esperava so o parametro " + numPend + ", vieram " + qtd;
+                    }
+                    await pagina.Locator("#busca").FillAsync(numPend);
+                    motivo11 = await SoUm("busca pelo numero");
+                    if (motivo11.Length == 0) { await pagina.Locator("#busca").FillAsync("nº " + numPend); motivo11 = await SoUm("busca por nº"); }
+                    if (motivo11.Length == 0)
+                    {
+                        await pagina.Locator("#busca").FillAsync("");
+                        await pagina.Locator("#modulo").SelectOptionAsync("CAD");
+                        await pagina.WaitForTimeoutAsync(500);
+                        if (await pagina.Locator(".tabela-parametros tbody tr", new() { HasText = "FIN_PEND_VENCIDA_DIAS" }).CountAsync() > 0) motivo11 = "filtro por modulo nao tirou o financeiro";
+                        else if (await pagina.Locator(".tabela-parametros tbody tr").CountAsync() == 0) motivo11 = "filtro por modulo Cadastros vazio";
+                    }
+                    if (motivo11.Length == 0)
+                    {
+                        await pagina.GotoAsync(endereco + "/sis/parametros.html?uso=1&numero=" + numPend, new() { WaitUntil = WaitUntilState.NetworkIdle, Timeout = 30000 });
+                        motivo11 = await SoUm("endereco com ?numero=");
+                    }
+                    await pagina.GotoAsync(endereco + "/sis/parametros.html?uso=1", new() { WaitUntil = WaitUntilState.NetworkIdle, Timeout = 30000 });
+                }
+            }
+
             // afrouxar com motivo e voltar
             if (motivo11.Length == 0)
             {

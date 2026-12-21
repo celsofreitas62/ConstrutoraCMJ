@@ -16,6 +16,9 @@
                de bloqueio que desce de nível, trava de datas desligada).
                Conferência de verdade no SIS_Parametro_Gravar.
                P39d (13/12/2026): menu Saídas (imprimir, PDF, Excel, e-mail) no lugar do Exportar CSV.
+               P50 (21/12/2026): número único do parâmetro (coluna Nº, busca
+               pelo número: "37", "nº 37"), filtro por módulo e endereço
+               ?numero=37 que abre a tela já no parâmetro.
    ========================================================================== */
 'use strict';
 
@@ -43,12 +46,17 @@ document.addEventListener('DOMContentLoaded', async () => {
     [/^FIN_PEND_/, 'Financeiro › Pendências automáticas dos lançamentos'],
     [/^FIN_(TRAVA_|DATA_|EMISSAO_|VENCIMENTO_|BAIXA_|COMPETENCIA_|DIAS_TOLERANCIA)/, 'Financeiro › Trava de datas'],
     [/^FIN_LISTA_/, 'Financeiro › Lista de contas a pagar e a receber'],
+    [/^FIN_LIVRO_/, 'Financeiro › Livro caixa contábil'],
+    [/^BANCO_/, 'Bancos › Extrato, conciliação e contas'],
     [/^(INICIO_|AGENDA_|TEMA_PADRAO)/, 'Tela inicial e aparência (padrão das Preferências de cada usuário)']
   ];
   const assunto = (p) => (ASSUNTOS.find(([re]) => re.test(p.CHAVE)) || [null, p.MODULO_NOME])[1];
   const ROTULO_OPCAO = { AVISO: 'Avisa (pede "Estou ciente")', BLOQUEIO: 'Bloqueia', NAO: 'Não confere', S: 'Sim', N: 'Não',
     P: 'Só contas a pagar', R: 'Só contas a receber', A: 'Pagar e receber', EM_ABERTO: 'Em aberto', VENCIDA: 'Vencidas', HOJE: 'Vencem hoje',
     A_VENCER: 'A vencer', TODAS: 'Todas', PARCELA: 'Por parcela', LANCAMENTO: 'Por lançamento', ...Rotulos.preferencia };
+  /** "nº 37" (vazio enquanto o parâmetro novo não tem número). */
+  const numero = (p) => (p.NUMERO ? 'nº ' + p.NUMERO : '');
+  const nomeCompleto = (p) => (p.NUMERO ? 'Parâmetro ' + numero(p) + ' – ' : '') + (p.DESCRICAO || p.CHAVE);
   const opcoes = (p) => (p.OPCOES || '').split(';').map((o) => o.trim()).filter(Boolean);
 
   // ---------- valor <-> tela ----------
@@ -91,7 +99,15 @@ document.addEventListener('DOMContentLoaded', async () => {
   function filtrados() {
     const termo = semAcento($('busca').value.trim());
     const so = $('so-alterados').checked;
+    const modulo = $('modulo').value;
+    // "37", "nº 37", "n. 37", "#37": o número manda; se nenhum parâmetro tiver esse número, procura no texto
+    const n = termo.match(/^(?:parametro\s*)?(?:n[ºo°.]*|#)?\s*(\d{1,6})$/);
+    if (n) {
+      const achado = todos.filter((p) => p.NUMERO === Number(n[1]));
+      if (achado.length) return achado;
+    }
     return todos.filter((p) => (!termo || semAcento(p.DESCRICAO).includes(termo) || semAcento(p.CHAVE).includes(termo) || semAcento(assunto(p)).includes(termo))
+      && (!modulo || p.MODULO_CODIGO === modulo)
       && (!so || String(p.VALOR) !== String(p.VALOR_PADRAO)));
   }
 
@@ -112,7 +128,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       const rolagem = Util.el('div', 'rolagem');
       const tabela = Util.el('table', 'tabela tabela-parametros');
       const cab = Util.el('tr');
-      for (const t of ['Parâmetro', 'Valor', 'Padrão de fábrica', 'Última alteração', '']) cab.append(Util.el('th', null, t));
+      for (const t of ['Nº', 'Parâmetro', 'Valor', 'Padrão de fábrica', 'Última alteração', '']) cab.append(Util.el('th', null, t));
       const thead = Util.el('thead');
       thead.append(cab);
       const tbody = Util.el('tbody');
@@ -126,6 +142,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   function linha(p) {
     const tr = Util.el('tr');
+    const tdNumero = Util.el('td', 'parametro-numero', p.NUMERO || '—');
     const tdNome = Util.el('td', 'parametro-nome');
     tdNome.append(Util.el('span', 'forte', p.DESCRICAO || p.CHAVE), Util.el('span', 'sub', p.CHAVE));
     if (!p.EDITAVEL_ADMIN) tdNome.append(Util.el('span', 'sub', 'Só muda na instalação do sistema.'));
@@ -162,7 +179,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     padrao.addEventListener('click', () => salvar(p, p.VALOR_PADRAO, padrao, true));
     hist.addEventListener('click', () => verHistorico(p));
 
-    tr.append(tdNome, tdValor, tdPadrao, tdAlt, tdAcoes);
+    tr.append(tdNumero, tdNome, tdValor, tdPadrao, tdAlt, tdAcoes);
     return tr;
   }
 
@@ -175,7 +192,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       const c = rc.dados || {};
       const de = textoValor(p, p.VALOR);
       const para = textoValor(p, valor);
-      let texto = (p.DESCRICAO || p.CHAVE) + ': de "' + de + '" para "' + para + '".';
+      let texto = nomeCompleto(p) + ': de "' + de + '" para "' + para + '".';
       if (c.EFEITO) texto += '\n\n' + c.EFEITO;
       let motivo = '';
       if (c.PEDE_MOTIVO) {
@@ -200,7 +217,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     const janela = Util.el('dialog', 'janela janela-larga');
     janela.setAttribute('aria-label', 'Histórico do parâmetro');
     const topo = Util.el('div', 'janela-topo');
-    topo.append(Util.el('h2', null, 'Histórico: ' + (p.DESCRICAO || p.CHAVE)));
+    topo.append(Util.el('h2', null, 'Histórico: ' + nomeCompleto(p)));
     const corpo = Util.el('div', 'rolagem');
     const barra = Util.el('div', 'janela-botoes');
     const fechar = Util.el('button', 'botao', 'Fechar');
@@ -218,21 +235,36 @@ document.addEventListener('DOMContentLoaded', async () => {
   // ---------- exportar ----------
   Saidas.ligarExportar($('botao-exportar'), acoes, () => {
     const lista = filtrados();
-    Util.exportarCsv(uso ? 'Parametros_de_uso' : 'Parametros', ['Assunto', 'Parâmetro', 'Chave', 'Valor', 'Padrão de fábrica', 'Alterado em', 'Alterado por'],
-      lista.map((p) => [assunto(p), p.DESCRICAO, p.CHAVE, textoValor(p, p.VALOR), textoValor(p, p.VALOR_PADRAO),
+    Util.exportarCsv(uso ? 'Parametros_de_uso' : 'Parametros', ['Nº', 'Assunto', 'Parâmetro', 'Chave', 'Valor', 'Padrão de fábrica', 'Alterado em', 'Alterado por'],
+      lista.map((p) => [p.NUMERO || '', assunto(p), p.DESCRICAO, p.CHAVE, textoValor(p, p.VALOR), textoValor(p, p.VALOR_PADRAO),
         p.DT_ALTERACAO ? Util.dataHora(p.DT_ALTERACAO) : '', p.USUARIO_ALTERACAO || '']));
   });
+
+  // ---------- filtro por módulo ----------
+  function montarModulos() {
+    const campo = $('modulo');
+    if (campo.options.length > 1) return;
+    const vistos = new Map(todos.map((p) => [p.MODULO_CODIGO, p.MODULO_NOME]));
+    for (const [codigo, nome] of vistos) {
+      const op = Util.el('option', null, nome);
+      op.value = codigo;
+      campo.append(op);
+    }
+  }
 
   // ---------- carga ----------
   async function carregar() {
     const r = await Api.get('/api/sis/parametros', uso ? { uso: 'true' } : {});
     if (!(await Mensagens.tratar(r))) return;
     todos = r.dados || [];
+    montarModulos();
     desenhar();
   }
   $('filtros').addEventListener('submit', (e) => e.preventDefault());
   $('busca').addEventListener('input', Util.atrasar(desenhar, 250));
   $('so-alterados').addEventListener('change', desenhar);
+  $('modulo').addEventListener('change', desenhar);
+  if (/^\d{1,6}$/.test(Util.parametro('numero') || '')) $('busca').value = Util.parametro('numero');
   await carregar();
   $('busca').focus();
 });

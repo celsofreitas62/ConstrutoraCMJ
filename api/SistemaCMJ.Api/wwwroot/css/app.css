@@ -541,6 +541,7 @@ dialog.janela::backdrop { background: rgba(30, 30, 30, .55); }
 .grupo-parametros { margin-bottom: 18px; }
 .grupo-parametros-titulo { font-size: 15px; margin: 4px 0 8px; color: var(--cor-principal-texto); }
 .tabela-parametros td { vertical-align: top; }
+.tabela-parametros .parametro-numero { font-weight: 700; white-space: nowrap; text-align: right; }
 .tabela-parametros .parametro-nome { max-width: 420px; }
 .tabela-parametros .parametro-nome .sub { display: block; }
 .tabela-parametros input, .tabela-parametros select { min-width: 12em; }

@@ -19,6 +19,9 @@
                         SIS_PARAMETRO_USO vê só os de NIVEL_MINIMO 1. Sem
                         SIS_PARAMETRO (exclusivo do geral), também só os de uso.
                         Devolve NIVEL_MINIMO e OPCOES.
+    v1.3 (21/12/2026) - P50: devolve NUMERO (número único do parâmetro); lista
+                        na ordem do módulo e do número; @Texto só com
+                        algarismos também acha pelo número.
 
   Homologação (LOCAL):
     -- EXEC SIS.SIS_Parametro_Listar @IdUsuario = 2;
@@ -54,6 +57,7 @@ BEGIN
         SET @Texto = NULLIF(LTRIM(RTRIM(@Texto)), N'');
 
         SELECT p.ID_PARAMETRO,
+               p.NUMERO,
                p.CHAVE,
                p.VALOR,
                p.VALOR_PADRAO,
@@ -71,8 +75,9 @@ BEGIN
         INNER JOIN SIS.Modulo m WITH (NOLOCK) ON m.ID_MODULO = p.ID_MODULO
         WHERE (@IdModulo IS NULL OR p.ID_MODULO = @IdModulo)
           AND (@VeTodos = 1 OR p.NIVEL_MINIMO = 1)
-          AND (@Texto IS NULL OR p.CHAVE LIKE N'%' + @Texto + N'%' OR p.DESCRICAO LIKE N'%' + @Texto + N'%')
-        ORDER BY m.ORDEM_MENU, p.CHAVE
+          AND (@Texto IS NULL OR p.CHAVE LIKE N'%' + @Texto + N'%' OR p.DESCRICAO LIKE N'%' + @Texto + N'%'
+               OR (p.NUMERO > 0 AND p.NUMERO = TRY_CONVERT(INT, @Texto)))
+        ORDER BY m.ORDEM_MENU, CASE WHEN p.NUMERO = 0 THEN 1 ELSE 0 END, p.NUMERO, p.CHAVE
         OPTION (RECOMPILE);
     END TRY
     BEGIN CATCH

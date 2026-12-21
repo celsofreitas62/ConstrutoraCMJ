@@ -130,9 +130,10 @@ public static partial class AjudaGeralEndpoints
             try
             {
                 var linhas = await banco.ExecutarAsync("SIS.SIS_Parametro_Listar", parametros, usuario, http.RequestAborted);
-                html = Tabela(["Módulo", "Chave", "Valor atual", "Padrão", "Descrição", "Admin altera?"],
+                html = Tabela(["Nº", "Módulo", "Chave", "Valor atual", "Padrão", "Descrição", "Admin altera?"],
                     linhas.Select(l => new[]
                     {
+                        H(l.Texto("NUMERO")),
                         H(l.Texto("MODULO_NOME")),
                         "<code>" + H(l.Texto("CHAVE")) + "</code>",
                         l.Texto("VALOR") == l.Texto("VALOR_PADRAO") ? H(l.Texto("VALOR")) : "<strong>" + H(l.Texto("VALOR")) + "</strong>",
