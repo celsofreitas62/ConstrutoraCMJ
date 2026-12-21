@@ -80,3 +80,8 @@ Entrega_CMJ/
 
 # Arquivos baixados pelos testes das telas (planilhas de conferência)
 testes/telas/saida/
+
+# Chaves e segredos do NetBird: nunca no Git
+*Setup_Key*
+*setup_key*
+*Chave_NetBird*
