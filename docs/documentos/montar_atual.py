@@ -60,9 +60,10 @@ PAINEL_RENATA = [
     ("5", "Antes do boleto (versão 3.6)", "Endereços sem número: corrigir pela tela Cadastros › Parceiros, "
      "aba Pendências de cadastro. Comece pelos 9 clientes ativos: o boleto só sai com o endereço completo.",
      "Tela do sistema"),
-    ("6", "Sem pressa", "53 lançamentos que vieram do Access já baixados, mas com data futura. Anote na "
+    ("6", "Primeira semana, todo dia", "Conferir o saldo de cada banco com o extrato e, no fim do dia, a aba Baixas automáticas.", "Bancos › Extrato e saldos (BCO-0005) e Bancos › Conciliação (BCO-0007)"),
+    ("7", "Sem pressa", "53 lançamentos que vieram do Access já baixados, mas com data futura. Anote na "
      "coluna \"O que fazer\" (data certa, estornar ou está certo).", "RENATA_04_Lancamentos_com_Data_Futura.xlsx"),
-    ("7", "Para o boleto (versão 3.6)", "Com o Celso: convênio Sicredi de cada empresa, um boleto e um "
+    ("8", "Para o boleto (versão 3.6)", "Com o Celso: convênio Sicredi de cada empresa, um boleto e um "
      "arquivo de retorno reais com o último nosso número, as regras da cobrança (multa, juros, protesto) e o "
      "texto do e-mail ao cliente.", "—"),
 ]
@@ -71,8 +72,7 @@ PAINEL_CELSO = [
      "prévia da baixa automática. Decisão do plano de volta até as 14h.",
      "CELSO_01_Primeiro_Dia_Conferencias.docx"),
     ("2", "Primeira semana", "Combinado em 21/12: nenhuma versão nova (3.6) antes de alguns dias rodando, salvo erro de "
-     "programa. Sugestões do Claude para aprovar: restaurar uma vez o backup oficial num banco separado; conferir todo dia o saldo de cada banco "
-     "com o extrato.", "—"),
+     "programa. Sugestão do Claude para aprovar: restaurar uma vez o backup oficial num banco separado (o Claude prepara).", "—"),
     ("3", "Com a CMJ", "Servidor: senha do Windows, nobreak e tela 1280×720 (emulador de HDMI).", "—"),
     ("4", "Versão 3.6", "Boleto Sicredi; P49 (Renata corrige o saldo inicial da conta); P50 (número único "
      "nos parâmetros); Arquivo morto (consulta, relatório e \"Retornar ao movimento\"). Ícone da CMJ já embutido no preparar_computador_usuario e no _externo (o _externo passa a criar atalho .lnk, não .url). Você ainda vai passar "

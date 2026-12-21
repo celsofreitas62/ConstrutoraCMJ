@@ -57,7 +57,7 @@ def renata():
 def celso():
     d = novo("Celso: primeiro dia, conferências (segunda, 21/12/2026)",
              "Módulo E do passo a passo da virada. No servidor, tudo pelo AnyViewer. Combinado: nenhuma versão nova "
-             "(3.6) antes de alguns dias rodando, salvo erro de programa.")
+             "(3.6) antes de alguns dias rodando, salvo erro de programa. Saldos, baixas e conferência do financeiro ficam com a Renata.")
     tabela(d, ("Nº", "Quando", "O que conferir", "Onde (caminho completo ou tela)", "OK?"), [
         ("1", "07h30", "Chegou o \"Resumo diário\" para você, a construtora e o escritorio.cmj. Se vier \"Atenção\": abrir o Log de erros e resolver hoje.",
          "celsofreitas62@gmail.com; no sistema: Sistema › Log de erros (SIS-0015)", ""),
@@ -66,13 +66,9 @@ def celso():
         ("3", "Manhã", "As rotinas da madrugada rodaram sem erro: ocorrências mensais (05h40), entregas do livro caixa (06h15), lixeira (06h40), resumo diário (07h30).",
          "Sistema › Rotinas automáticas (SIS-0005)", ""),
         ("4", "Manhã", "Nenhum e-mail preso ou com erro.", "Sistema › E-mails enviados (SIS-0013)", ""),
-        ("5", "Manhã", "Acompanhar a Renata: primeiros lançamentos, uma baixa e a importação do OFX com a prévia da baixa automática.",
-         "Bancos › Conciliação (BCO-0007); Financeiro › Contas a pagar e a receber (FIN-0002 e FIN-0003)", ""),
-        ("6", "Até 14h", "DECISÃO: fica no SisCMJ? Volta ao Access só se o sistema não abrir ou não gravar, ou se algum saldo ficar diferente do extrato sem explicação.",
+        ("5", "Até 14h", "DECISÃO: fica no SisCMJ? Volta ao Access só se o sistema não abrir ou não gravar, ou se a Renata achar saldo diferente do extrato sem explicação (a conferência dos saldos e das baixas é dela).",
          "Se voltar: avisar o Claude, que passa os passos (restaurar o banco de antes e a Renata refaz no Access o que lançou hoje)", ""),
-        ("7", "Fim do dia", "Baixas automáticas do dia conferidas e saldo de cada banco igual ao extrato.",
-         "Bancos › Conciliação, aba Baixas automáticas (BCO-0007); Bancos › Extrato e saldos (BCO-0005)", ""),
-        ("8", "Fim do dia", "Avisar o Claude como foi, para fechar o módulo E (diário e lembrete).", "Esta conversa", ""),
+        ("6", "Fim do dia", "Avisar o Claude como foi, para fechar o módulo E (diário e lembrete).", "Esta conversa", ""),
     ], (1.2, 2.5, 11.0, 9.5, 2.0))
     d.add_paragraph("Ao terminar, acrescente _FEITO no fim do nome deste arquivo.")
     d.save(os.path.join(ATUAL, "CELSO_01_Primeiro_Dia_Conferencias.docx"))
