@@ -7,8 +7,9 @@
 //              só consulta.
 //                GET /api/fin/arquivo-morto/filtros  opções dos filtros
 //                GET /api/fin/arquivo-morto          página da consulta e totais
-//                                                    (tudo=true: planilha)
-//              O Excel é gerado pelo componente Saídas (SaidaEndpoints).
+//                                                    (tudo=true: todas as linhas, no
+//                                                    limite do formato PDF ou XLSX)
+//              PDF, Excel e e-mail saem pelo componente Saídas (SaidaEndpoints).
 //              Regras, limites e permissão nas procedures.
 // =============================================================================
 using SistemaCMJ.Api.Infra;
@@ -34,7 +35,7 @@ public static class ArquivoMortoEndpoints
 
     private static Task<IResult> Listar(string? campoData, DateOnly? de, DateOnly? ate, string? empresa, string? obra, string? parceiro, string? conta,
                                         string? plano1, string? plano2, string? plano3, decimal? valorDe, decimal? valorAte, string? busca,
-                                        string? resumos, string? ordem, int? pagina, bool? tudo,
+                                        string? resumos, string? ordem, int? pagina, bool? tudo, string? formato,
                                         HttpContext http, Banco banco, ILogger<Program> logger) =>
         Resposta.Rodar(http, banco, logger, async () =>
         {
@@ -58,7 +59,8 @@ public static class ArquivoMortoEndpoints
                 ["Resumos"] = Banco.Cortar(resumos, 4),
                 ["Ordem"] = Banco.Cortar(ordem, 12),
                 ["Pagina"] = pagina ?? 1,
-                ["Tudo"] = tudo ?? false
+                ["Tudo"] = tudo ?? false,
+                ["Formato"] = Banco.Cortar(formato, 4)
             }, usuario, http.RequestAborted);
             return Resposta.Ok(linhas);
         });

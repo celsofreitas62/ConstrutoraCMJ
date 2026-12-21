@@ -22,7 +22,7 @@
           <div class="caminho" id="caminho">Financeiro › Arquivo morto</div>
           <h1>Arquivo morto</h1>
         </div>
-        <button type="button" class="botao" id="botao-excel" data-parametro="FIN_ARQ_MORTO_MAX_EXPORTAR" data-dica="Baixa uma planilha Excel com todas as linhas dos filtros usados (não só a página da tela), com todos os campos do Access." hidden>Baixar Excel</button>
+        <button type="button" class="botao" id="botao-saidas" data-parametro="FIN_ARQ_MORTO_MAX_EXPORTAR SAIDA_PDF_MAX_LINHAS" data-dica="Imprimir, baixar em PDF ou Excel, ou enviar por e-mail todas as linhas dos filtros da última busca (não só a página da tela). O Excel leva todos os campos do Access; o PDF, as colunas da tela." hidden>Saídas ▾</button>
         <button type="button" class="botao botao-ajuda" id="botao-ajuda" aria-label="Ajuda desta tela">?</button>
       </div>
 
@@ -63,7 +63,7 @@
         <label data-dica="O Access guardava linhas &quot;Sd Acum&quot; com o saldo transportado na virada do ano. Não são movimento; por isso ficam escondidas." class="campo">Resumos de saldo
           <select id="resumos"><option value="SEM">Esconder</option><option value="COM">Mostrar junto</option><option value="SO">Só os resumos</option></select>
         </label>
-        <label data-dica="Ordem das linhas na tela e na planilha." class="campo">Ordem
+        <label data-dica="Ordem das linhas na tela, no PDF e na planilha." class="campo">Ordem
           <select id="ordem"><option value="RECENTES">Mais recentes primeiro</option><option value="ANTIGAS">Mais antigas primeiro</option><option value="PARCEIRO">Parceiro</option><option value="VALOR">Maior valor</option></select>
         </label>
         <label data-dica="Parte do complemento, histórico, documento, nota fiscal, observação, imóvel, parceiro, obra ou plano; ou o valor exato (ex.: 777,70). Opcional." class="campo f-3">Procurar em tudo

@@ -13,14 +13,17 @@
                 ano, documento = "Sd Acum"; não são movimento) ficam de fora,
                 salvo @Resumos = COM (junto) ou SO (só eles).
                 Devolve uma página (FIN_LISTA_POR_PAGINA) com os totais do
-                filtro inteiro em todas as linhas. @Tudo = 1 (planilha) devolve
-                todas, até FIN_ARQ_MORTO_MAX_EXPORTAR; acima disso recusa.
+                filtro inteiro em todas as linhas. @Tudo = 1 (menu Saídas)
+                devolve todas, até o limite do @Formato: XLSX (planilha) =
+                FIN_ARQ_MORTO_MAX_EXPORTAR; PDF (PDF e impressão) =
+                SAIDA_PDF_MAX_LINHAS (0 = o da planilha). Acima disso recusa.
 
   Changelog:
     v1.0 (17/11/2026) - Criação (etapa 03c).
     v2.0 (21/12/2026) - AM-a: filtros da tela, resumos "Sd Acum" separados,
                         ordem, paginação, totais do filtro e @Tudo (Excel).
                         Sai o @Limite; colunas novas no fim.
+    v2.1 (21/12/2026) - AM-b: @Formato, com o limite próprio do PDF.
 
   Homologação (LOCAL):
     -- EXEC FIN.FIN_Arquivo_Morto_Listar @IdUsuario = 2, @Busca = N'pintor', @DtInicio = '2010-01-01', @DtFim = '2010-12-31';
@@ -48,7 +51,8 @@ CREATE OR ALTER PROCEDURE [FIN].[FIN_Arquivo_Morto_Listar]
     @Ordem      VARCHAR(12)   = 'RECENTES',
     @Pagina     INT           = 1,
     @PorPagina  INT           = NULL,
-    @Tudo       BIT           = 0
+    @Tudo       BIT           = 0,
+    @Formato    VARCHAR(4)    = 'XLSX'
 AS
 BEGIN
     SET NOCOUNT ON;
@@ -63,6 +67,7 @@ BEGIN
     DECLARE @Debito     DECIMAL(18,2) = 0;
     DECLARE @Credito    DECIMAL(18,2) = 0;
     DECLARE @Maximo     INT;
+    DECLARE @MaximoPdf  INT;
     DECLARE @Erro       NVARCHAR(400);
 
     DROP TABLE IF EXISTS #F;
@@ -88,6 +93,7 @@ BEGIN
         SET @PorPagina  = ISNULL(@PorPagina, ISNULL(SIS.fn_SIS_Parametro_Inteiro('FIN_LISTA_POR_PAGINA'), 100));
         IF @PorPagina NOT BETWEEN 10 AND 1000 SET @PorPagina = 100;
         SET @Tudo       = ISNULL(@Tudo, 0);
+        SET @Formato    = CASE UPPER(ISNULL(@Formato, '')) WHEN 'PDF' THEN 'PDF' ELSE 'XLSX' END;
         SET @Like       = N'%' + REPLACE(REPLACE(REPLACE(@Busca, N'[', N'[[]'), N'%', N'[%]'), N'_', N'[_]') + N'%';
         SET @LikePessoa = N'%' + REPLACE(REPLACE(REPLACE(@Pessoa, N'[', N'[[]'), N'%', N'[%]'), N'_', N'[_]') + N'%';
         SET @Valor      = TRY_CONVERT(DECIMAL(18,2), REPLACE(REPLACE(@Busca, N'.', N''), N',', N'.'));
@@ -137,6 +143,16 @@ BEGIN
         BEGIN
             SET @Maximo = ISNULL(SIS.fn_SIS_Parametro_Inteiro('FIN_ARQ_MORTO_MAX_EXPORTAR'), 20000);
             IF @Maximo NOT BETWEEN 1 AND 100000 SET @Maximo = 20000;
+            IF @Formato = 'PDF'
+            BEGIN
+                SET @MaximoPdf = ISNULL(SIS.fn_SIS_Parametro_Inteiro('SAIDA_PDF_MAX_LINHAS'), 3000);
+                IF @MaximoPdf > 0 AND @Linhas > @MaximoPdf
+                BEGIN
+                    SET @Erro = N'São ' + CONVERT(NVARCHAR(12), @Linhas) + N' linhas, mais que o limite de ' + CONVERT(NVARCHAR(12), @MaximoPdf)
+                              + N' para PDF e impressão (parâmetro SAIDA_PDF_MAX_LINHAS). Use os filtros para diminuir ou escolha o Excel.';
+                    THROW 50001, @Erro, 1;
+                END;
+            END;
             IF @Linhas > @Maximo
             BEGIN
                 SET @Erro = N'São ' + CONVERT(NVARCHAR(12), @Linhas) + N' linhas, mais que o limite de ' + CONVERT(NVARCHAR(12), @Maximo)

@@ -3,6 +3,7 @@
                 FIN_Arquivo_Morto_Filtros_Listar).
   Autor       : Celso de Freitas / Refatorado: Claude
   Criação     : 21/12/2026 (v1.0). Não muda nada (ROLLBACK no fim).
+                v1.1 (AM-b): limite próprio do PDF e quadro de parâmetros.
   Conferência : totais e linhas contra contagens independentes na tabela.
 *******************************************************************************/
 SET NOCOUNT ON;
@@ -86,6 +87,20 @@ INSERT #Am EXEC FIN.FIN_Arquivo_Morto_Listar @IdUsuario = @Geral, @DtInicio = '2
 INSERT @r SELECT N'planilha de 2010: todas as linhas, soma igual', @Esp, CONCAT(COUNT(*), N'|', SUM(VALOR_DEBITO)) FROM #Am;
 TRUNCATE TABLE #Am;
 
+-- 3b) PDF (AM-b): limite próprio (SAIDA_PDF_MAX_LINHAS); 0 = o da planilha
+UPDATE SIS.Parametro SET VALOR = N'3' WHERE CHAVE = 'SAIDA_PDF_MAX_LINHAS';
+INSERT #Am EXEC FIN.FIN_Arquivo_Morto_Listar @IdUsuario = @Geral, @Empresa = N'HML AMa', @Tudo = 1, @Formato = 'PDF';
+INSERT @r SELECT N'PDF no limite: todas as linhas', N'3|2077.70|5000.00', CONCAT(COUNT(*), N'|', SUM(VALOR_DEBITO), N'|', SUM(VALOR_CREDITO)) FROM #Am;
+TRUNCATE TABLE #Am;
+INSERT #Am EXEC FIN.FIN_Arquivo_Morto_Listar @IdUsuario = @Geral, @Empresa = N'HML AMa', @Resumos = 'COM', @Tudo = 1, @Formato = 'XLSX';
+INSERT @r SELECT N'Excel não usa o limite do PDF', N'4', CAST(COUNT(*) AS NVARCHAR(5)) FROM #Am;
+TRUNCATE TABLE #Am;
+UPDATE SIS.Parametro SET VALOR = N'0' WHERE CHAVE = 'SAIDA_PDF_MAX_LINHAS';
+INSERT #Am EXEC FIN.FIN_Arquivo_Morto_Listar @IdUsuario = @Geral, @Empresa = N'HML AMa', @Resumos = 'COM', @Tudo = 1, @Formato = 'PDF';
+INSERT @r SELECT N'PDF com limite 0: vale o da planilha', N'4', CAST(COUNT(*) AS NVARCHAR(5)) FROM #Am;
+TRUNCATE TABLE #Am;
+INSERT @r SELECT N'quadro da ajuda: 5 parâmetros na FIN-0010', N'5', CAST(COUNT(*) AS NVARCHAR(5)) FROM SIS.Tela_Parametro WHERE CODIGO_CURTO = 'FIN-0010';
+
 -- 4) Opções dos filtros
 INSERT #Fi EXEC FIN.FIN_Arquivo_Morto_Filtros_Listar @IdUsuario = @Geral;
 INSERT @r SELECT N'filtros: empresas e contas', CONCAT((SELECT COUNT(DISTINCT EMPRESA) FROM FIN.Arquivo_Morto WHERE EMPRESA <> N''), N'|', (SELECT COUNT(DISTINCT CONTA) FROM FIN.Arquivo_Morto WHERE CONTA <> N'')),
@@ -95,6 +110,8 @@ IF @@TRANCOUNT > 0 ROLLBACK;
 -- 5) Recusas (fora da transação; tela ligada no LOCAL pelo script de habilitação)
 BEGIN TRY EXEC FIN.FIN_Arquivo_Morto_Listar @IdUsuario = @Geral, @Tudo = 1; SET @Erro = N'(passou)'; END TRY BEGIN CATCH SET @Erro = ERROR_MESSAGE(); END CATCH;
 INSERT @r SELECT N'planilha acima do limite: recusada com o parâmetro', N'S', CASE WHEN @Erro LIKE N'São % linhas%FIN_ARQ_MORTO_MAX_EXPORTAR%' THEN N'S' ELSE @Erro END;
+BEGIN TRY EXEC FIN.FIN_Arquivo_Morto_Listar @IdUsuario = @Geral, @Tudo = 1, @Formato = 'PDF'; SET @Erro = N'(passou)'; END TRY BEGIN CATCH SET @Erro = ERROR_MESSAGE(); END CATCH;
+INSERT @r SELECT N'PDF acima do limite: recusado com o parâmetro', N'S', CASE WHEN @Erro LIKE N'São % linhas%PDF%SAIDA_PDF_MAX_LINHAS%' THEN N'S' ELSE @Erro END;
 BEGIN TRY EXEC FIN.FIN_Arquivo_Morto_Listar @IdUsuario = @Geral, @DtInicio = '2012-01-01', @DtFim = '2011-01-01'; SET @Erro = N'(passou)'; END TRY BEGIN CATCH SET @Erro = ERROR_MESSAGE(); END CATCH;
 INSERT @r SELECT N'período trocado: recusado', N'A data inicial do período é depois da final.', @Erro;
 BEGIN TRY EXEC FIN.FIN_Arquivo_Morto_Listar @IdUsuario = -1; SET @Erro = N'(passou)'; END TRY BEGIN CATCH SET @Erro = ERROR_MESSAGE(); END CATCH;

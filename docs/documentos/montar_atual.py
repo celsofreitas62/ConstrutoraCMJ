@@ -74,7 +74,7 @@ PAINEL_CELSO = [
      "programa. Sugestão do Claude para aprovar: restaurar uma vez o backup oficial num banco separado (o Claude prepara).", "—"),
     ("3", "Com a CMJ", "Servidor: senha do Windows, nobreak e tela 1280×720 (emulador de HDMI).", "—"),
     ("4", "Versão 3.6", "Pronto no notebook: P49 (Renata corrige o saldo inicial da conta) e P50 (número único nos "
-     "parâmetros, nos campos, na ajuda e nos e-mails), correção do botão \"?\" em 5 telas e Arquivo morto (consulta e Excel). Falta: Arquivo morto (relatório em PDF e e-mail, e \"Retornar ao movimento\"); boleto Sicredi. Ícone da CMJ já embutido no preparar_computador_usuario e no _externo (o _externo passa a criar atalho .lnk, não .url). Você ainda vai passar "
+     "parâmetros, nos campos, na ajuda e nos e-mails), correção do botão \"?\" em 5 telas e Arquivo morto (consulta, Excel, PDF e e-mail). Falta: Arquivo morto (\"Retornar ao movimento\"); boleto Sicredi. Ícone da CMJ já embutido no preparar_computador_usuario e no _externo (o _externo passa a criar atalho .lnk, não .url). Você ainda vai passar "
      "mais instruções.", "—"),
     ("5", "Depois (a decidir)", "Pedidos guardados: P35 pagamentos sem nota e caixa em dinheiro; P37 aviso de "
      "falta de nota fiscal; P38 aviso de anexos que vencem; P40 renegociação de parcela; P43 envio programado "

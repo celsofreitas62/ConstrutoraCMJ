@@ -19,6 +19,7 @@ Regras para todo relatório e documento impresso ou enviado (pedido 12 do Celso,
 10. O PDF é gerado pela API com o **PDFsharp-MigraDoc** (MIT; nunca QuestPDF) a partir do modelo que a tela manda (`Infra/RelatorioSaida.cs`). Retrato ou paisagem pela largura das colunas; marca d'água **TESTE** no ambiente de teste; limite de linhas no PDF em `SAIDA_PDF_MAX_LINHAS` (acima disso, usar o Excel).
 10a. **Toda saída fica registrada** em `SIS.Saida` (quem, tela, ação, formato, filtros, linhas, arquivo com hash, destinatários e o e-mail da fila), pela `SIS_Saida_Gravar`, depois da `SIS_Saida_Obter` (permissão). Sem registro, o arquivo não sai.
 10b. Tela nova: pôr o botão `<button id="botao-saidas" hidden>Saídas ▾</button>`, o `saidas.js` e `Saidas.ligar(botao, acoes, modelo)` (ou `Saidas.deLista`); a tela ganha EXPORTAR na carga dos itens e IMPRIMIR/ENVIAR vêm pela `Carga_SIS_Saida_Acoes`. Nada de `Util.exportarCsv` em tela nova.
+10c. **Tela com páginas** (AM-b, 21/12/2026): a saída leva todas as linhas do filtro, não só a página. O `modelo(formato)` recebe 'PDF' ou 'XLSX' e busca as linhas no banco, que recusa acima do limite do formato; o PDF pode ter menos colunas que o Excel. Passar também a opção `cabecalho`, para a janela do e-mail abrir sem carregar as linhas. Modelo: `js/fin/arquivo-morto.js`.
 
 ## 3. Documentos para clientes e fornecedores
 

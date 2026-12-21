@@ -22,6 +22,11 @@
                    linhas: [[...], { valores: [...], subtotal: true }], total: true
                  }), { idPessoa: () => id, antes: async () => true });
                modelo() pode devolver null (e avisar) quando não há o que tirar.
+               Recebe o formato pedido ('PDF' ou 'XLSX'), para a tela que muda as
+               colunas ou busca as linhas conforme o formato. Essa tela passa também
+               opcoes.cabecalho = () => ({ titulo, subtitulo, filtros, quantidade })
+               ou null: a janela do e-mail abre só com ele, e as linhas são buscadas
+               ao enviar, no formato escolhido (AM-b, 21/12/2026).
                Saidas.deLista(titulo, cabecalho, linhas, opcoes) monta o modelo de
                uma lista simples (tipos deduzidos pelos valores; opcoes.tipos manda).
                Saidas.ligarExportar(botao, acoes, gerar) troca o antigo botão Exportar
@@ -94,9 +99,9 @@ const Saidas = (() => {
     });
   }
 
-  async function montar(modelo, opcoes) {
+  async function montar(modelo, opcoes, formato) {
     if (opcoes.antes && !(await opcoes.antes())) return null;
-    const m = await modelo();
+    const m = await modelo(formato);
     if (!m) return null;
     if (!m.colunas || !m.colunas.length) { await Mensagens.alerta('Não há o que imprimir ou exportar nesta tela.'); return null; }
     if (!m.linhas || !m.linhas.length) {
@@ -106,13 +111,17 @@ const Saidas = (() => {
   }
 
   async function executar(tipo, botao, modelo, opcoes) {
-    const m = await montar(modelo, opcoes);
-    if (!m) return;
-    if (tipo === 'EMAIL') { await janelaEmail(m, opcoes); return; }
+    if (tipo === 'EMAIL') {
+      const cab = opcoes.cabecalho ? await opcoes.cabecalho() : await montar(modelo, opcoes, 'PDF');
+      if (cab) await janelaEmail(cab, opcoes, opcoes.cabecalho ? (formato) => montar(modelo, opcoes, formato) : null);
+      return;
+    }
     const textoAntes = botao.textContent;
     botao.disabled = true;
     botao.textContent = 'Gerando…';
     try {
+      const m = await montar(modelo, opcoes, tipo === 'XLSX' ? 'XLSX' : 'PDF');
+      if (!m) return;
       const r = await Api.baixar('/api/saidas/arquivo', {
         tela: telaAtual(), acao: tipo === 'IMPRIMIR' ? 'IMPRIMIR' : 'EXPORTAR', formato: tipo === 'XLSX' ? 'XLSX' : 'PDF', modelo: m
       });
@@ -159,7 +168,8 @@ const Saidas = (() => {
     return String(texto || '').split(/[;,]/).map((s) => s.trim()).filter(Boolean);
   }
 
-  async function janelaEmail(m, opcoes) {
+  /** m = modelo pronto ou, com montarNoEnvio, só o cabeçalho (as linhas vêm ao enviar, no formato escolhido). */
+  async function janelaEmail(m, opcoes, montarNoEnvio) {
     const idPessoa = opcoes.idPessoa ? opcoes.idPessoa() : null;
     const rDest = await Api.get('/api/saidas/destinatarios', { tela: telaAtual(), idPessoa });
     if (!(await Mensagens.tratar(rDest))) return;
@@ -246,7 +256,9 @@ const Saidas = (() => {
     labCopia.append(copia, ' Enviar uma cópia para mim');
     labCopia.dataset.dica = 'Você recebe uma cópia no e-mail do seu usuário.';
     grade.append(labCopia);
-    const nota = Util.el('p', 'subtitulo', 'Vai anexado o que está na tela agora: ' + (m.linhas ? m.linhas.length : 0) + ' linha(s)'
+    const nota = Util.el('p', 'subtitulo', (montarNoEnvio
+      ? 'Vão anexadas todas as linhas dos filtros da última busca: ' + Number(m.quantidade || 0).toLocaleString('pt-BR') + ' linha(s)'
+      : 'Vai anexado o que está na tela agora: ' + (m.linhas ? m.linhas.length : 0) + ' linha(s)')
       + ((m.filtros || []).some((f) => f.valor) ? ', com os filtros usados.' : '.'));
 
     const barra = Util.el('div', 'janela-botoes');
@@ -269,12 +281,20 @@ const Saidas = (() => {
         if (!assunto.value.trim()) { await Mensagens.alerta('Informe o assunto do e-mail.', 'ATENCAO', { foco: assunto }); return; }
         enviar.disabled = true;
         enviar.textContent = 'Enviando…';
-        const r = await Api.post('/api/saidas/email', {
-          tela: telaAtual(), formato: formato.value, modelo: m, para: para.value, cc: cc.value,
-          copiaParaMim: copia.checked, assunto: assunto.value, mensagem: mensagem.value
-        });
-        enviar.disabled = false;
-        enviar.textContent = 'Enviar';
+        let r = null;
+        try {
+          const completo = montarNoEnvio ? await montarNoEnvio(formato.value) : m;
+          if (completo) {
+            r = await Api.post('/api/saidas/email', {
+              tela: telaAtual(), formato: formato.value, modelo: completo, para: para.value, cc: cc.value,
+              copiaParaMim: copia.checked, assunto: assunto.value, mensagem: mensagem.value
+            });
+          }
+        } finally {
+          enviar.disabled = false;
+          enviar.textContent = 'Enviar';
+        }
+        if (!r) return;   // a tela já avisou (ex.: linhas demais para o formato)
         if (!(await Mensagens.tratar(r, { foco: para }))) return;
         fechar(true);
         Mensagens.sucesso('E-mail na fila de envio: ' + (r.dados && r.dados.arquivo ? r.dados.arquivo : 'arquivo anexado') + '.');

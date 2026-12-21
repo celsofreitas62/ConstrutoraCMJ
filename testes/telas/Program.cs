@@ -2707,8 +2707,9 @@ foreach (var (rota, oque) in new[] { ("/api/cad/consulta/cep/37701000", "consult
     catch (Exception erro) { await Foto("falha_p50b2a"); Linha(false, "parâmetros da tela na ajuda P50b-2a (passo: " + passo38 + ")", erro.Message.Split('\n')[0]); }
 }
 
-// ---------------------------------------------------------------- 39) Arquivo morto (AM-a, 21/12/2026)
-// Só leitura: 2010, página com até 100 linhas, segunda página, todos os campos da linha, filtro do plano, Excel e o aviso do limite.
+// ---------------------------------------------------------------- 39) Arquivo morto (AM-a e AM-b, 21/12/2026)
+// Só leitura: 2010, página com até 100 linhas, segunda página, todos os campos da linha, filtro do plano; menu Saídas: Excel de
+// 2010, recusa do PDF de 2010 (limite próprio), PDF de janeiro, e-mail (o envio é interceptado: confere o que iria, nada sai) e o limite.
 {
     errosJs.Clear();
     errosApi.Clear();
@@ -2759,21 +2760,69 @@ foreach (var (rota, oque) in new[] { ("/api/cad/consulta/cep/37701000", "consult
         await pagina.Locator("#de").FillAsync("2010-01-01");
         await pagina.Locator("#ate").FillAsync("2010-12-31");
         await Mostrar39();
-        var d39 = await pagina.RunAndWaitForDownloadAsync(() => pagina.Locator("#botao-excel").ClickAsync(), new() { Timeout = 90000 });
+        async Task Saida39(string item)
+        {
+            await pagina.Locator("#botao-saidas:not([disabled])").ClickAsync();
+            await pagina.Locator(".menu-saidas-item", new() { HasText = item }).ClickAsync();
+        }
+        async Task Aviso39(string contem)
+        {
+            var j = pagina.Locator("dialog[open]").Last;
+            await j.WaitForAsync(new() { Timeout = 30000 });
+            var t = await j.InnerTextAsync();
+            if (!t.Contains(contem) || t.Contains("_MAX_")) throw new Exception("aviso: " + t.Replace('\n', ' '));
+            await j.Locator("button").Last.ClickAsync();
+        }
+        var d39 = await pagina.RunAndWaitForDownloadAsync(() => Saida39("Baixar Excel"), new() { Timeout = 90000 });
         var x39 = Path.Combine(pasta39, "Arquivo_morto_teste.xlsx");
         await d39.SaveAsAsync(x39);
         if (new FileInfo(x39).Length < 50000) throw new Exception("Excel pequeno demais para " + total39 + " linhas");
+        passo39 = "PDF de 2010 acima do limite";
+        await Saida39("Baixar PDF");
+        await Aviso39("PDF e impressão");
+        passo39 = "PDF de janeiro de 2010";
+        await pagina.Locator("#ate").FillAsync("2010-01-31");
+        await Mostrar39();
+        var jan39 = await Total39();
+        var dp39 = await pagina.RunAndWaitForDownloadAsync(() => Saida39("Baixar PDF"), new() { Timeout = 90000 });
+        var p39 = Path.Combine(pasta39, "Arquivo_morto_teste.pdf");
+        await dp39.SaveAsAsync(p39);
+        var b39 = File.ReadAllBytes(p39);
+        if (b39.Length < 5000 || System.Text.Encoding.ASCII.GetString(b39, 0, 4) != "%PDF") throw new Exception("PDF invalido (" + b39.Length + " bytes)");
+        passo39 = "e-mail (interceptado)";
+        var corpo39 = "";
+        await pagina.RouteAsync("**/api/saidas/email", async rota =>
+        {
+            corpo39 = rota.Request.PostData ?? "";
+            await rota.FulfillAsync(new() { Status = 200, ContentType = "application/json", Body = "{\"sucesso\":true,\"mensagem\":\"\",\"dados\":{\"arquivo\":\"teste\"}}" });
+        });
+        foreach (var (formato39, colunas39) in new[] { ("PDF", 8), ("XLSX", 19) })
+        {
+            await Saida39("Enviar por e-mail");
+            var je39 = pagina.Locator("dialog.janela-email-saida");
+            await je39.WaitForAsync(new() { Timeout = 10000 });
+            if (!(await je39.InnerTextAsync()).Contains(jan39.ToString("N0", System.Globalization.CultureInfo.GetCultureInfo("pt-BR")) + " linha(s)")) throw new Exception("janela sem a quantidade de linhas");
+            await je39.Locator("select").First.SelectOptionAsync(formato39);
+            await je39.Locator("label.campo", new() { HasText = "Para" }).Locator("input").First.FillAsync("teste@exemplo.com.br");
+            if (formato39 == "PDF") await pagina.ScreenshotAsync(new() { Path = Path.Combine(pasta39, "Arquivo_morto_email.png") });
+            corpo39 = "";
+            await je39.Locator(".janela-botoes .botao-principal").ClickAsync();
+            await je39.WaitForAsync(new() { State = WaitForSelectorState.Detached, Timeout = 30000 });
+            using var j39 = System.Text.Json.JsonDocument.Parse(corpo39);
+            var m39 = j39.RootElement.GetProperty("modelo");
+            var nc39 = m39.GetProperty("colunas").GetArrayLength();
+            var nl39 = m39.GetProperty("linhas").GetArrayLength();
+            if (j39.RootElement.GetProperty("formato").GetString() != formato39 || nc39 != colunas39 || nl39 != jan39)
+                throw new Exception("e-mail " + formato39 + ": " + nc39 + " colunas e " + nl39 + " linhas (esperava " + colunas39 + " e " + jan39 + ")");
+        }
+        await pagina.UnrouteAsync("**/api/saidas/email");
         passo39 = "limite da planilha";
         await pagina.Locator("#botao-limpar").ClickAsync();
         await Mostrar39();
-        await pagina.Locator("#botao-excel").ClickAsync();
-        var janela39 = pagina.Locator("dialog[open]").Last;
-        await janela39.WaitForAsync(new() { Timeout = 30000 });
-        var aviso39 = await janela39.InnerTextAsync();
-        if (!aviso39.Contains("limite") || aviso39.Contains("FIN_ARQ_MORTO")) throw new Exception("aviso do limite: " + aviso39.Replace('\n', ' '));
-        await janela39.Locator("button").Last.ClickAsync();
+        await Saida39("Baixar Excel");
+        await Aviso39("limite");
         var motivo39 = errosJs.Count > 0 ? "erro de JavaScript: " + errosJs[0] : (errosApi.Count > 0 ? "API respondeu " + errosApi[0] : "");
-        Linha(motivo39.Length == 0, "arquivo morto (AM-a): 2010 com " + total39 + " linhas, paginas, campos da linha, plano (" + plano39 + "), Excel e limite", motivo39);
+        Linha(motivo39.Length == 0, "arquivo morto (AM-a/AM-b): 2010 com " + total39 + " linhas, paginas, campos da linha, plano (" + plano39 + "), Excel, PDF de janeiro (" + jan39 + " linhas), e-mail com PDF e Excel, limites", motivo39);
     }
     catch (Exception erro) { await Foto("falha_arquivo_morto"); Linha(false, "arquivo morto AM-a (passo: " + passo39 + ")", erro.Message.Split('\n')[0]); }
 }

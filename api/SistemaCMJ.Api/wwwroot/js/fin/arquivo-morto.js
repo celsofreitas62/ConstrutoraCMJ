@@ -7,9 +7,11 @@
                antigos do Access, só consulta. Filtros, busca, ordem, páginas e
                totais são feitos no banco (FIN_Arquivo_Morto_Listar); as opções
                das listas vêm do próprio arquivo. Clicar na linha mostra todos
-               os campos. "Baixar Excel" leva todas as linhas dos filtros da
-               última busca, até o parâmetro FIN_ARQ_MORTO_MAX_EXPORTAR.
-               Relatório em PDF e e-mail: AM-b; retornar ao movimento: AM-c.
+               os campos. O menu Saídas (AM-b) leva todas as linhas dos filtros
+               da última busca: Excel com todos os campos, até o parâmetro
+               FIN_ARQ_MORTO_MAX_EXPORTAR; PDF e impressão com as colunas da
+               tela, até SAIDA_PDF_MAX_LINHAS; e-mail com um dos dois.
+               Retornar ao movimento: AM-c.
    ========================================================================== */
 'use strict';
 
@@ -20,12 +22,11 @@ document.addEventListener('DOMContentLoaded', async () => {
   const CAMPO_DATA = { MOVIMENTO: 'DT_MOVIMENTO', VENCIMENTO: 'DT_VENCIMENTO', PAGAMENTO: 'DT_PAGAMENTO' };
   let obras = [];
   let planos = [];
-  let usado = null;       // filtros da última busca (a página seguinte e o Excel usam estes, não os da tela)
-  let descricao = [];     // os mesmos filtros em texto, para o cabeçalho da planilha
+  let usado = null;       // filtros da última busca (a página seguinte e as saídas usam estes, não os da tela)
+  let descricao = [];     // os mesmos filtros em texto, para o cabeçalho das saídas
+  let totalLinhas = 0;    // linhas da última busca, somando todas as páginas
   let pagina = 1;
   let pedidoAtual = 0;
-
-  $('botao-excel').hidden = !acoes.has('EXPORTAR');
 
   // ------------------------------------------------------------- listas dos filtros
   const ordenar = (lista) => [...new Set(lista)].filter(Boolean).sort((a, b) => a.localeCompare(b, 'pt-BR'));
@@ -103,6 +104,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   function desenhar(linhas) {
     const t = linhas[0] || { TOTAL_LINHAS: 0, TOTAL_DEBITO: 0, TOTAL_CREDITO: 0, POR_PAGINA: 1 };
     const total = Number(t.TOTAL_LINHAS);
+    totalLinhas = total;
     const paginas = Math.max(1, Math.ceil(total / Number(t.POR_PAGINA)));
     $('quadro').hidden = false;
     $('aviso-soma').hidden = total === 0;
@@ -187,8 +189,9 @@ document.addEventListener('DOMContentLoaded', async () => {
     fechar.focus();
   }
 
-  // ------------------------------------------------------------- Excel
-  const COLUNAS = [
+  // ------------------------------------------------------------- menu Saídas
+  // Excel: todos os campos do Access. PDF, impressão: as colunas da tela, que cabem na folha A4 deitada.
+  const COLUNAS_EXCEL = [
     ['Data', 'data', 11, (l) => Util.dataIso(l.DT_MOVIMENTO)], ['Vencimento', 'data', 11, (l) => Util.dataIso(l.DT_VENCIMENTO)],
     ['Pagamento', 'data', 11, (l) => Util.dataIso(l.DT_PAGAMENTO)], ['Empresa', 'texto', 30, (l) => l.EMPRESA], ['Obra', 'texto', 30, (l) => l.OBRA],
     ['Parceiro', 'texto', 34, (l) => l.PESSOA], ['Histórico', 'texto', 18, (l) => l.HISTORICO], ['Complemento', 'texto', 34, (l) => l.COMPLEMENTO.trim()],
@@ -197,25 +200,47 @@ document.addEventListener('DOMContentLoaded', async () => {
     ['Conta', 'texto', 20, (l) => l.CONTA], ['Débito', 'moeda', 14, (l) => l.VALOR_DEBITO], ['Crédito', 'moeda', 14, (l) => l.VALOR_CREDITO],
     ['Observação', 'texto', 40, (l) => l.OBSERVACAO], ['Nº no Access', 'texto', 12, (l) => String(l.CODIGO_ACCESS)]
   ];
-  $('botao-excel').addEventListener('click', async () => {
-    if (!usado) { await Mensagens.alerta('Clique em Mostrar antes.', 'ATENCAO', { foco: $('botao-mostrar') }); return; }
-    const botao = $('botao-excel');
-    botao.disabled = true;
-    try {
-      const filtros = descricao;
-      const r = await Api.get('/api/fin/arquivo-morto', { ...usado, tudo: true });
-      if (!(await Mensagens.tratar(r))) return;
-      const linhas = r.dados || [];
-      if (!linhas.length) { await Mensagens.alerta('Nenhuma linha com esses filtros.'); return; }
-      await Saidas.baixar({
-        titulo: 'Arquivo morto', subtitulo: 'Lançamentos antigos do Access', arquivo: 'Arquivo_morto', orientacao: 'PAISAGEM', filtros,
-        quadros: [{ rotulo: 'Linhas', valor: linhas.length, tipo: 'numero' }, { rotulo: 'Débitos', valor: linhas[0].TOTAL_DEBITO, tipo: 'moeda' },
-          { rotulo: 'Créditos', valor: linhas[0].TOTAL_CREDITO, tipo: 'moeda' }],
-        total: true, colunas: COLUNAS.map(([titulo, tipo, largura]) => ({ titulo, tipo, largura })),
-        linhas: linhas.map((l) => COLUNAS.map((c) => c[3](l)))
-      }, 'XLSX');
-    } finally { botao.disabled = false; }
-  });
+  const colunasPdf = (campoData) => [
+    [NOME_DATA[campoData], 'data', 10, (l) => Util.dataIso(l[CAMPO_DATA[campoData]])],
+    ['Empresa / obra', 'texto', 24, (l) => juntar(l.EMPRESA, l.OBRA !== l.EMPRESA && l.OBRA)],
+    ['Parceiro', 'texto', 25, (l) => l.PESSOA],
+    ['Histórico', 'texto', 34, (l) => juntar(l.HISTORICO, l.COMPLEMENTO.trim(), l.DOCUMENTO && 'doc. ' + l.DOCUMENTO,
+      l.NOTA_FISCAL && l.NOTA_FISCAL !== l.DOCUMENTO && 'NF ' + l.NOTA_FISCAL)],
+    ['Plano de contas', 'texto', 26, (l) => [l.PLANO1, l.PLANO2, l.PLANO3].filter(Boolean).join(' › ')],
+    ['Conta', 'texto', 15, (l) => l.CONTA],
+    ['Débito', 'moeda', 13, (l) => (Number(l.VALOR_DEBITO) ? l.VALOR_DEBITO : null)],   // zero em branco, como na tela
+    ['Crédito', 'moeda', 13, (l) => (Number(l.VALOR_CREDITO) ? l.VALOR_CREDITO : null)]
+  ];
+  const TITULO = 'Arquivo morto';
+  const SUBTITULO = 'Lançamentos antigos do Access. A soma das linhas não é custo nem saldo.';
+
+  async function jaBuscou() {
+    if (usado) return true;
+    await Mensagens.alerta('Clique em Mostrar antes.', 'ATENCAO', { foco: $('botao-mostrar') });
+    return false;
+  }
+  async function modelo(formato) {
+    const f = usado;
+    const filtros = descricao;
+    const r = await Api.get('/api/fin/arquivo-morto', { ...f, tudo: true, formato });
+    if (!(await Mensagens.tratar(r))) return null;
+    const linhas = r.dados || [];
+    if (!linhas.length) { await Mensagens.alerta('Nenhuma linha com esses filtros.'); return null; }
+    const colunas = formato === 'PDF' ? colunasPdf(f.campoData) : COLUNAS_EXCEL;
+    return {
+      titulo: TITULO, subtitulo: SUBTITULO, arquivo: 'Arquivo_morto', orientacao: 'PAISAGEM', filtros,
+      quadros: [{ rotulo: 'Linhas', valor: linhas.length, tipo: 'numero' }, { rotulo: 'Débitos', valor: linhas[0].TOTAL_DEBITO, tipo: 'moeda' },
+        { rotulo: 'Créditos', valor: linhas[0].TOTAL_CREDITO, tipo: 'moeda' }],
+      total: true, colunas: colunas.map(([titulo, tipo, largura]) => ({ titulo, tipo, largura })),
+      linhas: linhas.map((l) => colunas.map((c) => c[3](l)))
+    };
+  }
+  async function cabecalhoEmail() {
+    if (!(await jaBuscou())) return null;
+    if (!totalLinhas) { await Mensagens.alerta('Nenhuma linha com esses filtros.'); return null; }
+    return { titulo: TITULO, subtitulo: '', filtros: descricao, quantidade: totalLinhas };
+  }
+  Saidas.ligar($('botao-saidas'), acoes, modelo, { antes: jaBuscou, cabecalho: cabecalhoEmail });
 
   // ------------------------------------------------------------- eventos
   $('empresa').addEventListener('change', encherObras);
