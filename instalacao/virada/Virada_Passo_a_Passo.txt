@@ -77,10 +77,10 @@ MÓDULO D - PARÂMETROS E CADASTROS DO DIA (Celso e Renata, cerca de 1h)
 =====================================================================
 MÓDULO E - PRIMEIRO DIA DE USO (D+1)
 =====================================================================
-[ ] E1. Backup das 23h em C:\SisCMJ\Backup\<ano_mês>\ e no Google Drive; nenhum e-mail de alerta.
+[x] E1. (21/12 conferido pelo Celso: OK) Backup das 23h em C:\SisCMJ\Backup\<ano_mês>\ e no Google Drive; nenhum e-mail de alerta.
 [ ] E2. Renata faz os primeiros lançamentos e uma baixa; o Celso acompanha pelo AnyViewer.
 [ ] E3. Primeiro e-mail das ocorrências mensais (quando houver) conferido.
-[ ] E4. 07:30: chegou o "Resumo diário" para o Celso e a Renata. "Atenção" = abrir Sistema > Log de
+[x] E4. (21/12 conferido pelo Celso: OK, sem surpresas no uso até 09h47) 07:30: chegou o "Resumo diário" para o Celso e a Renata. "Atenção" = abrir Sistema > Log de
         erros e resolver no mesmo dia.
 [ ] E5. Primeira semana: baixa automática só com a prévia (a Renata confirma cada lista); conferir a
         aba Bancos > Conciliação > Baixas automáticas no fim do dia. Depois de uma semana sem estorno,
