@@ -39,6 +39,7 @@ const CorrigirParceiro = (() => {
       const labMotivo = Util.el('label', 'campo s-4', 'Motivo *');
       labMotivo.dataset.dica = 'Por que o parceiro está sendo corrigido (ex.: lançado no fornecedor errado). Obrigatório, pelo menos 5 letras. Fica registrado na ficha.';
       labMotivo.append(motivo);
+      motivo.addEventListener('input', () => { if (pode) mostrarErro(''); });
       grade.append(campoPessoa, labMotivo);
       const info = Util.el('div', 'aviso-faixa');
       info.id = 'corrigir-avisos';
