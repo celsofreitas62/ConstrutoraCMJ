@@ -62,6 +62,7 @@ Fundo `#f9f9f9`, letra pequena:
 - `Gerado automaticamente pelo sistema SistemaCMJ: [schema].[procedure]` (usar a variável `@NomeProc`, nunca texto fixo)
 - `Emitido em: dd/MM/yyyy HH:mm`
 - `Grupo de Destinatários: <código do grupo>` (só em e-mail **interno**; no e-mail ao cliente, omitir)
+- `Configurável nos parâmetros nº 163, nº 164 (...)` (P50b-2b; só em e-mail **interno**): posto sozinho pelo `SIS_Email_Enfileirar`, pelas chaves de `SIS.Email_Tipo_Dica.PARAMETROS` do tipo. **Tipo de e-mail novo** entra na `Carga_SIS_Email_Tipo_Dica.sql` com as suas chaves; se um mesmo tipo serve a avisos diferentes, quem chama manda a lista em `@Parametros`. E-mail a cliente ou terceiro nunca cita parâmetro.
 - Assinatura em negrito: **razão social do cliente**, `SIS.fn_SIS_Empresa_Razao_Social()` (vem da licença)
 
 E-mail ao **cliente** (boleto, confirmação de pagamento) tem rodapé próprio, sem detalhes técnicos: razão social, CNPJ, telefone/WhatsApp do financeiro, aviso "não responda este e-mail" se a caixa for só de envio, e aviso contra golpe do boleto ("confira se o beneficiário é ... e o banco é Sicredi 748 antes de pagar").

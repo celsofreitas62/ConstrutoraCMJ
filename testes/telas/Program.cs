@@ -2648,6 +2648,65 @@ foreach (var (rota, oque) in new[] { ("/api/cad/consulta/cep/37701000", "consult
     catch (Exception erro) { await Foto("falha_p50b1"); Linha(false, "número do parâmetro nas telas P50b-1 (passo: " + passo37 + ")", erro.Message.Split('\n')[0]); }
 }
 
+// ---------------------------------------------------------------- 38) Parâmetros que esta tela usa, na ajuda (P50b-2a, 21/12/2026)
+// Só leitura: abre a ajuda de cada tela; toda chave de data-parametro da tela tem de estar no quadro dela; o quadro tem o
+// total que o banco devolveu; e no texto da ajuda não sobra chave de parâmetro sem virar número.
+{
+    errosJs.Clear();
+    errosApi.Clear();
+    var passo38 = "números";
+    try
+    {
+        var numeros38 = new Dictionary<string, int>();
+        foreach (var p in (await Api("/api/sis/parametros/numeros")).GetProperty("dados").EnumerateArray())
+            numeros38[p.GetProperty("CHAVE").GetString()!] = p.GetProperty("NUMERO").GetInt32();
+        var problemas38 = new List<string>();
+        var quadros38 = 0;
+        foreach (var tela in telas)
+        {
+            passo38 = tela;
+            await pagina.GotoAsync(endereco + "/" + tela, new() { WaitUntil = WaitUntilState.NetworkIdle, Timeout = 30000 });
+            var ajuda38 = await pagina.EvaluateAsync<string>("() => document.body.dataset.ajuda || ''");
+            if (ajuda38.Length == 0 || ajuda38.StartsWith("geral:") || await pagina.Locator("#botao-ajuda").CountAsync() == 0) continue;
+            var codigo38 = await pagina.EvaluateAsync<string>("() => document.body.dataset.codigoTela || ''");
+            if (await pagina.Locator("#ajuda").CountAsync() == 0) { problemas38.Add(tela + ": botao ? sem o painel da ajuda (aside id=ajuda)"); continue; }
+            // ficha#aba na mesma página: a ajuda pode ter ficado aberta
+            if (!await pagina.Locator("#ajuda").IsVisibleAsync()) await pagina.Locator("#botao-ajuda").ClickAsync();
+            try { await pagina.Locator("#ajuda .ajuda-topo").WaitForAsync(new() { Timeout = 10000 }); }
+            catch (TimeoutException) { problemas38.Add(tela + ": a ajuda nao abriu"); continue; }
+            var daTela38 = (await Api("/api/sis/parametros/tela?codigo=" + codigo38)).GetProperty("dados").EnumerateArray().Select(p => p.GetProperty("NUMERO").GetInt32()).ToList();
+            var mostrados38 = await pagina.EvaluateAsync<int[]>("""
+                () => {
+                  const q = document.querySelector('#ajuda .ajuda-parametros'); if (!q) return [];
+                  const n = [...q.querySelectorAll('li > :first-child')].map((x) => x.textContent);
+                  const g = q.querySelector('.ajuda-parametros-geral'); if (g) n.push(...(g.textContent.match(/nº \d+/g) || []));
+                  return n.map((x) => Number(x.replace(/\D/g, '')));
+                }
+                """);
+            if (mostrados38.Length > 0) quadros38++;
+            if (!mostrados38.OrderBy(n => n).SequenceEqual(daTela38.OrderBy(n => n))) problemas38.Add(tela + ": quadro com " + mostrados38.Length + " e banco com " + daTela38.Count);
+            var chaves38 = await pagina.EvaluateAsync<string[]>("() => [...document.querySelectorAll('[data-parametro]')].flatMap((e) => e.dataset.parametro.split(/\\s+/)).filter(Boolean)");
+            foreach (var chave in chaves38.Distinct())
+                if (!numeros38.TryGetValue(chave, out var n38) || !daTela38.Contains(n38)) problemas38.Add(tela + " (" + codigo38 + "): falta " + chave + " na Carga_SIS_Tela_Parametro");
+            var texto38 = await pagina.Locator("#ajuda").EvaluateAsync<string>("e => e.textContent");
+            foreach (var chave in numeros38.Keys)
+                if (chave.Contains('_') && System.Text.RegularExpressions.Regex.IsMatch(texto38, "\\b" + chave + "\\b")) problemas38.Add(tela + ": a ajuda mostra a chave " + chave);
+            if (tela.Split('?')[0] is "fin/lancamento.html" or "banco/conciliacao.html")
+            {
+                await pagina.Locator("#ajuda .ajuda-parametros summary").ClickAsync();
+                await pagina.Locator("#ajuda .ajuda-parametros").ScrollIntoViewIfNeededAsync();
+                var pasta38 = config.TryGetProperty("pastaSaida", out var ps38) ? ps38.GetString()! : pastaFotos;
+                Directory.CreateDirectory(pasta38);
+                await pagina.ScreenshotAsync(new() { Path = Path.Combine(pasta38, "Ajuda_parametros_" + tela.Split('?')[0].Replace("/", "_").Replace(".html", "") + ".png") });
+            }
+        }
+        if (errosJs.Count > 0) problemas38.Add("erro de JavaScript: " + errosJs[0]);
+        if (errosApi.Count > 0) problemas38.Add("API respondeu " + errosApi[0]);
+        Linha(problemas38.Count == 0 && quadros38 > 0, "parâmetros que a tela usa, na ajuda (P50b-2a): " + quadros38 + " telas com quadro", string.Join("; ", problemas38.Distinct().Take(20)));
+    }
+    catch (Exception erro) { await Foto("falha_p50b2a"); Linha(false, "parâmetros da tela na ajuda P50b-2a (passo: " + passo38 + ")", erro.Message.Split('\n')[0]); }
+}
+
 // ---------------------------------------------------------------- Fim
 try { await pagina.EvaluateAsync("() => fetch('/api/logout', { method: 'POST', headers: { 'X-CMJ': '1' } })"); } catch { }
 Console.WriteLine(new string('=', 70));

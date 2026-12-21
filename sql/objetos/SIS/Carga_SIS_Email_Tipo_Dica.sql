@@ -15,6 +15,9 @@
     v1.2 (06/12/2026) - P02e1: OCORRENCIA_AUTOMATICA.
     v1.3 (06/12/2026) - P33b2: LIVRO_ENTREGA_AVISO e LIVRO_CAIXA (envio do livro ao contador).
     v1.4 (21/12/2026) - P49: SALDO_INICIAL.
+    v1.5 (21/12/2026) - P50b-2b: SAUDE_DIARIA e os parâmetros citados no rodapé
+                        de cada tipo (PARAMETROS; aqui a carga é a dona e
+                        acerta também as linhas que já existem).
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -47,6 +50,28 @@ FROM (VALUES
          N'Quem recebe: os e-mails escolhidos na hora do envio (já vêm os do grupo do parâmetro FIN_LIVRO_ENTREGA_GRUPO, fábrica: CONTABILIDADE).|Vai com a planilha do livro em anexo; cada envio fica registrado em Financeiro › Livro caixa contábil, aba Entregas.')
         ,('SALDO_INICIAL', N'Saldo inicial de conta corrigido',
          N'Quem recebe: o grupo de e-mail do parâmetro BANCO_SALDO_INICIAL_AVISO_GRUPO (fábrica: SISTEMA_AVISO; vazio = não avisa).|Quando avisa: a cada correção do saldo inicial (valor ou data) em Bancos › Contas bancárias.|Quem pode corrigir: a ação "Corrigir o saldo inicial da conta" em Sistema › Perfis (os administradores já têm).')
+        ,('SAUDE_DIARIA', N'Resumo diário do sistema',
+         N'Quem recebe: o grupo de e-mail do parâmetro SAUDE_DIARIA_GRUPO (Sistema › E-mails › Grupos de e-mail).|Mandar todo dia ou só quando houver erro: parâmetro SAUDE_DIARIA_SEM_NOVIDADE.')
      ) v (TIPO, NOME, DICAS)
 WHERE NOT EXISTS (SELECT 1 FROM SIS.Email_Tipo_Dica d WHERE d.TIPO = v.TIPO);
+GO
+
+/* Parâmetros citados no rodapé (P50b-2b). Só e-mail interno: tipo que vai a cliente ou terceiro (COMUNICADO, LIVRO_CAIXA) fica vazio. */
+UPDATE d
+   SET d.PARAMETROS        = ISNULL(v.PARAMETROS, ''),
+       d.DT_ALTERACAO      = SYSDATETIME(),
+       d.USUARIO_ALTERACAO = N'carga P50b'
+FROM SIS.Email_Tipo_Dica d
+LEFT JOIN (VALUES
+        (CAST('ALERTA' AS VARCHAR(30)), CAST('EMAIL_ADMIN_ALERTA' AS VARCHAR(400))),   -- o backup atrasado manda a lista dele
+        ('ALERTA_EMAIL',          'EMAIL_ADMIN_ALERTA EMAIL_TENTATIVAS_MAX'),
+        ('NOTA_VERSAO',           'VERSAO_AVISO_GRUPO VERSAO_AVISO_EMAIL_ATIVO'),
+        ('LIXEIRA_AVISO',         'LIXEIRA_AVISO_GRUPO LIXEIRA_AVISO_DIAS LIXEIRA_DIAS_GUARDA'),
+        ('CALENDARIO_AVISO',      'CALENDARIO_AVISO_GRUPO CALENDARIO_AVISO_ANOS'),
+        ('OCORRENCIA_AUTOMATICA', 'FIN_OCORRENCIA_AUTO_GRUPO FIN_OCORRENCIA_AUTO_ATIVA FIN_OCORRENCIA_AUTO_DIAS_ANTES FIN_OCORRENCIA_AUTO_MESES_FRENTE'),
+        ('LIVRO_ENTREGA_AVISO',   'FIN_LIVRO_AVISO_GRUPO FIN_LIVRO_CONFERIR_MESES FIN_LIVRO_ENTREGA_DIA_LIMITE'),
+        ('SALDO_INICIAL',         'BANCO_SALDO_INICIAL_AVISO_GRUPO'),
+        ('SAUDE_DIARIA',          'SAUDE_DIARIA_GRUPO SAUDE_DIARIA_SEM_NOVIDADE')
+     ) v (TIPO, PARAMETROS) ON v.TIPO = d.TIPO
+WHERE d.PARAMETROS <> ISNULL(v.PARAMETROS, '');
 GO

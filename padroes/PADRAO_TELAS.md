@@ -64,6 +64,7 @@ Regras para toda tela do sistema. Criado em 16/11/2026 com os pedidos do Celso; 
 ## 7d. Número do parâmetro onde ele age (P50b, pedido do Celso, 21/12/2026)
 
 16l. **Campo, botão ou título que depende de um parâmetro leva `data-parametro="CHAVE"`** (no `label`/`div` `.campo`, no `button`, no `h1`/`h2`, no `th`; mais de uma chave separada por espaço, no máximo duas). O `js/layout.js` (`ParametroNumero`) mostra "nº 37" e faz o link para quem pode ver os parâmetros. **Nunca escrever o número à mão**: no texto da dica ou da mensagem, escrever a chave (`parâmetro FIN_NF_MAX_DIAS`), que o componente troca pelo número. Tela nova com regra parametrizada já nasce com o atributo (o teste das telas confere).
+16m. **Quadro "Parâmetros que esta tela usa" no fim da ajuda (P50b-2a)**: montado pelo banco, nunca escrito na ajuda. Tela, ficha ou parâmetro novo entra em `sql/objetos/SIS/Carga_SIS_Tela_Parametro.sql` (código curto + chaves), no mesmo pacote, inclusive os parâmetros sem campo próprio e os das rotinas ligadas à tela. No texto da ajuda comum, escrever a **chave** do parâmetro: ela aparece como número. Toda tela com o botão "?" precisa do `<aside class="cartao ajuda nao-imprimir" id="ajuda" hidden></aside>` dentro da `.area-lista` (sem ele o "?" não abre nada; o teste das telas confere).
 
 ## 8. Testes automáticos das telas (aprovado pelo Celso na 03h; feito na 04a, 22/11/2026)
 

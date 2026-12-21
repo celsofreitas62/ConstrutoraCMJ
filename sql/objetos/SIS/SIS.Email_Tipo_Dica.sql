@@ -13,6 +13,10 @@
 
   Changelog:
     v1.0 (28/11/2026) - Criação (etapa P28b2).
+    v1.1 (21/12/2026) - P50b-2b: PARAMETROS (chaves separadas por espaço) = o que
+                        dá para configurar no e-mail, citado pelo número no
+                        rodapé. Vazio = sem a linha (todo e-mail a clientes e
+                        terceiros fica vazio).
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -31,4 +35,8 @@ IF OBJECT_ID(N'[SIS].[Email_Tipo_Dica]', N'U') IS NULL
         USUARIO_ALTERACAO NVARCHAR(100)  NULL,
         CONSTRAINT PK_Email_Tipo_Dica PRIMARY KEY CLUSTERED (TIPO)
     );
+GO
+
+IF COL_LENGTH(N'SIS.Email_Tipo_Dica', N'PARAMETROS') IS NULL
+    ALTER TABLE [SIS].[Email_Tipo_Dica] ADD PARAMETROS VARCHAR(400) NOT NULL CONSTRAINT DF_Email_Tipo_Dica_PARAMETROS DEFAULT ('');
 GO

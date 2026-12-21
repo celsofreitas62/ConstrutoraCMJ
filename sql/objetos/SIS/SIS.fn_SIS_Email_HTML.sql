@@ -30,6 +30,9 @@
     v1.3 (20/11/2026) - CNPJ no rodapé do e-mail externo só se o parâmetro
                         EMAIL_RODAPE_CNPJ = S (pedido do Celso: tirar o CNPJ
                         do boletim; fábrica = N).
+    v1.4 (21/12/2026) - P50b-2b: marca <!--PARAMETROS--> no rodapé interno,
+                        trocada pelo SIS_Email_Enfileirar pelo número dos
+                        parâmetros que configuram o e-mail.
 
   Homologação (LOCAL):
     -- SELECT SIS.fn_SIS_Email_HTML(N'Teste', 'INFO', N'<p>Olá</p>', N'[SIS].[Teste]', 'SIS_ALERTA', 0);
@@ -75,6 +78,7 @@ BEGIN
         SET @Rodape = N'<div>Gerado automaticamente pelo sistema ' + @Sistema + N': ' + SIS.fn_SIS_Texto_HTML(ISNULL(@Rotina, N'')) + N'</div>'
                     + N'<div>Emitido em: ' + ISNULL(SIS.fn_SIS_Formatar_Data_Hora(CAST(SYSDATETIME() AS DATETIME2(0))), N'') + N'</div>'
                     + CASE WHEN ISNULL(@Grupo, '') <> '' THEN N'<div>Grupo de Destinatários: ' + SIS.fn_SIS_Texto_HTML(@Grupo) + N'</div>' ELSE N'' END
+                    + N'<!--PARAMETROS-->'
                     + N'<div style="margin-top:6px;font-weight:bold;">' + @Razao + N'</div>';
 
     SET @Logo = CASE WHEN @Modo = 'SEM_IMAGEM' THEN N''

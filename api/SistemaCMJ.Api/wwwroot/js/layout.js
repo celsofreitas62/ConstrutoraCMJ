@@ -59,6 +59,10 @@
                abre a tela já nele, em outra aba. Nas dicas e nas janelas, a
                chave escrita no texto vira o número. Componente
                ParametroNumero (fim deste arquivo).
+               P50b-2a (21/12/2026): a ajuda de cada tela termina com o quadro
+               "Parâmetros que esta tela usa", montado pelo banco
+               (/api/sis/parametros/tela, pelo código curto da tela); no texto
+               da ajuda a chave do parâmetro também vira o número.
    ========================================================================== */
 'use strict';
 
@@ -535,7 +539,11 @@ const Layout = (() => {
           x.setAttribute('aria-label', 'Fechar ajuda');
           x.addEventListener('click', fechar);
           topo.append(x);
+          const comum = !arquivo.startsWith('geral:');
+          const quadro = comum ? await ParametroNumero.quadroDaTela(codigoAtual) : null;
+          if (comum) ParametroNumero.numerarTextos(doc.body);   // na ajuda do administrador geral a chave fica (scripts)
           painel.replaceChildren(topo, ...[...doc.body.children].map((n) => document.importNode(n, true)));
+          if (quadro) painel.append(quadro);
           carregada = true;
         } catch {
           painel.replaceChildren(Util.el('p', null, 'A ajuda desta tela ainda não está disponível.'));
@@ -691,6 +699,7 @@ const Layout = (() => {
 const ParametroNumero = (() => {
   let mapa = new Map();   // CHAVE -> { NUMERO, DESCRICAO, CAMINHO }
   let agendado = false;
+  let pronto = Promise.resolve();   // termina quando os números chegaram (ou falharam)
 
   /** Troca a chave do parâmetro pelo número: "parâmetro FIN_NF_MAX_DIAS" -> "parâmetro nº 80". */
   function numerar(texto) {
@@ -707,6 +716,8 @@ const ParametroNumero = (() => {
     return n.length === 1 ? 'Parâmetro nº ' + n[0] + '.' : 'Parâmetros nº ' + n.slice(0, -1).join(', ') + ' e ' + n[n.length - 1] + '.';
   }
 
+  const enderecoDe = (p) => '/' + p.CAMINHO + (p.CAMINHO.includes('?') ? '&' : '?') + 'numero=' + p.NUMERO;
+
   function criarNumeros(chaves) {
     const caixa = Util.el('span', 'parametro-numeros');
     // Fora do nome do campo para o leitor de tela (a dica já diz o número) e fora da ordem do Tab.
@@ -715,7 +726,7 @@ const ParametroNumero = (() => {
       const p = mapa.get(c);
       const n = Util.el(p.CAMINHO ? 'a' : 'span', 'parametro-numero-link', 'nº ' + p.NUMERO);
       if (p.CAMINHO) {
-        n.href = '/' + p.CAMINHO + (p.CAMINHO.includes('?') ? '&' : '?') + 'numero=' + p.NUMERO;
+        n.href = enderecoDe(p);
         n.target = '_blank';
         n.rel = 'noopener';
         n.tabIndex = -1;
@@ -726,6 +737,52 @@ const ParametroNumero = (() => {
       caixa.append(n);
     }
     return caixa;
+  }
+
+  /** Troca as chaves pelo número em todo o texto de um pedaço de página (a ajuda). */
+  function numerarTextos(raiz) {
+    const passeio = document.createTreeWalker(raiz, NodeFilter.SHOW_TEXT);
+    while (passeio.nextNode()) {
+      const novo = numerar(passeio.currentNode.data);
+      if (novo !== passeio.currentNode.data) passeio.currentNode.data = novo;
+    }
+  }
+
+  /** Quadro "Parâmetros que esta tela usa" (P50b-2a), recolhido; null se a tela não usa nenhum ou a leitura falhar. */
+  async function quadroDaTela(codigo) {
+    if (!codigo) return null;
+    let lista;
+    try {
+      await pronto;
+      const r = await Api.get('/api/sis/parametros/tela?codigo=' + encodeURIComponent(codigo));
+      if (!r.sucesso) return null;
+      lista = r.dados || [];
+    } catch { return null; }
+    if (!lista.length) return null;
+
+    const quadro = Util.el('details', 'ajuda-parametros');
+    quadro.append(Util.el('summary', null, 'Parâmetros que esta tela usa (' + lista.length + ')'));
+    const comDescricao = lista.filter((p) => p.DESCRICAO);
+    const doGeral = lista.filter((p) => !p.DESCRICAO);
+    const temLink = lista.some((p) => p.CAMINHO);
+    quadro.append(Util.el('p', 'suave', temLink ? 'Clique no número para abrir o parâmetro em outra aba.' : 'Para mudar algum, informe o número ao administrador.'));
+    if (comDescricao.length) {
+      const ul = Util.el('ul');
+      for (const p of comDescricao) {
+        const li = Util.el('li');
+        const n = Util.el(p.CAMINHO ? 'a' : 'strong', null, 'nº ' + p.NUMERO);
+        if (p.CAMINHO) {
+          n.href = enderecoDe(p);
+          n.target = '_blank';
+          n.rel = 'noopener';
+        }
+        li.append(n, ' ' + numerar(p.DESCRICAO));
+        ul.append(li);
+      }
+      quadro.append(ul);
+    }
+    if (doGeral.length) quadro.append(Util.el('p', 'ajuda-parametros-geral', 'Só o administrador geral altera: ' + doGeral.map((p) => 'nº ' + p.NUMERO).join(', ') + '.'));
+    return quadro;
   }
 
   const feitos = new WeakMap();   // elemento -> { texto, caixa }
@@ -750,7 +807,8 @@ const ParametroNumero = (() => {
     requestAnimationFrame(marcar);
   }
 
-  async function iniciar() {
+  function iniciar() { pronto = carregar(); return pronto; }
+  async function carregar() {
     try {
       const r = await Api.get('/api/sis/parametros/numeros');
       if (!r.sucesso) return;
@@ -761,5 +819,5 @@ const ParametroNumero = (() => {
     new MutationObserver(agendar).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-parametro'] });
   }
 
-  return { iniciar, numerar, textoDica };
+  return { iniciar, numerar, textoDica, numerarTextos, quadroDaTela };
 })();

@@ -44,6 +44,9 @@
                         AMBIENTE = TESTE liga o modo teste em qualquer banco,
                         com a lista AMBIENTE_TESTE_EMAILS (vários endereços,
                         cada um conferido); quadro de aviso no topo do corpo.
+    v1.3 (21/12/2026) - P50b-2b: rodapé interno com o número dos parâmetros que
+                        configuram o e-mail (SIS.Email_Tipo_Dica.PARAMETROS do
+                        tipo, ou @Parametros quando quem chama manda a lista).
 
   Homologação (LOCAL):
     -- DECLARE @Id BIGINT;
@@ -66,6 +69,7 @@ CREATE OR ALTER PROCEDURE [SIS].[SIS_Email_Enfileirar]
     @Grupo        VARCHAR(30)   = NULL,
     @Conta        VARCHAR(10)   = 'INTERNA',
     @Anexos       NVARCHAR(MAX) = NULL,
+    @Parametros   VARCHAR(400)  = NULL,
     @IdEmail      BIGINT        OUTPUT
 AS
 BEGIN
@@ -131,6 +135,12 @@ BEGIN
                     LEFT(N'E-mail não enfileirado: nenhum destinatário válido (' + ISNULL(@Origem, N'') + N' / ' + @Tipo + N' / ' + @Assunto + N').', 4000), 0, SYSDATETIME());
             RETURN;
         END;
+
+        -- Rodapé interno: a marca da fn_SIS_Email_HTML vira o número dos parâmetros (P50b-2b)
+        SET @EtapaAtual = 'Parâmetros no rodapé';
+        IF @Parametros IS NULL
+            SELECT @Parametros = d.PARAMETROS FROM SIS.Email_Tipo_Dica d WITH (NOLOCK) WHERE d.TIPO = @Tipo AND d.ATIVO = 1;
+        SET @CorpoHTML = REPLACE(ISNULL(@CorpoHTML, N''), N'<!--PARAMETROS-->', SIS.fn_SIS_Email_Rodape_Parametros(@Parametros));
 
         SET @EtapaAtual = 'Modo teste';
         IF @Teste = 1 AND @AmbTeste = 0

@@ -12,6 +12,9 @@
 //                GET  /api/sis/parametros/numeros    número de cada parâmetro
 //                                                    para as telas (P50b-1,
 //                                                    qualquer usuário; sem valor)
+//                GET  /api/sis/parametros/tela       parâmetros que a tela
+//                                                    usa (codigo=FIN-0004),
+//                                                    quadro da ajuda (P50b-2a)
 //                POST /api/sis/parametros/conferir   prévia: pede motivo?
 //                                                    efeito nas pendências
 //                POST /api/sis/parametros/gravar     grava (valor, motivo)
@@ -28,6 +31,7 @@ public static class ParametroEndpoints
     {
         app.MapGet("/api/sis/parametros", Listar);
         app.MapGet("/api/sis/parametros/numeros", Numeros);
+        app.MapGet("/api/sis/parametros/tela", DaTela);
         app.MapPost("/api/sis/parametros/conferir", Conferir);
         app.MapPost("/api/sis/parametros/gravar", Gravar);
     }
@@ -51,6 +55,18 @@ public static class ParametroEndpoints
             var usuario = http.Usuario();
             var linhas = await banco.ExecutarAsync("SIS.SIS_Parametro_Numero_Listar",
                 new Dictionary<string, object?> { ["IdUsuario"] = usuario.IdUsuario }, usuario, http.RequestAborted);
+            return Resposta.Ok(linhas);
+        });
+
+    private static Task<IResult> DaTela(string? codigo, HttpContext http, Banco banco, ILogger<Program> logger) =>
+        Resposta.Rodar(http, banco, logger, async () =>
+        {
+            var usuario = http.Usuario();
+            var linhas = await banco.ExecutarAsync("SIS.SIS_Tela_Parametro_Listar", new Dictionary<string, object?>
+            {
+                ["IdUsuario"] = usuario.IdUsuario,
+                ["CodigoTela"] = Banco.Cortar(codigo?.Trim().ToUpperInvariant(), 10)
+            }, usuario, http.RequestAborted);
             return Resposta.Ok(linhas);
         });
 

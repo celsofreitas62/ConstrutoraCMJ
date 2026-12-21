@@ -225,6 +225,11 @@ fieldset.marcacoes legend { float: left; padding: 0; margin-right: 18px; }
 .ajuda h2 { font-size: 14px; margin: 6px 0 0; }
 .ajuda p, .ajuda ul { margin: 0; }
 .ajuda ul { padding-left: 18px; }
+/* P50b-2a: quadro "Parâmetros que esta tela usa" no fim da ajuda */
+.ajuda-parametros { border-top: 1px solid var(--borda); padding-top: 10px; font-size: 13px; overflow-wrap: anywhere; }
+.ajuda-parametros summary { cursor: pointer; font-weight: 700; }
+.ajuda-parametros > * + * { margin-top: 8px; }
+.ajuda .ajuda-parametros li + li { margin-top: 6px; }
 
 /* ---------- Login ---------- */
 .pagina-login {

@@ -15,6 +15,7 @@
 
   Changelog:
     v1.0 (20/11/2026) - Criação (etapa 03d, backup no servidor).
+    v1.1 (21/12/2026) - P50b-2b: o rodapé cita o número dos parâmetros do atraso.
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -55,6 +56,7 @@ BEGIN
     SET @Chave = N'BACKUP_ATRASO_' + CONVERT(NVARCHAR(8), @Agora, 112);
     EXEC SIS.SIS_Email_Enfileirar @Para = @Para, @Assunto = N'ALERTA: backup do sistema atrasado', @CorpoHTML = @Corpo,
          @Tipo = 'ALERTA', @Origem = N'[SIS].[SIS_Backup_Conferir_Processar]',
+         @Parametros = 'EMAIL_ADMIN_ALERTA BACKUP_HORAS_ALERTA_COMPLETO BACKUP_HORAS_ALERTA_LOG BACKUP_DIAS_ALERTA_TESTE',
          @ChaveOrigem = @Chave, @IdEmail = @IdEmail OUTPUT;
 END;
 GO
