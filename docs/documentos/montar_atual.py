@@ -49,7 +49,7 @@ def copiar_docs():
 # (Nº, prioridade, o que fazer, arquivo ou tela)
 PAINEL_RENATA = [
     ("1", "Segunda 21/12", "Primeiro dia no SisCMJ oficial: o que fazer e o que conferir.",
-     "RENATA_01_Primeiro_Dia.docx (vem em seguida)"),
+     "RENATA_01_Primeiro_Dia.docx"),
     ("2", "Primeira semana", "Inclusões depois da virada (14 itens): conta da aplicação, centro de custo das "
      "aplicações, \"Concilia pelo extrato\", regras de classificação, pendência da venda da Music, permutas. "
      "Marque \"Feito\" em cada linha.", "RENATA_02_Inclusoes_Apos_a_Virada.docx"),
@@ -69,9 +69,9 @@ PAINEL_RENATA = [
 PAINEL_CELSO = [
     ("1", "Segunda 21/12", "Primeiro dia: backup das 23h, resumo das 07h30, primeiros lançamentos da Renata, "
      "prévia da baixa automática. Decisão do plano de volta até as 14h.",
-     "CELSO_01_Primeiro_Dia_Conferencias.docx (vem em seguida)"),
-    ("2", "Primeira semana", "Sugestões do Claude para aprovar: não instalar versão nova antes de uns 5 dias "
-     "estáveis; restaurar uma vez o backup oficial num banco separado; conferir todo dia o saldo de cada banco "
+     "CELSO_01_Primeiro_Dia_Conferencias.docx"),
+    ("2", "Primeira semana", "Combinado em 21/12: nenhuma versão nova (3.6) antes de alguns dias rodando, salvo erro de "
+     "programa. Sugestões do Claude para aprovar: restaurar uma vez o backup oficial num banco separado; conferir todo dia o saldo de cada banco "
      "com o extrato.", "—"),
     ("3", "Com a CMJ", "Servidor: senha do Windows, nobreak e tela 1280×720 (emulador de HDMI).", "—"),
     ("4", "Versão 3.6", "Boleto Sicredi; P49 (Renata corrige o saldo inicial da conta); P50 (número único "
