@@ -1,0 +1,20 @@
+SisCMJ - KIT PARA UM COMPUTADOR NOVO NA REDE DA CMJ (21/12/2026)
+=================================================================
+
+Esta pasta deve ter 5 arquivos:
+  preparar_computador_usuario.cmd   (vem do servidor da CMJ)
+  SisCMJ_certificado.cer            (vem do servidor da CMJ)
+  aplicar_icone_SisCMJ.cmd
+  aplicar_icone_SisCMJ.ps1
+  SisCMJ.ico
+
+Os 2 primeiros estao no servidor da CMJ, em
+  C:\SisCMJ_Instalacao\SisCMJ_3.5.0_20261219_1617\instalacao\
+
+No computador novo (na rede da CMJ, sem NetBird):
+  1. Copiar esta pasta inteira para C:\SisCMJ_Atalho\
+  2. Botao direito em C:\SisCMJ_Atalho\preparar_computador_usuario.cmd > Executar como administrador
+  3. Botao direito em C:\SisCMJ_Atalho\aplicar_icone_SisCMJ.cmd > Executar como administrador
+  4. F5 na area de trabalho e abrir o atalho SisCMJ (https://192.168.1.50:5443/)
+
+Se a versao nova trouxer certificado novo, trocar os 2 arquivos do servidor por os da pasta do pacote novo.
