@@ -11,7 +11,11 @@
                da última busca: Excel com todos os campos, até o parâmetro
                FIN_ARQ_MORTO_MAX_EXPORTAR; PDF e impressão com as colunas da
                tela, até SAIDA_PDF_MAX_LINHAS; e-mail com um dos dois.
-               Retornar ao movimento: AM-c.
+               Retornar ao movimento (AM-c, só administradores): marca as linhas
+               (também de páginas diferentes), confere a prévia, escolhe o que
+               não existe no cadastro novo, informa motivo e senha. Regras e
+               gravação na FIN_Arquivo_Morto_Retornar. O retorno é desfeito na
+               janela da linha, enquanto ninguém mexeu no lançamento.
    ========================================================================== */
 'use strict';
 
@@ -27,6 +31,9 @@ document.addEventListener('DOMContentLoaded', async () => {
   let totalLinhas = 0;    // linhas da última busca, somando todas as páginas
   let pagina = 1;
   let pedidoAtual = 0;
+  const podeRetornar = acoes.has('RETORNAR');
+  const marcadas = new Map();   // ID_ARQUIVO_MORTO -> linha
+  $('tabela-morto').classList.toggle('sem-marcar', !podeRetornar);
 
   // ------------------------------------------------------------- listas dos filtros
   const ordenar = (lista) => [...new Set(lista)].filter(Boolean).sort((a, b) => a.localeCompare(b, 'pt-BR'));
@@ -72,7 +79,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       parceiro: $('parceiro').value.trim(), conta: $('conta').value,
       plano1: plano ? plano.VALOR1 : $('plano1').value, plano2: plano ? plano.VALOR2 : '', plano3: plano ? plano.VALOR3 : '',
       valorDe: valores['valor-de'], valorAte: valores['valor-ate'], busca: $('busca').value.trim(),
-      resumos: $('resumos').value, ordem: $('ordem').value
+      resumos: $('resumos').value, retorno: $('retorno').value, ordem: $('ordem').value
     };
   }
 
@@ -88,6 +95,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (!(await Mensagens.tratar(r, { foco: $('de') }))) return;
     usado = f;
     descricao = texto;
+    if (!paginaPedida) { marcadas.clear(); mostrarMarcadas(); }
     pagina = paginaPedida || 1;
     desenhar(r.dados || []);
   }
@@ -119,6 +127,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       tr.tabIndex = 0;
       tr.dataset.dica = 'Mostra todos os campos desta linha.';
       tr.append(
+        celulaMarcar(l),
         celula('col-data', Util.data(l[CAMPO_DATA[usado.campoData]])),
         celula(null, l.EMPRESA, l.OBRA !== l.EMPRESA ? l.OBRA : ''),
         celula(null, l.PESSOA),
@@ -126,14 +135,15 @@ document.addEventListener('DOMContentLoaded', async () => {
         celula(null, l.PLANO3, [l.PLANO1, l.PLANO2].filter(Boolean).join(' › ')),
         celula(null, l.CONTA),
         celula('numero', valor(l.VALOR_DEBITO)), celula('numero', valor(l.VALOR_CREDITO)));
+      if (l.RETORNO_LANCAMENTO) tr.children[4].append(Util.el('span', 'etiqueta etiqueta-novo', 'Retornada'));
       tr.addEventListener('click', () => detalhar(l));
-      tr.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); detalhar(l); } });
+      tr.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target === tr) { e.preventDefault(); detalhar(l); } });
       corpo.append(tr);
     }
     if (!linhas.length) {
       const tr = Util.el('tr');
       const td = celula('vazio', 'Nenhuma linha com esses filtros.');
-      td.colSpan = 8;
+      td.colSpan = 9;
       tr.append(td);
       corpo.append(tr);
     }
@@ -143,6 +153,144 @@ document.addEventListener('DOMContentLoaded', async () => {
     $('pagina-texto').textContent = 'Página ' + pagina.toLocaleString('pt-BR') + ' de ' + paginas.toLocaleString('pt-BR');
     $('pagina-anterior').disabled = pagina <= 1;
     $('pagina-proxima').disabled = pagina >= paginas;
+  }
+
+  // ------------------------------------------------------------- marcar linhas (AM-c)
+  function celulaMarcar(l) {
+    const td = Util.el('td', 'col-marcar');
+    if (!podeRetornar || l.TIPO_LINHA !== 'TITULO' || l.RETORNO_LANCAMENTO) return td;
+    const marca = Util.el('input');
+    marca.type = 'checkbox';
+    marca.checked = marcadas.has(l.ID_ARQUIVO_MORTO);
+    marca.setAttribute('aria-label', 'Marcar a linha de ' + (l.PESSOA || 'parceiro não informado'));
+    marca.dataset.dica = 'Marca a linha para retornar ao movimento.';
+    marca.addEventListener('change', () => {
+      if (marca.checked) marcadas.set(l.ID_ARQUIVO_MORTO, l); else marcadas.delete(l.ID_ARQUIVO_MORTO);
+      mostrarMarcadas();
+    });
+    td.addEventListener('click', (e) => e.stopPropagation());
+    td.append(marca);
+    return td;
+  }
+  function mostrarMarcadas() {
+    const n = marcadas.size;
+    $('barra-retorno').hidden = n === 0;
+    $('retorno-contagem').textContent = n === 1 ? '1 linha marcada' : n + ' linhas marcadas';
+  }
+  const recarregar = () => (usado ? carregar(pagina) : null);
+
+  // Prévia: um quadro por linha, com o que será criado e o que falta escolher.
+  const CAMPOS_ESCOLHA = {
+    CENTRO: ['CENTRO', 'Centro de custo (obra)', 'idCentroCusto', 'OBRA_ACCESS'], PESSOA: ['PESSOA', 'Parceiro', 'idPessoa', 'PESSOA_ACCESS'],
+    PLANO: ['PLANO', 'Conta do plano', 'idPlanoConta', 'PLANO_ACCESS'], CONTA: ['CONTA', 'Conta que pagou ou recebeu', 'idConta', 'CONTA_ACCESS']
+  };
+  async function abrirRetorno() {
+    const botao = $('botao-retornar');
+    botao.disabled = true;
+    const r = await Api.post('/api/fin/arquivo-morto/retornar/previa', { linhas: [...marcadas.keys()].map((id) => ({ id })) });
+    botao.disabled = false;
+    if (!(await Mensagens.tratar(r))) return;
+    const linhas = r.dados || [];
+    const voltam = linhas.filter((l) => l.SITUACAO !== 'NAO_VOLTA');
+    const escolhas = new Map();   // ID -> [[campo, seletor, nome]]
+
+    const janela = Util.el('dialog', 'janela janela-larga');
+    janela.id = 'janela-retorno';
+    janela.setAttribute('aria-labelledby', 'janela-retorno-titulo');
+    const topo = Util.el('div', 'janela-topo');
+    const titulo = Util.el('h2', null, 'Retornar ao movimento');
+    titulo.id = 'janela-retorno-titulo';
+    topo.append(titulo);
+    janela.append(topo, Util.el('div', 'aviso-faixa', 'Conta paga volta como paga, na data original, sem movimento no banco: não muda o saldo, o livro caixa nem o custo. A linha continua no arquivo morto, marcada como retornada.'));
+
+    for (const l of linhas) {
+      const quadro = Util.el('section', 'retorno-linha');
+      const tipo = l.TIPO === 'R' ? 'Conta a receber' : 'Conta a pagar';
+      quadro.append(Util.el('strong', null, (l.PESSOA || l.PESSOA_ACCESS || 'Parceiro não informado') + ' · R$ ' + Util.moeda(l.VALOR)));
+      if (l.SITUACAO === 'NAO_VOLTA') {
+        quadro.classList.add('retorno-nao-volta');
+        quadro.append(Util.el('span', 'sub', 'Não volta: ' + l.AVISO));
+      } else {
+        const situacao = l.PAGO ? (l.TIPO === 'R' ? 'recebida em ' : 'paga em ') + Util.data(l.DT_PAGAMENTO) : 'em aberto, vencimento ' + Util.data(l.DT_VENCIMENTO);
+        quadro.append(Util.el('span', 'sub', juntar(tipo + ' ' + situacao, l.CENTRO_CUSTO, l.HISTORICO, l.DOCUMENTO && 'doc. ' + l.DOCUMENTO)));
+        if (l.AVISO) quadro.append(Util.el('span', 'aviso-revisar', l.AVISO));
+        const lista = [];
+        for (const c of (l.CAMPOS || '').split(',').filter(Boolean)) {
+          const [tipoSeletor, rotulo, campo, antigo] = CAMPOS_ESCOLHA[c];
+          const caixa = Util.el('div', 'campo janela-campo', rotulo + ' *' + (l[antigo] ? ' (no Access: ' + l[antigo] + ')' : ''));
+          const div = Util.el('div');
+          caixa.append(div);
+          quadro.append(caixa);
+          lista.push([campo, Seletor.criar(div, { tipo: tipoSeletor, rotulo }), rotulo]);
+        }
+        escolhas.set(l.ID_ARQUIVO_MORTO, lista);
+      }
+      janela.append(quadro);
+    }
+
+    const campoTexto = (rotulo, tipo, dica, atributos) => {
+      const label = Util.el('label', 'campo janela-campo', rotulo);
+      label.dataset.dica = dica;
+      const i = Object.assign(Util.el('input'), { type: tipo, ...atributos });
+      label.append(i);
+      janela.append(label);
+      return i;
+    };
+    const barra = Util.el('div', 'janela-botoes');
+    const cancelar = Util.el('button', 'botao', voltam.length ? 'Cancelar' : 'Fechar');
+    cancelar.type = 'button';
+    cancelar.addEventListener('click', () => janela.close());
+    barra.append(cancelar);
+    if (voltam.length) {
+      if (voltam.length < linhas.length) janela.append(Util.el('div', 'aviso-faixa', 'Só voltam ' + voltam.length + ' das ' + linhas.length + ' linhas marcadas. As outras ficam como estão.'));
+      const motivo = campoTexto('Motivo *', 'text', 'Por que estas linhas voltam ao movimento. Fica gravado com o seu nome. Pelo menos 5 letras.', { id: 'retorno-motivo', maxLength: 400, autocomplete: 'off' });
+      const senha = campoTexto('Sua senha *', 'password', 'A sua senha de entrada no sistema, para confirmar que é você.', { id: 'retorno-senha', maxLength: 128, autocomplete: 'current-password' });
+      const ok = Util.el('button', 'botao botao-principal', voltam.length === 1 ? 'Retornar 1 linha' : 'Retornar ' + voltam.length + ' linhas');
+      ok.type = 'button';
+      ok.id = 'retorno-confirmar';
+      ok.addEventListener('click', async () => {
+        const pedido = [];
+        for (const [id, lista] of escolhas) {
+          const item = { id };
+          for (const [campo, s, rotulo] of lista) {
+            if (!s.valor()) { await Mensagens.alerta('Escolha: ' + rotulo + '.', 'ATENCAO', { foco: s.campo }); return; }
+            item[campo] = s.valor();
+          }
+          pedido.push(item);
+        }
+        if (motivo.value.trim().length < 5) { await Mensagens.alerta('Informe o motivo (pelo menos 5 letras).', 'ATENCAO', { foco: motivo }); return; }
+        if (!senha.value) { await Mensagens.alerta('Digite a sua senha para confirmar.', 'ATENCAO', { foco: senha }); return; }
+        ok.disabled = true;
+        const g = await Api.post('/api/fin/arquivo-morto/retornar', { linhas: pedido, motivo: motivo.value.trim(), senha: senha.value });
+        ok.disabled = false;
+        senha.value = '';
+        if (!(await Mensagens.tratar(g, { foco: senha }))) return;
+        janela.close();
+        marcadas.clear();
+        mostrarMarcadas();
+        await Mensagens.concluido(g.mensagem);
+        recarregar();
+      });
+      senha.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); ok.click(); } });
+      barra.append(ok);
+    }
+    janela.append(barra);
+    janela.addEventListener('close', () => janela.remove());
+    document.body.append(janela);
+    janela.showModal();
+    cancelar.focus();
+  }
+
+  async function desfazerRetorno(l, janela) {
+    const motivo = await Mensagens.pedirTexto('Desfazer o retorno',
+      'O lançamento nº ' + l.RETORNO_LANCAMENTO + ' será apagado e a linha volta a ficar só no arquivo morto. Só é possível enquanto ninguém mexeu no lançamento.',
+      { botao: 'Desfazer', obrigatorio: true, minimo: 5 });
+    if (motivo === null) return;
+    const r = await Api.post('/api/fin/arquivo-morto/retorno/desfazer', { id: l.ID_ARQUIVO_MORTO, motivo });
+    if (!(await Mensagens.tratar(r))) return;
+    janela.close();
+    await Mensagens.concluido(r.mensagem);
+    recarregar();
   }
 
   // ------------------------------------------------------------- todos os campos da linha
@@ -155,7 +303,8 @@ document.addEventListener('DOMContentLoaded', async () => {
       ['Plano de contas', [l.PLANO1, l.PLANO2, l.PLANO3].filter(Boolean).join(' › ')], ['Conta', l.CONTA],
       ['Débito', valor(l.VALOR_DEBITO)], ['Crédito', valor(l.VALOR_CREDITO)],
       ['Confirmado', l.CONFIRMADO ? 'Sim' : 'Não'], ['Efetuado', l.EFETUADO ? 'Sim' : 'Não'], ['Observação', l.OBSERVACAO],
-      ['Origem no Access', (ORIGEM[l.ORIGEM_ACCESS] || l.ORIGEM_ACCESS) + ', nº ' + l.CODIGO_ACCESS]
+      ['Origem no Access', (ORIGEM[l.ORIGEM_ACCESS] || l.ORIGEM_ACCESS) + ', nº ' + l.CODIGO_ACCESS],
+      ['Retornada ao movimento', l.RETORNO_LANCAMENTO ? Util.data(l.RETORNO_DATA) + ', por ' + l.RETORNO_USUARIO + '. Motivo: ' + l.RETORNO_MOTIVO : '']
     ];
     const janela = Util.el('dialog', 'janela janela-larga');
     janela.id = 'janela-linha';
@@ -181,6 +330,19 @@ document.addEventListener('DOMContentLoaded', async () => {
     fechar.type = 'button';
     fechar.dataset.dica = 'Fecha a janela (Esc).';
     fechar.addEventListener('click', () => janela.close());
+    if (l.RETORNO_LANCAMENTO) {
+      if (podeRetornar) {
+        const desfazer = Util.el('button', 'botao', 'Desfazer retorno');
+        desfazer.type = 'button';
+        desfazer.id = 'botao-desfazer-retorno';
+        desfazer.dataset.dica = 'Apaga o lançamento criado pelo retorno, se ninguém mexeu nele. Pede o motivo.';
+        desfazer.addEventListener('click', () => desfazerRetorno(l, janela));
+        barra.append(desfazer);
+      }
+      const abrir = Util.el('a', 'botao', 'Abrir lançamento nº ' + l.RETORNO_LANCAMENTO);
+      abrir.href = '/fin/lancamento.html?tipo=' + (Number(l.VALOR_CREDITO) ? 'R' : 'P') + '&id=' + encodeURIComponent(l.RETORNO_LANCAMENTO);
+      barra.append(abrir);
+    }
     barra.append(fechar);
     janela.append(topo, rolagem, barra);
     janela.addEventListener('close', () => janela.remove());
@@ -243,6 +405,12 @@ document.addEventListener('DOMContentLoaded', async () => {
   Saidas.ligar($('botao-saidas'), acoes, modelo, { antes: jaBuscou, cabecalho: cabecalhoEmail });
 
   // ------------------------------------------------------------- eventos
+  $('botao-retornar').addEventListener('click', abrirRetorno);
+  $('botao-desmarcar').addEventListener('click', () => {
+    marcadas.clear();
+    mostrarMarcadas();
+    document.querySelectorAll('#linhas .col-marcar input').forEach((i) => { i.checked = false; });
+  });
   $('empresa').addEventListener('change', encherObras);
   $('plano1').addEventListener('change', encherContasDoPlano);
   $('filtros').addEventListener('submit', (e) => { e.preventDefault(); carregar(); });

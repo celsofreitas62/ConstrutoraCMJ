@@ -935,3 +935,7 @@ button.cal-quadro:hover, button.cal-quadro:focus-visible { border-color: var(--c
 .caixa-login .marcacao { font-size: 13px; }
 .caixa-login .secao-login { margin: 6px 0 0; font-size: 14px; font-weight: 600; color: var(--texto); border-top: 1px solid var(--borda); padding-top: 10px; }
 .caixa-login #campos:not([hidden]) { display: flex; flex-direction: column; gap: 14px; }
+
+/* Arquivo morto: prévia do "Retornar ao movimento" (AM-c2) */
+.retorno-linha { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; margin-bottom: 8px; border: 1px solid var(--borda); border-left: 4px solid var(--sucesso); border-radius: var(--raio); }
+.retorno-nao-volta { border-left-color: var(--erro); background: var(--superficie-suave); }

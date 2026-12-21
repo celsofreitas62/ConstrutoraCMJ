@@ -30,6 +30,7 @@ SELECT TOP 1 @Plano = ID_PLANO_CONTA FROM CAD.Plano_Conta WHERE ATIVO = 1 ORDER 
 -- 0) De-para dos dados reais
 INSERT @r SELECT N'de-para: nenhuma linha sem tipo', N'0', CAST(COUNT(*) AS NVARCHAR(10)) FROM FIN.Arquivo_Morto WHERE TIPO_LINHA = '';
 INSERT @r SELECT N'de-para: "Creditos" e "Debitos" são contrapartida', N'0', CAST(COUNT(*) AS NVARCHAR(10)) FROM FIN.Arquivo_Morto WHERE CONTA IN (N'Creditos', N'Debitos') AND TIPO_LINHA NOT IN ('CONTRAPARTIDA', 'RESUMO');
+INSERT @r SELECT N'de-para: movimento entre contas não é título', N'0', CAST(COUNT(*) AS NVARCHAR(10)) FROM FIN.Arquivo_Morto WHERE PLANO1 = N'Movimento Contas' AND TIPO_LINHA = 'TITULO';
 INSERT @r SELECT N'ação RETORNAR: nenhum perfil comum recebeu', N'0', CAST(COUNT(*) AS NVARCHAR(10))
 FROM SIS.Perfil_Permissao pp JOIN SIS.Perfil p ON p.ID_PERFIL = pp.ID_PERFIL AND p.NIVEL_ADMIN = 0 JOIN SIS.Item_Acao ia ON ia.ID_ITEM_ACAO = pp.ID_ITEM_ACAO JOIN SIS.Acao a ON a.ID_ACAO = ia.ID_ACAO WHERE a.CODIGO = 'RETORNAR';
 
@@ -50,7 +51,8 @@ VALUES ('HML_AMC', 1, N'HML', N'HML', N'HML', N'paga',      N'D1', N'NF9', 1000.
        ('HML_AMC', 7, N'HML', N'HML', N'HML', N'lote',      N'D7', N'',    700,     0, '2019-05-04', '2019-06-04', '2019-06-10', 1, 'PAGTO_LOTE', @Centro, @Pessoa, @Plano, @Conta, ''),
        ('HML_AMC', 8, N'HML', N'HML', N'HML', N'duplo',     N'D8', N'',    800,   100, '2019-05-04', '2019-06-04', '2019-06-10', 1, 'TITULO', @Centro, @Pessoa, @Plano, @Conta, ''),
        ('HML_AMC', 9, N'HML', N'HML', N'HML', N'tarde',     N'D9', N'',    900,     0, '2026-12-01', '2026-12-15', NULL,         1, 'TITULO', @Centro, @Pessoa, @Plano, @Conta, ''),
-       ('HML_AMC', 10, N'HML', N'HML', N'HML', N'recebida', N'D10', N'',   0,    1500, '2019-05-04', '2019-06-04', '2019-06-10', 1, 'TITULO', @Centro, @Pessoa, @Plano, @Conta, 'NENHUMA');
+       ('HML_AMC', 10, N'HML', N'HML', N'HML', N'recebida', N'D10', N'',   0,    1500, '2019-05-04', '2019-06-04', '2019-06-10', 1, 'TITULO', @Centro, @Pessoa, @Plano, @Conta, 'NENHUMA'),
+       ('HML_AMC', 11, N'HML', N'HML', N'HML', N'transf',  N'D11', N'',   110,     0, '2019-05-04', '2019-06-04', '2019-06-10', 1, 'TRANSFERENCIA', @Centro, @Pessoa, @Plano, @Conta, '');
 SELECT @Pago = MAX(CASE CODIGO_ACCESS WHEN 1 THEN ID_ARQUIVO_MORTO END), @SemData = MAX(CASE CODIGO_ACCESS WHEN 2 THEN ID_ARQUIVO_MORTO END), @Aberta = MAX(CASE CODIGO_ACCESS WHEN 3 THEN ID_ARQUIVO_MORTO END),
        @Falta = MAX(CASE CODIGO_ACCESS WHEN 4 THEN ID_ARQUIVO_MORTO END), @Contra = MAX(CASE CODIGO_ACCESS WHEN 5 THEN ID_ARQUIVO_MORTO END), @Resumo = MAX(CASE CODIGO_ACCESS WHEN 6 THEN ID_ARQUIVO_MORTO END),
        @LoteTot = MAX(CASE CODIGO_ACCESS WHEN 7 THEN ID_ARQUIVO_MORTO END), @Duplo = MAX(CASE CODIGO_ACCESS WHEN 8 THEN ID_ARQUIVO_MORTO END), @Tarde = MAX(CASE CODIGO_ACCESS WHEN 9 THEN ID_ARQUIVO_MORTO END),
@@ -74,6 +76,10 @@ INSERT @r SELECT N'prévia: sem de-para pede para escolher', N'ESCOLHER|CENTRO,P
 INSERT @r SELECT N'prévia: não voltam (contra, resumo, lote, duplo, tarde, inexistente)', N'6', CAST(COUNT(*) AS NVARCHAR(5)) FROM #S WHERE SITUACAO = 'NAO_VOLTA' AND AVISO <> N'';
 INSERT @r SELECT N'prévia não grava nada', CAST(@Lanc0 AS NVARCHAR(12)), CAST(COUNT(*) AS NVARCHAR(12)) FROM FIN.Lancamento;
 TRUNCATE TABLE #S;
+
+SET @J = CONCAT(N'[{"id":', (SELECT ID_ARQUIVO_MORTO FROM FIN.Arquivo_Morto WHERE ORIGEM_ACCESS = 'HML_AMC' AND CODIGO_ACCESS = 11), N'}]');
+INSERT #S EXEC FIN.FIN_Arquivo_Morto_Retornar @IdUsuario = @Geral, @Linhas = @J, @SomenteConferir = 1;
+INSERT @r SELECT N'movimento entre contas não volta', N'NAO_VOLTA', SITUACAO FROM #S; TRUNCATE TABLE #S;
 
 -- 2) Recusas
 SET @J = CONCAT(N'[{"id":', @Pago, N'}]');

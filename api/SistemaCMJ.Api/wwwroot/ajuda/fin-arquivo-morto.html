@@ -5,7 +5,7 @@
   <title>Ajuda: Arquivo morto</title>
 </head>
 <body>
-  <p><strong>Para que serve:</strong> consultar os lançamentos antigos do Access, de 2008 até a data em que o movimento passou para o sistema novo. É só consulta: nada aqui pode ser incluído, alterado ou excluído.</p>
+  <p><strong>Para que serve:</strong> consultar os lançamentos antigos do Access, de 2008 até a data em que o movimento passou para o sistema novo. As linhas não podem ser incluídas, alteradas nem excluídas. Os administradores podem <strong>retornar</strong> uma linha ao movimento.</p>
   <h2>Como usar</h2>
   <ul>
     <li>Escolha os filtros que quiser (todos são opcionais) e clique em <strong>Mostrar</strong>. Para achar um pagamento antigo, costuma bastar parte do nome em <strong>Parceiro</strong> e o ano no período.</li>
@@ -25,6 +25,17 @@
     <li>As linhas ficam <strong>como eram no Access</strong>, com os nomes daquela época. Mudar um cadastro no sistema novo não muda o arquivo morto.</li>
     <li>Alguns documentos mais novos também estão aqui: são os que foram mandados para o arquivo morto na conferência da migração. O motivo está na observação.</li>
     <li><strong>Resumos de saldo</strong> ("Sd Acum") são linhas que o Access criava na virada do ano para transportar o saldo. Não são movimento e por isso ficam escondidas.</li>
+  </ul>
+  <h2>Retornar ao movimento (só administradores)</h2>
+  <p>Cria no sistema novo a conta a pagar ou a receber de uma linha antiga, para ela aparecer na ficha e na movimentação do parceiro. A linha continua aqui, com a etiqueta <strong>Retornada</strong>.</p>
+  <ul>
+    <li><strong>Marque</strong> as linhas na primeira coluna (pode marcar em mais de uma página) e clique em <strong>Retornar ao movimento</strong>. O limite por vez está no parâmetro FIN_ARQ_MORTO_MAX_RETORNAR.</li>
+    <li>Confira a <strong>prévia</strong>. Se a obra, o parceiro, a conta do plano ou a conta bancária não existir no cadastro novo, escolha ali mesmo.</li>
+    <li>Escreva o <strong>motivo</strong> e digite a <strong>sua senha</strong>. Ou volta tudo, ou não volta nada.</li>
+    <li>Conta <strong>paga</strong> volta paga, na data original, sem movimento no banco: o saldo, o livro caixa e o custo não mudam. Paga sem data usa o vencimento, e a prévia avisa.</li>
+    <li>Conta <strong>não paga</strong> volta em aberto.</li>
+    <li><strong>Não voltam</strong> (ficam sem a caixa de marcar): resumos de saldo, linhas das contas "Creditos" e "Debitos", movimentos entre contas (suprimento de caixa, depósito) e o total de um pagamento em lote. A prévia avisa outros casos, como mês fechado.</li>
+    <li><strong>Para desfazer</strong>: clique na linha retornada e em <strong>Desfazer retorno</strong>. Só funciona enquanto ninguém mexeu no lançamento.</li>
   </ul>
   <h2>Cuidados</h2>
   <ul>

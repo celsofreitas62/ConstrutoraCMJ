@@ -10,6 +10,7 @@
   <script src="/js/dicas.js" defer></script>
   <script src="/js/layout.js" defer></script>
   <script src="/js/saidas.js" defer></script>
+  <script src="/js/seletor.js" defer></script>
   <script src="/js/fin/arquivo-morto.js" defer></script>
 </head>
 <body data-tela="fin/arquivo-morto.html" data-ajuda="fin-arquivo-morto" data-exige-tela>
@@ -63,6 +64,9 @@
         <label data-dica="O Access guardava linhas &quot;Sd Acum&quot; com o saldo transportado na virada do ano. Não são movimento; por isso ficam escondidas." class="campo">Resumos de saldo
           <select id="resumos"><option value="SEM">Esconder</option><option value="COM">Mostrar junto</option><option value="SO">Só os resumos</option></select>
         </label>
+        <label data-dica="Linhas que um administrador já retornou ao movimento: mostrar junto, só elas ou esconder." class="campo">Já retornadas
+          <select id="retorno"><option value="TODA">Mostrar junto</option><option value="SO">Só as retornadas</option><option value="SEM">Esconder</option></select>
+        </label>
         <label data-dica="Ordem das linhas na tela, no PDF e na planilha." class="campo">Ordem
           <select id="ordem"><option value="RECENTES">Mais recentes primeiro</option><option value="ANTIGAS">Mais antigas primeiro</option><option value="PARCEIRO">Parceiro</option><option value="VALOR">Maior valor</option></select>
         </label>
@@ -88,10 +92,18 @@
 
       <div class="area-lista">
         <div class="cartao">
+          <div class="barra-lote" id="barra-retorno" hidden>
+            <span class="forte" id="retorno-contagem" aria-live="polite"></span>
+            <div class="etiquetas">
+              <button data-parametro="FIN_ARQ_MORTO_MAX_RETORNAR" data-dica="Mostra o que será criado no movimento com as linhas marcadas. Nada é gravado antes do motivo e da senha." type="button" class="botao botao-principal" id="botao-retornar">Retornar ao movimento…</button>
+              <button data-dica="Desmarca todas as linhas, também as de outras páginas." type="button" class="botao botao-contorno" id="botao-desmarcar">Desmarcar</button>
+            </div>
+          </div>
           <div class="rolagem">
-            <table class="tabela tabela-larga tabela-lancamentos">
+            <table class="tabela tabela-larga tabela-lancamentos sem-marcar" id="tabela-morto">
               <thead>
                 <tr>
+                  <th scope="col" class="col-marcar"><span class="so-leitor">Marcar</span></th>
                   <th scope="col" class="col-data" id="coluna-data">Data</th>
                   <th scope="col">Empresa / obra</th>
                   <th scope="col">Parceiro</th>
@@ -102,7 +114,7 @@
                   <th scope="col" class="numero">Crédito</th>
                 </tr>
               </thead>
-              <tbody id="linhas"><tr><td class="vazio" colspan="8">Escolha os filtros e clique em Mostrar.</td></tr></tbody>
+              <tbody id="linhas"><tr><td class="vazio" colspan="9">Escolha os filtros e clique em Mostrar.</td></tr></tbody>
             </table>
           </div>
           <div class="rodape-lista"><span id="contagem" aria-live="polite"></span>

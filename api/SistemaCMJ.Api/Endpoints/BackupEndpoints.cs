@@ -65,20 +65,7 @@ public static class BackupEndpoints
             if (senha.Length == 0)
                 return Resposta.Atencao("Digite a sua senha para confirmar.");
 
-            var conferida = false;
-            if (senha.Length <= 128)
-            {
-                var dados = await banco.ExecutarUmaLinhaAsync("SIS.SIS_Usuario_Login_Obter",
-                    new Dictionary<string, object?> { ["Login"] = usuario.Login }, null, http.RequestAborted);
-                var hash = dados.Bytes("SENHA_HASH");
-                var salt = dados.Bytes("SENHA_SALT");
-                var iteracoes = dados.Int("SENHA_ITERACOES") ?? 0;
-                if (hash is { Length: 32 } && salt is { Length: >= 16 } && iteracoes >= Seguranca.IteracoesMinimas
-                    && dados.Texto("SENHA_ALGORITMO") == Seguranca.Algoritmo)
-                    conferida = Seguranca.SenhaConfere(senha, salt, iteracoes, hash);
-                else
-                    Seguranca.SimularConferencia(senha, Seguranca.IteracoesMinimas);
-            }
+            var conferida = await SenhaUsuario.ConfereAsync(banco, usuario.Login, senha, http.RequestAborted);
 
             var resultado = await banco.ExecutarUmaLinhaAsync("SIS.SIS_Backup_Restauracao_Solicitar", new Dictionary<string, object?>
             {

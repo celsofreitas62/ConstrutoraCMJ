@@ -1862,7 +1862,7 @@ GO
                 desses limites é recusado.
                 Linha NÃO PAGA volta em aberto, sem baixa.
                 Não voltam: resumo "Sd Acum", contrapartida ("Creditos" e
-                "Debitos"), total de pagamento em lote, linha sem valor ou com
+                "Debitos"), movimento entre contas, total de pagamento em lote, linha sem valor ou com
                 débito e crédito, linha já retornada ou que já existe no
                 movimento e linha de mês fechado (conta contábil).
                 Cadastro antigo inativo é aceito (é história).
@@ -2014,6 +2014,7 @@ BEGIN
                          THEN N'Esta linha já foi retornada ao movimento.'
                     WHEN r.TIPO_LINHA = 'RESUMO'        THEN N'Resumo de saldo do Access ("Sd Acum"): não é movimento.'
                     WHEN r.TIPO_LINHA = 'CONTRAPARTIDA' THEN N'Contrapartida do Access (contas "Creditos" e "Debitos"): não é conta a pagar nem a receber.'
+                    WHEN r.TIPO_LINHA = 'TRANSFERENCIA' THEN N'Movimento entre contas (suprimento de caixa, depósito): não é conta a pagar nem a receber.'
                     WHEN r.TIPO_LINHA = 'PAGTO_LOTE'    THEN N'Total de um pagamento em lote: retorne as contas que ele pagou, não o total.'
                     WHEN EXISTS (SELECT 1 FROM FIN.Arquivo_Morto a WHERE a.ID_ARQUIVO_MORTO = r.ID_ARQUIVO_MORTO AND a.VALOR_DEBITO <> 0 AND a.VALOR_CREDITO <> 0)
                          THEN N'Linha com débito e crédito juntos: inclua pela tela de contas a pagar ou a receber.'
@@ -2280,6 +2281,9 @@ GO
                   PAGTO_LOTE    saída do banco pelo total de um pagamento em
                                 lote (os títulos do lote são as outras linhas;
                                 lote sem título nenhum = a linha é o título);
+                  TRANSFERENCIA movimento entre contas (grupo 1 do plano do
+                                Access, "Movimento Contas": suprimento de caixa,
+                                depósito...; também fica fora do custo);
                   RESUMO        "Sd Acum".
                 Título pago em lote: ID_CONTA = o banco que pagou o lote.
                 Só preenche linha ainda sem TIPO_LINHA (idempotente). Sem o
@@ -2318,6 +2322,7 @@ BEGIN
        SET a.TIPO_LINHA      = CASE WHEN a.DOCUMENTO = N'Sd Acum' THEN 'RESUMO'
                                     WHEN m.TIPO_CONTA IN ('CRED', 'DEB') THEN 'CONTRAPARTIDA'
                                     WHEN m.UNIDADE LIKE 'L:%' AND m.TIPO_CONTA IN ('BCO', 'NA') AND m.LADO = 'D' AND t.UNIDADE IS NOT NULL THEN 'PAGTO_LOTE'
+                                    WHEN m.PLANO1 = 1 THEN 'TRANSFERENCIA'
                                     ELSE 'TITULO' END,
            a.ID_CENTRO_CUSTO = COALESCE(dp.ID_CENTRO_CUSTO, dc.ID_CENTRO_CUSTO),
            a.ID_EMPRESA      = COALESCE(cc.ID_EMPRESA, dc.ID_EMPRESA),

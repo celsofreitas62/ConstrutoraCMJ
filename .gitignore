@@ -85,3 +85,5 @@ testes/telas/saida/
 *Setup_Key*
 *setup_key*
 *Chave_NetBird*
+
+__pycache__/

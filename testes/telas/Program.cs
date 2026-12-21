@@ -2767,7 +2767,7 @@ foreach (var (rota, oque) in new[] { ("/api/cad/consulta/cep/37701000", "consult
         }
         async Task Aviso39(string contem)
         {
-            var j = pagina.Locator("dialog[open]").Last;
+            var j = pagina.Locator("dialog[open]:not(#janela-retorno):not(#janela-linha)").Last;
             await j.WaitForAsync(new() { Timeout = 30000 });
             var t = await j.InnerTextAsync();
             if (!t.Contains(contem) || t.Contains("_MAX_")) throw new Exception("aviso: " + t.Replace('\n', ' '));
@@ -2821,8 +2821,76 @@ foreach (var (rota, oque) in new[] { ("/api/cad/consulta/cep/37701000", "consult
         await Mostrar39();
         await Saida39("Baixar Excel");
         await Aviso39("limite");
+        // AM-c2: marcar, prévia, escolhas, motivo e senha; a gravação é interceptada (confere o pedido, nada é gravado)
+        passo39 = "retornar: marcar e previa";
+        await pagina.Locator("#botao-limpar").ClickAsync();
+        await pagina.Locator("#de").FillAsync("2010-01-01");
+        await pagina.Locator("#ate").FillAsync("2010-01-31");
+        await Mostrar39();
+        await pagina.Locator("#linhas .col-marcar input").Nth(0).CheckAsync();
+        await pagina.Locator("#pagina-proxima").ClickAsync();
+        await pagina.WaitForFunctionAsync("() => document.querySelector('#pagina-texto').textContent.startsWith('Página 2 ')", null, new() { Timeout = 30000 });
+        await pagina.Locator("#linhas .col-marcar input").Nth(0).CheckAsync();
+        if (await pagina.Locator("#retorno-contagem").InnerTextAsync() != "2 linhas marcadas") throw new Exception("contagem das marcadas");
+        await pagina.Locator("#botao-retornar").ClickAsync();
+        var jr39 = pagina.Locator("#janela-retorno[open]");
+        await jr39.WaitForAsync(new() { Timeout = 30000 });
+        if (await jr39.Locator(".retorno-linha").CountAsync() != 2) throw new Exception("previa sem as 2 linhas");
+        foreach (var campo39 in await jr39.Locator(".seletor-campo").AllAsync())
+        {
+            await campo39.ClickAsync();
+            await jr39.Locator(".seletor-lista:not([hidden]) .seletor-opcao").First.ClickAsync(new() { Timeout = 10000 });
+        }
+        await pagina.ScreenshotAsync(new() { Path = Path.Combine(pasta39, "Arquivo_morto_retornar.png") });
+        passo39 = "retornar: sem motivo";
+        await jr39.Locator("#retorno-confirmar").ClickAsync();
+        await Aviso39("motivo");
+        passo39 = "retornar: senha errada (de verdade)";
+        await jr39.Locator("#retorno-motivo").FillAsync("teste automatico");
+        await jr39.Locator("#retorno-senha").FillAsync("senha-errada-de-teste");
+        await jr39.Locator("#retorno-confirmar").ClickAsync();
+        await Aviso39("Senha não confere");
+        passo39 = "retornar: gravacao (interceptada)";
+        var pedido39 = "";
+        await pagina.RouteAsync("**/api/fin/arquivo-morto/retornar", async rota =>
+        {
+            pedido39 = rota.Request.PostData ?? "";
+            await rota.FulfillAsync(new() { Status = 200, ContentType = "application/json", Body = "{\"sucesso\":true,\"mensagem\":\"2 linhas retornadas ao movimento.\",\"dados\":[]}" });
+        });
+        await jr39.Locator("#retorno-senha").FillAsync("interceptada");
+        await jr39.Locator("#retorno-confirmar").ClickAsync();
+        await Aviso39("2 linhas retornadas");
+        using (var jp39 = System.Text.Json.JsonDocument.Parse(pedido39))
+            if (jp39.RootElement.GetProperty("linhas").GetArrayLength() != 2 || jp39.RootElement.GetProperty("motivo").GetString() != "teste automatico") throw new Exception("pedido do retorno incompleto");
+        await pagina.UnrouteAsync("**/api/fin/arquivo-morto/retornar");
+        if (await pagina.Locator("#barra-retorno").IsVisibleAsync()) throw new Exception("as linhas continuaram marcadas");
+        passo39 = "retornar 1 linha de verdade e desfazer";
+        await pagina.WaitForTimeoutAsync(1500);
+        await pagina.Locator("#linhas .col-marcar input").Nth(0).CheckAsync();
+        await pagina.Locator("#botao-retornar").ClickAsync();
+        await jr39.WaitForAsync(new() { Timeout = 30000 });
+        foreach (var campo39 in await jr39.Locator(".seletor-campo").AllAsync())
+        {
+            await campo39.ClickAsync();
+            await jr39.Locator(".seletor-lista:not([hidden]) .seletor-opcao").First.ClickAsync(new() { Timeout = 10000 });
+        }
+        await jr39.Locator("#retorno-motivo").FillAsync("teste automatico das telas");
+        await jr39.Locator("#retorno-senha").FillAsync(senha);
+        await jr39.Locator("#retorno-confirmar").ClickAsync();
+        await Aviso39("1 linha retornada");
+        await pagina.Locator("#botao-limpar").ClickAsync();
+        await pagina.Locator("#retorno").SelectOptionAsync("SO");
+        await Mostrar39();
+        if (await Total39() < 1 || await pagina.Locator("#linhas .etiqueta-novo").CountAsync() < 1 || await pagina.Locator("#linhas .col-marcar input").CountAsync() != 0) throw new Exception("filtro das retornadas");
+        await pagina.Locator("#linhas tr.clicavel").First.ClickAsync();
+        await pagina.Locator("#botao-desfazer-retorno").ClickAsync();
+        var jd39 = pagina.Locator("dialog[open]:not(#janela-linha)").Last;
+        await jd39.Locator("input").FillAsync("teste automatico das telas");
+        await pagina.ScreenshotAsync(new() { Path = Path.Combine(pasta39, "Arquivo_morto_desfazer.png") });
+        await jd39.Locator(".botao-principal").ClickAsync();
+        await Aviso39("Retorno desfeito");
         var motivo39 = errosJs.Count > 0 ? "erro de JavaScript: " + errosJs[0] : (errosApi.Count > 0 ? "API respondeu " + errosApi[0] : "");
-        Linha(motivo39.Length == 0, "arquivo morto (AM-a/AM-b): 2010 com " + total39 + " linhas, paginas, campos da linha, plano (" + plano39 + "), Excel, PDF de janeiro (" + jan39 + " linhas), e-mail com PDF e Excel, limites", motivo39);
+        Linha(motivo39.Length == 0, "arquivo morto (AM-a/AM-b/AM-c): 2010 com " + total39 + " linhas, paginas, campos da linha, plano (" + plano39 + "), Excel, PDF de janeiro (" + jan39 + " linhas), e-mail com PDF e Excel, limites, retornar ao movimento (previa, senha, pedido)", motivo39);
     }
     catch (Exception erro) { await Foto("falha_arquivo_morto"); Linha(false, "arquivo morto AM-a (passo: " + passo39 + ")", erro.Message.Split('\n')[0]); }
 }

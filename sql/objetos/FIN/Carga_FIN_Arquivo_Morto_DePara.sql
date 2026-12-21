@@ -12,6 +12,9 @@
                   PAGTO_LOTE    saída do banco pelo total de um pagamento em
                                 lote (os títulos do lote são as outras linhas;
                                 lote sem título nenhum = a linha é o título);
+                  TRANSFERENCIA movimento entre contas (grupo 1 do plano do
+                                Access, "Movimento Contas": suprimento de caixa,
+                                depósito...; também fica fora do custo);
                   RESUMO        "Sd Acum".
                 Título pago em lote: ID_CONTA = o banco que pagou o lote.
                 Só preenche linha ainda sem TIPO_LINHA (idempotente). Sem o
@@ -50,6 +53,7 @@ BEGIN
        SET a.TIPO_LINHA      = CASE WHEN a.DOCUMENTO = N'Sd Acum' THEN 'RESUMO'
                                     WHEN m.TIPO_CONTA IN ('CRED', 'DEB') THEN 'CONTRAPARTIDA'
                                     WHEN m.UNIDADE LIKE 'L:%' AND m.TIPO_CONTA IN ('BCO', 'NA') AND m.LADO = 'D' AND t.UNIDADE IS NOT NULL THEN 'PAGTO_LOTE'
+                                    WHEN m.PLANO1 = 1 THEN 'TRANSFERENCIA'
                                     ELSE 'TITULO' END,
            a.ID_CENTRO_CUSTO = COALESCE(dp.ID_CENTRO_CUSTO, dc.ID_CENTRO_CUSTO),
            a.ID_EMPRESA      = COALESCE(cc.ID_EMPRESA, dc.ID_EMPRESA),
