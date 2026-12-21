@@ -5,7 +5,7 @@ Origem: respostas da Renata ao roteiro 3.2 (todos os itens OK) e o documento "Du
 publicar até ele avisar que é a versão da virada; a Renata estuda o sistema na semana de 14/12.** O pacote 3.3
 já publicado fica guardado (não instalar na CMJ sem aviso). O desenvolvimento segue só no LOCAL, com commit.
 
-**Plano APROVADO pelo Celso em 13/12/2026, 13h08.** Pacote da Renata entregue em `Testes_SisCMJ/14-12-2026/` (respostas, perguntas, inventário dos relatórios do Access, roteiro do que é novo e cópias dos documentos que valem); aguardando as respostas dela.
+**Plano APROVADO pelo Celso em 13/12/2026, 13h08.** Pacote da Renata entregue em `Documentos_SisCMJ/Historico/2026-12/14-12-2026/` (respostas, perguntas, inventário dos relatórios do Access, roteiro do que é novo e cópias dos documentos que valem); aguardando as respostas dela.
 
 ## Módulos propostos (cada um com commit; nada vai para a CMJ)
 | Módulo | O quê | Base |
