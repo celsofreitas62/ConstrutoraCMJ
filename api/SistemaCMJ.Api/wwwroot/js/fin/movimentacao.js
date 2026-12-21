@@ -17,6 +17,8 @@
                  com o parceiro; Exportar Excel; "Ver na lista completa".
                Só mostra o que o usuário pode ver (VER em FIN_PAGAR /
                FIN_RECEBER); quem não vê nenhum dos dois não vê a aba.
+               R1 (21/12/2026, dúvida da Renata): o lançamento aberto por aqui
+               volta para esta aba, com os mesmos filtros e página (?mov*=).
                P39d (13/12/2026): menu Saídas (imprimir, PDF, Excel, e-mail) no lugar do Exportar CSV.
    ========================================================================== */
 'use strict';
@@ -36,9 +38,24 @@ const Movimentacao = (() => {
     const acoesP = Layout.acoesDe(TELA.P);
     const acoesR = Layout.acoesDe(TELA.R);
     const el = (tag, classe, texto) => Util.el(tag, classe, texto);
-    let pagina = 1;
+    let pagina = Math.max(1, parseInt(Util.parametro('movPagina') || '1', 10) || 1);
     let pedido = 0;
     const filtro = { tipo: tipos.length === 1 ? tipos[0] : '', situacao: 'EM_ABERTO', de: '', ate: '' };
+    // R1: filtros de quando saiu daqui para um lançamento
+    if (Util.parametro('movSituacao') !== null) {
+      const data = (nome) => (/^\d{4}-\d{2}-\d{2}$/.test(Util.parametro(nome) || '') ? Util.parametro(nome) : '');
+      if (tipos.length > 1 && tipos.includes(Util.parametro('movTipo'))) filtro.tipo = Util.parametro('movTipo');
+      if (['EM_ABERTO', 'VENCIDA', 'A_VENCER', 'PAGA', 'CANCELADA', ''].includes(Util.parametro('movSituacao'))) filtro.situacao = Util.parametro('movSituacao');
+      filtro.de = data('movDe');
+      filtro.ate = data('movAte');
+    }
+    /** Endereço desta aba como está agora: é para onde o lançamento volta. */
+    const enderecoAqui = () => '/cad/pessoa.html?' + new URLSearchParams({ id: idPessoa, movTipo: filtro.tipo, movSituacao: filtro.situacao,
+      movDe: filtro.de, movAte: filtro.ate, movPagina: pagina }) + '#movimentacao';
+    function abrirLancamento(destino) {
+      history.replaceState(null, '', enderecoAqui());   // o Voltar do navegador também cai aqui
+      location.href = destino + '&voltar=' + encodeURIComponent(enderecoAqui());
+    }
 
     // ---------- montagem ----------
     caixa.replaceChildren();
@@ -51,6 +68,11 @@ const Movimentacao = (() => {
     novoR.href = '/fin/lancamento.html?tipo=R&idPessoa=' + encodeURIComponent(idPessoa);
     novoR.dataset.dica = 'Abre um lançamento a receber novo, já com este parceiro escolhido.';
     novoR.hidden = !acoesR.has('INCLUIR');
+    for (const novo of [novoP, novoR]) novo.addEventListener('click', (e) => {
+      if (e.ctrlKey || e.metaKey || e.shiftKey) return;   // outra aba: segue o link comum
+      e.preventDefault();
+      abrirLancamento(novo.getAttribute('href'));
+    });
     const exportar = el('button', 'botao', 'Exportar Excel');
     exportar.type = 'button';
     exportar.dataset.dica = 'Baixa num arquivo que o Excel abre todas as linhas do filtro desta aba.';
@@ -211,7 +233,7 @@ const Movimentacao = (() => {
       for (const l of linhas) {
         const tr = el('tr', 'clicavel' + (l.VENCIDA ? ' linha-vencida' : ''));
         tr.tabIndex = 0;
-        const abrir = () => { location.href = '/fin/lancamento.html?tipo=' + l.TIPO + '&id=' + encodeURIComponent(l.ID_LANCAMENTO); };
+        const abrir = () => abrirLancamento('/fin/lancamento.html?tipo=' + l.TIPO + '&id=' + encodeURIComponent(l.ID_LANCAMENTO));
         tr.addEventListener('click', abrir);
         tr.addEventListener('keydown', (e) => { if (e.key === 'Enter') abrir(); });
         const sit = el('td');
@@ -251,6 +273,7 @@ const Movimentacao = (() => {
       if (meu !== pedido) return false;
       if (!(await Mensagens.tratar(r))) { contagem.textContent = ''; return false; }
       const linhas = r.dados || [];
+      if (!linhas.length && pagina > 1) { pagina = 1; return carregar(); }   // a página guardada não existe mais
       desenhar(linhas);
       desenharRodape(linhas);
       return true;

@@ -2895,6 +2895,101 @@ foreach (var (rota, oque) in new[] { ("/api/cad/consulta/cep/37701000", "consult
     catch (Exception erro) { await Foto("falha_arquivo_morto"); Linha(false, "arquivo morto AM-a (passo: " + passo39 + ")", erro.Message.Split('\n')[0]); }
 }
 
+// ---------------------------------------------------------------- 40) R1: voltar para a movimentação do parceiro e corrigir o parceiro (21/12/2026)
+// a) ficha do parceiro > Movimentação > Quitada > lançamento > Voltar: mesmo parceiro, mesma aba e mesmo filtro;
+// b) lançamento pago: Corrigir parceiro sem motivo (recusa), com motivo (grava de verdade no LOCAL), a baixa não muda;
+//    no fim volta ao parceiro de antes pela API.
+{
+    errosJs.Clear();
+    errosApi.Clear();
+    var passo40 = "escolher o lancamento";
+    long id40 = 0;
+    var antigo40 = 0;
+    var corrigido40 = false;
+    async Task<JsonElement> Corrigir40(int idPessoa, bool conferir) =>
+        await pagina.EvaluateAsync<JsonElement>("async (a) => (await fetch('/api/fin/lancamentos/' + a[0] + '/corrigir-parceiro', { method: 'POST', credentials: 'same-origin', headers: { 'X-CMJ': '1', 'Content-Type': 'application/json' }, body: JSON.stringify({ idPessoa: a[1], motivo: 'teste automatico das telas', somenteConferir: a[2] }) })).json()", new object[] { id40, idPessoa, conferir });
+    try
+    {
+        await pagina.GotoAsync(endereco + "/fin/lancamentos.html?tipo=P", new() { WaitUntil = WaitUntilState.NetworkIdle, Timeout = 30000 });
+        var pagas = (await Api("/api/fin/lancamentos?tipo=P&situacao=PAGA&porPagina=30")).GetProperty("dados").EnumerateArray()
+            .Where(l => l.GetProperty("ID_PESSOA").ValueKind == JsonValueKind.Number).Select(l => (Id: l.GetProperty("ID_LANCAMENTO").GetInt64(), Pessoa: l.GetProperty("ID_PESSOA").GetInt32())).ToList();
+        foreach (var l in pagas)
+        {
+            var ficha = (await Api("/api/fin/lancamentos/" + l.Id)).GetProperty("dados");
+            if (ficha.GetProperty("PODE_CORRIGIR_PARCEIRO").GetBoolean()) { id40 = l.Id; antigo40 = l.Pessoa; break; }
+        }
+        if (id40 == 0) throw new Exception("nenhum lancamento pago que possa ter o parceiro corrigido");
+        var baixasAntes = (await Api("/api/fin/lancamentos/" + id40)).GetProperty("dados").GetProperty("BAIXAS").GetRawText();
+
+        passo40 = "movimentacao > lancamento > voltar";
+        await pagina.GotoAsync(endereco + "/cad/pessoa.html?id=" + antigo40 + "#movimentacao", new() { WaitUntil = WaitUntilState.NetworkIdle, Timeout = 30000 });
+        var mov40 = pagina.Locator("#movimentacao");
+        await mov40.Locator("tbody tr").First.WaitForAsync(new() { Timeout = 30000 });
+        await mov40.Locator(".movimentacao-filtros select").Nth(1).SelectOptionAsync("PAGA");
+        await pagina.WaitForLoadStateAsync(LoadState.NetworkIdle);
+        await mov40.Locator("tbody tr.clicavel").First.WaitForAsync(new() { Timeout = 30000 });
+        await mov40.Locator("tbody tr.clicavel").First.ClickAsync();
+        await pagina.WaitForURLAsync(u => u.Contains("/fin/lancamento.html"), new() { Timeout = 15000 });
+        await pagina.WaitForLoadStateAsync(LoadState.NetworkIdle);
+        if (!(await pagina.Locator("#link-voltar").InnerTextAsync()).Contains("movimentação do parceiro")) throw new Exception("o link nao diz movimentacao do parceiro");
+        async Task ConferirVolta40(string como)
+        {
+            await pagina.WaitForURLAsync(u => u.Contains("/cad/pessoa.html?id=" + antigo40 + "&"), new() { Timeout = 15000 });
+            await pagina.WaitForLoadStateAsync(LoadState.NetworkIdle);
+            await mov40.Locator("tbody tr.clicavel").First.WaitForAsync(new() { Timeout = 30000 });
+            if (await mov40.Locator(".movimentacao-filtros select").Nth(1).InputValueAsync() != "PAGA") throw new Exception(como + ": o filtro se perdeu");
+        }
+        await pagina.Locator("#botao-voltar").ClickAsync();
+        await ConferirVolta40("botao Voltar");
+        await mov40.Locator("tbody tr.clicavel").First.ClickAsync();
+        await pagina.WaitForURLAsync(u => u.Contains("/fin/lancamento.html"), new() { Timeout = 15000 });
+        await pagina.WaitForLoadStateAsync(LoadState.NetworkIdle);
+        await pagina.GoBackAsync(new() { WaitUntil = WaitUntilState.NetworkIdle });
+        await ConferirVolta40("voltar do navegador");
+
+        passo40 = "corrigir parceiro: janela";
+        await pagina.GotoAsync(endereco + "/fin/lancamento.html?tipo=P&id=" + id40, new() { WaitUntil = WaitUntilState.NetworkIdle, Timeout = 30000 });
+        await pagina.Locator("#botao-corrigir-parceiro").ClickAsync();
+        var j40 = pagina.Locator("#janela-corrigir-parceiro[open]");
+        await j40.WaitForAsync(new() { Timeout = 15000 });
+        var ok40 = j40.Locator(".janela-botoes .botao-principal");
+        for (var n = 0; n < 5 && !await ok40.IsEnabledAsync(); n++)
+        {
+            var campo40 = j40.Locator(".seletor-campo");
+            await campo40.FillAsync("");
+            await campo40.PressSequentiallyAsync("ltda");
+            await j40.Locator(".seletor-lista:not([hidden]) .seletor-opcao").Nth(n).ClickAsync(new() { Timeout = 10000 });
+            await pagina.WaitForTimeoutAsync(1200);
+        }
+        if (!await ok40.IsEnabledAsync()) throw new Exception("a previa nao liberou o botao: " + await j40.Locator("#corrigir-erro").InnerTextAsync());
+        await ok40.ClickAsync();
+        if (!(await j40.Locator("#corrigir-erro").InnerTextAsync()).Contains("motivo")) throw new Exception("sem motivo nao recusou");
+        await j40.Locator("#corrigir-motivo").FillAsync("teste automatico das telas");
+        await pagina.ScreenshotAsync(new() { Path = Path.Combine(@"C:\SistemaCMJ\testes\telas\saida", "Corrigir_parceiro_janela.png") });
+
+        passo40 = "corrigir parceiro: gravar";
+        await ok40.ClickAsync();
+        await pagina.Locator("dialog.janela").Last.Locator(".botao-principal", new() { HasText = "Gravar" }).ClickAsync();
+        corrigido40 = true;
+        await pagina.WaitForFunctionAsync("() => { const d = [...document.querySelectorAll('dialog.janela')].pop(); const h = d && d.querySelector('h2'); return h && h.textContent === 'Concluído'; }", null, new() { Timeout = 15000 });
+        await pagina.Locator("dialog.janela").Last.Locator(".botao-principal").ClickAsync();
+        await pagina.WaitForLoadStateAsync(LoadState.NetworkIdle);
+        var depois40 = (await Api("/api/fin/lancamentos/" + id40)).GetProperty("dados");
+        if (depois40.GetProperty("ID_PESSOA").GetInt32() == antigo40) throw new Exception("o parceiro nao mudou");
+        if (depois40.GetProperty("BAIXAS").GetRawText() != baixasAntes) throw new Exception("a baixa mudou");
+        await pagina.Locator("#bloco-confirmados", new() { HasText = "Parceiro corrigido" }).WaitForAsync(new() { Timeout = 15000 });
+        await pagina.ScreenshotAsync(new() { Path = Path.Combine(@"C:\SistemaCMJ\testes\telas\saida", "Corrigir_parceiro_ficha.png") });
+        var motivo40 = errosJs.Count > 0 ? "erro de JavaScript: " + errosJs[0] : (errosApi.Count > 0 ? "API respondeu " + errosApi[0] : "");
+        Linha(motivo40.Length == 0, "R1: voltar para a movimentacao do parceiro (botao e navegador) e corrigir o parceiro do lancamento pago nº " + id40, motivo40);
+    }
+    catch (Exception erro) { await Foto("falha_r1"); Linha(false, "R1 (passo: " + passo40 + ")", erro.Message.Split('\n')[0]); }
+    if (corrigido40)
+    {
+        var volta40 = await Corrigir40(antigo40, false);
+        Linha(volta40.GetProperty("sucesso").GetBoolean(), "R1: parceiro de antes devolvido ao lancamento nº " + id40, volta40.GetProperty("mensagem").GetString() ?? "");
+    }
+}
+
 // ---------------------------------------------------------------- Fim
 try { await pagina.EvaluateAsync("() => fetch('/api/logout', { method: 'POST', headers: { 'X-CMJ': '1' } })"); } catch { }
 Console.WriteLine(new string('=', 70));

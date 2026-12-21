@@ -24,6 +24,8 @@
                         excluir continua proibido com qualquer baixa.
     v1.3 (28/11/2026) - Etapa P28c: VENDA_ACCESS (texto do contrato de venda do Access de
                         onde veio o lançamento migrado; vazio nos outros).
+    v1.4 (21/12/2026) - R1: PODE_CORRIGIR_PARCEIRO (administrador, lançamento
+                        com baixa viva; FIN_Lancamento_Parceiro_Corrigir).
   Homologação (LOCAL):
     -- EXEC FIN.FIN_Lancamento_Obter @IdUsuario = 2, @IdLancamento = 1;
 *******************************************************************************/
@@ -132,7 +134,10 @@ BEGIN
                               + CASE WHEN va.CLIENTE <> N'' THEN N' · ' + va.CLIENTE ELSE N'' END
                               + CASE WHEN va.DOCUMENTO <> N'' THEN N' · ' + va.DOCUMENTO ELSE N'' END
                               + N' (contrato ' + va.CONTRATO + N', vínculo ' + CONVERT(NVARCHAR(20), va.LINK_VENDA) + N')'
-                       FROM FIN.Lancamento_Venda_Access va WITH (NOLOCK) WHERE va.ID_LANCAMENTO = l.ID_LANCAMENTO), N'') AS VENDA_ACCESS
+                       FROM FIN.Lancamento_Venda_Access va WITH (NOLOCK) WHERE va.ID_LANCAMENTO = l.ID_LANCAMENTO), N'') AS VENDA_ACCESS,
+               CAST(CASE WHEN @TemBaixa = 1 AND l.SITUACAO = 'ATIVO' AND l.ORIGEM IN ('MANUAL', 'MIGRACAO', 'RECORRENTE') AND @NaLixeira = 0 AND @MesFechado = 0
+                              AND SIS.fn_SIS_Tem_Permissao(@IdUsuario, @Item, 'CORRIGIR_PARCEIRO') = 1 AND SIS.fn_SIS_Usuario_Nivel_Admin(@IdUsuario) >= 1
+                         THEN 1 ELSE 0 END AS BIT) AS PODE_CORRIGIR_PARCEIRO
         FROM FIN.Lancamento l WITH (NOLOCK)
         INNER JOIN CAD.Empresa e            WITH (NOLOCK) ON e.ID_EMPRESA = l.ID_EMPRESA
         LEFT  JOIN CAD.Centro_Custo cc      WITH (NOLOCK) ON cc.ID_CENTRO_CUSTO = l.ID_CENTRO_CUSTO

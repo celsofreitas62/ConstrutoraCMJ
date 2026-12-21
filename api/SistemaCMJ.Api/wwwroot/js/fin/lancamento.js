@@ -26,6 +26,9 @@
                janela Baixa.estornar com data, motivo e prévia).
                04h2: ?voltar=/ (vem da agenda da tela inicial): o Voltar, o
                Esc e o fim de uma exclusão devolvem à agenda, no mesmo ponto.
+               R1 (21/12/2026, dúvida da Renata): botão Corrigir parceiro
+               (js/fin/corrigir-parceiro.js) no lançamento com baixa, e o
+               Voltar devolve à aba Movimentação do parceiro (?voltar=).
                P02g (12/12/2026, teste da Renata): campo Contabilidade
                (Integra / Só contábil / Não integra) e aviso de vencimento em
                sábado, domingo ou feriado bancário (GET /api/fin/lancamentos/
@@ -47,6 +50,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   const voltar = Util.parametro('voltar');
   const voltarValido = voltar && voltar.startsWith('/') && !voltar.startsWith('//') ? voltar : null;
   const lista = voltarValido || '/fin/lancamentos.html?tipo=' + tipo;
+  const comVoltar = voltarValido ? '&voltar=' + encodeURIComponent(voltarValido) : '';
   const nomeTipo = pagar ? 'conta a pagar' : 'conta a receber';
   const rotuloParceiro = pagar ? 'Fornecedor' : 'Cliente';
   document.body.dataset.menu = 'fin/lancamentos.html?tipo=' + tipo;
@@ -55,7 +59,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   const { acoes } = await Layout.iniciar();
   const $ = (id) => document.getElementById(id);
   $('link-voltar').href = lista;
-  $('link-voltar').textContent = '‹ Voltar para ' + (voltarValido ? (voltarValido === '/' || voltarValido === '/index.html' ? 'a agenda' : 'a tela anterior') : (pagar ? 'Contas a pagar' : 'Contas a receber'));
+  $('link-voltar').textContent = '‹ Voltar para ' + (voltarValido ? (voltarValido === '/' || voltarValido === '/index.html' ? 'a agenda' : (voltarValido.startsWith('/cad/pessoa.html') ? 'a movimentação do parceiro' : 'a tela anterior')) : (pagar ? 'Contas a pagar' : 'Contas a receber'));
   $('rotulo-parceiro').textContent = rotuloParceiro + ' (parceiro) *';
   $('coluna-baixado').textContent = pagar ? 'Pago' : 'Recebido';
 
@@ -464,7 +468,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     quadroPendencias.carregar();
   }
 
-  const fichaUrl = (id) => '/fin/lancamento.html?tipo=' + tipo + '&id=' + encodeURIComponent(id) + (voltarValido ? '&voltar=' + encodeURIComponent(voltarValido) : '');
+  const fichaUrl = (id) => '/fin/lancamento.html?tipo=' + tipo + '&id=' + encodeURIComponent(id) + comVoltar;
 
   // ---------- Carga ----------
   async function preencher(l, copia) {
@@ -532,7 +536,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     } else if (lanc.ORIGEM && lanc.ORIGEM !== 'MANUAL' && !lanc.PODE_ALTERAR) {
       faixa.textContent = 'Este lançamento veio de outra rotina (' + String(lanc.ORIGEM).toLowerCase() + '): altere pela tela de origem.';
     } else if (temBaixa && lanc.PODE_ALTERAR) {
-      faixa.textContent = 'Este lançamento já tem baixa: o parceiro, o valor total e as parcelas com baixa não mudam. Para mudar, estorne a baixa antes.';
+      faixa.textContent = 'Este lançamento já tem baixa: o parceiro, o valor total e as parcelas com baixa não mudam. Para mudar, estorne a baixa antes.'
+        + (lanc.PODE_CORRIGIR_PARCEIRO ? ' Se só o parceiro estiver errado, use o botão Corrigir parceiro: não precisa estornar.' : '');
     } else { faixa.hidden = true; return; }
     faixa.hidden = false;
   }
@@ -541,7 +546,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     const r = await Api.get('/api/fin/lancamentos/' + (idLancamento || idCopiar));
     if (!(await Mensagens.tratar(r))) { location.href = lista; return; }
     const l = r.dados;
-    if (l.TIPO && l.TIPO !== tipo) { location.replace('/fin/lancamento.html?tipo=' + l.TIPO + '&' + (idLancamento ? 'id=' + idLancamento : 'copiar=' + idCopiar)); return; }
+    if (l.TIPO && l.TIPO !== tipo) { location.replace('/fin/lancamento.html?tipo=' + l.TIPO + '&' + (idLancamento ? 'id=' + idLancamento : 'copiar=' + idCopiar) + comVoltar + location.hash); return; }
     await preencher(l, !!idCopiar);
     if (idLancamento) {
       lanc = l;
@@ -556,6 +561,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       for (const id of ['aba-baixas', 'aba-anexos', 'aba-historico']) $(id).hidden = false;
       $('botao-excluir').hidden = !l.PODE_EXCLUIR;
       $('botao-cancelar-lanc').hidden = !l.PODE_CANCELAR;
+      $('botao-corrigir-parceiro').hidden = !l.PODE_CORRIGIR_PARCEIRO;
       iniciarPendencias();
     }
   } else {
@@ -688,6 +694,10 @@ document.addEventListener('DOMContentLoaded', async () => {
     await Mensagens.concluido(r.mensagem || 'Lançamento cancelado.');
     Util.recarregar(fichaUrl(idLancamento));
   });
+  $('botao-corrigir-parceiro').addEventListener('click', async () => {
+    if (sujo && podeEditar) { await Mensagens.alerta('Há alterações na ficha que ainda não foram gravadas. Grave (ou descarte) antes de corrigir o parceiro.', 'ATENCAO'); return; }
+    if (await CorrigirParceiro.abrir({ idLancamento, atual: lanc.PESSOA_NOME, rotulo: rotuloParceiro })) Util.recarregar(fichaUrl(idLancamento));
+  });
   $('botao-excluir').addEventListener('click', async () => {
     if (!(await semAlteracaoPendente('Excluir'))) return;
     const motivo = await Mensagens.pedirTexto('Excluir lançamento?',
@@ -700,8 +710,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     await Mensagens.concluido(r.mensagem || 'Lançamento enviado para a lixeira.');
     location.replace(lista);
   });
-  $('botao-copiar').addEventListener('click', () => sair('/fin/lancamento.html?tipo=' + tipo + '&copiar=' + encodeURIComponent(idLancamento)));
-  $('botao-valor-atualizado').addEventListener('click', () => sair('/fin/valor-atualizado.html?id=' + encodeURIComponent(idLancamento)));
+  $('botao-copiar').addEventListener('click', () => sair('/fin/lancamento.html?tipo=' + tipo + '&copiar=' + encodeURIComponent(idLancamento) + comVoltar));
+  $('botao-valor-atualizado').addEventListener('click', () => sair('/fin/valor-atualizado.html?id=' + encodeURIComponent(idLancamento) + comVoltar));
 
   async function sair(destino) {
     if (sujo && podeEditar && !(await Mensagens.confirmar('Descartar alterações?', 'Há alterações que ainda não foram gravadas. Elas serão perdidas.', 'Descartar'))) return;

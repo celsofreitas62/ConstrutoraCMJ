@@ -14,6 +14,7 @@
   <script src="/js/anexos.js" defer></script>
   <script src="/js/fin/pendencias.js" defer></script>
   <script src="/js/fin/baixa.js" defer></script>
+  <script src="/js/fin/corrigir-parceiro.js" defer></script>
   <script src="/js/fin/lancamento.js" defer></script>
 </head>
 <body data-tela="fin/lancamentos.html?tipo=P" data-menu="fin/lancamentos.html?tipo=P" data-ajuda="fin-lancamento" data-exige-tela>
@@ -29,6 +30,7 @@
         </div>
         <button data-dica="Manda o lançamento para a lixeira (pode ser recuperado até o prazo acabar). Só lançamento digitado na tela, sem nenhuma baixa e fora de mês fechado; senão, use Cancelar lançamento. Pede confirmação." type="button" class="botao botao-perigo" id="botao-excluir" hidden>Excluir</button>
         <button data-dica="Cancela o lançamento (continua na lista em &quot;Todas&quot;, riscado, com o motivo). Só sem baixa. Pede o motivo." type="button" class="botao" id="botao-cancelar-lanc" hidden>Cancelar lançamento</button>
+        <button data-dica="Troca o parceiro de um lançamento que já foi pago ou recebido, sem estornar: a baixa, os valores e o saldo da conta ficam como estão. Pede o motivo. Só administradores." type="button" class="botao" id="botao-corrigir-parceiro" hidden>Corrigir parceiro</button>
         <button data-dica="Calcula quanto as parcelas em aberto valem hoje (ou noutra data): correção pelo índice, multa e juros. Só simulação: não muda nada no lançamento. Serve, por exemplo, para o advogado num processo." type="button" class="botao" id="botao-valor-atualizado" hidden>Valor atualizado</button>
         <button data-dica="Abre um lançamento novo com os mesmos dados deste (parceiro, centro, conta, histórico, valor e parcelas). Confira as datas e o documento antes de gravar." type="button" class="botao" id="botao-copiar" hidden>Copiar</button>
         <button data-dica="Volta para a lista sem gravar (avisa se houver alteração). Atalho: Esc." type="button" class="botao" id="botao-voltar">Voltar</button>

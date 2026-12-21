@@ -37,6 +37,8 @@
                         que já tem movimento, com motivo).
     v2.2 (21/12/2026) - AM-c1: RETORNAR (arquivo morto: linha volta ao
                         movimento; só os administradores).
+    v2.3 (21/12/2026) - R1: CORRIGIR_PARCEIRO (lançamento com baixa no
+                        parceiro errado; só os administradores).
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -74,7 +76,8 @@ FROM (VALUES
         ('GERAR',            N'Gerar (ocorrências mensais, lotes)', 260),
         ('IMPRIMIR',         N'Imprimir',                    55),
         ('SALDO_INICIAL',    N'Corrigir o saldo inicial da conta (com motivo)', 270),
-        ('RETORNAR',         N'Retornar ao movimento (só administradores)', 280)
+        ('RETORNAR',         N'Retornar ao movimento (só administradores)', 280),
+        ('CORRIGIR_PARCEIRO', N'Corrigir o parceiro com baixa (só administradores)', 290)
      ) v (CODIGO, NOME, ORDEM)
 WHERE NOT EXISTS (SELECT 1 FROM SIS.Acao a WHERE a.CODIGO = v.CODIGO);
 GO

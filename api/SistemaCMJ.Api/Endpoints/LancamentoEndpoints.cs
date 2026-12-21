@@ -10,6 +10,8 @@
 //              (/api/fin/parceiros/{id}/movimentacao/resumo).
 //  04f2c     : filtro de pendências na lista (pendencia, pendenciaCodigo) e
 //              PENDENCIAS (JSON) na ficha (P27; o resto em PendenciaEndpoints).
+//  R1        : corrigir o parceiro de lançamento com baixa, com prévia
+//              (/corrigir-parceiro; FIN_Lancamento_Parceiro_Corrigir).
 //  Descrição : Telas "Contas a pagar" (FIN_PAGAR) e "Contas a receber"
 //              (FIN_RECEBER), ficha do lançamento e aba Movimentação do
 //              Parceiro. A API só repassa: permissão, regras, proteções contra
@@ -50,6 +52,8 @@ public sealed record LancamentoPedido(
 
 public sealed record CancelarPedido(string? Motivo);
 
+public sealed record CorrigirParceiroPedido(int? IdPessoa, string? Motivo, bool SomenteConferir = false);
+
 public static class LancamentoEndpoints
 {
     public static void Mapear(WebApplication app)
@@ -62,6 +66,7 @@ public static class LancamentoEndpoints
         app.MapPost("/api/fin/lancamentos", Gravar);
         app.MapPost("/api/fin/lancamentos/conferir", Conferir);
         app.MapPost("/api/fin/lancamentos/{id:long}/cancelar", Cancelar);
+        app.MapPost("/api/fin/lancamentos/{id:long}/corrigir-parceiro", CorrigirParceiro);
         app.MapGet("/api/fin/parceiros/{id:int}/movimentacao/resumo", MovimentacaoResumo);
     }
 
@@ -213,6 +218,21 @@ public static class LancamentoEndpoints
                 ["Motivo"] = Banco.Cortar(pedido.Motivo?.Trim(), 400)
             }, usuario, http.RequestAborted);
             return Resposta.DeGravacao(resultado);
+        });
+
+    private static Task<IResult> CorrigirParceiro(long id, CorrigirParceiroPedido pedido, HttpContext http, Banco banco, ILogger<Program> logger) =>
+        Resposta.Rodar(http, banco, logger, async () =>
+        {
+            var usuario = http.Usuario();
+            var linha = await banco.ExecutarUmaLinhaAsync("FIN.FIN_Lancamento_Parceiro_Corrigir", new Dictionary<string, object?>
+            {
+                ["IdUsuario"] = usuario.IdUsuario,
+                ["IdLancamento"] = id,
+                ["IdPessoa"] = pedido.IdPessoa is > 0 ? pedido.IdPessoa : null,
+                ["Motivo"] = Banco.Cortar(pedido.Motivo?.Trim(), 400),
+                ["SomenteConferir"] = pedido.SomenteConferir
+            }, usuario, http.RequestAborted);
+            return ComAvisos(linha, conferir: pedido.SomenteConferir);
         });
 
     private static Dictionary<string, object?> Parametros(LancamentoPedido p, int idUsuario, DateOnly? emissao, DateOnly? competencia) => new()

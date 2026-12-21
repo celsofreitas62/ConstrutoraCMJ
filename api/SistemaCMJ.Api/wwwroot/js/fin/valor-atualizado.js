@@ -27,7 +27,8 @@ document.addEventListener('DOMContentLoaded', async () => {
   let usado = null;
 
   if (id) {
-    $('link-voltar').href = '/fin/lancamento.html?tipo=R&id=' + encodeURIComponent(id);
+    const voltar = Util.parametro('voltar');   // R1: a ficha guarda para onde volta
+    $('link-voltar').href = '/fin/lancamento.html?tipo=R&id=' + encodeURIComponent(id) + (voltar ? '&voltar=' + encodeURIComponent(voltar) : '');
     $('link-voltar').addEventListener('click', (e) => { e.preventDefault(); location.href = $('link-voltar').href; });
   }
 
