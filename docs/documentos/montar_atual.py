@@ -48,8 +48,28 @@ def copiar_docs():
 # ---------------------------------------------------------------- painéis
 # (Nº, prioridade, o que fazer, arquivo ou tela)
 PAINEL_RENATA = [
-    ("1", "Virada", "CONCLUÍDA em 21/12: SisCMJ aprovado e em uso definitivo na CMJ. Falta só acrescentar _FEITO no nome do documento ao lado.",
-     "CELSO_01_Primeiro_Dia_Conferencias.docx"),
+    ("1", "Segunda 21/12", "Primeiro dia no SisCMJ oficial: o que fazer e o que conferir.",
+     "RENATA_01_Primeiro_Dia.docx"),
+    ("2", "Primeira semana", "Inclusões depois da virada (14 itens): conta da aplicação, centro de custo das "
+     "aplicações, \"Concilia pelo extrato\", regras de classificação, pendência da venda da Music, permutas. "
+     "Marque \"Feito\" em cada linha.", "RENATA_02_Inclusoes_Apos_a_Virada.docx"),
+    ("3", "Quando houver", "Aplicações financeiras: como cadastrar, aplicar, resgatar e tirar o "
+     "demonstrativo do trimestre (IR e CSLL). É para consulta.", "RENATA_03_Aplicacoes_Financeiras_Passo_a_Passo.docx"),
+    ("4", "Primeira semana", "Saldo das 5 contas Caixa contábil: ficaram com 0 provisório na virada. "
+     "Informe o saldo de cada uma (pode escrever aqui na coluna Situação).", "—"),
+    ("5", "Antes do boleto (versão 3.6)", "Endereços sem número: corrigir pela tela Cadastros › Parceiros, "
+     "aba Pendências de cadastro. Comece pelos 9 clientes ativos: o boleto só sai com o endereço completo.",
+     "Tela do sistema"),
+    ("6", "Primeira semana, todo dia", "Conferir o saldo de cada banco com o extrato e, no fim do dia, a aba Baixas automáticas.", "Bancos › Extrato e saldos (BCO-0005) e Bancos › Conciliação (BCO-0007)"),
+    ("7", "Sem pressa", "53 lançamentos que vieram do Access já baixados, mas com data futura. Anote na "
+     "coluna \"O que fazer\" (data certa, estornar ou está certo).", "RENATA_04_Lancamentos_com_Data_Futura.xlsx"),
+    ("8", "Para o boleto (versão 3.6)", "Com o Celso: convênio Sicredi de cada empresa, um boleto e um "
+     "arquivo de retorno reais com o último nosso número, as regras da cobrança (multa, juros, protesto) e o "
+     "texto do e-mail ao cliente.", "—"),
+]
+PAINEL_CELSO = [
+    ("1", "Virada", "CONCLUÍDA em 21/12: SisCMJ aprovado e em uso definitivo na CMJ. Falta só acrescentar _FEITO "
+     "no nome do documento ao lado.", "CELSO_01_Primeiro_Dia_Conferencias.docx"),
     ("2", "Primeira semana", "Combinado em 21/12: nenhuma versão nova (3.6) antes de alguns dias rodando, salvo erro de "
      "programa. Sugestão do Claude para aprovar: restaurar uma vez o backup oficial num banco separado (o Claude prepara).", "—"),
     ("3", "Com a CMJ", "Servidor: senha do Windows, nobreak e tela 1280×720 (emulador de HDMI).", "—"),
