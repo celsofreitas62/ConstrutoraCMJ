@@ -77,6 +77,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
         const info = Util.el('div', 'info-preferencia');
         const padrao = Util.el('span', 'suave', 'Padrão da empresa: ' + (p.VALOR_PADRAO === '' ? '(não definido)' : textoValor(p, p.VALOR_PADRAO)));
+        padrao.dataset.parametro = p.CODIGO + '_PADRAO'; // P50b-1
         const etiqueta = Util.el('span', 'situacao situacao-aberta', 'Sua escolha');
         const voltar = Util.el('button', 'botao botao-pequeno', 'Voltar ao padrão');
         voltar.type = 'button';

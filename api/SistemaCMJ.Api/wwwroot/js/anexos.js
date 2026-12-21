@@ -166,6 +166,8 @@ const Anexos = (() => {
       descricao.maxLength = 400;
       const validade = Util.el('input');
       validade.type = 'date';
+      const campoArquivo = campo('Arquivo *', arquivo, 'Obrigatório. Escolha o arquivo no seu computador.');
+      campoArquivo.dataset.parametro = 'ANEXO_TAMANHO_MAX_MB'; // P50b-1
       const erro = Util.el('div', 'aviso-revisar');
       erro.hidden = true;
 
@@ -177,7 +179,7 @@ const Anexos = (() => {
       botoes.append(cancelar, enviar);
       janela.append(topo,
         campo('Tipo de anexo *', tipo, 'Obrigatório. O tipo define as extensões aceitas.'),
-        campo('Arquivo *', arquivo, 'Obrigatório. Escolha o arquivo no seu computador.'), aceitas,
+        campoArquivo, aceitas,
         campo('Descrição', descricao, 'Opcional. Ex.: contrato social atualizado, certidão negativa federal.'),
         campo('Validade', validade, 'Opcional. Data em que o documento vence (certidões, contratos). Depois dela aparece "Vencido".'),
         erro, botoes);

@@ -44,7 +44,7 @@
 
         <!-- Escolha do período -->
         <form class="cartao filtros periodo-agenda" id="form-periodo" role="search">
-          <label data-dica="Quanto tempo a agenda mostra. Semana, quinzena, mês e ano seguem o calendário; bimestre, trimestre e quadrimestre começam no mês escolhido. As setas andam um período para trás ou para a frente." class="campo f-1">Período
+          <label data-parametro="INICIO_PERIODO_PADRAO" data-dica="Quanto tempo a agenda mostra. Semana, quinzena, mês e ano seguem o calendário; bimestre, trimestre e quadrimestre começam no mês escolhido. As setas andam um período para trás ou para a frente." class="campo f-1">Período
             <select id="periodo">
               <option value="SEMANA">Semana</option>
               <option value="QUINZENA">Quinzena</option>
@@ -57,13 +57,13 @@
               <option value="LIVRE">Datas escolhidas</option>
             </select>
           </label>
-          <label data-dica="Quantos anos em &quot;Vários anos&quot; (de 2 a 10), a partir de janeiro do ano mostrado." class="campo campo-curto" id="campo-anos" hidden>Anos
+          <label data-parametro="INICIO_ANOS_PADRAO" data-dica="Quantos anos em &quot;Vários anos&quot; (de 2 a 10), a partir de janeiro do ano mostrado." class="campo campo-curto" id="campo-anos" hidden>Anos
             <input type="number" id="anos" min="2" max="10" step="1">
           </label>
           <label data-dica="Começo do período escolhido. Obrigatório." class="campo f-1" id="campo-de" hidden>De *
             <input type="date" id="de">
           </label>
-          <label data-dica="Fim do período escolhido. Obrigatório." class="campo f-1" id="campo-ate" hidden>Até *
+          <label data-parametro="AGENDA_PERIODO_MAX_DIAS" data-dica="Fim do período escolhido. Obrigatório." class="campo f-1" id="campo-ate" hidden>Até *
             <input type="date" id="ate">
           </label>
           <div class="navegar-periodo" id="navegar">
@@ -86,7 +86,7 @@
           <label data-dica="Digite parte do histórico, do documento, do nome do parceiro, o CPF/CNPJ (5 dígitos ou mais) ou o número do lançamento. A lista atualiza sozinha." class="campo f-2" id="campo-texto">Buscar
             <input type="search" id="texto" maxlength="100" placeholder="Ex.: cimento, NF 123, Silva" autocomplete="off">
           </label>
-          <label data-dica="Mostra também os meses das ocorrências mensais (aluguel, salários, impostos fixos…) que ainda não viraram lançamento, como projeção. Elas entram nos totais e no saldo previsto. A escolha fica gravada nas suas preferências." class="marcacao" id="campo-projecao">
+          <label data-parametro="INICIO_INCLUI_PROJECAO_PADRAO" data-dica="Mostra também os meses das ocorrências mensais (aluguel, salários, impostos fixos…) que ainda não viraram lançamento, como projeção. Elas entram nos totais e no saldo previsto. A escolha fica gravada nas suas preferências." class="marcacao" id="campo-projecao">
             <input type="checkbox" id="incluir-projecao"> Incluir projeção
           </label>
         </form>

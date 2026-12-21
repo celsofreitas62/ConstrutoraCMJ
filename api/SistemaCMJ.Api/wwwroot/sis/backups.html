@@ -19,7 +19,7 @@
       <div class="cabecalho">
         <div class="cabecalho-titulo">
           <div class="caminho">Sistema › Backups › Backups e restauração</div>
-          <h1>Backups e restauração</h1>
+          <h1 data-parametro="BACKUP_DIAS_MANTER">Backups e restauração</h1>
           <div class="subtitulo" id="subtitulo"></div>
         </div>
         <button data-dica="Busca de novo a situação, os backups e os pedidos." type="button" class="botao" id="botao-atualizar">Atualizar</button>
@@ -97,7 +97,7 @@
               </table>
             </div>
             <div class="grade">
-              <label data-dica="Por que a restauração é necessária. Obrigatório. Fica registrado e vai no e-mail de aviso." class="campo s-4">Motivo *
+              <label data-parametro="BACKUP_RESTAURACAO_MOTIVO_MINIMO" data-dica="Por que a restauração é necessária. Obrigatório. Fica registrado e vai no e-mail de aviso." class="campo s-4">Motivo *
                 <textarea id="motivo" rows="2" maxlength="400"></textarea>
               </label>
               <label data-dica="Escreva a palavra RESTAURAR para confirmar que entendeu o que vai acontecer. Obrigatório." class="campo s-2">Escreva RESTAURAR *

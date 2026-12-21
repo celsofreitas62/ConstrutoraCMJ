@@ -25,7 +25,7 @@
         </div>
         <a data-dica="Abre a tela de extrato e saldos das contas." class="botao" href="/banco/extrato.html" id="link-extrato" hidden>Extrato e saldos</a>
         <button data-dica="Baixa todas as transferências do filtro num arquivo que o Excel abre." type="button" class="botao" id="botao-exportar" hidden>Exportar Excel</button>
-        <button data-dica="Abre a janela para transferir dinheiro de uma conta ou caixa para outra." type="button" class="botao botao-principal" id="botao-incluir" hidden>+ Transferir</button>
+        <button data-dica="Abre a janela para transferir dinheiro de uma conta ou caixa para outra." type="button" class="botao botao-principal" data-parametro="FIN_TRANSF_ENTRE_EMPRESAS" id="botao-incluir" hidden>+ Transferir</button>
         <button type="button" class="botao botao-ajuda" id="botao-ajuda" aria-label="Ajuda desta tela">?</button>
       </div>
 
@@ -75,7 +75,7 @@
           </div>
           <div class="rodape-lista">
             <span id="contagem" aria-live="polite"></span>
-            <span class="paginacao" id="paginacao" hidden>
+            <span class="paginacao" data-parametro="FIN_LISTA_POR_PAGINA" id="paginacao" hidden>
               <button type="button" class="botao" id="pagina-anterior" data-dica="Página anterior.">‹</button>
               <span id="pagina-texto"></span>
               <button type="button" class="botao" id="pagina-proxima" data-dica="Próxima página.">›</button>

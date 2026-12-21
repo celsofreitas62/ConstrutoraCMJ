@@ -93,7 +93,7 @@
                   <option value="6">6 meses depois</option><option value="12">12 meses depois</option>
                 </select>
               </label>
-              <label data-dica="Se o vencimento cair em sábado, domingo ou feriado bancário. Regra do sistema = parâmetro FIN_VENC_NAO_UTIL_* (hoje: próximo dia útil)." class="campo">Dia não útil
+              <label data-parametro="FIN_VENC_NAO_UTIL_PAGAR" data-dica="Se o vencimento cair em sábado, domingo ou feriado bancário. Regra do sistema = o parâmetro indicado no campo." class="campo">Dia não útil
                 <select id="ajusteDiaUtil">
                   <option value="PARAMETRO">Regra do sistema</option><option value="PROXIMO">Próximo dia útil</option>
                   <option value="ANTERIOR">Dia útil anterior</option><option value="MANTER">Fica na data</option>
@@ -110,7 +110,7 @@
               </label>
               <div class="campo">
                 <label class="marcacao" data-dica="Quando o lançamento mais recente for pago ou recebido, o valor dele (sem juros e multa) passa a valer aqui e nos meses seguintes já gerados em aberto que ninguém alterou à mão."><input type="checkbox" id="atualizaValor" checked> Atualiza o valor na baixa</label>
-                <label class="marcacao" data-dica="Entra na geração automática do mês (quando ela estiver ligada). Desmarcada, só gera pelo botão Gerar."><input type="checkbox" id="geracaoAutomatica" checked> Geração automática</label>
+                <label data-parametro="FIN_OCORRENCIA_AUTO_ATIVA FIN_OCORRENCIA_AUTO_DIAS_ANTES" class="marcacao" data-dica="Entra na geração automática do mês (quando ela estiver ligada). Desmarcada, só gera pelo botão Gerar."><input type="checkbox" id="geracaoAutomatica" checked> Geração automática</label>
               </div>
             </div>
 

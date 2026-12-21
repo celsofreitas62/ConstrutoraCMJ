@@ -102,7 +102,7 @@ const Baixa = (() => {
       dtPag.value = data;
       dtPag.id = 'baixa-dtPagamento';
       campo('Data do ' + (pagar ? 'pagamento' : 'recebimento') + ' *', dtPag, null,
-        'Dia em que o dinheiro ' + (pagar ? 'saiu' : 'entrou') + ' na conta. Obrigatória. Ao trocar, juros e multa são calculados de novo para essa data.');
+        'Dia em que o dinheiro ' + (pagar ? 'saiu' : 'entrou') + ' na conta. Obrigatória. Ao trocar, juros e multa são calculados de novo para essa data.').closest('label').dataset.parametro = 'FIN_BAIXA_DIAS_FUTURO';
 
       const caixaConta = Util.el('div');
       const labConta = Util.el('div', 'campo s-2', 'Conta *');
@@ -118,7 +118,7 @@ const Baixa = (() => {
       for (const [v, t] of FORMAS) { const op = Util.el('option', null, t); op.value = v; selForma.append(op); }
       const formaPadrao = String(abertas[0].FORMA_PADRAO || '');
       selForma.value = FORMAS.some(([v]) => v === formaPadrao) ? formaPadrao : '';
-      campo('Forma *', selForma, null, 'Como foi ' + (pagar ? 'pago' : 'recebido') + '. Obrigatória. Cheque fica "a compensar" até a conciliação. A forma que já vem escolhida é um parâmetro de uso.');
+      campo('Forma *', selForma, null, 'Como foi ' + (pagar ? 'pago' : 'recebido') + '. Obrigatória. Cheque fica "a compensar" até a conciliação. A forma que já vem escolhida é um parâmetro de uso.').closest('label').dataset.parametro = 'FIN_BAIXA_FORMA_PADRAO';
 
       const doc = document.createElement('input');
       doc.maxLength = 40;
@@ -141,6 +141,8 @@ const Baixa = (() => {
       for (const [t, cl] of [['Parcela', null], ['Vencimento', null], ['Atraso', 'numero'], ['Saldo', 'numero'], [pagar ? 'Valor pago' : 'Valor recebido', 'numero'],
         ['Juros', 'numero'], ['Multa', 'numero'], ['Desconto', 'numero'], ['Total', 'numero']]) {
         const th = Util.el('th', cl, t); th.scope = 'col'; trh.append(th);
+        const param = { Juros: 'FIN_BAIXA_JUROS_MES_PERC', Multa: 'FIN_BAIXA_MULTA_PERC', Desconto: 'FIN_BAIXA_DESCONTO_LIMITE_PERC' }[t]; // P50b-1
+        if (param) th.dataset.parametro = param;
       }
       thead.append(trh);
       const corpo = Util.el('tbody');

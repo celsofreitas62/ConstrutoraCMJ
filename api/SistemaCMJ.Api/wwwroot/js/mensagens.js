@@ -60,7 +60,7 @@ const Mensagens = (() => {
 
       const p = document.createElement('p');
       p.className = 'janela-texto';
-      p.textContent = texto;
+      p.textContent = typeof ParametroNumero === 'undefined' ? texto : ParametroNumero.numerar(texto); // P50b-1
 
       const barra = document.createElement('div');
       barra.className = 'janela-botoes';

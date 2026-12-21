@@ -24,6 +24,9 @@
                não mostra "Obrigatório." (nem o data-obrigatorio nem a frase
                "Obrigatório." escrita no texto); "Obrigatório quando..." fica.
                A dica aberta se atualiza enquanto o usuário digita.
+   Alteração : 21/12/2026 (P50b-1) - a chave de parâmetro escrita na dica
+               aparece como o número dele, e o campo com data-parametro
+               termina com "Parâmetro nº 37." (ParametroNumero, layout.js).
    ========================================================================== */
 'use strict';
 
@@ -60,8 +63,17 @@
     return String(campo.value ?? '').trim() !== '';
   }
 
-  function textoDe(alvo) {
-    let texto = alvo.dataset.dica || '';
+  // P50b-1: número do parâmetro (telas sem o layout.js ou sem os números: o texto fica como está).
+  function comNumero(alvo, texto) {
+    if (typeof ParametroNumero === 'undefined') return texto;
+    const fim = alvo.dataset.parametro ? ParametroNumero.textoDica(alvo) : '';
+    return ParametroNumero.numerar(texto) + (fim ? ' ' + fim : '');
+  }
+
+  function textoDe(alvo) { return comNumero(alvo, textoBase(alvo)); }
+
+  function textoBase(alvo) {
+    const texto = alvo.dataset.dica || '';
     if (preenchido(campoDe(alvo))) {
       // tira só a frase "Obrigatório." sozinha; "Obrigatório quando..." continua
       return texto.replace(/(^|\s)Obrigatório\.(?=\s|$)/g, ' ').replace(/\s{2,}/g, ' ').trim();

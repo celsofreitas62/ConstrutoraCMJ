@@ -25,8 +25,8 @@
         </div>
         <button data-dica="Escolhe o arquivo OFX baixado do site do banco e importa as linhas do extrato. Mostra uma prévia antes de gravar." type="button" class="botao botao-principal" id="importar" hidden>Importar extrato (OFX)</button>
         <input type="file" id="arquivo" accept=".ofx,.OFX" hidden>
-        <button data-dica="Liga sozinho as linhas pendentes que têm um único movimento igual no sistema (e o movimento só serve para aquela linha). Mostra quantas antes de gravar." type="button" class="botao" id="automatica" hidden>Conciliar automaticamente</button>
-        <button data-dica="Procura as linhas pendentes que têm uma única conta a receber em aberto com o mesmo valor, da mesma empresa e com vencimento próximo. Mostra a lista para conferir e só baixa as que você deixar marcadas." type="button" class="botao" id="baixa-auto" hidden>Baixa automática</button>
+        <button data-dica="Liga sozinho as linhas pendentes que têm um único movimento igual no sistema (e o movimento só serve para aquela linha). Mostra quantas antes de gravar." type="button" class="botao" data-parametro="BANCO_CONCILIA_AUTOMATICA" id="automatica" hidden>Conciliar automaticamente</button>
+        <button data-dica="Procura as linhas pendentes que têm uma única conta a receber em aberto com o mesmo valor, da mesma empresa e com vencimento próximo. Mostra a lista para conferir e só baixa as que você deixar marcadas." type="button" class="botao" data-parametro="BANCO_CONCILIA_BAIXA_AUTO" id="baixa-auto" hidden>Baixa automática</button>
         <button data-dica="Mostra ou esconde as regras de classificação: o que o sistema já sabe sobre cada histórico do banco (parceiro, conta do plano e centro de custo) para lançar as linhas sem par." type="button" class="botao" id="mostrar-regras" aria-expanded="false">Regras de classificação</button>
         <a data-dica="Abre o extrato da conta no mesmo período." class="botao" href="/banco/extrato.html" id="link-extrato" hidden>Extrato</a>
         <button type="button" class="botao botao-ajuda" id="botao-ajuda" aria-label="Ajuda desta tela">?</button>
@@ -39,7 +39,7 @@
           <label data-dica="Primeiro dia das linhas do extrato. Obrigatório." class="campo f-1">De *
             <input type="date" id="de">
           </label>
-          <label data-dica="Último dia das linhas do extrato. Obrigatório." class="campo f-1">Até *
+          <label data-parametro="BANCO_EXTRATO_MAX_DIAS" data-dica="Último dia das linhas do extrato. Obrigatório." class="campo f-1">Até *
             <input type="date" id="ate">
           </label>
           <div class="grupo-botoes" role="group" aria-label="Períodos rápidos">
@@ -74,7 +74,7 @@
             <button type="button" class="botao botao-pequeno" data-situacao="TODAS" data-dica="Todas as linhas do período.">Todas</button>
           </div>
           <button data-dica="Mostra as linhas que têm um único movimento do sistema muito parecido (alta confiança) para você aceitar de uma vez, desmarcando as que não quiser." type="button" class="botao botao-principal" id="altas" hidden>Aceitar as de alta confiança</button>
-          <button data-dica="Lança de uma vez as linhas pendentes desta lista que têm regra de classificação (ex.: as tarifas do mês): cria o lançamento já pago ou recebido e concilia. Mostra a lista para desmarcar e uma prévia antes de gravar." type="button" class="botao" id="lancar-regras" hidden>Lançar pelas regras</button>
+          <button data-dica="Lança de uma vez as linhas pendentes desta lista que têm regra de classificação (ex.: as tarifas do mês): cria o lançamento já pago ou recebido e concilia. Mostra a lista para desmarcar e uma prévia antes de gravar." type="button" class="botao" data-parametro="BANCO_REGRA_LANCAR_AUTOMATICO" id="lancar-regras" hidden>Lançar pelas regras</button>
           <label data-dica="Procura no histórico ou no documento da linha do extrato, ou pelo valor (ex.: 150,00)." class="campo f-2">Procurar
             <input type="search" id="procurar" maxlength="100" placeholder="Ex.: tarifa ou 150,00" autocomplete="off">
           </label>

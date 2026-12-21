@@ -2566,6 +2566,88 @@ foreach (var (rota, oque) in new[] { ("/api/cad/consulta/cep/37701000", "consult
     catch (Exception erro) { await Foto("falha_saldo_inicial_p49"); Linha(false, "corrigir saldo inicial P49 (passo: " + passo36 + ")", erro.Message.Split('\n')[0]); }
 }
 
+// ---------------------------------------------------------------- 37) Número do parâmetro nos campos e telas (P50b-1, 21/12/2026)
+// Só leitura: em cada tela com data-parametro, toda chave tem número no banco, o número aparece, não cobre o texto do
+// rótulo (1280 x 720) e o link abre a tela de parâmetros só com ele; a dica mostra o número no lugar da chave.
+{
+    errosJs.Clear();
+    errosApi.Clear();
+    var passo37 = "números";
+    try
+    {
+        var numeros37 = new Dictionary<string, int>();
+        foreach (var p in (await Api("/api/sis/parametros/numeros")).GetProperty("dados").EnumerateArray())
+            numeros37[p.GetProperty("CHAVE").GetString()!] = p.GetProperty("NUMERO").GetInt32();
+        if (numeros37.Count == 0) throw new Exception("a API nao devolveu numeros");
+        var tamanho37 = pagina.ViewportSize;
+        await pagina.SetViewportSizeAsync(1280, 720);
+        var problemas37 = new List<string>();
+        var marcados37 = 0;
+        foreach (var tela in telas)
+        {
+            passo37 = tela;
+            await pagina.GotoAsync(endereco + "/" + tela, new() { WaitUntil = WaitUntilState.NetworkIdle, Timeout = 30000 });
+            await pagina.WaitForTimeoutAsync(300);
+            var r = await pagina.EvaluateAsync<string[]>(@"() => {
+                const saida = [];
+                for (const el of document.querySelectorAll('[data-parametro]')) {
+                    const caixa = el.matches('button') ? el.nextElementSibling : el.querySelector(':scope > .parametro-numeros');
+                    const nome = el.dataset.parametro;
+                    if (!caixa || !caixa.matches('.parametro-numeros')) { saida.push('SEM|' + nome); continue; }
+                    saida.push('OK|' + nome + '|' + [...caixa.children].map((n) => n.textContent.replace(/\D/g, '')).join(' '));
+                    if (!caixa.matches('.parametro-canto') || !caixa.offsetWidth) continue;
+                    const c = caixa.getBoundingClientRect();
+                    const textos = [...el.childNodes].filter((n) => (n.nodeType === 3 && n.textContent.trim()) || (n.nodeType === 1 && n.matches('span:not(.parametro-numeros)')));
+                    for (const n of textos) {
+                        const faixa = document.createRange();
+                        faixa.selectNodeContents(n);
+                        const t = faixa.getBoundingClientRect();
+                        if (t.width && t.right > c.left + 1 && t.left < c.right && t.bottom > c.top + 1 && t.top < c.bottom - 1) saida.push('COBRE|' + n.textContent.trim());
+                    }
+                }
+                return saida;
+            }");
+            foreach (var linha in r)
+            {
+                var partes = linha.Split('|');
+                if (partes[0] != "OK") { problemas37.Add(tela + " " + linha); continue; }
+                marcados37++;
+                var esperado = string.Join(" ", partes[1].Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(k => numeros37.TryGetValue(k, out var n) ? n.ToString() : "?" + k));
+                if (esperado != partes[2]) problemas37.Add(tela + " esperava " + esperado + " e veio " + partes[2]);
+            }
+            if (tela.Split('?')[0] is "fin/lancamento.html" or "index.html" or "banco/conciliacao.html" or "fin/livro-caixa.html" or "fin/lancamentos.html" or "sis/preferencias.html" or "fin/valor-atualizado.html")
+            {
+                // na pastaSaida (fora do Git), para conferir o visual
+                var pasta37 = config.TryGetProperty("pastaSaida", out var ps37) ? ps37.GetString()! : pastaFotos;
+                Directory.CreateDirectory(pasta37);
+                await pagina.ScreenshotAsync(new() { Path = Path.Combine(pasta37, "Numero_parametro_" + string.Concat(tela.Replace(".html", "").Select(c => char.IsLetterOrDigit(c) || c == '-' ? c : '_')) + ".png") });
+            }
+        }
+        if (tamanho37 is not null) await pagina.SetViewportSizeAsync(tamanho37.Width, tamanho37.Height);
+
+        passo37 = "link e dica";
+        await pagina.GotoAsync(endereco + "/banco/extrato.html", new() { WaitUntil = WaitUntilState.NetworkIdle, Timeout = 30000 });
+        var num37 = numeros37["BANCO_EXTRATO_MAX_DIAS"];
+        await pagina.Locator("#extrato-ate").HoverAsync();
+        await pagina.WaitForTimeoutAsync(600);
+        var dica37 = await pagina.Locator("#dica-flutuante").InnerTextAsync();
+        if (!dica37.Contains("nº " + num37) || dica37.Contains("BANCO_EXTRATO")) problemas37.Add("dica sem o numero: " + dica37);
+        var link37 = pagina.Locator("label:has(#extrato-ate) .parametro-numero-link");
+        var href37 = await link37.GetAttributeAsync("href");
+        if (href37 is not null)
+        {
+            await pagina.GotoAsync(endereco + href37, new() { WaitUntil = WaitUntilState.NetworkIdle, Timeout = 30000 });
+            await pagina.WaitForTimeoutAsync(500);
+            var linhas37 = pagina.Locator(".tabela-parametros tbody tr");
+            if (await linhas37.CountAsync() != 1 || !(await linhas37.First.InnerTextAsync()).Contains("BANCO_EXTRATO_MAX_DIAS")) problemas37.Add("o link nao abriu so o parametro " + num37);
+        }
+        if (errosJs.Count > 0) problemas37.Add("erro de JavaScript: " + errosJs[0]);
+        if (errosApi.Count > 0) problemas37.Add("API respondeu " + errosApi[0]);
+        Linha(problemas37.Count == 0 && marcados37 > 0, "número do parâmetro nas telas (P50b-1): " + marcados37 + " campos marcados, link " + (href37 ?? "(sem permissão: só o número)"), string.Join("; ", problemas37.Take(12)));
+    }
+    catch (Exception erro) { await Foto("falha_p50b1"); Linha(false, "número do parâmetro nas telas P50b-1 (passo: " + passo37 + ")", erro.Message.Split('\n')[0]); }
+}
+
 // ---------------------------------------------------------------- Fim
 try { await pagina.EvaluateAsync("() => fetch('/api/logout', { method: 'POST', headers: { 'X-CMJ': '1' } })"); } catch { }
 Console.WriteLine(new string('=', 70));

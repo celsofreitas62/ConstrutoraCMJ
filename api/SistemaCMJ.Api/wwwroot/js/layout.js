@@ -53,6 +53,12 @@
                botões, links, listas de escolha abertas, e o login e a troca de
                senha (não chamam Layout.iniciar). No último campo vai ao botão Gravar sem gravar. Tela
                que trata o Enter por conta própria chama preventDefault antes.
+               P50b-1 (21/12/2026): número do parâmetro onde ele age. O elemento
+               com data-parametro="CHAVE" (ou "CHAVE1 CHAVE2") ganha "nº 37" ao
+               lado do rótulo; para quem pode ver os parâmetros é um link que
+               abre a tela já nele, em outra aba. Nas dicas e nas janelas, a
+               chave escrita no texto vira o número. Componente
+               ParametroNumero (fim deste arquivo).
    ========================================================================== */
 'use strict';
 
@@ -661,6 +667,7 @@ const Layout = (() => {
 
     ligarAjuda();
     verAvisos();
+    ParametroNumero.iniciar();   // P50b-1: sem esperar, nunca atrasa a tela
 
     if (telaMenu && document.body.dataset.exigeTela !== undefined && !acoes.has('VER')) {
       await Mensagens.alerta('Você não tem acesso a esta tela ou ela não está liberada.');
@@ -677,4 +684,82 @@ const Layout = (() => {
   }
 
   return { iniciar, aplicarIdentidade, acoesDe, aplicarAparencia, codigoTela, telasDoUsuario };
+})();
+
+/* Número do parâmetro onde ele age (P50b-1). Os números vêm do banco (/api/sis/parametros/numeros):
+   nada de número escrito à mão na tela. Falhou a leitura? A tela segue sem os números. */
+const ParametroNumero = (() => {
+  let mapa = new Map();   // CHAVE -> { NUMERO, DESCRICAO, CAMINHO }
+  let agendado = false;
+
+  /** Troca a chave do parâmetro pelo número: "parâmetro FIN_NF_MAX_DIAS" -> "parâmetro nº 80". */
+  function numerar(texto) {
+    if (!mapa.size || !texto) return texto;
+    return String(texto).replace(/\b[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+\b/g, (c) => (mapa.has(c) ? 'nº ' + mapa.get(c).NUMERO : c));
+  }
+
+  const chavesDe = (el) => (el.dataset.parametro || '').split(/\s+/).filter((c) => mapa.has(c));
+
+  /** Final da dica do campo: "Parâmetro nº 37." */
+  function textoDica(el) {
+    const n = chavesDe(el).map((c) => mapa.get(c).NUMERO);
+    if (!n.length) return '';
+    return n.length === 1 ? 'Parâmetro nº ' + n[0] + '.' : 'Parâmetros nº ' + n.slice(0, -1).join(', ') + ' e ' + n[n.length - 1] + '.';
+  }
+
+  function criarNumeros(chaves) {
+    const caixa = Util.el('span', 'parametro-numeros');
+    // Fora do nome do campo para o leitor de tela (a dica já diz o número) e fora da ordem do Tab.
+    caixa.setAttribute('aria-hidden', 'true');
+    for (const c of chaves) {
+      const p = mapa.get(c);
+      const n = Util.el(p.CAMINHO ? 'a' : 'span', 'parametro-numero-link', 'nº ' + p.NUMERO);
+      if (p.CAMINHO) {
+        n.href = '/' + p.CAMINHO + (p.CAMINHO.includes('?') ? '&' : '?') + 'numero=' + p.NUMERO;
+        n.target = '_blank';
+        n.rel = 'noopener';
+        n.tabIndex = -1;
+        n.dataset.dica = 'Parâmetro nº ' + p.NUMERO + ': ' + (p.DESCRICAO || c) + ' Clique para abrir este parâmetro em outra aba.';
+      } else {
+        n.dataset.dica = 'Parâmetro nº ' + p.NUMERO + ' do sistema. Para mudar, informe este número ao administrador.';
+      }
+      caixa.append(n);
+    }
+    return caixa;
+  }
+
+  const feitos = new WeakMap();   // elemento -> { texto, caixa }
+  function marcar() {
+    agendado = false;
+    for (const el of document.querySelectorAll('[data-parametro]')) {
+      const chaves = chavesDe(el);
+      const texto = chaves.join(' ');
+      const antes = feitos.get(el);
+      if (antes && antes.texto === texto && antes.caixa.isConnected) continue;
+      if (antes) antes.caixa.remove();
+      if (!chaves.length) { feitos.delete(el); continue; }
+      const caixa = criarNumeros(chaves);
+      if (el.matches('.campo')) caixa.classList.add('parametro-canto');
+      if (el.matches('button')) el.after(caixa); else el.append(caixa);
+      feitos.set(el, { texto, caixa });
+    }
+  }
+  function agendar() {
+    if (agendado) return;
+    agendado = true;
+    requestAnimationFrame(marcar);
+  }
+
+  async function iniciar() {
+    try {
+      const r = await Api.get('/api/sis/parametros/numeros');
+      if (!r.sucesso) return;
+      mapa = new Map((r.dados || []).map((p) => [p.CHAVE, p]));
+    } catch { return; }
+    marcar();
+    // Janelas e fichas montadas depois também ganham o número.
+    new MutationObserver(agendar).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-parametro'] });
+  }
+
+  return { iniciar, numerar, textoDica };
 })();

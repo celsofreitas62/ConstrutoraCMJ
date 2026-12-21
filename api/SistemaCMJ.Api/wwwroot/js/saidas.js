@@ -192,7 +192,7 @@ const Saidas = (() => {
     campo('Assunto *', assunto, 's-2', 'Assunto do e-mail. Já vem com o nome do relatório.');
     const para = document.createElement('input');
     para.type = 'text'; para.maxLength = 2000; para.placeholder = 'nome@empresa.com.br; outro@empresa.com.br';
-    campo('Para *', para, 's-4', 'Endereços separados por ponto e vírgula. Marque na lista abaixo ou digite qualquer endereço.');
+    campo('Para *', para, 's-4', 'Endereços separados por ponto e vírgula. Marque na lista abaixo ou digite qualquer endereço.').dataset.parametro = 'SAIDA_EMAIL_MAX_DESTINATARIOS';
     const cc = document.createElement('input');
     cc.type = 'text'; cc.maxLength = 2000;
     campo('Cópia (Cc)', cc, 's-4', 'Opcional. Endereços que recebem uma cópia, separados por ponto e vírgula.');

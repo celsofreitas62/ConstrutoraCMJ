@@ -171,6 +171,10 @@ document.addEventListener('DOMContentLoaded', async () => {
     $('competenciaInicio').value = d.toISOString().substring(0, 7);
   }
   cabecalho();
+  // P50b-1: o parâmetro do dia não útil é um para pagar e outro para receber
+  const marcarDiaUtil = () => { $('ajusteDiaUtil').closest('label').dataset.parametro = $('tipo').value === 'R' ? 'FIN_VENC_NAO_UTIL_RECEBER' : 'FIN_VENC_NAO_UTIL_PAGAR'; };
+  $('tipo').addEventListener('change', marcarDiaUtil);
+  marcarDiaUtil();
 
   $('botao-gravar').hidden = !podeEditar;
   if (!podeEditar) { for (const el of $('ficha').querySelectorAll('input, select, textarea')) el.disabled = true; seletores.forEach((s) => s.habilitar(false)); }

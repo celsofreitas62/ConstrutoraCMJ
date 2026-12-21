@@ -56,7 +56,7 @@
               <label data-dica="Nome comercial, se for diferente da razão social. Aparece nas listas." class="campo s-2">Nome fantasia
                 <input id="nomeFantasia" maxlength="100" autocomplete="off">
               </label>
-              <label data-dica="CNPJ com ou sem pontos (aceita o alfanumérico). Ao sair do campo, o sistema busca os dados na Receita Federal e preenche a ficha." data-obrigatorio class="campo">CNPJ *
+              <label data-parametro="CNPJ_CONSULTA_ATIVA" data-dica="CNPJ com ou sem pontos (aceita o alfanumérico). Ao sair do campo, o sistema busca os dados na Receita Federal e preenche a ficha." data-obrigatorio class="campo">CNPJ *
                 <input id="cnpj" maxlength="20" autocomplete="off">
               </label>
               <label data-dica="Opcional. Segundo CNPJ usado nas notas de compra e no DDA (ex.: SPE no RET). Deixe em branco se for o mesmo." class="campo">CNPJ de compras / DDA
@@ -110,7 +110,7 @@
 
           <section class="painel-aba" role="tabpanel" id="painel-endereco" aria-labelledby="aba-endereco" hidden>
             <div class="grade-6">
-              <label data-dica="CEP com 8 números. Ao sair do campo, o sistema busca e preenche o endereço (confira e informe o número)." class="campo">CEP
+              <label data-parametro="CEP_CONSULTA_ATIVA" data-dica="CEP com 8 números. Ao sair do campo, o sistema busca e preenche o endereço (confira e informe o número)." class="campo">CEP
                 <input id="cep" maxlength="10" inputmode="numeric" autocomplete="off">
               </label>
               <label data-dica="Rua, avenida, praça..." class="campo s-4">Logradouro

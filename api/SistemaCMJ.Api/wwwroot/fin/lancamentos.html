@@ -55,7 +55,7 @@
         <label data-dica="Digite parte do histórico, do documento, da observação, do nome do parceiro, o CPF/CNPJ (5 dígitos ou mais) ou o número do lançamento. A lista atualiza sozinha." class="campo f-3">Buscar
           <input type="search" id="texto" maxlength="100" placeholder="Ex.: cimento, NF 123, Silva" autocomplete="off">
         </label>
-        <label data-dica="Em aberto = aberta ou paga em parte. Vencida = em aberto com vencimento antes de hoje. A vencer = em aberto nos próximos dias." class="campo f-1">Situação
+        <label data-parametro="FIN_LISTA_SITUACAO_INICIAL" data-dica="Em aberto = aberta ou paga em parte. Vencida = em aberto com vencimento antes de hoje. A vencer = em aberto nos próximos dias." class="campo f-1">Situação
           <select id="situacao">
             <option value="EM_ABERTO">Em aberto</option>
             <option value="VENCIDA">Vencida</option>
@@ -90,7 +90,7 @@
         <label data-dica="Início do número do documento (nota, boleto, contrato)." class="campo f-1">Documento
           <input type="text" id="documento" maxlength="40" autocomplete="off">
         </label>
-        <label data-dica="Mostra só os lançamentos com pendência. Automáticas = o sistema achou (sem centro, sem anexo, vencida há muito tempo...). Manuais = lançadas por alguém. Atrasadas = a previsão de resolver já passou." class="campo f-1">Pendência
+        <label data-parametro="FIN_PEND_A_PARTIR_DE" data-dica="Mostra só os lançamentos com pendência. Automáticas = o sistema achou (sem centro, sem anexo, vencida há muito tempo...). Manuais = lançadas por alguém. Atrasadas = a previsão de resolver já passou." class="campo f-1">Pendência
           <select id="pendencia">
             <option value="">Todas</option>
             <option value="COM">Com pendência</option>
@@ -104,14 +104,14 @@
         <label data-dica="Mostra só um tipo de pendência (ex.: Sem anexo, Aguardando nota fiscal)." class="campo f-1">Tipo de pendência
           <select id="pendencia-codigo"><option value="">Todos</option></select>
         </label>
-        <label data-dica="Lançamentos &quot;só contábil&quot; são registros só para a contabilidade (não são conta do cliente nem do fornecedor). Normalmente ficam fora da lista e dos totais (Parâmetros de uso, FIN_LISTA_OCULTA_SO_CONTABIL); continuam no livro caixa contábil." class="campo f-1">Só contábil
+        <label data-parametro="FIN_LISTA_OCULTA_SO_CONTABIL" data-dica="Lançamentos &quot;só contábil&quot; são registros só para a contabilidade (não são conta do cliente nem do fornecedor). Normalmente ficam fora da lista e dos totais (Parâmetros de uso, FIN_LISTA_OCULTA_SO_CONTABIL); continuam no livro caixa contábil." class="campo f-1">Só contábil
           <select id="integracao">
             <option value="">Padrão (fora da lista)</option>
             <option value="TODAS">Mostrar também</option>
             <option value="SO_CONTABIL">Só os &quot;só contábil&quot;</option>
           </select>
         </label>
-        <label data-dica="Por parcela: uma linha por vencimento. Por lançamento: uma linha por lançamento, somando as parcelas." class="campo f-1">Visão
+        <label data-parametro="FIN_LISTA_VISAO_INICIAL" data-dica="Por parcela: uma linha por vencimento. Por lançamento: uma linha por lançamento, somando as parcelas." class="campo f-1">Visão
           <select id="visao">
             <option value="PARCELA">Por parcela</option>
             <option value="LANCAMENTO">Por lançamento</option>
@@ -126,7 +126,7 @@
           </select>
         </label>
         <div class="filtros-salvos f-3">
-          <label data-dica="Seus filtros salvos (cada usuário tem os seus). Escolha um para aplicar. O marcado com ★ abre sozinho com a tela." class="campo">Meus filtros
+          <label data-parametro="FILTRO_SALVO_MAX" data-dica="Seus filtros salvos (cada usuário tem os seus). Escolha um para aplicar. O marcado com ★ abre sozinho com a tela." class="campo">Meus filtros
             <select id="filtro-salvo"><option value="">(nenhum)</option></select>
           </label>
           <button type="button" class="botao" id="botao-salvar-filtro" data-dica="Guarda os filtros da tela com um nome, para usar de novo (ex.: Vencidos da CMJ). Com o mesmo nome, substitui.">Salvar filtro</button>
@@ -173,7 +173,7 @@
           </div>
           <div class="rodape-lista">
             <span id="contagem" aria-live="polite"></span>
-            <span class="paginacao" id="paginacao" hidden>
+            <span class="paginacao" data-parametro="FIN_LISTA_POR_PAGINA" id="paginacao" hidden>
               <button type="button" class="botao" id="pagina-anterior" data-dica="Página anterior.">‹ Anterior</button>
               <span id="pagina-texto"></span>
               <button type="button" class="botao" id="pagina-proxima" data-dica="Próxima página.">Próxima ›</button>

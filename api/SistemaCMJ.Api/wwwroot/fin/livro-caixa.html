@@ -20,10 +20,10 @@
       <div class="cabecalho">
         <div class="cabecalho-titulo">
           <div class="caminho" id="caminho">Financeiro › Livro caixa contábil</div>
-          <h1>Livro caixa contábil</h1>
+          <h1 data-parametro="FIN_LIVRO_MODO">Livro caixa contábil</h1>
         </div>
         <button data-dica="Imprime (ou salva em PDF pela impressora &quot;Microsoft Print to PDF&quot;) a aba aberta, com os filtros usados, em A4 deitado." type="button" class="botao" id="botao-imprimir">Imprimir</button>
-        <button data-dica="Baixa a planilha Excel (.xlsx) do livro do período: aba Resumo e uma aba por empresa (ou um arquivo por empresa, num .zip, conforme a configuração)." type="button" class="botao" id="botao-planilha" hidden>Baixar planilha (.xlsx)</button>
+        <button data-dica="Baixa a planilha Excel (.xlsx) do livro do período: aba Resumo e uma aba por empresa (ou um arquivo por empresa, num .zip, conforme a configuração)." type="button" class="botao" data-parametro="FIN_LIVRO_PLANILHA_COLUNAS FIN_LIVRO_PLANILHA_ARQUIVO" id="botao-planilha" hidden>Baixar planilha (.xlsx)</button>
         <button type="button" class="botao botao-ajuda" id="botao-ajuda" aria-label="Ajuda desta tela">?</button>
       </div>
 
@@ -47,7 +47,7 @@
         <label data-dica="Primeiro dia do período. Obrigatório." data-obrigatorio class="campo">De *
           <input type="date" id="de" required>
         </label>
-        <label data-dica="Último dia do período. Obrigatório. O período tem um limite de dias (configuração do sistema)." data-obrigatorio class="campo">Até *
+        <label data-parametro="FIN_LIVRO_MAX_DIAS" data-dica="Último dia do período. Obrigatório. O período tem um limite de dias (configuração do sistema)." data-obrigatorio class="campo">Até *
           <input type="date" id="ate" required>
         </label>
         <button data-dica="Busca o livro da empresa e do período escolhidos." type="submit" class="botao botao-principal" id="botao-mostrar">Mostrar</button>
@@ -119,7 +119,7 @@
         <div class="cartao" id="painel-entregas" role="tabpanel" aria-labelledby="aba-entregas" hidden>
           <div class="barra-painel">
             <p class="subtitulo">Entregas do livro à contabilidade (últimos 24 meses). Cada entrega guarda a planilha entregue; se algo mudar depois no período, ela fica <strong>desatualizada</strong> e o sistema avisa por e-mail.</p>
-            <button data-dica="Entrega o livro da empresa e do período escolhidos nos filtros: envia a planilha ao contador por e-mail pelo sistema, ou registra uma entrega feita por fora. Pede confirmação." type="button" class="botao botao-principal nao-imprimir" id="botao-entregar" hidden>Registrar / enviar ao contador</button>
+            <button data-dica="Entrega o livro da empresa e do período escolhidos nos filtros: envia a planilha ao contador por e-mail pelo sistema, ou registra uma entrega feita por fora. Pede confirmação." type="button" class="botao botao-principal nao-imprimir" data-parametro="FIN_LIVRO_ENTREGA_GRUPO FIN_LIVRO_ENTREGA_DIA_LIMITE" id="botao-entregar" hidden>Registrar / enviar ao contador</button>
           </div>
           <div class="aviso-faixa" id="aviso-desatualizadas" role="alert" hidden></div>
           <div class="rolagem">

@@ -39,6 +39,10 @@ document.addEventListener('DOMContentLoaded', async () => {
   const tipo = (Util.parametro('tipo') || 'P').toUpperCase() === 'R' ? 'R' : 'P';
   const pagar = tipo === 'P';
   const item = pagar ? 'FIN_PAGAR' : 'FIN_RECEBER';
+  // P50b-1: dia não útil tem um parâmetro para pagar e outro para receber
+  const paramDiaUtil = pagar ? 'FIN_VENC_NAO_UTIL_PAGAR' : 'FIN_VENC_NAO_UTIL_RECEBER';
+  document.getElementById('primeiroVencimento').closest('label').dataset.parametro += ' ' + paramDiaUtil;
+  document.getElementById('botao-ajustar-venc').dataset.parametro = paramDiaUtil;
   // Endereço de volta: só caminhos do próprio sistema (começa com "/" e não com "//").
   const voltar = Util.parametro('voltar');
   const voltarValido = voltar && voltar.startsWith('/') && !voltar.startsWith('//') ? voltar : null;
@@ -232,7 +236,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         const aviso = Util.el('div', 'aviso-venc', 'Cai em ' + prob.MOTIVO + '. ');
         const usar = Util.el('button', 'botao-link', 'Usar ' + dataCurta(prob.SUGERIDA));
         usar.type = 'button';
-        usar.dataset.dica = 'Troca este vencimento pelo ' + (prob.REGRA === 'ANTERIOR' ? 'dia útil anterior' : 'próximo dia útil') + ' (regra do parâmetro).';
+        usar.dataset.dica = 'Troca este vencimento pelo ' + (prob.REGRA === 'ANTERIOR' ? 'dia útil anterior' : 'próximo dia útil') + ' (regra do parâmetro ' + paramDiaUtil + ').';
         usar.addEventListener('click', () => { p.vencimento = prob.SUGERIDA; sujo = true; desenharParcelas(); });
         aviso.append(usar);
         tdVenc.append(aviso);

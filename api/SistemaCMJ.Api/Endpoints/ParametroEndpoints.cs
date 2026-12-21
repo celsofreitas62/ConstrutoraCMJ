@@ -9,6 +9,9 @@
 //              conferência do valor, motivo obrigatório e efeito estão em
 //              SIS_Parametro_Listar / _Conferir / _Gravar.
 //                GET  /api/sis/parametros            lista (uso=1, texto)
+//                GET  /api/sis/parametros/numeros    número de cada parâmetro
+//                                                    para as telas (P50b-1,
+//                                                    qualquer usuário; sem valor)
 //                POST /api/sis/parametros/conferir   prévia: pede motivo?
 //                                                    efeito nas pendências
 //                POST /api/sis/parametros/gravar     grava (valor, motivo)
@@ -24,6 +27,7 @@ public static class ParametroEndpoints
     public static void Mapear(WebApplication app)
     {
         app.MapGet("/api/sis/parametros", Listar);
+        app.MapGet("/api/sis/parametros/numeros", Numeros);
         app.MapPost("/api/sis/parametros/conferir", Conferir);
         app.MapPost("/api/sis/parametros/gravar", Gravar);
     }
@@ -38,6 +42,15 @@ public static class ParametroEndpoints
                 ["Texto"] = Banco.Cortar(texto?.Trim(), 100),
                 ["SoUso"] = uso == true
             }, usuario, http.RequestAborted);
+            return Resposta.Ok(linhas);
+        });
+
+    private static Task<IResult> Numeros(HttpContext http, Banco banco, ILogger<Program> logger) =>
+        Resposta.Rodar(http, banco, logger, async () =>
+        {
+            var usuario = http.Usuario();
+            var linhas = await banco.ExecutarAsync("SIS.SIS_Parametro_Numero_Listar",
+                new Dictionary<string, object?> { ["IdUsuario"] = usuario.IdUsuario }, usuario, http.RequestAborted);
             return Resposta.Ok(linhas);
         });
 

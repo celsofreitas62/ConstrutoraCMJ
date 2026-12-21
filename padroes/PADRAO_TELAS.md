@@ -61,6 +61,10 @@ Regras para toda tela do sistema. Criado em 16/11/2026 com os pedidos do Celso; 
 16j. O código é mostrado **só pelo `js/layout.js`** (nada escrito à mão na tela): ao lado do caminho (ou do "‹ Voltar" nas fichas; clicar copia), no rodapé de toda impressão, no título da ajuda, na janela de erro (`Mensagens.alerta` tipo ERRO) e no registro de erro da API (cabeçalho `X-Tela-Codigo`). A ficha nova precisa ter `#link-voltar` no cabeçalho.
 16k. **Busca do topo** abre a tela pelo código (`FIN-0008`, `fin8`) ou pelo nome, só entre as telas e fichas que o usuário pode abrir (`Layout.telasDoUsuario()`); ficha que precisa de registro abre a lista dela.
 
+## 7d. Número do parâmetro onde ele age (P50b, pedido do Celso, 21/12/2026)
+
+16l. **Campo, botão ou título que depende de um parâmetro leva `data-parametro="CHAVE"`** (no `label`/`div` `.campo`, no `button`, no `h1`/`h2`, no `th`; mais de uma chave separada por espaço, no máximo duas). O `js/layout.js` (`ParametroNumero`) mostra "nº 37" e faz o link para quem pode ver os parâmetros. **Nunca escrever o número à mão**: no texto da dica ou da mensagem, escrever a chave (`parâmetro FIN_NF_MAX_DIAS`), que o componente troca pelo número. Tela nova com regra parametrizada já nasce com o atributo (o teste das telas confere).
+
 ## 8. Testes automáticos das telas (aprovado pelo Celso na 03h; feito na 04a, 22/11/2026)
 
 17. Toda tela nova entra sozinha nos testes automáticos (`testes/telas`, Playwright + Edge invisível): o teste abre cada tela do menu e confere que carrega, tem título (`h1`), não abre janela de erro ou recusa, não tem erro de JavaScript e nenhuma chamada da API responde 500. **Ficha** que não fica no menu (aberta pela lista) vai na lista `fichasSemMenu` do `testes/telas/config.json`.

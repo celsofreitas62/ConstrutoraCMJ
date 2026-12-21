@@ -27,12 +27,12 @@
       </div>
 
       <section class="cartao" aria-labelledby="titulo-reajuste" id="quadro-reajuste">
-        <h2 id="titulo-reajuste">Reajustar</h2>
+        <h2 data-parametro="FIN_REAJUSTE_VENCIDAS FIN_REAJUSTE_CASAS_FATOR" id="titulo-reajuste">Reajustar</h2>
         <form class="linha-meses" id="form-reajuste">
           <label data-dica="Índice do reajuste. INCC-M: parcelas durante a obra (contrato, cláusula 7ª)." class="campo">Índice
             <select id="indice"></select>
           </label>
-          <label data-dica="Mês do índice publicado (ex.: novembro/2026, aplicado em dezembro, reajusta as parcelas que vencem a partir de janeiro/2027). Precisa estar informado em Índices." class="campo">Mês do índice *
+          <label data-parametro="FIN_REAJUSTE_MESES_APOS_INDICE" data-dica="Mês do índice publicado (ex.: novembro/2026, aplicado em dezembro, reajusta as parcelas que vencem a partir de janeiro/2027). Precisa estar informado em Índices." class="campo">Mês do índice *
             <input type="month" id="mes-indice" required>
           </label>
           <button data-dica="Calcula o valor novo de cada parcela, sem gravar nada, e mostra o resultado." type="submit" class="botao" id="botao-previa">Ver prévia</button>
@@ -43,7 +43,7 @@
       </section>
 
       <section class="cartao" aria-labelledby="titulo-planilha" id="quadro-planilha">
-        <h2 id="titulo-planilha">Planilha das parcelas do mês</h2>
+        <h2 data-parametro="FIN_REAJUSTE_TIPO_PARCELA" id="titulo-planilha">Planilha das parcelas do mês</h2>
         <form class="linha-meses" id="form-planilha">
           <label data-dica="Mês de vencimento das parcelas da planilha (normalmente o mês seguinte ao reajuste)." class="campo">Vencimento em *
             <input type="month" id="mes-planilha" required>

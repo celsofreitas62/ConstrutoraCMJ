@@ -33,13 +33,13 @@
         <label data-dica="Data em que o valor é calculado (hoje, ou a data que o advogado pediu). O índice usado é o que vale nessa data, como no reajuste." data-obrigatorio class="campo">Calcular em *
           <input type="date" id="data" required>
         </label>
-        <label data-dica="Multa por atraso, em %, sobre o valor corrigido. Vem dos Parâmetros de uso (FIN_BAIXA_MULTA_PERC); pode trocar só para este cálculo." class="campo">Multa (%)
+        <label data-parametro="FIN_BAIXA_MULTA_PERC" data-dica="Multa por atraso, em %, sobre o valor corrigido. Vem dos Parâmetros de uso (FIN_BAIXA_MULTA_PERC); pode trocar só para este cálculo." class="campo">Multa (%)
           <input type="number" id="multa" min="0" max="100" step="0.01" inputmode="decimal">
         </label>
-        <label data-dica="Juros de mora ao mês, em %, simples e por dia (mês de 30 dias), sobre o valor corrigido, desde o vencimento. Vem dos Parâmetros de uso (FIN_BAIXA_JUROS_MES_PERC)." class="campo">Juros ao mês (%)
+        <label data-parametro="FIN_BAIXA_JUROS_MES_PERC" data-dica="Juros de mora ao mês, em %, simples e por dia (mês de 30 dias), sobre o valor corrigido, desde o vencimento. Vem dos Parâmetros de uso (FIN_BAIXA_JUROS_MES_PERC)." class="campo">Juros ao mês (%)
           <input type="number" id="juros" min="0" max="100" step="0.01" inputmode="decimal">
         </label>
-        <label data-dica="Opcional. Mês do índice a partir do qual corrigir todas as parcelas (quando o contrato ou o advogado pedem). Vazio: o último reajuste da parcela, a data-base ou o índice do vencimento." class="campo">Corrigir a partir de
+        <label data-parametro="FIN_REAJUSTE_MESES_APOS_INDICE" data-dica="Opcional. Mês do índice a partir do qual corrigir todas as parcelas (quando o contrato ou o advogado pedem). Vazio: o último reajuste da parcela, a data-base ou o índice do vencimento." class="campo">Corrigir a partir de
           <input type="month" id="mes-partida">
         </label>
         <label class="marcacao" data-dica="Marcado: só as parcelas já vencidas na data do cálculo. Desmarcado: todas as parcelas em aberto.">
