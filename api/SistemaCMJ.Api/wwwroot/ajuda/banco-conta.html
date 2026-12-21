@@ -18,9 +18,18 @@
     <li><strong>Conta contábil</strong>: código da conta no plano do contador, para a exportação contábil.</li>
     <li><strong>Anexos</strong> (ex.: contrato de abertura) e <strong>Histórico</strong> (quem mudou o quê; dá para voltar como estava).</li>
   </ul>
+  <h2>Corrigir o saldo inicial de uma conta que já tem movimento</h2>
+  <ul>
+    <li>Botão <strong>Corrigir saldo inicial</strong> (só para quem tem essa permissão; os administradores já têm).</li>
+    <li>Informe o saldo e a data certos. A janela mostra como fica o <strong>saldo de hoje</strong>, antes e depois, sem gravar nada.</li>
+    <li>O saldo inicial é o saldo do <strong>começo do dia</strong> informado. O movimento antes dessa data é só histórico e não entra no saldo; por isso, mudar a data pode pôr ou tirar movimento do saldo (a janela diz quantos).</li>
+    <li>O <strong>motivo</strong> é obrigatório. A correção fica na aba Histórico e sai um aviso por e-mail para os administradores (grupo do parâmetro BANCO_SALDO_INICIAL_AVISO_GRUPO).</li>
+    <li>Se houver <strong>caixa fechado</strong> ou <strong>mês fechado</strong> a partir dessa data, o sistema recusa: reabra o fechamento antes.</li>
+    <li>A correção não é desfeita pelo Histórico: para voltar, corrija de novo com o valor anterior.</li>
+  </ul>
   <h2>Cuidados</h2>
   <ul>
-    <li>Depois que a conta tem <strong>movimento</strong>, a empresa, o tipo e o saldo inicial não mudam mais: para acertar o saldo, faça um lançamento de ajuste.</li>
+    <li>Depois que a conta tem <strong>movimento</strong>, a empresa e o tipo não mudam mais, e o saldo inicial só muda pelo botão <strong>Corrigir saldo inicial</strong>.</li>
     <li>O saldo inicial também não muda quando a data cai num <strong>mês fechado</strong>.</li>
     <li><strong>Desativar</strong>: a conta some das escolhas, mas o movimento continua. Se ela for a conta padrão da empresa ou de um centro de custo, troque a padrão antes.</li>
     <li><strong>Excluir</strong> manda para a lixeira e só vale para conta sem nenhum movimento.</li>

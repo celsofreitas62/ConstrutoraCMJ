@@ -9,6 +9,9 @@
 //              BANCO_Conta_Listar / _Obter / _Gravar / _Excluir e
 //              BANCO_Banco_Listar / _Gravar. A lista de bancos ativos para as
 //              escolhas continua em GET /api/banco/bancos (SistemaEndpoints).
+//              P49 (21/12/2026): POST /api/banco/contas/{id}/saldo-inicial
+//              (e /conferir = prévia): corrige o saldo inicial de conta com
+//              movimento (BANCO_Conta_Saldo_Inicial_Gravar, ação SALDO_INICIAL).
 // =============================================================================
 using System.Globalization;
 using SistemaCMJ.Api.Infra;
@@ -34,6 +37,8 @@ public sealed record ContaBancariaPedido(
     short? Ordem,
     int? IdPessoaPadrao = null);
 
+public sealed record SaldoInicialPedido(decimal? SaldoInicial, string? DtSaldoInicial, string? Motivo = null);
+
 public sealed record BancoPedido(int? IdBanco, string? Codigo, string? Ispb, string? Nome, bool Ativo = true);
 
 public static class ContaBancariaEndpoints
@@ -44,6 +49,8 @@ public static class ContaBancariaEndpoints
         app.MapGet("/api/banco/contas/{id:int}", Obter);
         app.MapPost("/api/banco/contas", Gravar);
         app.MapPost("/api/banco/contas/{id:int}/excluir", Excluir);
+        app.MapPost("/api/banco/contas/{id:int}/saldo-inicial/conferir", (int id, SaldoInicialPedido p, HttpContext h, Banco b, ILogger<Program> l) => SaldoInicial(id, p, h, b, l, conferir: true));
+        app.MapPost("/api/banco/contas/{id:int}/saldo-inicial", (int id, SaldoInicialPedido p, HttpContext h, Banco b, ILogger<Program> l) => SaldoInicial(id, p, h, b, l, conferir: false));
         app.MapGet("/api/banco/bancos/todos", ListarBancos);
         app.MapPost("/api/banco/bancos", GravarBanco);
     }
@@ -119,6 +126,39 @@ public static class ContaBancariaEndpoints
                 ["Reativar"] = pedido.Reativar
             }, usuario, http.RequestAborted);
             return Resposta.DeGravacao(resultado);
+        });
+
+    // P49: prévia (conferir) ou gravação da correção do saldo inicial
+    private static Task<IResult> SaldoInicial(int id, SaldoInicialPedido p, HttpContext http, Banco banco, ILogger<Program> logger, bool conferir) =>
+        Resposta.Rodar(http, banco, logger, async () =>
+        {
+            var usuario = http.Usuario();
+            DateOnly? data = null;
+            if (!string.IsNullOrWhiteSpace(p.DtSaldoInicial))
+            {
+                if (!DateOnly.TryParseExact(p.DtSaldoInicial.Trim(), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var lida))
+                    return Resposta.Atencao("Data do saldo inicial inválida.");
+                data = lida;
+            }
+            var linha = await banco.ExecutarUmaLinhaAsync("BANCO.BANCO_Conta_Saldo_Inicial_Gravar", new Dictionary<string, object?>
+            {
+                ["IdUsuario"] = usuario.IdUsuario,
+                ["IdConta"] = id,
+                ["SaldoInicial"] = p.SaldoInicial,
+                ["DtSaldoInicial"] = data,
+                ["Motivo"] = Banco.Cortar(p.Motivo?.Trim(), 400),
+                ["SomenteConferir"] = conferir
+            }, usuario, http.RequestAborted);
+            if (!linha.Bool("SUCESSO"))
+                return Resposta.Atencao(linha.Texto("MENSAGEM"));
+            return Resposta.Ok(new
+            {
+                id,
+                saldoAntes = linha["SALDO_ANTES"], dataAntes = linha.Texto("DATA_ANTES"),
+                saldoDepois = linha["SALDO_DEPOIS"], dataDepois = linha.Texto("DATA_DEPOIS"),
+                hojeAntes = linha["HOJE_ANTES"], hojeDepois = linha["HOJE_DEPOIS"],
+                qtdEntram = linha.Int("QTD_ENTRAM"), qtdSaem = linha.Int("QTD_SAEM")
+            }, linha.Texto("MENSAGEM"));
         });
 
     private static Task<IResult> ListarBancos(HttpContext http, Banco banco, ILogger<Program> logger) =>

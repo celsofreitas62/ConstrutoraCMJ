@@ -2489,6 +2489,49 @@ foreach (var (rota, oque) in new[] { ("/api/cad/consulta/cep/37701000", "consult
     catch (Exception erro) { await Foto("falha_baixa_auto_ba"); Linha(false, "baixa automática BA-b (passo: " + passo35 + ")", erro.Message.Split('\n')[0]); }
 }
 
+// ---------------------------------------------------------------- 36) Corrigir saldo inicial da conta (P49, 21/12/2026)
+// Só leitura: ficha da conta "Sicredi Orion", saldo inicial travado, botão "Corrigir saldo inicial", prévia ao mudar o
+// valor e recusa sem motivo; cancela sem gravar. A gravação é conferida pelo teste SQL
+// sql/testes/BANCO/P49_Homologacao_Saldo_Inicial.sql.
+{
+    errosJs.Clear();
+    errosApi.Clear();
+    var passo36 = "conta";
+    try
+    {
+        long id36 = 0;
+        var saldos36 = await Api("/api/banco/saldos?todas=true&inativas=true");
+        foreach (var s in saldos36.GetProperty("dados").EnumerateArray())
+            if (s.GetProperty("DESCRICAO").GetString() == "Sicredi Orion") id36 = s.GetProperty("ID_CONTA").GetInt64();
+        if (id36 == 0) throw new Exception("conta Sicredi Orion nao encontrada");
+        var antes36 = (await Api("/api/banco/contas/" + id36)).GetProperty("dados").GetProperty("SALDO_INICIAL").GetDecimal();
+        await pagina.GotoAsync(endereco + "/banco/conta.html?id=" + id36, new() { WaitUntil = WaitUntilState.NetworkIdle, Timeout = 30000 });
+        if (!await pagina.Locator("#saldoInicial").IsDisabledAsync()) throw new Exception("o campo do saldo inicial devia estar travado");
+        passo36 = "abrir a janela";
+        await pagina.Locator("#botao-saldo-inicial").ClickAsync(new() { Timeout = 5000 });
+        await pagina.Locator("#correcao-saldo").WaitForAsync(new() { Timeout = 5000 });
+        passo36 = "prévia";
+        if (await pagina.Locator("#correcao-data").InputValueAsync() == "") await pagina.Locator("#correcao-data").FillAsync(DateTime.Today.AddDays(-1).ToString("yyyy-MM-dd"));
+        await pagina.Locator("#correcao-saldo").FillAsync("1.234,56");
+        await pagina.Locator("#correcao-previa").WaitForAsync(new() { Timeout = 10000 });
+        var previa36 = await pagina.Locator("#correcao-previa").InnerTextAsync();
+        if (!previa36.Contains("1.234,56") || !previa36.Contains("Saldo de hoje")) throw new Exception("prévia inesperada: " + previa36);
+        passo36 = "sem motivo";
+        await pagina.Locator("dialog[open] .botao-principal").ClickAsync();
+        var erro36 = await pagina.Locator("dialog[open] .aviso-revisar").InnerTextAsync();
+        if (!erro36.Contains("motivo")) throw new Exception("esperava pedir o motivo: " + erro36);
+        await Foto("visual_saldo_inicial");
+        passo36 = "cancelar";
+        await pagina.Locator("dialog[open] button", new() { HasText = "Cancelar" }).ClickAsync();
+        await pagina.Locator("dialog[open]").WaitForAsync(new() { State = WaitForSelectorState.Detached, Timeout = 5000 });
+        var depois36 = (await Api("/api/banco/contas/" + id36)).GetProperty("dados").GetProperty("SALDO_INICIAL").GetDecimal();
+        if (depois36 != antes36) throw new Exception("o saldo inicial mudou sem gravar");
+        var motivo36 = errosJs.Count > 0 ? "erro de JavaScript: " + errosJs[0] : (errosApi.Count > 0 ? "API respondeu " + errosApi[0] : "");
+        Linha(motivo36.Length == 0, "corrigir saldo inicial (P49): campo travado, botão, prévia, motivo obrigatório e cancelar sem gravar", motivo36);
+    }
+    catch (Exception erro) { await Foto("falha_saldo_inicial_p49"); Linha(false, "corrigir saldo inicial P49 (passo: " + passo36 + ")", erro.Message.Split('\n')[0]); }
+}
+
 // ---------------------------------------------------------------- Fim
 try { await pagina.EvaluateAsync("() => fetch('/api/logout', { method: 'POST', headers: { 'X-CMJ': '1' } })"); } catch { }
 Console.WriteLine(new string('=', 70));

@@ -27,6 +27,7 @@
           <div class="subtitulo" id="subtitulo"></div>
         </div>
         <a data-dica="Abre o extrato deste mês desta conta (tela Extrato e saldos)." class="botao" id="link-extrato" hidden>Ver extrato</a>
+        <button data-dica="Corrige o valor ou a data do saldo inicial desta conta, que já tem movimento. Mostra antes como fica o saldo de hoje e pede o motivo. Fica no histórico e sai um aviso por e-mail." type="button" class="botao" id="botao-saldo-inicial" hidden>Corrigir saldo inicial</button>
         <button data-dica="Manda a conta para a lixeira (pode ser recuperada até o prazo acabar). Só dá para excluir conta sem nenhum movimento; senão, use Desativar. Pede confirmação." type="button" class="botao botao-perigo" id="botao-excluir" hidden>Excluir</button>
         <button data-dica="Desativa a conta: some das listas de escolha, mas o movimento e o histórico continuam. Se for a conta padrão da empresa ou de um centro de custo, troque a padrão antes. Pede confirmação." type="button" class="botao" id="botao-desativar" hidden>Desativar</button>
         <button data-dica="Volta a conta para as listas de escolha." type="button" class="botao" id="botao-reativar" hidden>Reativar</button>
@@ -35,7 +36,7 @@
         <button type="button" class="botao botao-ajuda" id="botao-ajuda" aria-label="Ajuda desta tela">?</button>
       </div>
 
-      <div class="aviso-faixa" id="aviso-movimento" role="note" hidden>Esta conta já tem movimento: a empresa, o tipo e o saldo inicial não mudam mais. Para acertar o saldo, faça um lançamento de ajuste.</div>
+      <div class="aviso-faixa" id="aviso-movimento" role="note" hidden>Esta conta já tem movimento: a empresa e o tipo não mudam mais, e o saldo inicial só muda pelo botão <strong>Corrigir saldo inicial</strong> (administradores).</div>
       <div class="aviso-faixa" id="aviso-lixeira" role="note" hidden></div>
 
       <div class="abas" role="tablist" aria-label="Partes da ficha">
@@ -82,10 +83,10 @@
               <label data-dica="Limite do cheque especial ou da conta garantida (entra no saldo disponível). Zero se não houver." class="campo so-banco">Limite de crédito (R$)
                 <input id="limiteCredito" inputmode="decimal" autocomplete="off" placeholder="0,00">
               </label>
-              <label data-dica="Saldo da conta no dia informado ao lado, antes de qualquer movimento do sistema. Depois que a conta tiver movimento, não muda mais (use um lançamento de ajuste)." class="campo">Saldo inicial (R$)
+              <label data-dica="Saldo da conta no dia informado ao lado, antes de qualquer movimento do sistema. Depois que a conta tiver movimento, só muda pelo botão Corrigir saldo inicial (administradores)." class="campo">Saldo inicial (R$)
                 <input id="saldoInicial" inputmode="decimal" autocomplete="off" placeholder="0,00">
               </label>
-              <label data-dica="Dia do saldo inicial. Obrigatório quando o saldo inicial não é zero." class="campo">Data do saldo inicial
+              <label data-dica="Dia do saldo inicial. Obrigatório quando o saldo inicial não é zero. O movimento antes deste dia é só histórico e não entra no saldo." class="campo">Data do saldo inicial
                 <input id="dtSaldoInicial" type="date">
               </label>
               <label data-dica="Código da conta no plano do contador, para a exportação contábil (opcional)." class="campo">Conta contábil
