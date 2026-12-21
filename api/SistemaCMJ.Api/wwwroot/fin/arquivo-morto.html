@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SistemaCMJ – Arquivo morto</title>
+  <link rel="stylesheet" href="/css/app.css">
+  <script src="/js/api.js" defer></script>
+  <script src="/js/mensagens.js" defer></script>
+  <script src="/js/dicas.js" defer></script>
+  <script src="/js/layout.js" defer></script>
+  <script src="/js/saidas.js" defer></script>
+  <script src="/js/fin/arquivo-morto.js" defer></script>
+</head>
+<body data-tela="fin/arquivo-morto.html" data-ajuda="fin-arquivo-morto" data-exige-tela>
+  <header class="topo" id="topo"></header>
+  <div class="corpo">
+    <nav class="menu" id="menu"></nav>
+    <main class="conteudo">
+      <div class="cabecalho">
+        <div class="cabecalho-titulo">
+          <div class="caminho" id="caminho">Financeiro › Arquivo morto</div>
+          <h1>Arquivo morto</h1>
+        </div>
+        <button type="button" class="botao" id="botao-excel" data-parametro="FIN_ARQ_MORTO_MAX_EXPORTAR" data-dica="Baixa uma planilha Excel com todas as linhas dos filtros usados (não só a página da tela), com todos os campos do Access." hidden>Baixar Excel</button>
+        <button type="button" class="botao botao-ajuda" id="botao-ajuda" aria-label="Ajuda desta tela">?</button>
+      </div>
+
+      <form class="cartao filtros" id="filtros" role="search">
+        <label data-dica="Qual data o período usa: a do movimento, a do vencimento ou a do pagamento. Linha sem a data escolhida não aparece quando o período é informado." class="campo">Período pela data
+          <select id="campo-data"><option value="MOVIMENTO">Do movimento</option><option value="VENCIMENTO">Do vencimento</option><option value="PAGAMENTO">Do pagamento</option></select>
+        </label>
+        <label data-dica="Primeiro dia do período. Opcional: vazio procura desde o começo (2008)." class="campo">De
+          <input type="date" id="de">
+        </label>
+        <label data-dica="Último dia do período. Opcional: vazio procura até o fim do arquivo." class="campo">Até
+          <input type="date" id="ate">
+        </label>
+        <label data-dica="Empresa, com o nome que tinha no Access. Opcional." class="campo f-1">Empresa
+          <select id="empresa"><option value="">Todas</option></select>
+        </label>
+        <label data-dica="Obra, com o nome que tinha no Access. Opcional. Escolha a empresa antes para ver só as obras dela." class="campo f-1">Obra
+          <select id="obra"><option value="">Todas</option></select>
+        </label>
+        <label data-dica="Parte do nome do fornecedor ou cliente, com ou sem acento. Opcional." class="campo f-1">Parceiro
+          <input type="search" id="parceiro" maxlength="100" autocomplete="off">
+        </label>
+        <label data-dica="Conta financeira do Access (banco, caixa, &quot;Pagto em Lote&quot;, &quot;Creditos&quot;...). Opcional." class="campo f-1">Conta
+          <select id="conta"><option value="">Todas</option></select>
+        </label>
+        <label data-dica="Primeiro nível do plano de contas do Access. Opcional." class="campo f-1">Grupo do plano
+          <select id="plano1"><option value="">Todos</option></select>
+        </label>
+        <label data-dica="Conta do plano, com o subgrupo na frente. Opcional. Escolha o grupo antes para a lista ficar menor." class="campo f-1">Conta do plano
+          <select id="plano3"><option value="">Todas</option></select>
+        </label>
+        <label data-dica="Menor valor, do débito ou do crédito. Opcional. Ex.: 1.500,00" class="campo">Valor de
+          <input type="text" id="valor-de" inputmode="decimal" maxlength="18" autocomplete="off">
+        </label>
+        <label data-dica="Maior valor, do débito ou do crédito. Opcional. Ex.: 2.000,00" class="campo">Valor até
+          <input type="text" id="valor-ate" inputmode="decimal" maxlength="18" autocomplete="off">
+        </label>
+        <label data-dica="O Access guardava linhas &quot;Sd Acum&quot; com o saldo transportado na virada do ano. Não são movimento; por isso ficam escondidas." class="campo">Resumos de saldo
+          <select id="resumos"><option value="SEM">Esconder</option><option value="COM">Mostrar junto</option><option value="SO">Só os resumos</option></select>
+        </label>
+        <label data-dica="Ordem das linhas na tela e na planilha." class="campo">Ordem
+          <select id="ordem"><option value="RECENTES">Mais recentes primeiro</option><option value="ANTIGAS">Mais antigas primeiro</option><option value="PARCEIRO">Parceiro</option><option value="VALOR">Maior valor</option></select>
+        </label>
+        <label data-dica="Parte do complemento, histórico, documento, nota fiscal, observação, imóvel, parceiro, obra ou plano; ou o valor exato (ex.: 777,70). Opcional." class="campo f-3">Procurar em tudo
+          <input type="search" id="busca" maxlength="100" autocomplete="off">
+        </label>
+        <button data-dica="Busca no arquivo morto com os filtros escolhidos." type="submit" class="botao botao-principal" id="botao-mostrar">Mostrar</button>
+        <button data-dica="Volta todos os filtros ao começo." type="button" class="botao" id="botao-limpar">Limpar</button>
+      </form>
+
+      <div class="contadores" id="quadro" aria-live="polite" hidden>
+        <div class="contador" data-dica="Quantas linhas os filtros acharam, somando todas as páginas.">
+          <span class="contador-rotulo">Linhas</span><span class="contador-valor numero" id="total-linhas"></span>
+        </div>
+        <div class="contador" data-dica="Soma dos débitos de todas as linhas achadas (todas as páginas).">
+          <span class="contador-rotulo">Débitos</span><span class="contador-valor numero" id="total-debito"></span>
+        </div>
+        <div class="contador" data-dica="Soma dos créditos de todas as linhas achadas (todas as páginas).">
+          <span class="contador-rotulo">Créditos</span><span class="contador-valor numero" id="total-credito"></span>
+        </div>
+      </div>
+      <div class="aviso-faixa" id="aviso-soma" role="note" hidden>Os totais são a soma das linhas como estavam no Access. Um pagamento em lote ocupa várias linhas (os títulos, as contrapartidas e a saída do banco): não use a soma como custo nem como saldo.</div>
+
+      <div class="area-lista">
+        <div class="cartao">
+          <div class="rolagem">
+            <table class="tabela tabela-larga tabela-lancamentos">
+              <thead>
+                <tr>
+                  <th scope="col" class="col-data" id="coluna-data">Data</th>
+                  <th scope="col">Empresa / obra</th>
+                  <th scope="col">Parceiro</th>
+                  <th scope="col">Histórico</th>
+                  <th scope="col">Plano de contas</th>
+                  <th scope="col">Conta</th>
+                  <th scope="col" class="numero">Débito</th>
+                  <th scope="col" class="numero">Crédito</th>
+                </tr>
+              </thead>
+              <tbody id="linhas"><tr><td class="vazio" colspan="8">Escolha os filtros e clique em Mostrar.</td></tr></tbody>
+            </table>
+          </div>
+          <div class="rodape-lista"><span id="contagem" aria-live="polite"></span>
+            <span class="paginacao" data-parametro="FIN_LISTA_POR_PAGINA" id="paginacao" hidden>
+              <button type="button" class="botao" id="pagina-anterior" data-dica="Página anterior.">‹ Anterior</button>
+              <span id="pagina-texto"></span>
+              <button type="button" class="botao" id="pagina-proxima" data-dica="Próxima página.">Próxima ›</button>
+            </span>
+          </div>
+        </div>
+        <aside class="cartao ajuda nao-imprimir" id="ajuda" hidden></aside>
+      </div>
+    </main>
+  </div>
+</body>
+</html>

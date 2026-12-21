@@ -2707,6 +2707,77 @@ foreach (var (rota, oque) in new[] { ("/api/cad/consulta/cep/37701000", "consult
     catch (Exception erro) { await Foto("falha_p50b2a"); Linha(false, "parâmetros da tela na ajuda P50b-2a (passo: " + passo38 + ")", erro.Message.Split('\n')[0]); }
 }
 
+// ---------------------------------------------------------------- 39) Arquivo morto (AM-a, 21/12/2026)
+// Só leitura: 2010, página com até 100 linhas, segunda página, todos os campos da linha, filtro do plano, Excel e o aviso do limite.
+{
+    errosJs.Clear();
+    errosApi.Clear();
+    var passo39 = "abrir";
+    try
+    {
+        var pasta39 = config.TryGetProperty("pastaSaida", out var ps39) ? ps39.GetString()! : pastaFotos;
+        Directory.CreateDirectory(pasta39);
+        async Task Mostrar39()
+        {
+            var resposta = pagina.WaitForResponseAsync(r => r.Url.Contains("/api/fin/arquivo-morto?"), new() { Timeout = 30000 });
+            await pagina.Locator("#botao-mostrar").ClickAsync();
+            await resposta;
+            await pagina.WaitForFunctionAsync("() => !document.querySelector('#botao-mostrar').disabled", null, new() { Timeout = 30000 });
+        }
+        async Task<int> Total39() => int.Parse((await pagina.Locator("#total-linhas").InnerTextAsync()).Replace(".", "").Trim());
+        await pagina.GotoAsync(endereco + "/fin/arquivo-morto.html", new() { WaitUntil = WaitUntilState.NetworkIdle, Timeout = 30000 });
+        if (await pagina.Locator("#empresa option").CountAsync() < 20) throw new Exception("lista de empresas incompleta");
+        passo39 = "mostrar 2010";
+        await pagina.Locator("#de").FillAsync("2010-01-01");
+        await pagina.Locator("#ate").FillAsync("2010-12-31");
+        await Mostrar39();
+        var total39 = await Total39();
+        var naTela39 = await pagina.Locator("#linhas tr.clicavel").CountAsync();
+        if (total39 <= naTela39 || naTela39 == 0) throw new Exception("esperava mais de uma pagina: " + total39 + " linhas, " + naTela39 + " na tela");
+        await pagina.ScreenshotAsync(new() { Path = Path.Combine(pasta39, "Arquivo_morto_lista.png") });
+        passo39 = "segunda pagina";
+        var antes39 = await pagina.Locator("#linhas").InnerTextAsync();
+        await pagina.Locator("#pagina-proxima").ClickAsync();
+        await pagina.WaitForFunctionAsync("() => document.querySelector('#pagina-texto').textContent.startsWith('Página 2 ')", null, new() { Timeout = 30000 });
+        if (await pagina.Locator("#linhas").InnerTextAsync() == antes39) throw new Exception("a pagina 2 mostra as mesmas linhas");
+        passo39 = "campos da linha";
+        await pagina.Locator("#linhas tr.clicavel").First.ClickAsync();
+        await pagina.Locator("#janela-linha[open]").WaitForAsync(new() { Timeout = 5000 });
+        if (!(await pagina.Locator("#janela-linha").InnerTextAsync()).Contains("Origem no Access")) throw new Exception("janela sem os campos");
+        await pagina.ScreenshotAsync(new() { Path = Path.Combine(pasta39, "Arquivo_morto_linha.png") });
+        await pagina.Keyboard.PressAsync("Escape");
+        passo39 = "filtro do plano";
+        await pagina.Locator("#plano1").SelectOptionAsync(new SelectOptionValue { Label = "Despesas" });
+        await pagina.Locator("#plano3").SelectOptionAsync(new SelectOptionValue { Index = 1 });
+        await pagina.Locator("#de").FillAsync("");
+        await pagina.Locator("#ate").FillAsync("");
+        await Mostrar39();
+        var plano39 = await Total39();
+        if (plano39 == 0) throw new Exception("conta do plano sem linhas");
+        passo39 = "Excel de 2010";
+        await pagina.Locator("#botao-limpar").ClickAsync();
+        await pagina.Locator("#de").FillAsync("2010-01-01");
+        await pagina.Locator("#ate").FillAsync("2010-12-31");
+        await Mostrar39();
+        var d39 = await pagina.RunAndWaitForDownloadAsync(() => pagina.Locator("#botao-excel").ClickAsync(), new() { Timeout = 90000 });
+        var x39 = Path.Combine(pasta39, "Arquivo_morto_teste.xlsx");
+        await d39.SaveAsAsync(x39);
+        if (new FileInfo(x39).Length < 50000) throw new Exception("Excel pequeno demais para " + total39 + " linhas");
+        passo39 = "limite da planilha";
+        await pagina.Locator("#botao-limpar").ClickAsync();
+        await Mostrar39();
+        await pagina.Locator("#botao-excel").ClickAsync();
+        var janela39 = pagina.Locator("dialog[open]").Last;
+        await janela39.WaitForAsync(new() { Timeout = 30000 });
+        var aviso39 = await janela39.InnerTextAsync();
+        if (!aviso39.Contains("limite") || aviso39.Contains("FIN_ARQ_MORTO")) throw new Exception("aviso do limite: " + aviso39.Replace('\n', ' '));
+        await janela39.Locator("button").Last.ClickAsync();
+        var motivo39 = errosJs.Count > 0 ? "erro de JavaScript: " + errosJs[0] : (errosApi.Count > 0 ? "API respondeu " + errosApi[0] : "");
+        Linha(motivo39.Length == 0, "arquivo morto (AM-a): 2010 com " + total39 + " linhas, paginas, campos da linha, plano (" + plano39 + "), Excel e limite", motivo39);
+    }
+    catch (Exception erro) { await Foto("falha_arquivo_morto"); Linha(false, "arquivo morto AM-a (passo: " + passo39 + ")", erro.Message.Split('\n')[0]); }
+}
+
 // ---------------------------------------------------------------- Fim
 try { await pagina.EvaluateAsync("() => fetch('/api/logout', { method: 'POST', headers: { 'X-CMJ': '1' } })"); } catch { }
 Console.WriteLine(new string('=', 70));

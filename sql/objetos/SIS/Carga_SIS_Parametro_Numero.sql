@@ -25,6 +25,7 @@
 
   Changelog:
     v1.0 (21/12/2026) - Criação (P50): números 1 a 188.
+    v1.1 (21/12/2026) - AM-a: 189 (FIN_ARQ_MORTO_MAX_EXPORTAR).
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -225,7 +226,9 @@ FROM (VALUES
         ('SISTEMA_NOME', 185),
         ('TEMA_PADRAO', 186),
         ('VERSAO_AVISO_EMAIL_ATIVO', 187),
-        ('VERSAO_AVISO_GRUPO', 188)
+        ('VERSAO_AVISO_GRUPO', 188),
+        -- Incluídos depois da P50 (na ordem em que nasceram)
+        ('FIN_ARQ_MORTO_MAX_EXPORTAR', 189)
      ) v (CHAVE, NUMERO);
 
 DECLARE @Erro NVARCHAR(2000) = N'';

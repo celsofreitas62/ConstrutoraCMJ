@@ -14,6 +14,7 @@
                 Parâmetro NOVO: pôr também o número dele no fim da
                 Carga_SIS_Parametro_Numero.sql (P50), no mesmo pacote.
   Changelog:
+    v4.2 (21/12/2026) - AM-a: FIN_ARQ_MORTO_MAX_EXPORTAR (20000).
     v1.0 (25/11/2026) - Criação (etapa 04f).
     v1.1 (25/11/2026) - Etapa 04f2a: parâmetros da lista (dias "a vencer",
                         situação e visão ao abrir, canceladas em "todas").
@@ -305,6 +306,8 @@ FROM (VALUES
          N'Aplicações financeiras: integração contábil do rendimento e do IR lançados no resgate (NENHUMA = controle só para o imposto, fora do livro caixa).', 1, N'COMPLETA;SO_CONTABIL;NENHUMA'),
         ('FIN_RECEITAS_INTEGRACOES', N'COMPLETA,SO_CONTABIL', 'TEXTO',
          N'Receitas recebidas (relatório do mês para o contador): integrações dos lançamentos a receber que entram, separadas por vírgula (COMPLETA, SO_CONTABIL, NENHUMA).', 1, N''),
+        ('FIN_ARQ_MORTO_MAX_EXPORTAR', N'20000', 'INTEIRO',
+         N'Arquivo morto: maior quantidade de linhas que sai numa planilha (até 100000). Acima disso a tela pede para usar os filtros.', 1, N''),
         ('FIN_NF_MAX_DIAS', N'400', 'INTEIRO',
          N'Notas fiscais recebidas: maior período (em dias) aceito na relação.', 1, N''),
         ('FIN_LISTA_OCULTA_SO_CONTABIL', N'S', 'SN',
