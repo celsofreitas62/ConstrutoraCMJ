@@ -119,6 +119,17 @@ INSERT INTO FIN.Lancamento (TIPO, ID_EMPRESA, ID_PESSOA, ID_PLANO_CONTA, DT_EMIS
 UPDATE SIS.Parametro SET VALOR = N'BLOQUEIO' WHERE CHAVE = 'FIN_REGRA_DUPLIC_DOCUMENTO';
 INSERT #C EXEC FIN.FIN_Lancamento_Parceiro_Corrigir @IdUsuario = @Geral, @IdLancamento = @L, @IdPessoa = @Errado, @Motivo = N'teste R1 volta';
 INSERT @r SELECT N'voltar ao parceiro de antes: documento repetido só avisa', N'1|S', CONCAT(SUCESSO, N'|', CASE WHEN AVISOS LIKE N'%DUPLIC_DOCUMENTO%"AVISO"%' THEN N'S' ELSE AVISOS END) FROM #C; TRUNCATE TABLE #C;
+-- ficha do lançamento de ocorrência mensal (Obter v1.5)
+DECLARE @Col NVARCHAR(MAX) = (SELECT STRING_AGG(CAST(QUOTENAME(name) + N' NVARCHAR(MAX)' AS NVARCHAR(MAX)), N',') WITHIN GROUP (ORDER BY column_ordinal)
+                              FROM sys.dm_exec_describe_first_result_set(N'EXEC FIN.FIN_Lancamento_Obter @IdUsuario = 1, @IdLancamento = 1', NULL, 0));
+CREATE TABLE #F (PODE_ALTERAR NVARCHAR(9), PODE_CANCELAR NVARCHAR(9), PODE_EXCLUIR NVARCHAR(9));
+DECLARE @Sql NVARCHAR(MAX) = N'CREATE TABLE #O (' + @Col + N'); INSERT #O EXEC FIN.FIN_Lancamento_Obter @IdUsuario = @u, @IdLancamento = @i; INSERT #F SELECT PODE_ALTERAR, PODE_CANCELAR, PODE_EXCLUIR FROM #O;';
+UPDATE FIN.Lancamento SET ORIGEM = 'RECORRENTE' WHERE ID_LANCAMENTO = @L3;
+EXEC sp_executesql @Sql, N'@u INT, @i BIGINT', @u = @Geral, @i = @L3;
+INSERT @r SELECT N'ocorrência mensal: altera e cancela na ficha, não exclui', N'1|1|0', CONCAT(PODE_ALTERAR, N'|', PODE_CANCELAR, N'|', PODE_EXCLUIR) FROM #F; TRUNCATE TABLE #F;
+UPDATE FIN.Lancamento SET ORIGEM = 'VENDA' WHERE ID_LANCAMENTO = @L3;
+EXEC sp_executesql @Sql, N'@u INT, @i BIGINT', @u = @Geral, @i = @L3;
+INSERT @r SELECT N'outra rotina (venda): continua só consulta', N'0|0|0', CONCAT(PODE_ALTERAR, N'|', PODE_CANCELAR, N'|', PODE_EXCLUIR) FROM #F;
 INSERT @r SELECT N'nenhum erro registrado pela rotina', N'0', CAST(COUNT(*) AS NVARCHAR(5)) FROM SIS.Log_Erro WHERE ROTINA LIKE N'%Parceiro_Corrigir%' AND DT_ERRO > DATEADD(MINUTE, -2, SYSDATETIME());
 IF @@TRANCOUNT > 0 ROLLBACK;
 INSERT @r SELECT N'nada do teste ficou', N'0', CAST(COUNT(*) AS NVARCHAR(5)) FROM CAD.Pessoa WHERE NOME LIKE N'R1 %' AND NOME IN (N'R1 Fornecedor Errado', N'R1 Certo - Ltda', N'R1 Sem Tipo', N'R1 Inativo');
@@ -126,3 +137,4 @@ INSERT @r SELECT N'nada do teste ficou', N'0', CAST(COUNT(*) AS NVARCHAR(5)) FRO
 SELECT CASO, ESPERADO, OBTIDO, CASE WHEN ESPERADO = ISNULL(OBTIDO, N'(nulo)') THEN 'OK' ELSE 'FALHA' END AS RESULTADO FROM @r ORDER BY N;
 SELECT COUNT(*) AS TOTAL, SUM(CASE WHEN ESPERADO = ISNULL(OBTIDO, N'(nulo)') THEN 0 ELSE 1 END) AS FALHAS FROM @r;
 DROP TABLE IF EXISTS #C;
+DROP TABLE IF EXISTS #F;

@@ -23,7 +23,7 @@ INSERT @r SELECT N'tabela, 2 funções, 4 procedures', N'1|2|4',
      + CAST((SELECT COUNT(*) FROM sys.objects WHERE object_id IN (OBJECT_ID(N'FIN.fn_FIN_Ocorrencia_Serie'), OBJECT_ID(N'FIN.fn_FIN_Ocorrencia_Datas'))) AS NVARCHAR(5)) + N'|'
      + CAST((SELECT COUNT(*) FROM sys.procedures WHERE object_id IN (OBJECT_ID(N'FIN.FIN_Ocorrencia_Listar'), OBJECT_ID(N'FIN.FIN_Ocorrencia_Obter'),
                                                                      OBJECT_ID(N'FIN.FIN_Ocorrencia_Previa_Listar'), OBJECT_ID(N'FIN.FIN_Ocorrencia_Gravar'))) AS NVARCHAR(5));
-INSERT @r SELECT N'tela FIN_OCORRENCIA (7 ações com GERAR), auditoria e histórico', N'7|1|1',
+INSERT @r SELECT N'tela FIN_OCORRENCIA (9 ações, com as do P39a), auditoria e histórico', N'9|1|1',
        CAST((SELECT COUNT(*) FROM SIS.Item_Acao ia JOIN SIS.Item i ON i.ID_ITEM = ia.ID_ITEM WHERE i.CODIGO = 'FIN_OCORRENCIA' AND ia.ATIVO = 1) AS NVARCHAR(5)) + N'|'
      + CAST((SELECT COUNT(*) FROM sys.triggers WHERE parent_id = OBJECT_ID(N'FIN.Ocorrencia')) AS NVARCHAR(5)) + N'|'
      + CAST((SELECT COUNT(*) FROM SIS.Tabela_Config WHERE TABELA = N'FIN.Ocorrencia') AS NVARCHAR(5));

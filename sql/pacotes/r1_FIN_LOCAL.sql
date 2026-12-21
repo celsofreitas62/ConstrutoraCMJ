@@ -939,6 +939,9 @@ GO
                         onde veio o lançamento migrado; vazio nos outros).
     v1.4 (21/12/2026) - R1: PODE_CORRIGIR_PARCEIRO (administrador, lançamento
                         com baixa viva; FIN_Lancamento_Parceiro_Corrigir).
+    v1.5 (21/12/2026) - Lançamento de ocorrência mensal (RECORRENTE) pode ser
+                        alterado e cancelado na ficha, como o Gravar e o
+                        Cancelar já aceitam desde a P02b (OK do Celso).
   Homologação (LOCAL):
     -- EXEC FIN.FIN_Lancamento_Obter @IdUsuario = 2, @IdLancamento = 1;
 *******************************************************************************/
@@ -985,7 +988,7 @@ BEGIN
                    INNER JOIN CAD.Plano_Conta pc WITH (NOLOCK) ON pc.ID_PLANO_CONTA = l.ID_PLANO_CONTA AND pc.CONTABIL = 1
                    WHERE l.ID_LANCAMENTO = @IdLancamento)
             SET @MesFechado = 1;
-        SELECT @Editavel = CASE WHEN l.SITUACAO = 'ATIVO' AND l.ORIGEM IN ('MANUAL', 'MIGRACAO') AND @NaLixeira = 0 AND @MesFechado = 0 THEN 1 ELSE 0 END
+        SELECT @Editavel = CASE WHEN l.SITUACAO = 'ATIVO' AND l.ORIGEM IN ('MANUAL', 'MIGRACAO', 'RECORRENTE') AND @NaLixeira = 0 AND @MesFechado = 0 THEN 1 ELSE 0 END
         FROM FIN.Lancamento l WITH (NOLOCK) WHERE l.ID_LANCAMENTO = @IdLancamento;
 
         SET @EtapaAtual = 'Consulta';
