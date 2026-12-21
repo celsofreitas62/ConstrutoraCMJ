@@ -15,7 +15,11 @@ O certificado esta no servidor da CMJ, em
 No computador de fora:
   1. Instalar o NetBird (se ainda nao tiver): https://pkgs.netbird.io/windows/x64
   2. Copiar esta pasta inteira para C:\SisCMJ_Atalho\
-  3. Ter em maos a chave do NetBird (painel do NetBird > Setup Keys). Nunca gravar a chave em arquivo.
+  3. Criar uma chave NOVA para este computador (https://app.netbird.io > Settings > Setup Keys > Create Key):
+       - uso unico (nao marcar "reusable"), validade 1 dia, "Ephemeral" desligado;
+       - em "Auto-assigned groups", escolher Acesso-Externo (sem o grupo, conecta mas nao abre o SisCMJ).
+     Cada computador precisa da sua chave: a de outro computador nao serve ("setup key is invalid").
+     Copiar pelo botao de copiar (a chave tem 36 caracteres). Nunca gravar a chave em arquivo.
   4. Abrir o Terminal como administrador e digitar:
        cd C:\SisCMJ_Atalho
        .\preparar_computador_externo.cmd -ChaveNetBird COLE_A_CHAVE_AQUI
