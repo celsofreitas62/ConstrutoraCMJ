@@ -28,6 +28,9 @@
                         lixeira: a ocorrência se encerra).
     v1.6 (06/12/2026) - P33a1: CAD.Indice, CAD.Indice_Valor e
                         FIN.Parcela_Reajuste (histórico e desfazer).
+    v1.7 (21/12/2026) - P49: BANCO.Conta não desfaz SALDO_INICIAL nem
+                        DT_SALDO_INICIAL pelo histórico (só pelo botão Corrigir
+                        saldo inicial, que confere fechamentos e pede motivo).
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -52,7 +55,7 @@ FROM (VALUES
         (N'CAD.Plano_Grupo',          1, 1, N'', N'', N'', 'LIXEIRA', 'RECUSAR', N't.DESCRICAO'),
         (N'CAD.Plano_Subgrupo',       1, 1, N'', N'', N'', 'LIXEIRA', 'RECUSAR', N't.DESCRICAO'),
         (N'CAD.Plano_Conta',          1, 1, N'', N'', N'', 'LIXEIRA', 'RECUSAR', N't.DESCRICAO'),
-        (N'BANCO.Conta',              1, 1, N'', N'', N'', 'LIXEIRA', 'RECUSAR', N't.DESCRICAO'),
+        (N'BANCO.Conta',              1, 1, N'SALDO_INICIAL,DT_SALDO_INICIAL', N'', N'', 'LIXEIRA', 'RECUSAR', N't.DESCRICAO'),
         (N'BANCO.Banco',              1, 0, N'', N'', N'', 'RECUSAR', 'RECUSAR', N'CONVERT(NVARCHAR(10), t.CODIGO) + N'' - '' + t.NOME'),
         (N'SIS.Usuario',              1, 0, N'SENHA_HASH,SENHA_SALT,SENHA_ITERACOES,SENHA_ALGORITMO,DT_SENHA,TROCAR_SENHA,TENTATIVAS_ERRADAS,DT_ULTIMO_LOGIN,BLOQUEADO,DT_BLOQUEIO,INTERNO',
          N'', N'SIS.Usuario_Permissao.ID_USUARIO', 'DESATIVAR', 'RECUSAR', N'CONVERT(NVARCHAR(100), t.LOGIN) + N'' - '' + t.NOME'),

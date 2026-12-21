@@ -18,6 +18,8 @@
                         (atual ou nova) cai em mês fechado da empresa.
     v1.3 (02/12/2026) - Etapa 04i4: @IdPessoaPadrao (parceiro padrão ao lançar
                         uma linha do extrato; vazio = nenhum).
+    v1.4 (21/12/2026) - P49: a recusa do saldo inicial aponta o botão Corrigir
+                        saldo inicial (BANCO_Conta_Saldo_Inicial_Gravar).
 
   Homologação (LOCAL):
     -- EXEC BANCO.BANCO_Conta_Gravar @IdUsuario = 2, @IdEmpresa = 1, @Descricao = N'Caixa Construtora', @Tipo = 'CAIXA';
@@ -108,7 +110,7 @@ BEGIN
             ELSE IF @TemMovimento = 1 AND @TipoAtual <> @Tipo
                 SET @Recusa = N'A conta já tem movimento: o tipo não pode mudar.';
             ELSE IF @TemMovimento = 1 AND (@SaldoAtual <> @SaldoInicial OR ISNULL(@DtSaldoAtual, '19000101') <> ISNULL(@DtSaldoInicial, '19000101'))
-                SET @Recusa = N'A conta já tem movimento: o saldo inicial não pode mudar. Para acertar o saldo, faça um lançamento de ajuste.';
+                SET @Recusa = N'A conta já tem movimento: o saldo inicial não muda por aqui. Use o botão Corrigir saldo inicial (administradores).';
             ELSE IF (@SaldoAtual <> @SaldoInicial OR ISNULL(@DtSaldoAtual, '19000101') <> ISNULL(@DtSaldoInicial, '19000101'))
                  AND EXISTS (SELECT 1 FROM FIN.Mes_Fechado f
                              WHERE f.ID_EMPRESA = @EmpresaAtual AND f.FECHADO = 1

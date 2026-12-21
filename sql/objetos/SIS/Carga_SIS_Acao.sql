@@ -33,6 +33,8 @@
                         (Excel ou PDF)" (só o nome, nos bancos já instalados
                         também). IMPRIMIR e ENVIAR entram nas telas com
                         EXPORTAR pela Carga_SIS_Saida_Acoes.
+    v2.1 (21/12/2026) - P49: SALDO_INICIAL (corrigir o saldo inicial de conta
+                        que já tem movimento, com motivo).
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -68,7 +70,8 @@ FROM (VALUES
         ('AJUSTE_CAIXA',     N'Ajustar a diferença no fechamento de caixa', 240),
         ('VER_TOTAIS',       N'Ver totais e saldos (tela inicial)', 250),
         ('GERAR',            N'Gerar (ocorrências mensais, lotes)', 260),
-        ('IMPRIMIR',         N'Imprimir',                    55)
+        ('IMPRIMIR',         N'Imprimir',                    55),
+        ('SALDO_INICIAL',    N'Corrigir o saldo inicial da conta (com motivo)', 270)
      ) v (CODIGO, NOME, ORDEM)
 WHERE NOT EXISTS (SELECT 1 FROM SIS.Acao a WHERE a.CODIGO = v.CODIGO);
 GO
