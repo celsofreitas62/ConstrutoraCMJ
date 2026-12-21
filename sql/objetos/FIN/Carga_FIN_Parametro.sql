@@ -111,6 +111,7 @@
     v2.4 (07/12/2026) - P02f3a (respostas da Renata, questionário P33a):
                         FIN_REAJUSTE_VENCIDAS = S (vencidas não pagas também
                         reajustam) e FIN_REAJUSTE_TIPO_PARCELA = ARRUMADO.
+    v4.3 (21/12/2026) - AM-c1: FIN_ARQ_MORTO_MAX_RETORNAR (50).
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -308,6 +309,8 @@ FROM (VALUES
          N'Receitas recebidas (relatório do mês para o contador): integrações dos lançamentos a receber que entram, separadas por vírgula (COMPLETA, SO_CONTABIL, NENHUMA).', 1, N''),
         ('FIN_ARQ_MORTO_MAX_EXPORTAR', N'20000', 'INTEIRO',
          N'Arquivo morto: maior quantidade de linhas que sai numa planilha (até 100000). Acima disso a tela pede para usar os filtros.', 1, N''),
+        ('FIN_ARQ_MORTO_MAX_RETORNAR', N'50', 'INTEIRO',
+         N'Arquivo morto: quantas linhas podem voltar ao movimento de uma vez pelo botão "Retornar ao movimento" (de 1 a 1000).', 1, N''),
         ('FIN_NF_MAX_DIAS', N'400', 'INTEIRO',
          N'Notas fiscais recebidas: maior período (em dias) aceito na relação.', 1, N''),
         ('FIN_LISTA_OCULTA_SO_CONTABIL', N'S', 'SN',

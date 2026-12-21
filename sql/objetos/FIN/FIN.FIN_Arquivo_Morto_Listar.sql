@@ -24,6 +24,8 @@
                         ordem, paginação, totais do filtro e @Tudo (Excel).
                         Sai o @Limite; colunas novas no fim.
     v2.1 (21/12/2026) - AM-b: @Formato, com o limite próprio do PDF.
+    v2.2 (21/12/2026) - AM-c1: linha retornada ao movimento (RETORNO_*, no
+                        fim), TIPO_LINHA e o filtro @Retorno (TODA, SEM, SO).
 
   Homologação (LOCAL):
     -- EXEC FIN.FIN_Arquivo_Morto_Listar @IdUsuario = 2, @Busca = N'pintor', @DtInicio = '2010-01-01', @DtFim = '2010-12-31';
@@ -52,7 +54,8 @@ CREATE OR ALTER PROCEDURE [FIN].[FIN_Arquivo_Morto_Listar]
     @Pagina     INT           = 1,
     @PorPagina  INT           = NULL,
     @Tudo       BIT           = 0,
-    @Formato    VARCHAR(4)    = 'XLSX'
+    @Formato    VARCHAR(4)    = 'XLSX',
+    @Retorno    VARCHAR(4)    = 'TODA'
 AS
 BEGIN
     SET NOCOUNT ON;
@@ -88,6 +91,7 @@ BEGIN
         SET @Plano3     = LTRIM(RTRIM(ISNULL(@Plano3, N'')));
         SET @CampoData  = CASE UPPER(ISNULL(@CampoData, '')) WHEN 'VENCIMENTO' THEN 'VENCIMENTO' WHEN 'PAGAMENTO' THEN 'PAGAMENTO' ELSE 'MOVIMENTO' END;
         SET @Resumos    = CASE UPPER(ISNULL(@Resumos, '')) WHEN 'COM' THEN 'COM' WHEN 'SO' THEN 'SO' ELSE 'SEM' END;
+        SET @Retorno    = CASE UPPER(ISNULL(@Retorno, '')) WHEN 'SEM' THEN 'SEM' WHEN 'SO' THEN 'SO' ELSE 'TODA' END;
         SET @Ordem      = CASE WHEN UPPER(ISNULL(@Ordem, '')) IN ('ANTIGAS', 'PARCEIRO', 'VALOR') THEN UPPER(@Ordem) ELSE 'RECENTES' END;
         SET @Pagina     = CASE WHEN ISNULL(@Pagina, 1) < 1 THEN 1 ELSE @Pagina END;
         SET @PorPagina  = ISNULL(@PorPagina, ISNULL(SIS.fn_SIS_Parametro_Inteiro('FIN_LISTA_POR_PAGINA'), 100));
@@ -113,6 +117,9 @@ BEGIN
           AND (   @Resumos = 'COM'
                OR (@Resumos = 'SEM' AND a.DOCUMENTO <> N'Sd Acum')
                OR (@Resumos = 'SO'  AND a.DOCUMENTO =  N'Sd Acum'))
+          AND (   @Retorno = 'TODA'
+               OR (@Retorno = 'SO'  AND EXISTS     (SELECT 1 FROM FIN.Arquivo_Morto_Retorno t WHERE t.ORIGEM_ACCESS = a.ORIGEM_ACCESS AND t.CODIGO_ACCESS = a.CODIGO_ACCESS AND t.DESFEITO = 0))
+               OR (@Retorno = 'SEM' AND NOT EXISTS (SELECT 1 FROM FIN.Arquivo_Morto_Retorno t WHERE t.ORIGEM_ACCESS = a.ORIGEM_ACCESS AND t.CODIGO_ACCESS = a.CODIGO_ACCESS AND t.DESFEITO = 0)))
           AND (@Empresa = N'' OR a.EMPRESA = @Empresa)
           AND (@Obra    = N'' OR a.OBRA    = @Obra)
           AND (@Conta   = N'' OR a.CONTA   = @Conta)
@@ -182,9 +189,11 @@ BEGIN
                a.HISTORICO, a.COMPLEMENTO, a.DOCUMENTO, a.NOTA_FISCAL, a.IMOVEL,
                a.VALOR_DEBITO, a.VALOR_CREDITO, a.CONFIRMADO, a.ORIGEM_ACCESS, a.CODIGO_ACCESS,
                a.EFETUADO, a.OBSERVACAO,
-               @Linhas AS TOTAL_LINHAS, @Debito AS TOTAL_DEBITO, @Credito AS TOTAL_CREDITO, @PorPagina AS POR_PAGINA
+               @Linhas AS TOTAL_LINHAS, @Debito AS TOTAL_DEBITO, @Credito AS TOTAL_CREDITO, @PorPagina AS POR_PAGINA,
+               a.TIPO_LINHA, t.ID_LANCAMENTO AS RETORNO_LANCAMENTO, t.DT_CRIACAO AS RETORNO_DATA, t.USUARIO_CRIACAO AS RETORNO_USUARIO, t.MOTIVO AS RETORNO_MOTIVO
         FROM #Pg p
         INNER JOIN FIN.Arquivo_Morto a WITH (NOLOCK) ON a.ID_ARQUIVO_MORTO = p.ID_ARQUIVO_MORTO
+        LEFT  JOIN FIN.Arquivo_Morto_Retorno t WITH (NOLOCK) ON t.ORIGEM_ACCESS = a.ORIGEM_ACCESS AND t.CODIGO_ACCESS = a.CODIGO_ACCESS AND t.DESFEITO = 0
         ORDER BY p.ORDEM;
 
         DROP TABLE IF EXISTS #F;

@@ -12,6 +12,9 @@
 
   Changelog:
     v1.0 (17/11/2026) - Criação (etapa 03c).
+    v1.1 (21/12/2026) - AM-c1: ID_CENTRO_CUSTO, ID_PLANO_CONTA, INTEGRACAO e
+                        TIPO_LINHA, para o "Retornar ao movimento" (preenchidos
+                        pela Carga_FIN_Arquivo_Morto_DePara, com os ID_*).
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -54,6 +57,19 @@ BEGIN
     CREATE INDEX IX_Arquivo_Morto_DATA   ON [FIN].[Arquivo_Morto] (DT_MOVIMENTO);
     CREATE INDEX IX_Arquivo_Morto_PESSOA ON [FIN].[Arquivo_Morto] (PESSOA);
 END;
+GO
+
+IF COL_LENGTH(N'FIN.Arquivo_Morto', N'ID_CENTRO_CUSTO') IS NULL
+    ALTER TABLE [FIN].[Arquivo_Morto] ADD ID_CENTRO_CUSTO INT NULL;
+GO
+IF COL_LENGTH(N'FIN.Arquivo_Morto', N'ID_PLANO_CONTA') IS NULL
+    ALTER TABLE [FIN].[Arquivo_Morto] ADD ID_PLANO_CONTA INT NULL;
+GO
+IF COL_LENGTH(N'FIN.Arquivo_Morto', N'INTEGRACAO') IS NULL
+    ALTER TABLE [FIN].[Arquivo_Morto] ADD INTEGRACAO VARCHAR(12) NOT NULL CONSTRAINT DF_Arquivo_Morto_INTEGRACAO DEFAULT ('');
+GO
+IF COL_LENGTH(N'FIN.Arquivo_Morto', N'TIPO_LINHA') IS NULL
+    ALTER TABLE [FIN].[Arquivo_Morto] ADD TIPO_LINHA VARCHAR(15) NOT NULL CONSTRAINT DF_Arquivo_Morto_TIPO_LINHA DEFAULT ('');
 GO
 
 IF OBJECT_ID(N'[FIN].[Arquivo_Morto_Saldo]', N'U') IS NULL
