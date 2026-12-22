@@ -8,7 +8,7 @@ Monta a pasta Documentos_SisCMJ\\ATUAL (regra do Celso de 20/12/2026):
 Os itens dos painéis ficam em PAINEL_RENATA e PAINEL_CELSO (atualizar a cada etapa).
 Uso: python3 montar_atual.py  (na pasta C:\\SistemaCMJ)
 """
-import shutil, os, datetime
+import shutil, os, datetime, hashlib, json
 import docx
 from docx.shared import Pt, RGBColor
 from docx.enum.section import WD_ORIENT
@@ -120,6 +120,19 @@ PAINEL_CELSO = [
      "obra e Painel.", "docs\\requisitos\\Pedidos_Futuros.md"),
 ]
 
+# Impressão digital do que o gerador gravou: arquivo mudado por outra pessoa nunca é regravado (22/12/2026).
+MARCAS = os.path.join("docs", "documentos", "marcas_paineis.json")
+
+def _marca(caminho):
+    return hashlib.sha256(open(caminho, "rb").read()).hexdigest()
+
+def conferir_paineis(nomes):
+    marcas = json.load(open(MARCAS, encoding="utf-8")) if os.path.exists(MARCAS) else {}
+    mudados = [n for n in nomes if os.path.exists(os.path.join(ATUAL, n)) and marcas.get(n) != _marca(os.path.join(ATUAL, n))]
+    if mudados:
+        raise SystemExit("PARADO, nada foi gravado. Alguém escreveu em: " + ", ".join(mudados) +
+                         ". Ler o que mudou, aplicar e guardar a cópia no Historico; depois apagar a linha dele de " + MARCAS + " e a do ATUAL.")
+
 def painel(nome, para, itens, combinado, final=()):
     d = docx.Document()
     sec = d.sections[0]
@@ -152,6 +165,9 @@ def painel(nome, para, itens, combinado, final=()):
         for txt in final[1:]:
             d.add_paragraph(txt)
     d.save(os.path.join(ATUAL, nome))
+    marcas = json.load(open(MARCAS, encoding="utf-8")) if os.path.exists(MARCAS) else {}
+    marcas[nome] = _marca(os.path.join(ATUAL, nome))
+    json.dump(marcas, open(MARCAS, "w", encoding="utf-8"), indent=1)
 
 MENSAGEM_SICREDI = (
     "Mensagem pronta para o gerente do Sicredi (itens 8a a 8g)",
@@ -170,6 +186,7 @@ MENSAGEM_SICREDI = (
 if __name__ == "__main__":
     import sys
     os.makedirs(ATUAL, exist_ok=True)
+    conferir_paineis(["RENATA_00_LEIA_PRIMEIRO_Pendencias.docx", "CELSO_00_LEIA_PRIMEIRO_Pendencias.docx"])
     if "--so-paineis" not in sys.argv:   # não regravar documentos que a Renata já pode estar respondendo
         copiar_docs()
     painel("RENATA_00_LEIA_PRIMEIRO_Pendencias.docx", "Renata", PAINEL_RENATA,
