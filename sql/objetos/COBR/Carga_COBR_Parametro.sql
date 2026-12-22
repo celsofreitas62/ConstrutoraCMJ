@@ -1,0 +1,41 @@
+﻿/*******************************************************************************
+  Objeto      : carga dos parâmetros da cobrança em [SIS].[Parametro]
+  Autor       : Celso de Freitas
+  Refatorado  : Claude
+  Criação     : 22/12/2026
+  Descrição   : Parâmetros do boleto. Só insere o que falta (regra 39): nunca
+                sobrescreve o valor que a CMJ já alterou. Os parâmetros de uso têm
+                NIVEL_MINIMO 1 (os dois administradores alteram).
+                Parâmetro NOVO: pôr também o número dele no fim da
+                Carga_SIS_Parametro_Numero.sql (P50), no mesmo pacote.
+  Changelog:
+    v1.0 (22/12/2026) - Criação (B2b): COBR_BOLETO_AVISO_GOLPE.
+*******************************************************************************/
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
+DROP TABLE IF EXISTS #CargaParametro;
+SELECT v.CHAVE, v.VALOR, v.TIPO, v.DESCRICAO, v.NIVEL, v.OPCOES
+INTO #CargaParametro
+FROM (VALUES
+        (CAST('COBR_BOLETO_AVISO_GOLPE' AS VARCHAR(60)),
+         CAST(N'Na tela do seu banco, antes de confirmar, veja se o beneficiário é {BENEFICIARIO}, CNPJ {CNPJ}, e se o banco é Sicredi (748).|Apareceu outro nome? Não pague e fale com a empresa pelos contatos que você já conhece.|Desconfie de boleto trocado por telefone, e-mail ou mensagem.' AS NVARCHAR(4000)),
+         CAST('TEXTO' AS VARCHAR(10)),
+         CAST(N'Boleto: aviso contra golpe impresso no recibo do pagador. A barra | muda de linha. Trocados sozinhos: {BENEFICIARIO} e {CNPJ}. Vazio = sem aviso.' AS NVARCHAR(400)), 1, CAST(N'' AS NVARCHAR(400)))
+     ) v (CHAVE, VALOR, TIPO, DESCRICAO, NIVEL, OPCOES);
+
+INSERT INTO SIS.Parametro (CHAVE, VALOR, VALOR_PADRAO, TIPO, DESCRICAO, ID_MODULO, EDITAVEL_ADMIN, NIVEL_MINIMO, OPCOES)
+SELECT c.CHAVE, c.VALOR, c.VALOR, c.TIPO, c.DESCRICAO, m.ID_MODULO, 1, c.NIVEL, c.OPCOES
+FROM #CargaParametro c
+INNER JOIN SIS.Modulo m ON m.CODIGO = 'COBR'
+WHERE NOT EXISTS (SELECT 1 FROM SIS.Parametro p WHERE p.CHAVE = c.CHAVE);
+
+UPDATE p
+   SET p.NIVEL_MINIMO = c.NIVEL, p.OPCOES = c.OPCOES, p.DESCRICAO = c.DESCRICAO, p.VALOR_PADRAO = c.VALOR
+FROM SIS.Parametro p
+INNER JOIN #CargaParametro c ON c.CHAVE = p.CHAVE
+WHERE p.NIVEL_MINIMO <> c.NIVEL OR p.OPCOES <> c.OPCOES OR p.DESCRICAO <> c.DESCRICAO OR p.VALOR_PADRAO <> c.VALOR;
+
+DROP TABLE IF EXISTS #CargaParametro;
+GO

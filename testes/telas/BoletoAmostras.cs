@@ -1,7 +1,7 @@
 ﻿// =============================================================================
 //  SistemaCMJ - testes/telas/BoletoAmostras.cs
 //  Autor     : Celso de Freitas / Refatorado: Claude
-//  Criação   : 22/12/2026 (B2a)
+//  Criação   : 22/12/2026 (B2a; recibo do pagador, PIX e tarjas no B2b)
 //  Descrição : Desenha boletos de amostra com dados inventados, com o mesmo código
 //              da API (Infra/BoletoPdf.cs), sem banco e sem gastar nosso número:
 //              Boleto_amostra_*.pdf em pastaSaida. Cooperativa, posto e
@@ -37,7 +37,9 @@ static class BoletoAmostras
 
     private static BoletoDados Boleto(int seq, decimal valor, DateTime vencimento, string pagador = "Cliente de Amostra", string doc = "529.982.247-25",
                                       string endereco = "Rua das Amostras, 100", string bairro = "Centro", string instrucao = "", decimal multa = 2, decimal juros = 1,
-                                      string beneficiario = "Empresa Amostra Empreendimentos SPE Ltda", string enderecoBenef = "Avenida das Amostras, 1000 - Centro - Poços de Caldas/MG")
+                                      string beneficiario = "Empresa Amostra Empreendimentos SPE Ltda", string enderecoBenef = "Avenida das Amostras, 1000 - Centro - Poços de Caldas/MG",
+                                      string documento = "CT 2026/0001", int parcela = 1, int parcelas = 60, string referente = "Apartamento 101 - Residencial Amostra", string pix = Pix,
+                                      bool registrado = true, bool homologacao = false)
     {
         var emissao = new DateTime(2026, 12, 22);
         var n = "262" + seq.ToString("00000", CultureInfo.InvariantCulture);
@@ -53,11 +55,17 @@ static class BoletoAmostras
         return new BoletoDados(nosso[..2] + "/" + nosso[2..8] + "-" + nosso[8..], seq.ToString(CultureInfo.InvariantCulture), emissao, vencimento, valor,
             multa, Math.Round(valor * multa / 100, 2), juros, Math.Round(valor * juros / 100 / 30, 2), "DMI", false, instrucao, Cooperativa, Posto, Beneficiario,
             beneficiario, "11.222.333/0001-81", enderecoBenef, pagador, doc, endereco, bairro, "37701000", "Poços de Caldas", "MG",
-            "7489" + dv + fatorValor + livre, linha);
+            "7489" + dv + fatorValor + livre, linha, documento, parcela, parcelas, referente, pix,
+            "Na tela do seu banco, antes de confirmar, veja se o beneficiário é " + beneficiario + ", CNPJ 11.222.333/0001-81, e se o banco é Sicredi (748).|Apareceu outro nome? Não pague e fale com a empresa pelos contatos que você já conhece.|Desconfie de boleto trocado por telefone, e-mail ou mensagem.",
+            registrado, homologacao);
     }
 
-    public static List<string> Gerar(string pasta)
+    // exemplo de BR Code do manual CNAB 240 v2.9, capítulo 12 (não é cobrança de ninguém)
+    private const string Pix = "00020126910014br.gov.bcb.pix2569pix-qrcode.sicredi.com.br/qr/v2/cobv/c1f7e23631cd49c8be2ec56551f129775204000053039865802BR5903PIX6006Cidade62070503***63048A39";
+
+    public static List<string> Gerar(string pasta, string? logo)
     {
+        var id = new SaidaIdentidade("Construtora Amostra Ltda", "11.222.333/0001-81", "teste", "Boletos", "COB-0001", "SisCMJ", "#D43414", logo, false);
         if (CampoLivre("072000031")[^1] != '8') throw new Exception("conta do exemplo do manual (item 10.4) nao bate");
 
         var simples = Boleto(1, 1234.56m, new DateTime(2027, 1, 22));
@@ -69,14 +77,18 @@ static class BoletoAmostras
                 "Não receber após 30 dias do vencimento.|Pagamento referente à parcela 12/60 do apartamento 1001 bloco B, com duas vagas de garagem e depósito, no Residencial Amostra das Flores.|Dúvidas sobre este boleto: falar com o escritório da empresa em horário comercial, pelos contatos do contrato, antes de pagar qualquer valor diferente do que está impresso aqui.",
                 beneficiario: "Empresa Amostra de Empreendimentos Imobiliários e Participações Residencial das Flores SPE Ltda",
                 enderecoBenef: "Avenida Presidente das Amostras Compridas, 1000, conjunto 1501, torre norte - Jardim das Amostras do Sul - Poços de Caldas/MG") },
-            ["sem_encargos"] = new[] { Boleto(3, 0.01m, new DateTime(2026, 12, 22), multa: 0, juros: 0, bairro: "") },
+            ["sem_pix"] = new[] { Boleto(5, 850, new DateTime(2027, 2, 10), pix: "", parcela: 1, parcelas: 1, documento: "") },
+            ["nao_registrado"] = new[] { Boleto(6, 1234.56m, new DateTime(2027, 1, 22), registrado: false) },
+            ["homologacao"] = new[] { Boleto(7, 1234.56m, new DateTime(2027, 1, 22), registrado: false, homologacao: true, pix: "") },
+            ["ambiente_teste"] = new[] { Boleto(8, 1234.56m, new DateTime(2027, 1, 22)), Boleto(9, 1234.56m, new DateTime(2027, 1, 22), registrado: false) },
+            ["sem_encargos"] = new[] { Boleto(3, 0.01m, new DateTime(2026, 12, 22), multa: 0, juros: 0, bairro: "", referente: "") },
             ["varios"] = Enumerable.Range(1, 12).Select(i => Boleto(10 + i, 1500 + i, new DateTime(2027, 1, 10).AddMonths(i - 1))).ToArray()
         };
         var arquivos = new List<string>();
         foreach (var (nome, dados) in amostras)
         {
             var caminho = Path.Combine(pasta, "Boleto_amostra_" + nome + ".pdf");
-            File.WriteAllBytes(caminho, BoletoPdf.Gerar(dados));
+            File.WriteAllBytes(caminho, BoletoPdf.Gerar(dados, nome == "ambiente_teste" ? id with { Teste = true } : nome == "sem_encargos" ? id with { Logo = null } : id));
             if (new FileInfo(caminho).Length < 1000) throw new Exception("PDF invalido: " + nome);
             arquivos.Add(caminho);
         }
@@ -85,11 +97,12 @@ static class BoletoAmostras
         var ruins = new (string Nome, BoletoDados Dados)[]
         {
             ("valor", simples with { Valor = 1234.57m }), ("vencimento", simples with { Vencimento = simples.Vencimento.AddDays(1) }),
-            ("linha de outro boleto", simples with { LinhaDigitavel = Boleto(4, 1234.56m, simples.Vencimento).LinhaDigitavel }), ("tamanho", simples with { CodigoBarras = simples.CodigoBarras[1..] })
+            ("linha de outro boleto", simples with { LinhaDigitavel = Boleto(4, 1234.56m, simples.Vencimento).LinhaDigitavel }), ("tamanho", simples with { CodigoBarras = simples.CodigoBarras[1..] }),
+            ("codigo PIX", simples with { PixCopiaCola = Pix.Replace("c1f7", "c1f8") }), ("codigo PIX cortado", simples with { PixCopiaCola = Pix[..^1] })
         };
         foreach (var (nome, dados) in ruins)
         {
-            try { BoletoPdf.Gerar(new[] { dados }); }
+            try { BoletoPdf.Gerar(new[] { dados }, id); }
             catch (InvalidOperationException) { continue; }
             throw new Exception("boleto com " + nome + " errado foi desenhado");
         }

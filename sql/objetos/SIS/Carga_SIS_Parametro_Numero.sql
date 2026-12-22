@@ -30,6 +30,7 @@
     v1.3 (22/12/2026) - P37 e P38: 191 a 193.
     v1.4 (22/12/2026) - P29a (recibo): 194 a 196.
     v1.5 (22/12/2026) - P29d (recibo por e-mail): 197 e 198.
+    v1.6 (22/12/2026) - B2b (boleto): 199 (COBR_BOLETO_AVISO_GOLPE).
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -241,7 +242,8 @@ FROM (VALUES
         ('FIN_RECIBO_CHEQUE_TEXTO', 195),
         ('FIN_RECIBO_ASSINANTE', 196),
         ('FIN_RECIBO_EMAIL_ASSUNTO', 197),
-        ('FIN_RECIBO_EMAIL_TEXTO', 198)
+        ('FIN_RECIBO_EMAIL_TEXTO', 198),
+        ('COBR_BOLETO_AVISO_GOLPE', 199)
      ) v (CHAVE, NUMERO);
 
 DECLARE @Erro NVARCHAR(2000) = N'';
