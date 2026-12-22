@@ -197,7 +197,7 @@ var telas = new List<string>();
 if (menu.GetProperty("sucesso").GetBoolean())
     foreach (var item in menu.GetProperty("dados").EnumerateArray())
         if (item.GetProperty("TIPO").GetString() == "TELA" && item.TryGetProperty("CAMINHO", out var c) && c.GetString() is { Length: > 0 } caminho)
-            telas.Add(caminho);
+            if (!caminho.StartsWith("cob/")) telas.Add(caminho); // Cobrança: páginas no módulo B5 (tirar esta condição lá)
 Linha(telas.Count > 0, "menu carregado", telas.Count + " telas");
 foreach (var ficha in fichas) if (!telas.Contains(ficha)) telas.Add(ficha);
 
@@ -3203,6 +3203,85 @@ foreach (var (rota, oque) in new[] { ("/api/cad/consulta/cep/37701000", "consult
         var volta40 = await Corrigir40(antigo40, false);
         Linha(volta40.GetProperty("sucesso").GetBoolean(), "R1: parceiro de antes devolvido ao lancamento nº " + id40, volta40.GetProperty("mensagem").GetString() ?? "");
     }
+}
+
+// ---------------------------------------------------------------- 41) PDF dos boletos pela API (B2c, 22/12/2026)
+// Boletos inventados do sql/local/B2c_Boletos_Das_Telas_LOCAL.sql. A Cobrança fica desligada no LOCAL até o B5: nesse estado confere só a
+// recusa; para o teste completo, ligar antes com o sql/local/B2c_Ligar_Cobranca_LOCAL.sql e desligar depois.
+{
+    var passo41 = "conferir";
+    try
+    {
+        async Task<JsonElement> Boleto41(string caminho, object pedido) =>
+            await pagina.EvaluateAsync<JsonElement>(@"async ([u, p]) => {
+                const r = await fetch(u, { method: 'POST', credentials: 'same-origin', headers: { 'X-CMJ': '1', 'Content-Type': 'application/json' }, body: p });
+                if (!(r.headers.get('content-type') || '').includes('pdf')) return { pdf: false, corpo: await r.json() };
+                const b = new Uint8Array(await r.arrayBuffer()); let s = ''; for (const x of b) s += String.fromCharCode(x);
+                return { pdf: true, nome: r.headers.get('content-disposition') || '', base64: btoa(s) }; }", new object[] { caminho, JsonSerializer.Serialize(pedido) });
+        const string conferir41 = "/api/cob/boletos/pdf/conferir", pdf41 = "/api/cob/boletos/pdf";
+        static string Msg41(JsonElement r) => r.GetProperty("pdf").GetBoolean() ? "(veio PDF)" : r.GetProperty("corpo").GetProperty("mensagem").GetString() ?? "";
+
+        var primeiro41 = await Boleto41(conferir41, new { boletos = new long[] { 1 } });
+        if (Msg41(primeiro41).Contains("não tem permissão"))
+        {
+            var recusa41 = await Boleto41(pdf41, new { boletos = new long[] { 1 }, acao = "IMPRIMIR" });
+            Linha(!recusa41.GetProperty("pdf").GetBoolean() && Msg41(recusa41).Contains("não tem permissão"), "PDF dos boletos (B2c): Cobranca desligada, a API recusa", Msg41(recusa41));
+        }
+        else
+        {
+            passo41 = "achar os boletos das telas";
+            var b41 = new Dictionary<int, long>();   // número da parcela inventada (= valor - 100) -> boleto
+            for (long ini = 1; ini < 5000 && b41.Count < 9; ini += 100)
+            {
+                var r = await Boleto41(conferir41, new { boletos = Enumerable.Range(0, 100).Select(i => ini + i).ToArray(), conferencia = true });
+                if (!r.GetProperty("corpo").GetProperty("sucesso").GetBoolean()) throw new Exception(Msg41(r));
+                foreach (var x in r.GetProperty("corpo").GetProperty("dados").GetProperty("boletos").EnumerateArray())
+                    if (x.GetProperty("cliente").GetString() == "Cliente das telas B2c") b41[(int)x.GetProperty("valor").GetDecimal() - 100] = x.GetProperty("id").GetInt64();
+            }
+            if (b41.Count != 9) throw new Exception("esperava 9 boletos, achei " + b41.Count + ": rodar sql/local/B2c_Boletos_Das_Telas_LOCAL.sql");
+            var todos41 = Enumerable.Range(1, 9).Select(i => b41[i]).ToArray();
+
+            passo41 = "regras";
+            string Codigos(JsonElement r) => string.Join(",", r.GetProperty("corpo").GetProperty("dados").GetProperty("boletos").EnumerateArray().Select(x => x.GetProperty("codigo").GetString()));
+            var cliente41 = Codigos(await Boleto41(conferir41, new { boletos = todos41 }));
+            if (cliente41 != ",,NAO_REGISTRADO,HOMOLOGACAO,LIQUIDADO,BAIXA_PEDIDA,CANCELADO,RECUSADO,DADOS_NAO_BATEM") throw new Exception("via do cliente: " + cliente41);
+            var via41 = Codigos(await Boleto41(conferir41, new { boletos = todos41, conferencia = true }));
+            if (via41 != ",,,,LIQUIDADO,BAIXA_PEDIDA,CANCELADO,RECUSADO,DADOS_NAO_BATEM") throw new Exception("via de conferencia: " + via41);
+
+            passo41 = "recusas do PDF";
+            foreach (var (nome, pedido, frase) in new (string, object, string)[]
+            {
+                ("lista vazia", new { boletos = Array.Empty<long>(), acao = "IMPRIMIR" }, "pelo menos um boleto"),
+                ("acao errada", new { boletos = new[] { b41[1] }, acao = "ENVIAR" }, "inválida"),
+                ("nao registrado", new { boletos = new[] { b41[3] }, acao = "IMPRIMIR" }, "ainda não confirmou"),
+                ("um bom e um pago", new { boletos = new[] { b41[1], b41[5] }, acao = "IMPRIMIR" }, "Nada saiu"),
+                ("codigo de barras estragado", new { boletos = new[] { b41[9] }, acao = "IMPRIMIR" }, "não é a do código de barras")
+            })
+            {
+                var r = await Boleto41(pdf41, pedido);
+                if (r.GetProperty("pdf").GetBoolean() || !Msg41(r).Contains(frase)) throw new Exception(nome + ": " + Msg41(r));
+            }
+
+            passo41 = "PDF";
+            foreach (var (arquivo, pedido, comeco, paginas) in new (string, object, string, int)[]
+            {
+                ("Boleto_api_um.pdf", new { boletos = new[] { b41[1] }, acao = "EXPORTAR" }, "Boleto_26_2", 1),
+                ("Boleto_api_varios.pdf", new { boletos = new[] { b41[2], b41[1] }, acao = "IMPRIMIR" }, "Boletos_2_", 2),
+                ("Boleto_api_conferencia.pdf", new { boletos = new[] { b41[3], b41[4] }, acao = "IMPRIMIR", conferencia = true }, "Conferencia_Boletos_2_", 2)
+            })
+            {
+                var r = await Boleto41(pdf41, pedido);
+                if (!r.GetProperty("pdf").GetBoolean()) throw new Exception(arquivo + ": " + Msg41(r));
+                if (!r.GetProperty("nome").GetString()!.Contains("filename=" + comeco)) throw new Exception(arquivo + ": nome " + r.GetProperty("nome").GetString());
+                var bytes = Convert.FromBase64String(r.GetProperty("base64").GetString()!);
+                var qtd = System.Text.RegularExpressions.Regex.Matches(System.Text.Encoding.Latin1.GetString(bytes), @"/Type\s*/Page\b(?!s)").Count;
+                if (bytes.Length < 1000 || bytes[0] != '%' || (qtd > 0 && qtd != paginas)) throw new Exception(arquivo + ": PDF invalido (" + qtd + " paginas)");
+                await File.WriteAllBytesAsync(Path.Combine(config.TryGetProperty("pastaSaida", out var ps41) ? ps41.GetString()! : pastaFotos, arquivo), bytes);
+            }
+            Linha(true, "PDF dos boletos (B2c): regras, recusas, um, varios num PDF e via de conferencia");
+        }
+    }
+    catch (Exception erro) { Linha(false, "PDF dos boletos B2c (passo: " + passo41 + ")", erro.Message.Split('\n')[0]); }
 }
 
 // ---------------------------------------------------------------- Fim

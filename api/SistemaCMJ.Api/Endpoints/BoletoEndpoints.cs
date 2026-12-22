@@ -1,0 +1,171 @@
+﻿// =============================================================================
+//  SistemaCMJ.Api - Endpoints/BoletoEndpoints.cs
+//  Autor     : Celso de Freitas
+//  Refatorado: Claude
+//  Criação   : 22/12/2026 (B2c)
+//  Descrição : PDF dos boletos Sicredi, um por página, vários num arquivo só.
+//                POST /api/cob/boletos/pdf/conferir  { boletos: [1,2], acao, conferencia }
+//                     o que pode sair, com o motivo dos outros e os avisos; nada gravado
+//                POST /api/cob/boletos/pdf           o mesmo pedido, acao IMPRIMIR ou EXPORTAR
+//                     devolve o PDF. Aqui é tudo ou nada: a tela manda só os que a
+//                     conferência liberou; se um deles não pode mais sair, recusa
+//                     (nunca sai um PDF com boleto faltando sem ninguém ver)
+//              conferencia = true: aceita o que o banco ainda não confirmou e o de
+//              homologação, que saem com tarja e não se pagam.
+//              Regras, permissão e limite ficam na COBR_Boleto_Impressao_Listar; o
+//              desenho, no Infra/BoletoPdf.cs. Toda saída é registrada em SIS.Saida
+//              (tela Boletos) e, boleto a boleto, em COBR.Boleto_Saida; sem registro o
+//              arquivo não sai. E-mail ao cliente: módulo B6 (usa o MontarAsync).
+// =============================================================================
+using System.Globalization;
+using System.Security.Cryptography;
+using System.Text.Json;
+using SistemaCMJ.Api.Infra;
+
+namespace SistemaCMJ.Api.Endpoints;
+
+public sealed record BoletoPdfPedido(long[]? Boletos, string? Acao, bool? Conferencia);
+
+public static class BoletoEndpoints
+{
+    private const string Tela = "cob/boletos.html";
+
+    public static void Mapear(WebApplication app)
+    {
+        app.MapPost("/api/cob/boletos/pdf/conferir", Conferir);
+        app.MapPost("/api/cob/boletos/pdf", Pdf);
+    }
+
+    private static string Acao(BoletoPdfPedido p) => (p.Acao ?? "IMPRIMIR").Trim().ToUpperInvariant();
+
+    private static Task<List<Linha>> ListarAsync(BoletoPdfPedido p, string acao, Banco banco, Contexto usuario, HttpContext http) =>
+        banco.ExecutarAsync("COBR.COBR_Boleto_Impressao_Listar", new Dictionary<string, object?>
+        {
+            ["IdUsuario"] = usuario.IdUsuario,
+            ["Boletos"] = JsonSerializer.Serialize(p.Boletos ?? Array.Empty<long>()),
+            ["Acao"] = Banco.Cortar(acao, 20),
+            ["Conferencia"] = p.Conferencia == true
+        }, usuario, http.RequestAborted);
+
+    private static BoletoDados Dados(Linha l) => new(
+        l.Texto("NOSSO_NUMERO_TEXTO"), l.Texto("SEU_NUMERO"), Convert.ToDateTime(l["DT_EMISSAO"]), Convert.ToDateTime(l["DT_VENCIMENTO"]), Convert.ToDecimal(l["VALOR"]),
+        Convert.ToDecimal(l["MULTA_PERC"]), Convert.ToDecimal(l["MULTA_VALOR"]), Convert.ToDecimal(l["JUROS_MES_PERC"]), Convert.ToDecimal(l["JUROS_DIA_VALOR"]),
+        l.Texto("ESPECIE"), l.Bool("ACEITE"), l.Texto("INSTRUCAO"), l.Texto("COOPERATIVA"), l.Texto("POSTO"), l.Texto("BENEFICIARIO"),
+        l.Texto("BENEFICIARIO_NOME"), l.Texto("BENEFICIARIO_CNPJ"), l.Texto("BENEFICIARIO_ENDERECO"),
+        l.Texto("PAGADOR_NOME"), l.Texto("PAGADOR_CPF_CNPJ"), l.Texto("PAGADOR_ENDERECO"), l.Texto("PAGADOR_BAIRRO"),
+        l.Texto("PAGADOR_CEP"), l.Texto("PAGADOR_CIDADE"), l.Texto("PAGADOR_UF"), l.Texto("CODIGO_BARRAS"), l.Texto("LINHA_DIGITAVEL"),
+        l.Texto("DOCUMENTO"), l.Int("PARCELA") ?? 1, l.Int("QTD_PARCELAS") ?? 1, l.Texto("REFERENTE"), l.Texto("PIX_COPIA_COLA"), l.Texto("AVISO_GOLPE"),
+        l.Bool("REGISTRADO"), l.Bool("HOMOLOGACAO"));
+
+    /// <summary>Código, linha, valor, vencimento ou PIX que não batem: a frase para a tela; o erro vai também para o log, porque é defeito de dados.</summary>
+    private static async Task<string> DefeitoAsync(Linha l, Banco banco)
+    {
+        try
+        {
+            BoletoPdf.Conferir(Dados(l));
+            return "";
+        }
+        catch (InvalidOperationException erro)
+        {
+            await banco.RegistrarErroAsync("API PDF do boleto", "Conferir o boleto " + l.Texto("ID_BOLETO"), erro);
+            return erro.Message;
+        }
+    }
+
+    private static Task<IResult> Conferir(BoletoPdfPedido p, HttpContext http, Banco banco, ILogger<Program> logger) =>
+        Resposta.Rodar(http, banco, logger, async () =>
+        {
+            var linhas = await ListarAsync(p, Acao(p), banco, http.Usuario(), http);
+            // pedido recusado inteiro (permissão, lista vazia, limite): uma linha sem boleto
+            if (linhas.Count == 0 || linhas[0].Long("ID_BOLETO") is null) return Resposta.Atencao(linhas.Count == 0 ? "Escolha pelo menos um boleto." : linhas[0].Texto("MENSAGEM_GERAL"));
+
+            var boletos = new List<object>();
+            int saem = 0, tarja = 0, defeitos = 0;
+            foreach (var l in linhas)
+            {
+                string codigo = l.Texto("CODIGO"), motivo = l.Texto("MENSAGEM");
+                if (codigo == "" && await DefeitoAsync(l, banco) is { Length: > 0 } defeito) { codigo = "DADOS_NAO_BATEM"; motivo = defeito; defeitos++; }
+                var pode = codigo == "";
+                if (pode) saem++;
+                if (pode && l.Bool("VIA_CONFERENCIA")) tarja++;
+                boletos.Add(new
+                {
+                    id = l.Long("ID_BOLETO"), pode, codigo, mensagem = motivo, aviso = l.Texto("AVISO").Trim(), viaConferencia = l.Bool("VIA_CONFERENCIA"),
+                    situacao = l.Texto("SITUACAO"), nossoNumero = l.Texto("NOSSO_NUMERO_TEXTO"), cliente = l.Texto("PAGADOR_NOME"), idPessoa = l.Int("ID_PESSOA"), idEmpresa = l.Int("ID_EMPRESA"),
+                    vencimento = l["DT_VENCIMENTO"] is null ? "" : Convert.ToDateTime(l["DT_VENCIMENTO"]).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), valor = l["VALOR"]
+                });
+            }
+            var mensagem = defeitos == 0 ? linhas[0].Texto("MENSAGEM_GERAL") : saem + " de " + linhas.Count + " prontos: veja o motivo dos outros.";
+            return Resposta.Ok(new { boletos, saem, fora = linhas.Count - saem, viasConferencia = tarja }, mensagem);
+        });
+
+    private sealed record Montado(byte[] Conteudo, string Nome, string Titulo, string Filtros, List<Linha> Boletos);
+
+    /// <summary>Confere permissão e regras e desenha; devolve a recusa em texto quando um boleto que seja não pode sair.</summary>
+    private static async Task<(Montado? Pdf, string Recusa)> MontarAsync(BoletoPdfPedido p, string acao, Banco banco, Contexto usuario, IConfiguration configuracao, HttpContext http)
+    {
+        var tela = await banco.ExecutarUmaLinhaAsync("SIS.SIS_Saida_Obter", new Dictionary<string, object?>
+        {
+            ["IdUsuario"] = usuario.IdUsuario,
+            ["Tela"] = Tela,
+            ["Acao"] = acao
+        }, usuario, http.RequestAborted);
+        if (!tela.Bool("SUCESSO")) return (null, tela.Texto("MENSAGEM"));
+
+        var linhas = await ListarAsync(p, acao, banco, usuario, http);
+        if (linhas.Count == 0 || !linhas[0].Bool("SUCESSO_GERAL")) return (null, linhas.Count == 0 ? "Escolha pelo menos um boleto." : linhas[0].Texto("MENSAGEM_GERAL"));
+        foreach (var l in linhas)
+        {
+            var numero = l.Texto("NOSSO_NUMERO_TEXTO");
+            if (l.Texto("CODIGO") != "") return (null, "Nada saiu. " + (numero == "" ? "" : "Boleto " + numero + ": ") + l.Texto("MENSAGEM"));
+            if (await DefeitoAsync(l, banco) is { Length: > 0 } defeito) return (null, "Nada saiu. " + defeito);
+        }
+
+        var conteudo = BoletoPdf.Gerar(linhas.Select(Dados).ToList(), SaidaEndpoints.Identidade(tela, configuracao));
+        var tarja = linhas.Count(l => l.Bool("VIA_CONFERENCIA"));
+        var um = linhas.Count == 1;
+        var prefixo = tarja == linhas.Count ? "Conferencia_" : "";
+        var nome = RelatorioSaida.NomeSeguro(prefixo + (um ? "Boleto_" + linhas[0].Texto("NOSSO_NUMERO_TEXTO") + "_" + linhas[0].Texto("PAGADOR_NOME")
+                                                           : "Boletos_" + linhas.Count + "_" + DateTime.Now.ToString("yyyy-MM-dd_HHmm", CultureInfo.InvariantCulture)), "Boleto") + ".pdf";
+        var titulo = (um ? "Boleto " + linhas[0].Texto("NOSSO_NUMERO_TEXTO") : linhas.Count + " boletos") + (tarja == 0 ? "" : um ? " (via de conferência)" : " (" + tarja + " em via de conferência)");
+        var filtros = um ? "Empresa: " + linhas[0].Texto("BENEFICIARIO_NOME") + " · Cliente: " + linhas[0].Texto("PAGADOR_NOME")
+                         : "Boletos: " + string.Join(", ", linhas.Select(l => l.Texto("NOSSO_NUMERO_TEXTO")));
+        return (new Montado(conteudo, nome, titulo, filtros, linhas), "");
+    }
+
+    private static Task<IResult> Pdf(BoletoPdfPedido p, HttpContext http, Banco banco, IConfiguration configuracao, ILogger<Program> logger) =>
+        Resposta.Rodar(http, banco, logger, async () =>
+        {
+            var usuario = http.Usuario();
+            var acao = Acao(p);
+            if (acao is not ("IMPRIMIR" or "EXPORTAR")) return Resposta.Atencao("Saída inválida.");
+            var (m, recusa) = await MontarAsync(p, acao, banco, usuario, configuracao, http);
+            if (m is null) return Resposta.Atencao(recusa);
+
+            var reg = await banco.ExecutarUmaLinhaAsync("SIS.SIS_Saida_Gravar", new Dictionary<string, object?>
+            {
+                ["IdUsuario"] = usuario.IdUsuario,
+                ["Tela"] = Tela,
+                ["Acao"] = acao,
+                ["Formato"] = "PDF",
+                ["Titulo"] = Banco.Cortar(m.Titulo, 200),
+                ["Filtros"] = Banco.Cortar(m.Filtros, 1000),
+                ["QtdLinhas"] = m.Boletos.Count,
+                ["Arquivo"] = Banco.Cortar(m.Nome, 200),
+                ["Tamanho"] = (long)m.Conteudo.Length,
+                ["Hash"] = Convert.ToHexString(SHA256.HashData(m.Conteudo))
+            }, usuario, http.RequestAborted);
+            if (!reg.Bool("SUCESSO")) return Resposta.Atencao(reg.Texto("MENSAGEM"));
+
+            // boleto a boleto; confere de novo a situação (pago ou cancelado enquanto o PDF era montado = não entrega)
+            var ligado = await banco.ExecutarUmaLinhaAsync("COBR.COBR_Boleto_Saida_Gravar", new Dictionary<string, object?>
+            {
+                ["IdUsuario"] = usuario.IdUsuario,
+                ["IdSaida"] = reg.Long("ID_SAIDA"),
+                ["Boletos"] = JsonSerializer.Serialize(m.Boletos.Select(l => l.Long("ID_BOLETO"))),
+                ["Conferencia"] = p.Conferencia == true
+            }, usuario, http.RequestAborted);
+            if (!ligado.Bool("SUCESSO")) return Resposta.Atencao(ligado.Texto("MENSAGEM"));
+            return Results.File(m.Conteudo, "application/pdf", m.Nome);
+        });
+}
