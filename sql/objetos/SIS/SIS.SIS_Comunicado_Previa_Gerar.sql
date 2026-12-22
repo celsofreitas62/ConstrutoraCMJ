@@ -82,7 +82,7 @@ BEGIN
         SET @Assunto   = N'CMJ - ' + @Titulo + N' - semana de ' + LEFT(SIS.fn_SIS_Formatar_Data(@Inicio), 5)
                        + N' a ' + SIS.fn_SIS_Formatar_Data(@Fim);
         SET @Conteudo  = SIS.fn_SIS_Comunicado_Conteudo(@IdComunicado);
-        SET @Corpo     = SIS.fn_SIS_Email_HTML(@Titulo, 'INFO', @Conteudo, NULL, NULL, 1);
+        SET @Corpo     = REPLACE(SIS.fn_SIS_Email_HTML(@Titulo, 'INFO', @Conteudo, NULL, NULL, 1), N'<!--CONTATO-->', N'');   -- P11: o comunicado vai para a própria empresa, sem os contatos dela
         SET @AssuntoPv = N'[PRÉVIA] ' + @Assunto;
         SET @Aviso     = N'<div style="background:#FFF3E0;border-left:4px solid #E65100;padding:10px 14px;margin-bottom:16px;">'
                        + N'<b>Prévia para aprovação.</b> Este e-mail ainda não foi enviado aos destinatários. '

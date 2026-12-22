@@ -257,7 +257,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     ['Empresa', 'Conta', 'Tipo', 'Banco', 'Saldo', 'Limite', 'Disponível', 'Último movimento', 'Não conciliados', 'Último fechamento', 'Fechamento atrasado'],
     saldos.map((s) => [s.EMPRESA, s.DESCRICAO, Rotulos.de('contaTipo', s.TIPO), s.BANCO, Util.moeda(s.SALDO), Util.moeda(s.LIMITE_CREDITO), Util.moeda(s.DISPONIVEL),
       Util.data(s.DT_ULTIMO_MOVIMENTO), s.CONCILIA ? s.QTD_NAO_CONCILIADOS : '', Util.data(s.DT_ULTIMO_FECHAMENTO), s.FECHAMENTO_ATRASADO ? 'Sim' : ''])),
-    { texto: 'Saídas dos saldos ▾', titulo: 'Saldos das contas', form: $('filtros-saldos') });
+    { texto: 'Saídas dos saldos ▾', titulo: 'Saldos das contas', form: $('filtros-saldos'), idEmpresa: () => $('saldo-empresa').value });
   Saidas.ligarExportar($('exportar-extrato'), acoes, () => {
     if (!linhas.length) return;
     const nome = (contaAtual ? contaAtual.DESCRICAO : 'conta') + '_' + $('extrato-de').value + '_a_' + $('extrato-ate').value;

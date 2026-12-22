@@ -24,6 +24,8 @@
                 Devolve 1 linha: SUCESSO, MENSAGEM, ID_SAIDA, ID_EMAIL.
   Changelog:
     v1.0 (13/12/2026) - Criação (P39a).
+    v1.1 (22/12/2026) - P11: @IdEmpresa (filtro da tela) para os contatos no
+                        fim do e-mail.
 
   Homologação (LOCAL):
     -- EXEC SIS.SIS_Saida_Gravar @IdUsuario = 2, @Tela = 'fin/livro-caixa.html', @Acao = 'EXPORTAR', @Formato = 'XLSX',
@@ -49,7 +51,8 @@ CREATE OR ALTER PROCEDURE [SIS].[SIS_Saida_Gravar]
     @CopiaParaMim  BIT            = 0,
     @Assunto       NVARCHAR(400)  = N'',
     @Mensagem      NVARCHAR(4000) = N'',
-    @Caminho       NVARCHAR(400)  = N''
+    @Caminho       NVARCHAR(400)  = N'',
+    @IdEmpresa     INT            = NULL
 AS
 BEGIN
     SET NOCOUNT ON;
@@ -197,7 +200,7 @@ BEGIN
             IF @Acao = 'ENVIAR'
             BEGIN
                 EXEC SIS.SIS_Email_Enfileirar @Para = @Para, @Assunto = @Assunto, @CorpoHTML = @Corpo, @Tipo = 'SAIDA',
-                     @Origem = @Origem, @Cc = @Cc, @Conta = @Conta, @Anexos = @Anexos, @IdEmail = @IdEmail OUTPUT;
+                     @Origem = @Origem, @Cc = @Cc, @Conta = @Conta, @Anexos = @Anexos, @IdEmpresa = @IdEmpresa, @IdEmail = @IdEmail OUTPUT;
                 IF @IdEmail IS NULL
                 BEGIN
                     ROLLBACK TRANSACTION;

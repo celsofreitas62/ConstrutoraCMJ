@@ -189,7 +189,7 @@ BEGIN
             SET @AnexosEmail = (SELECT a.CAMINHO AS caminho, a.NOME_ORIGINAL AS nome, '' AS cid FROM #Arq a ORDER BY a.ORDEM FOR JSON PATH);
             SET @Chave = N'LIVRO_ENTREGA_' + CAST(@Id AS NVARCHAR(20));
             EXEC SIS.SIS_Email_Enfileirar @Para = @Para, @Assunto = @Assunto, @CorpoHTML = @Corpo, @Tipo = 'LIVRO_CAIXA',
-                 @Origem = @NomeProc, @ChaveOrigem = @Chave, @Anexos = @AnexosEmail, @IdEmail = @IdEmailNovo OUTPUT;
+                 @Origem = @NomeProc, @ChaveOrigem = @Chave, @Anexos = @AnexosEmail, @IdEmpresa = @IdEmpresa, @IdEmail = @IdEmailNovo OUTPUT;
             IF @IdEmailNovo IS NULL
                 THROW 50002, N'Nenhum e-mail válido para enviar o livro caixa.', 1;
             UPDATE FIN.Livro_Entrega SET ID_EMAIL = @IdEmailNovo WHERE ID_LIVRO_ENTREGA = @Id;

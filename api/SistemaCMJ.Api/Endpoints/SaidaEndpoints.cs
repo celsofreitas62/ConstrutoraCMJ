@@ -22,7 +22,7 @@ using SistemaCMJ.Api.Infra;
 namespace SistemaCMJ.Api.Endpoints;
 
 public sealed record SaidaPedido(string? Tela, string? Formato, string? Acao, SaidaModelo? Modelo,
-                                 string? Para, string? Cc, bool? CopiaParaMim, string? Assunto, string? Mensagem);
+                                 string? Para, string? Cc, bool? CopiaParaMim, string? Assunto, string? Mensagem, int? IdEmpresa = null);
 
 public static class SaidaEndpoints
 {
@@ -145,6 +145,7 @@ public static class SaidaEndpoints
                 parametros["Assunto"] = Banco.Cortar(p.Assunto?.Trim(), 400) ?? "";
                 parametros["Mensagem"] = Banco.Cortar(p.Mensagem?.Trim(), 4000) ?? "";
                 parametros["Caminho"] = caminho;
+                parametros["IdEmpresa"] = p.IdEmpresa is > 0 ? p.IdEmpresa : null;   // P11: contatos no fim do e-mail
                 var reg = await banco.ExecutarUmaLinhaAsync("SIS.SIS_Saida_Gravar", parametros, usuario, http.RequestAborted);
                 if (!reg.Bool("SUCESSO"))
                 {

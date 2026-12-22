@@ -45,6 +45,12 @@ const Saidas = (() => {
   ];
   let aberto = null;
 
+  /** Empresa do filtro da tela (P11: contatos dela no fim do e-mail); null = todas (usa os da empresa principal). */
+  function empresaAtual(opcoes) {
+    const campo = document.querySelector('select#empresa');
+    return parseInt(opcoes.idEmpresa ? opcoes.idEmpresa() : (campo ? campo.value : ''), 10) || null;
+  }
+
   function telaAtual() { return document.body.dataset.menu || document.body.dataset.tela || ''; }
 
   function fecharMenu() {
@@ -287,7 +293,7 @@ const Saidas = (() => {
           if (completo) {
             r = await Api.post('/api/saidas/email', {
               tela: telaAtual(), formato: formato.value, modelo: completo, para: para.value, cc: cc.value,
-              copiaParaMim: copia.checked, assunto: assunto.value, mensagem: mensagem.value
+              copiaParaMim: copia.checked, assunto: assunto.value, mensagem: mensagem.value, idEmpresa: empresaAtual(opcoes)
             });
           }
         } finally {

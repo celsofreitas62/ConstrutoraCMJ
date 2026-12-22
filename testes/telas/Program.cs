@@ -2809,6 +2809,7 @@ foreach (var (rota, oque) in new[] { ("/api/cad/consulta/cep/37701000", "consult
             await je39.Locator(".janela-botoes .botao-principal").ClickAsync();
             await je39.WaitForAsync(new() { State = WaitForSelectorState.Detached, Timeout = 30000 });
             using var j39 = System.Text.Json.JsonDocument.Parse(corpo39);
+            if (!j39.RootElement.TryGetProperty("idEmpresa", out _)) throw new Exception("e-mail sem a empresa do filtro (P11)");
             var m39 = j39.RootElement.GetProperty("modelo");
             var nc39 = m39.GetProperty("colunas").GetArrayLength();
             var nl39 = m39.GetProperty("linhas").GetArrayLength();

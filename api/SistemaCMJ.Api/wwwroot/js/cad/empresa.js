@@ -55,7 +55,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     const caixa = $('rodape-previa');
     caixa.replaceChildren();
     const texto = $('rodapeEmail').value.trim();
-    if (!texto) { caixa.append(Util.el('span', 'suave', '(sem rodapé: o e-mail sai só com o rodapé padrão do sistema)')); return; }
+    if (!texto) { caixa.append(Util.el('span', 'suave', '(em branco: o e-mail sai com os contatos da empresa principal, se houver)')); return; }
     const padrao = /([\w.+-]+@[\w-]+\.[\w.-]+)|((?:https?:\/\/|www\.)[^\s]+)/gi;
     texto.split(/\r?\n/).forEach((linha, i) => {
       if (i) caixa.append(Util.el('br'));

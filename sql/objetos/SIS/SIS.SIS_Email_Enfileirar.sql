@@ -47,6 +47,8 @@
     v1.3 (21/12/2026) - P50b-2b: rodapé interno com o número dos parâmetros que
                         configuram o e-mail (SIS.Email_Tipo_Dica.PARAMETROS do
                         tipo, ou @Parametros quando quem chama manda a lista).
+    v1.4 (22/12/2026) - P11: e-mail externo com os contatos da empresa
+                        (@IdEmpresa; NULL = empresa principal) no fim.
 
   Homologação (LOCAL):
     -- DECLARE @Id BIGINT;
@@ -70,6 +72,7 @@ CREATE OR ALTER PROCEDURE [SIS].[SIS_Email_Enfileirar]
     @Conta        VARCHAR(10)   = 'INTERNA',
     @Anexos       NVARCHAR(MAX) = NULL,
     @Parametros   VARCHAR(400)  = NULL,
+    @IdEmpresa    INT           = NULL,
     @IdEmail      BIGINT        OUTPUT
 AS
 BEGIN
@@ -87,6 +90,7 @@ BEGIN
     DECLARE @Teste       BIT           = CASE WHEN DB_NAME() LIKE N'%[_]LOCAL' OR @AmbTeste = 1 THEN 1 ELSE 0 END;
     DECLARE @Destinos    NVARCHAR(MAX);
     DECLARE @PosCorpo    INT;
+    DECLARE @Contato     NVARCHAR(MAX);
     DECLARE @IdLote      BIGINT        = TRY_CONVERT(BIGINT, SESSION_CONTEXT(N'ID_LOTE'));
     DECLARE @MinhaTran   BIT           = CASE WHEN @@TRANCOUNT = 0 THEN 1 ELSE 0 END;
 
@@ -141,6 +145,17 @@ BEGIN
         IF @Parametros IS NULL
             SELECT @Parametros = d.PARAMETROS FROM SIS.Email_Tipo_Dica d WITH (NOLOCK) WHERE d.TIPO = @Tipo AND d.ATIVO = 1;
         SET @CorpoHTML = REPLACE(ISNULL(@CorpoHTML, N''), N'<!--PARAMETROS-->', SIS.fn_SIS_Email_Rodape_Parametros(@Parametros));
+
+        -- E-mail a cliente ou terceiro: contatos da empresa (P11)
+        SET @EtapaAtual = 'Contatos no rodapé';
+        IF @CorpoHTML LIKE N'%<!--CONTATO-->%'
+        BEGIN
+            SET @Contato   = SIS.fn_SIS_Email_Rodape_Contato(@IdEmpresa);
+            SET @CorpoHTML = REPLACE(@CorpoHTML, N'<!--CONTATO-->', @Contato);
+            IF @Contato <> N''
+                SET @CorpoHTML = REPLACE(@CorpoHTML, N'<!--RESPOSTA-->Por favor, não responda.<!--/RESPOSTA-->', N'Para falar com a empresa, use os contatos acima.');
+        END;
+        SET @CorpoHTML = REPLACE(REPLACE(@CorpoHTML, N'<!--RESPOSTA-->', N''), N'<!--/RESPOSTA-->', N'');
 
         SET @EtapaAtual = 'Modo teste';
         IF @Teste = 1 AND @AmbTeste = 0

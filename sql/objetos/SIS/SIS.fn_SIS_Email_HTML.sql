@@ -33,6 +33,11 @@
     v1.4 (21/12/2026) - P50b-2b: marca <!--PARAMETROS--> no rodapé interno,
                         trocada pelo SIS_Email_Enfileirar pelo número dos
                         parâmetros que configuram o e-mail.
+    v1.5 (22/12/2026) - P11: no e-mail externo, marca <!--CONTATO--> antes do
+                        rodapé, trocada pelo SIS_Email_Enfileirar pelos
+                        contatos da empresa; com eles, o aviso de não
+                        responder vira "use os contatos acima" (marcas
+                        <!--RESPOSTA-->).
 
   Homologação (LOCAL):
     -- SELECT SIS.fn_SIS_Email_HTML(N'Teste', 'INFO', N'<p>Olá</p>', N'[SIS].[Teste]', 'SIS_ALERTA', 0);
@@ -73,7 +78,7 @@ BEGIN
         SET @Rodape = N'<div style="font-weight:bold;">' + @Razao + N'</div>'
                     + CASE WHEN SIS.fn_SIS_Parametro_SN('EMAIL_RODAPE_CNPJ') = 1
                            THEN N'<div>CNPJ ' + ISNULL(SIS.fn_SIS_Mascarar_CPF_CNPJ(SIS.fn_SIS_Empresa_CNPJ(), 0), N'') + N'</div>' ELSE N'' END
-                    + N'<div style="margin-top:6px;">Este e-mail foi enviado automaticamente. Por favor, não responda.</div>';
+                    + N'<div style="margin-top:6px;">Este e-mail foi enviado automaticamente. <!--RESPOSTA-->Por favor, não responda.<!--/RESPOSTA--></div>';
     ELSE
         SET @Rodape = N'<div>Gerado automaticamente pelo sistema ' + @Sistema + N': ' + SIS.fn_SIS_Texto_HTML(ISNULL(@Rotina, N'')) + N'</div>'
                     + N'<div>Emitido em: ' + ISNULL(SIS.fn_SIS_Formatar_Data_Hora(CAST(SYSDATETIME() AS DATETIME2(0))), N'') + N'</div>'
@@ -92,6 +97,7 @@ BEGIN
          + @Logo
          + N'<div style="background:' + @Cor + N';color:#ffffff;font-weight:bold;padding:12px 20px;font-size:15px;">' + @Titul + N'</div>'
          + N'<div style="padding:20px;font-size:14px;line-height:1.5;">' + ISNULL(@Conteudo, N'') + N'</div>'
+         + CASE WHEN ISNULL(@Externo, 0) = 1 THEN N'<!--CONTATO-->' ELSE N'' END
          + N'<div style="background:#f9f9f9;padding:12px 20px;font-size:11px;color:#777777;border-top:1px solid #eeeeee;">' + @Rodape + N'</div>'
          + N'</div></body></html>';
 END;
