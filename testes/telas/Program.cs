@@ -2756,12 +2756,13 @@ foreach (var (rota, oque) in new[] { ("/api/cad/consulta/cep/37701000", "consult
                 await janela36b.Filter(new() { HasText = "Conclu" }).WaitForAsync(new() { Timeout = 10000 });
                 await janela36b.Locator("button").First.ClickAsync();
                 await janela36b.WaitForAsync(new() { State = WaitForSelectorState.Detached, Timeout = 5000 });
-                await pagina.WaitForLoadStateAsync(LoadState.NetworkIdle);
+                // a tela busca o extrato de novo: espera a etiqueta mudar
+                await pagina.Locator(acao == "Marcar" ? "#extrato .etiqueta-correcao" : "#extrato .etiqueta:not(.etiqueta-correcao)").First.WaitForAsync(new() { Timeout = 10000 });
             }
             await Mudar36b("Marcar");
             var linha36b = await pagina.Locator("#extrato tr", new() { Has = botao36b }).InnerTextAsync();
             if (!linha36b.Contains("Em trânsito") || !linha36b.Contains("700,00")) throw new Exception("linha inesperada depois de marcar: " + linha36b);
-            await Foto("visual_cheque_transito_marcado");
+            await pagina.ScreenshotAsync(new() { Path = Path.Combine(config.TryGetProperty("pastaSaida", out var ps36b) ? ps36b.GetString()! : pastaFotos, "Cheque_em_transito.png") });
             await Mudar36b("Tirar do trânsito");
             linha36b = await pagina.Locator("#extrato tr", new() { Has = botao36b }).InnerTextAsync();
             if (!linha36b.Contains("Histórico")) throw new Exception("linha inesperada depois de tirar: " + linha36b);
