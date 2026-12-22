@@ -121,9 +121,16 @@ Situações: RESPONDIDA · AGUARDA CELSO · APROVADA · FEITA NO LOCAL (falta ir
 
 (R23, orientação: não estornar; a data da baixa (18/12) é a da contabilidade e do livro caixa, e a etiqueta Histórico não muda isso. No teste, Ignorar a linha do extrato com motivo; a diferença de saldo é a da R24.)
 
+(R23, correção de 22/12, 17h49: a Renata avisou que a CMJ já usa oficialmente a **3.5** (virada em 21/12), não é teste. Orientação nova: **não ignorar** a linha do cheque; deixar pendente até a **3.6**, que traz o botão "Cheque em trânsito" (R24) em Extrato e saldos; aí marcar a baixa de 18/12 e conciliar. Se já ignorou, usar "Voltar a pendente". A resposta da R25 (adiantamento a fornecedor) vale na 3.5.)
+
 ### R25 (22/12/2026, na conversa do Celso)
 > Duvida: Uma compra de material, com entrega futura (fabricação do material), conforme contrato de compra pagar 50% na assinatura e o saldo parcelar em 3 boletos com vencimentos 30, 60 e 90 dias. Como devo lançar no Contas a pagar?
 > A nota fiscal é emitida para o transito do material, na entrega. Normalmente será apenas uma.
 > Adiantamento a fornecedor.
 
 (R25, orientação: o plano não tem conta de adiantamento (conferido no LOCAL em 22/12); criar "Adiantamento a fornecedor" no mesmo subgrupo do material, com a conta contábil que o contador indicar. Um lançamento só nessa conta. Na chegada da nota, preencher Documento e Emissão e **não trocar a conta do plano**: a troca mudaria o livro caixa de meses já entregues; quem transfere do adiantamento para o material é o contador, pela relação de notas. O custo da obra fica certo no total e no subgrupo, mas aparece na conta Adiantamento.)
+
+### R25, complemento (22/12/2026, 17h52)
+> Preciso deste lançamento no custo da obra, referente ao planoa Acabamentos, Pisos e Revetimentos. No livro caixa, normalmente eles me perguntam se é pagamento para entrega futura e se o pagamento é adiantamento ao fornecedor.
+
+(R25, orientação revista: **não criar** a conta Adiantamento a fornecedor. Conta do plano **09.1.09 Pisos e Revestimentos**, centro de custo da obra, Integra (entra no custo e no livro). Para o contador ver que é adiantamento: histórico padrão **"adiantamento"** (já existe, veio do Access) e no Histórico/complemento "Adiantamento – entrega futura – contrato nº …"; na chegada da nota, Documento e Emissão.)

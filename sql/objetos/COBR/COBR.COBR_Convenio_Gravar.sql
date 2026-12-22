@@ -13,6 +13,7 @@
                 Devolve 1 linha: SUCESSO, MENSAGEM, ID.
   Changelog:
     v1.0 (22/12/2026) - Criação (B1a).
+    v1.1 (22/12/2026) - B3a: @ChavePix (chave aleatória; NULL = não muda).
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -35,7 +36,8 @@ CREATE OR ALTER PROCEDURE [COBR].[COBR_Convenio_Gravar]
     @MultaPerc      DECIMAL(9,4)   = NULL,
     @JurosMesPerc   DECIMAL(9,4)   = NULL,
     @Instrucao      NVARCHAR(400)  = N'',
-    @DtHomologacao  DATE           = NULL
+    @DtHomologacao  DATE           = NULL,
+    @ChavePix       VARCHAR(100)   = NULL
 AS
 BEGIN
     SET NOCOUNT ON;
@@ -57,6 +59,7 @@ BEGIN
         SET @Situacao     = UPPER(LTRIM(RTRIM(ISNULL(@Situacao, ''))));
         SET @Especie      = UPPER(LTRIM(RTRIM(ISNULL(@Especie, ''))));
         SET @Instrucao    = LTRIM(RTRIM(ISNULL(@Instrucao, N'')));
+        SET @ChavePix     = LOWER(LTRIM(RTRIM(@ChavePix)));
 
         SELECT @TipoConta = c.TIPO, @Banco = b.CODIGO,
                @EmpresaOk = CASE WHEN d.VALIDO = 1 AND LEN(e.CNPJ) = 14 AND e.LOGRADOURO <> N'' AND e.CIDADE <> N'' AND LEN(e.UF) = 2 THEN 1 ELSE 0 END
@@ -88,6 +91,8 @@ BEGIN
             SET @Recusa = N'Espécie do documento inválida.';
         IF @Recusa = N'' AND (ISNULL(@MultaPerc, 0) NOT BETWEEN 0 AND 20 OR ISNULL(@JurosMesPerc, 0) NOT BETWEEN 0 AND 20)
             SET @Recusa = N'Multa e juros: informe de 0 a 20%.';
+        IF @Recusa = N'' AND @ChavePix <> '' AND (LEN(@ChavePix) <> 36 OR TRY_CONVERT(UNIQUEIDENTIFIER, @ChavePix) IS NULL)
+            SET @Recusa = N'Chave PIX: use a chave aleatória da conta no Sicredi (36 letras e números, com os traços).';
         IF @Recusa = N'' AND @Situacao <> 'DESLIGADO' AND @Especie = ''
             SET @Recusa = N'Antes de ligar o convênio, informe a espécie do documento (confirme com o contador).';
         IF @Recusa = N'' AND @Situacao <> 'DESLIGADO' AND @EmpresaOk = 0
@@ -114,9 +119,9 @@ BEGIN
         IF @IdConvenio IS NULL
         BEGIN
             INSERT INTO COBR.Convenio (ID_CONTA, COOPERATIVA, POSTO, BENEFICIARIO, CANAL, SITUACAO, BYTE_CNAB, BYTE_API, HIBRIDO, ESPECIE, ACEITE,
-                                       MULTA_PERC, JUROS_MES_PERC, INSTRUCAO, DT_HOMOLOGACAO, USUARIO_CRIACAO)
+                                       MULTA_PERC, JUROS_MES_PERC, INSTRUCAO, DT_HOMOLOGACAO, CHAVE_PIX, USUARIO_CRIACAO)
             VALUES (@IdConta, @Cooperativa, @Posto, @Beneficiario, @Canal, @Situacao, @ByteCnab, @ByteApi, ISNULL(@Hibrido, 1), @Especie, ISNULL(@Aceite, 0),
-                    @MultaPerc, @JurosMesPerc, @Instrucao, @DtHomologacao, @Usuario);
+                    @MultaPerc, @JurosMesPerc, @Instrucao, @DtHomologacao, ISNULL(@ChavePix, ''), @Usuario);
             SET @IdConvenio = SCOPE_IDENTITY();
         END
         ELSE
@@ -124,7 +129,7 @@ BEGIN
                SET v.ID_CONTA = @IdConta, v.COOPERATIVA = @Cooperativa, v.POSTO = @Posto, v.BENEFICIARIO = @Beneficiario, v.CANAL = @Canal,
                    v.SITUACAO = @Situacao, v.BYTE_CNAB = @ByteCnab, v.BYTE_API = @ByteApi, v.HIBRIDO = ISNULL(@Hibrido, 1), v.ESPECIE = @Especie,
                    v.ACEITE = ISNULL(@Aceite, 0), v.MULTA_PERC = @MultaPerc, v.JUROS_MES_PERC = @JurosMesPerc, v.INSTRUCAO = @Instrucao,
-                   v.DT_HOMOLOGACAO = @DtHomologacao, v.DT_ALTERACAO = SYSDATETIME(), v.USUARIO_ALTERACAO = @Usuario
+                   v.DT_HOMOLOGACAO = @DtHomologacao, v.CHAVE_PIX = ISNULL(@ChavePix, v.CHAVE_PIX), v.DT_ALTERACAO = SYSDATETIME(), v.USUARIO_ALTERACAO = @Usuario
             FROM COBR.Convenio v
             WHERE v.ID_CONVENIO = @IdConvenio;
 

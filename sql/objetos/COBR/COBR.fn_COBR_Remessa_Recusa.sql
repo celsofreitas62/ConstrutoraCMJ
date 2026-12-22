@@ -1,0 +1,36 @@
+﻿/*******************************************************************************
+  Objeto      : [COBR].[fn_COBR_Remessa_Recusa]
+  Autor       : Celso de Freitas
+  Refatorado  : Claude
+  Criação     : 22/12/2026
+  Descrição   : Por que este usuário não pode gerar remessa neste convênio (B3a); vazio = pode.
+                Usada pela prévia e pela geração (B3b). A conta corrente vai no arquivo com o
+                dígito separado, por isso os dois são exigidos.
+  Changelog:
+    v1.0 (22/12/2026) - Criação (B3a).
+*******************************************************************************/
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
+CREATE OR ALTER FUNCTION [COBR].[fn_COBR_Remessa_Recusa]
+(
+    @IdUsuario   INT,
+    @IdConvenio  INT
+)
+RETURNS NVARCHAR(400)
+AS
+BEGIN
+    IF SIS.fn_SIS_Tem_Permissao(@IdUsuario, 'COBR_BOLETO', 'ENVIAR') = 0
+        RETURN N'Você não tem permissão para enviar boletos ao banco.';
+
+    RETURN ISNULL((SELECT CASE WHEN v.SITUACAO = 'DESLIGADO' THEN N'O convênio está desligado (Cobrança › Convênios de cobrança).'
+                               WHEN v.CANAL <> 'CNAB240'     THEN N'Este convênio usa a API do Sicredi: os boletos não vão por arquivo.'
+                               WHEN c.NUMERO = '' OR REPLACE(REPLACE(c.NUMERO, '-', ''), '.', '') LIKE '%[^0-9]%' OR LEN(REPLACE(REPLACE(c.NUMERO, '-', ''), '.', '')) > 12
+                                 OR c.NUMERO_DV NOT LIKE '[0-9]'
+                                    THEN N'Acerte o número e o dígito da conta corrente, em campos separados (Bancos › Contas).'
+                               ELSE N'' END
+                   FROM COBR.Convenio v INNER JOIN BANCO.Conta c ON c.ID_CONTA = v.ID_CONTA
+                   WHERE v.ID_CONVENIO = @IdConvenio), N'Convênio não encontrado.');
+END;
+GO

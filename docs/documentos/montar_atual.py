@@ -63,7 +63,7 @@ PAINEL_RENATA = [
     ("6", "Primeira semana, todo dia", "Conferir o saldo de cada banco com o extrato e, no fim do dia, a aba Baixas automáticas.", "Bancos › Extrato e saldos (BCO-0005) e Bancos › Conciliação (BCO-0007)"),
     ("7", "Sem pressa", "53 lançamentos que vieram do Access já baixados, mas com data futura. Anote na "
      "coluna \"O que fazer\" (data certa, estornar ou está certo).", "RENATA_04_Lancamentos_com_Data_Futura.xlsx"),
-    ("8", "Para o boleto (versão 3.6): já pode adiantar", "BOLETO SICREDI: peça ao gerente da cooperativa os itens 8a a 8g "
+    ("8", "Para o boleto (versão 3.6): já pode adiantar", "BOLETO SICREDI: peça ao gerente da cooperativa os itens 8a a 8g, 8l e 8m "
      "(há uma mensagem pronta no fim deste documento) e escreva a resposta na coluna Situação, por empresa. Não escreva senhas "
      "nem chaves de acesso aqui: anote só \"recebido\" e passe direto ao Celso.", "Cooperativa Sicredi 0217"),
     ("8a", "Boleto: cooperativa", "Confirmar os dados de cobrança. Orion: posto 55, beneficiário 73623, conta 73623-5. Opera: posto 55, "
@@ -78,6 +78,9 @@ PAINEL_RENATA = [
     ("8f", "Boleto: cooperativa", "API de Cobrança do Sicredi: pedir a liberação para cada empresa e o que é preciso para receber as credenciais.", "—"),
     ("8g", "Boleto: cooperativa", "Tarifas: quanto custa cada boleto registrado, liquidado e baixado, e se o boleto vencido é baixado sozinho "
      "pelo banco (depois de quantos dias).", "—"),
+    ("8l", "Boleto: cooperativa", "Chave PIX aleatória da conta Sicredi de cada empresa (36 letras e números, com traços; não serve CNPJ, telefone nem "
+     "e-mail). Sem ela o boleto não sai com QR Code. Ela só serve para receber: não é senha e pode escrever aqui.", "—"),
+    ("8m", "Boleto: cooperativa", "Número do último arquivo de remessa de cobrança CNAB 240 já enviado por cada empresa. Se nunca enviou nenhum, escreva \"nenhum\".", "—"),
     ("8h", "Boleto: arquivos", "Um boleto real em PDF e um arquivo de retorno real de cada empresa. Salve nesta mesma pasta, com o nome "
      "começando por RENATA_05_ (ex.: RENATA_05_Boleto_Orion.pdf).", "Internet banking do Sicredi"),
     ("8i", "Boleto: contador", "Espécie do documento que sai no boleto das parcelas de venda: duplicata mercantil (DMI), duplicata de serviço (DSI), "
@@ -123,7 +126,7 @@ PAINEL_CELSO = [
      "programa. Sugestão do Claude para aprovar: restaurar uma vez o backup oficial num banco separado (o Claude prepara).", "—"),
     ("3", "Com a CMJ", "Servidor: senha do Windows, nobreak e tela 1280×720 (emulador de HDMI).", "—"),
     ("4", "Versão 3.6", "Pronto no notebook: P49 (Renata corrige o saldo inicial da conta) e P50 (número único nos "
-     "parâmetros, nos campos, na ajuda e nos e-mails), correção do botão \"?\" em 5 telas e Arquivo morto completo (consulta, Excel, PDF, e-mail e \"Retornar ao movimento\"), Corrigir parceiro e o Voltar da movimentação (dúvidas da Renata) e contatos da empresa no fim dos e-mails (P11), aviso de falta de nota fiscal e de anexos que vencem (P37 e P38), recibo de recebimento com impressão, PDF e e-mail ao cliente (P29), cheque em trânsito (R24). Boleto Sicredi: o módulo B1 (banco de dados, nosso número e travas) está pronto; faltam os módulos B2 a B8 e os dados do banco, que a Renata está pedindo (itens 8a a 8k do painel dela). Ícone da CMJ já embutido no preparar_computador_usuario e no _externo (o _externo passa a criar atalho .lnk, não .url). Você ainda vai passar "
+     "parâmetros, nos campos, na ajuda e nos e-mails), correção do botão \"?\" em 5 telas e Arquivo morto completo (consulta, Excel, PDF, e-mail e \"Retornar ao movimento\"), Corrigir parceiro e o Voltar da movimentação (dúvidas da Renata) e contatos da empresa no fim dos e-mails (P11), aviso de falta de nota fiscal e de anexos que vencem (P37 e P38), recibo de recebimento com impressão, PDF e e-mail ao cliente (P29), cheque em trânsito (R24). Boleto Sicredi: os módulos B1 (banco de dados e travas), B2 (PDF) e B3a (prévia da remessa) estão prontos; faltam B3b a B8 e os dados do banco, que a Renata está pedindo (itens 8a a 8m do painel dela). Ícone da CMJ já embutido no preparar_computador_usuario e no _externo (o _externo passa a criar atalho .lnk, não .url). Você ainda vai passar "
      "mais instruções.", "—"),
     ("5", "Depois (a decidir)", "Pedidos guardados: P35 pagamentos sem nota e caixa em dinheiro; "
      "P40 renegociação de parcela; P43 envio programado "
@@ -181,7 +184,7 @@ def painel(nome, para, itens, combinado, final=(), situacao={}):
     json.dump(marcas, open(MARCAS, "w", encoding="utf-8"), indent=1)
 
 MENSAGEM_SICREDI = (
-    "Mensagem pronta para o gerente do Sicredi (itens 8a a 8g)",
+    "Mensagem pronta para o gerente do Sicredi (itens 8a a 8g, 8l e 8m)",
     "Olá! Vamos passar a emitir os boletos das nossas empresas pelo nosso próprio sistema, e para isso precisamos da ajuda da cooperativa. "
     "São a Orion Incorporadora (beneficiário 73623), a Opera Incorporadora (77315) e a Music Incorporadora (94652), todas na cooperativa 0217, posto 55.",
     "Para cada uma, você pode nos informar:",
@@ -191,6 +194,8 @@ MENSAGEM_SICREDI = (
     "4. O acesso ao Portal de Homologação, para testarmos o CNAB 240.",
     "5. Como liberar a API de Cobrança e receber as credenciais.",
     "6. As tarifas de registro, liquidação e baixa, e se o boleto vencido é baixado automaticamente (e em quantos dias).",
+    "7. Como gerar a chave PIX aleatória da conta de cada empresa, para o QR Code do boleto.",
+    "8. O número do último arquivo de remessa CNAB 240 enviado por cada empresa (ou se nunca foi enviado nenhum).",
     "Não conseguimos emitir o primeiro boleto antes da homologação, por isso o item 4 é o mais urgente. Obrigada!",
 )
 

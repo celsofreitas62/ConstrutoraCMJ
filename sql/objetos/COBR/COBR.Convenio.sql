@@ -15,8 +15,11 @@
                 e FIN_BAIXA_JUROS_MES_PERC (nº 44 e nº 41).
                 ESPECIE: sigla do Sicredi (DMI, DSI, NP, RC, ND, OS); vazia só com o
                 convênio desligado (quem define é o contador).
+                CHAVE_PIX: chave aleatória da conta, exigida na remessa do boleto com
+                QR Code (HIBRIDO = 1).
   Changelog:
     v1.0 (22/12/2026) - Criação (B1a).
+    v1.1 (22/12/2026) - B3a: CHAVE_PIX.
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -59,4 +62,8 @@ BEGIN
         CONSTRAINT CK_Convenio_PRODUCAO     CHECK (SITUACAO <> 'PRODUCAO' OR DT_HOMOLOGACAO IS NOT NULL)
     );
 END;
+GO
+
+IF COL_LENGTH(N'COBR.Convenio', N'CHAVE_PIX') IS NULL
+    ALTER TABLE [COBR].[Convenio] ADD CHAVE_PIX VARCHAR(77) NOT NULL CONSTRAINT DF_Convenio_CHAVE_PIX DEFAULT ('');
 GO
