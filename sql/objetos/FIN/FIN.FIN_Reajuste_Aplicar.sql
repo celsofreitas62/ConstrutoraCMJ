@@ -41,6 +41,9 @@
                         Renata com a parcela 32: contrato 10.416,69 × 1,0682 =
                         11.126,95, crédito 6.443,73, saldo 4.683,22): parcela
                         PARCIAL só com abatimento entra no reajuste.
+    v1.3 (22/12/2026) - B1c (P16): parcela com boleto ativo fica de fora, com o
+                        motivo na lista.
+
   Homologação (LOCAL):
     -- EXEC FIN.FIN_Reajuste_Aplicar @IdUsuario = 2, @MesIndice = '2026-11-01';
 *******************************************************************************/
@@ -133,9 +136,12 @@ BEGIN
             UPDATE #P
                SET VALOR_DEPOIS = CAST(ROUND(VALOR_BASE * FATOR, 2) AS DECIMAL(18,2));
 
+            UPDATE x SET x.SITUACAO = 'FORA', x.MENSAGEM = N'Boleto ' + b.NOSSO_NUMERO_TEXTO + N' ativo: a parcela fica com o valor do boleto.'
+            FROM #P x
+            INNER JOIN COBR.Boleto b ON b.ID_PARCELA = x.ID_PARCELA AND b.SITUACAO IN ('EMITIDO', 'ENVIADO', 'REGISTRADO', 'BAIXA_PEDIDA');
             UPDATE x SET x.SITUACAO = 'FORA', x.MENSAGEM = N'Parcela com baixa parcial: o valor não muda.'
             FROM #P x
-            WHERE x.SIT_PARCELA = 'PARCIAL'
+            WHERE x.SITUACAO = 'OK' AND x.SIT_PARCELA = 'PARCIAL'
               AND EXISTS (SELECT 1 FROM FIN.fn_FIN_Parcela_Baixa_Viva(x.ID_PARCELA) v
                           INNER JOIN FIN.Baixa b ON b.ID_BAIXA = v.ID_BAIXA
                           WHERE b.VALOR_PRINCIPAL + b.JUROS + b.MULTA + b.CORRECAO - b.DESCONTO - b.ABATIMENTO <> 0);

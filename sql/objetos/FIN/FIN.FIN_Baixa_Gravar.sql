@@ -52,6 +52,7 @@
                         de FIN_BAIXA_MOVIMENTO_UNICO_FORMAS (CHEQUE: um cheque
                         paga várias parcelas). A tarifa continua num movimento
                         só, pela soma. ID_MOVIMENTO devolvido = o da 1ª baixa.
+    v1.3 (22/12/2026) - B1c (P16): aviso BOLETO_ATIVO no recebimento por fora.
 
   Homologação (LOCAL):
     -- EXEC FIN.FIN_Baixa_Gravar @IdUsuario = 2, @DtPagamento = '2026-11-26', @IdConta = 1, @Forma = 'PIX',
@@ -268,6 +269,18 @@ BEGIN
                N'A data ' + CASE @Tipo WHEN 'P' THEN N'do pagamento' ELSE N'do recebimento' END + N' é anterior à emissão do lançamento ('
                + CONVERT(NVARCHAR(10), i.DT_EMISSAO, 103) + N').', i.ID_PARCELA, 'dtPagamento'
         FROM #I i WHERE @DtPagamento < i.DT_EMISSAO ORDER BY i.ORDEM;
+
+        -- P16: recebimento por fora de um boleto ativo (a tg_FIN_Baixa_Boleto acerta o boleto)
+        IF @Tipo = 'R'
+            INSERT INTO #Regra (CODIGO, NIVEL, MENSAGEM, ID_REFERENCIA, CAMPO)
+            SELECT 'BOLETO_ATIVO', 'AVISO',
+                   N'Parcela ' + CONVERT(NVARCHAR(5), i.NUMERO) + N'/' + CONVERT(NVARCHAR(5), i.QTD) + N': tem o boleto ' + b.NOSSO_NUMERO_TEXTO
+                   + CASE WHEN b.SITUACAO = 'EMITIDO' OR b.HOMOLOGACAO = 1 THEN N', que ainda não foi ao banco. Ao gravar, ele é cancelado.'
+                          ELSE N' no banco. Ao gravar, sai o pedido de baixa, para o cliente não pagar duas vezes. Se ele pagou pelo boleto, use a forma Boleto.' END,
+                   i.ID_PARCELA, 'itens'
+            FROM #I i
+            INNER JOIN COBR.Boleto b ON b.ID_PARCELA = i.ID_PARCELA
+            WHERE b.SITUACAO = 'EMITIDO' OR (b.SITUACAO IN ('ENVIADO', 'REGISTRADO') AND @Forma <> 'BOLETO');
 
         ---------------------------------------------------------------------
         -- 3) Resultado das regras

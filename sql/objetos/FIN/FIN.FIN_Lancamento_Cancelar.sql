@@ -20,6 +20,8 @@
                         (ORIGEM = RECORRENTE) também pode ser cancelado (o mês
                         continua contado como gerado; desfazer o lote usa esta
                         procedure).
+    v1.3 (22/12/2026) - B1c (P16): recusa com boleto ativo.
+
   Homologação (LOCAL):
     -- EXEC FIN.FIN_Lancamento_Cancelar @IdUsuario = 2, @IdLancamento = 1, @Motivo = N'Lançado em dobro';
 *******************************************************************************/
@@ -68,6 +70,8 @@ BEGIN
                                      INNER JOIN CAD.Plano_Conta pc ON pc.ID_PLANO_CONTA = l.ID_PLANO_CONTA AND pc.CONTABIL = 1
                                      WHERE l.ID_LANCAMENTO = @IdLancamento)
             SET @Recusa = N'O mês do lançamento está fechado (conta contábil).';
+        IF @Recusa = N''
+            SELECT TOP 1 @Recusa = b.MENSAGEM FROM COBR.fn_COBR_Lancamento_Boletos(@IdLancamento) b ORDER BY b.ID_BOLETO;   -- P16
         IF @Recusa = N'' AND LEN(@Motivo) < 5
             SET @Recusa = N'Informe o motivo do cancelamento.';
 

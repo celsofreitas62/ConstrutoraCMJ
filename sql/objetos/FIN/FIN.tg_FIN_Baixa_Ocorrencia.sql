@@ -20,6 +20,7 @@
 
   Changelog:
     v1.0 (05/12/2026) - Criação (P02b2).
+    v1.1 (22/12/2026) - B1c (P16): mês seguinte com boleto ativo não muda de valor.
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -77,6 +78,7 @@ BEGIN
           AND l.VALOR_TOTAL <> c.VALOR
           AND (SELECT COUNT(*) FROM FIN.Parcela p WHERE p.ID_LANCAMENTO = l.ID_LANCAMENTO AND p.SITUACAO <> 'CANCELADA') = 1
           AND NOT EXISTS (SELECT 1 FROM FIN.Parcela p CROSS APPLY FIN.fn_FIN_Parcela_Baixa_Viva(p.ID_PARCELA) bv WHERE p.ID_LANCAMENTO = l.ID_LANCAMENTO)
+          AND NOT EXISTS (SELECT 1 FROM COBR.fn_COBR_Lancamento_Boletos(l.ID_LANCAMENTO))   -- P16: mês com boleto ativo fica como está
           AND NOT EXISTS (SELECT 1 FROM FIN.Mes_Fechado m WHERE m.ID_EMPRESA = l.ID_EMPRESA AND m.MES = l.DT_COMPETENCIA AND m.FECHADO = 1);
 
         IF EXISTS (SELECT 1 FROM #Atual)

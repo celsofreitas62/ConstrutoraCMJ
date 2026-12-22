@@ -45,6 +45,10 @@
                         FIN.Ocorrencia_Geracao) para o "Atualiza valor" não mexer.
     v1.4 (06/12/2026) - DROP das #temp no CATCH só com XACT_STATE() <> -1 (regra
                         19; a transação condenada não aceita escrita).
+    v1.5 (22/12/2026) - B1c (P16): parcela com boleto ativo não muda de valor
+                        nem de vencimento e não sai; o lançamento não muda de
+                        cliente nem de empresa.
+
   Homologação (LOCAL):
     -- EXEC FIN.FIN_Lancamento_Gravar @IdUsuario = 2, @Tipo = 'P', @IdCentroCusto = 1, @IdPessoa = 1, @IdPlanoConta = 1,
     --      @DtEmissao = '2026-11-25', @ValorTotal = 100, @Parcelas = N'[{"vencimento":"2026-12-10","valor":100}]', @SomenteConferir = 1;
@@ -274,6 +278,14 @@ BEGIN
                               AND NOT EXISTS (SELECT 1 FROM #P x WHERE x.ID_PARCELA = p.ID_PARCELA))
                 SET @Recusa = N'Parcela com baixa estornada não pode ser retirada (guarda o histórico); mude o vencimento ou o valor dela.';
         END;
+
+        -- P16: boleto ativo trava cliente, empresa, valor, vencimento e retirada da parcela
+        IF @Recusa = N'' AND @Novo = 0
+            SELECT TOP 1 @Recusa = b.MENSAGEM
+            FROM COBR.fn_COBR_Lancamento_Boletos(@IdLancamento) b
+            WHERE @MudouPessoa = 1 OR @IdEmpresa <> @aEmpresa OR @Previsao = 1 OR @Integracao = 'SO_CONTABIL'
+               OR NOT EXISTS (SELECT 1 FROM #P x WHERE x.ID_PARCELA = b.ID_PARCELA AND x.MUDOU = 0)
+            ORDER BY b.ID_BOLETO;
 
         IF @Recusa <> N''
         BEGIN

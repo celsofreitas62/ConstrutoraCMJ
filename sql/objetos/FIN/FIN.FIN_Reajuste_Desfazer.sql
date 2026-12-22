@@ -18,6 +18,7 @@
     v1.0 (06/12/2026) - Criação (P33a2).
     v1.1 (14/12/2026) - P44d / P48: parcela só com crédito abatido pode ser
                         desfeita (volta o valor; o crédito continua).
+    v1.2 (22/12/2026) - B1c (P16): recusa quando alguma parcela tem boleto ativo.
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -64,6 +65,10 @@ BEGIN
             SET @Recusa = N'Há um reajuste mais novo deste índice: desfaça o mais novo primeiro.';
         ELSE IF @Mudaram > 0
             SET @Recusa = CAST(@Mudaram AS NVARCHAR(10)) + N' parcela(s) mudaram depois do reajuste (baixa ou alteração): não dá para desfazer.';
+        ELSE IF EXISTS (SELECT 1 FROM FIN.Reajuste_Item i INNER JOIN COBR.Boleto b ON b.ID_PARCELA = i.ID_PARCELA AND b.SITUACAO IN ('EMITIDO', 'ENVIADO', 'REGISTRADO', 'BAIXA_PEDIDA')
+                        WHERE i.ID_REAJUSTE = @IdReajuste)
+            SET @Recusa = CAST((SELECT COUNT(*) FROM FIN.Reajuste_Item i INNER JOIN COBR.Boleto b ON b.ID_PARCELA = i.ID_PARCELA AND b.SITUACAO IN ('EMITIDO', 'ENVIADO', 'REGISTRADO', 'BAIXA_PEDIDA')
+                                WHERE i.ID_REAJUSTE = @IdReajuste) AS NVARCHAR(10)) + N' parcela(s) deste reajuste têm boleto ativo: não dá para desfazer.';
         ELSE IF @SomenteConferir = 0 AND @Motivo = N''
             SET @Recusa = N'Informe o motivo para desfazer o reajuste.';
 

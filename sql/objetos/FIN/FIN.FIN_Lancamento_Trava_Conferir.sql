@@ -19,6 +19,7 @@
                 Uso interno (DENY para a API).
   Changelog:
     v1.0 (25/11/2026) - Criação (etapa 04f).
+    v1.1 (22/12/2026) - B1c (P16): recusa com boleto ativo.
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -74,6 +75,15 @@ BEGIN
     BEGIN
         SET @Mensagem = N'Só lançamento incluído pela tela vai para a lixeira; os que vieram do Access podem ser cancelados.';
         RETURN;
+    END;
+
+    IF @Operacao IN ('LIXEIRA', 'DESFAZER')
+    BEGIN
+        SELECT TOP 1 @Mensagem = b.MENSAGEM   -- P16
+        FROM COBR.fn_COBR_Lancamento_Boletos(@IdLancamento) b
+        WHERE @Tabela <> N'FIN.Parcela' OR b.ID_PARCELA = @IdRegistro
+        ORDER BY b.ID_BOLETO;
+        IF @Mensagem <> N'' RETURN;
     END;
 
     IF @Operacao IN ('LIXEIRA', 'DESFAZER')

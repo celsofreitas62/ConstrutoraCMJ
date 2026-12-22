@@ -26,6 +26,7 @@
 
   Changelog:
     v1.0 (21/12/2026) - Criação (R1).
+    v1.1 (22/12/2026) - B1c (P16): recusa com boleto ativo em outra parcela.
 
   Homologação (LOCAL):
     -- EXEC FIN.FIN_Lancamento_Parceiro_Corrigir @IdUsuario = 2, @IdLancamento = 1, @IdPessoa = 1, @SomenteConferir = 1;
@@ -93,6 +94,9 @@ BEGIN
         IF @Recusa = N'' AND NOT EXISTS (SELECT 1 FROM FIN.Parcela p WHERE p.ID_LANCAMENTO = @IdLancamento
                                            AND EXISTS (SELECT 1 FROM FIN.fn_FIN_Parcela_Baixa_Viva(p.ID_PARCELA)))
             SET @Recusa = N'O lançamento não tem pagamento ou recebimento: troque o parceiro na própria ficha e grave.';
+
+        IF @Recusa = N''
+            SELECT TOP 1 @Recusa = b.MENSAGEM FROM COBR.fn_COBR_Lancamento_Boletos(@IdLancamento) b ORDER BY b.ID_BOLETO;   -- P16
 
         IF @Recusa = N'' AND @IdPessoa IS NULL
             SET @Recusa = N'Escolha o parceiro certo (' + LOWER(@Rotulo) + N').';
