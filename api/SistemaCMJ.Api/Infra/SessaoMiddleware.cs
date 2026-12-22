@@ -69,6 +69,10 @@ public sealed class SessaoMiddleware(RequestDelegate proximo, ILogger<SessaoMidd
             sessao = await banco.ExecutarUmaLinhaAsync("SIS.SIS_Sessao_Validar",
                 new Dictionary<string, object?> { ["TokenHash"] = tokenHash }, null, http.RequestAborted);
         }
+        catch (Exception erro) when (Resposta.PedidoCancelado(http, erro))
+        {
+            return;   // a pessoa saiu da tela antes da resposta: nada foi executado
+        }
         catch (Exception erro)
         {
             logger.LogError(erro, "Falha ao validar a sessão");

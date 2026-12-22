@@ -1176,6 +1176,9 @@ foreach (var (rota, oque) in new[] { ("/api/cad/consulta/cep/37701000", "consult
                 await janela14.Locator(".botao-principal").ClickAsync();
             }
         }
+        // b3) sair no meio da consulta: cancela pedidos de propósito (não pode ir para SIS.Log_Erro; conferir no banco)
+        if (motivo14.Length == 0)
+            await pagina.EvaluateAsync("async () => { for (let i = 0; i < 60; i++) { const c = new AbortController(); const f = fetch('/api/fin/agenda/resumo?de=2022-01-01&ate=2030-12-31&incluiRealizado=true&n=' + i, { headers: { 'X-CMJ': '1' }, signal: c.signal }).catch(() => {}); await new Promise((r) => setTimeout(r, 5 + i * 4)); c.abort(); await f; } }");
         // c) abrir um lançamento e voltar
         if (motivo14.Length == 0)
         {

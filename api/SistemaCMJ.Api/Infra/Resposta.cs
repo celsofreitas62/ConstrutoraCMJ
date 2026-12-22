@@ -55,6 +55,12 @@ public static class Resposta
     /// erro 50001 do SQL (padrão "Listar") = ATENCAO com a mensagem amigável;
     /// qualquer outro erro = ERRO genérico + registro em SIS.Log_Erro.
     /// </summary>
+    /// <summary>22/12/2026: a pessoa saiu da tela (ou atualizou) no meio do pedido. O SQL Server avisa o cancelamento como
+    /// erro 0 ("Operação cancelada pelo usuário") ou 3980 (lote interrompido), e não só como OperationCanceledException.
+    /// Não é falha do sistema: não vai para o log de erros.</summary>
+    public static bool PedidoCancelado(HttpContext http, Exception erro) =>
+        http.RequestAborted.IsCancellationRequested && erro is (OperationCanceledException or SqlException { Number: 0 or 3980 });
+
     public static async Task<IResult> Rodar(HttpContext http, Banco banco, ILogger logger, Func<Task<IResult>> acao)
     {
         try
@@ -66,6 +72,11 @@ public static class Resposta
             return Atencao(erro.Message);
         }
         catch (OperationCanceledException) when (http.RequestAborted.IsCancellationRequested)
+        {
+            return Results.Empty;
+        }
+        // Só em consulta (GET): gravação interrompida continua registrada.
+        catch (SqlException erro) when (HttpMethods.IsGet(http.Request.Method) && PedidoCancelado(http, erro))
         {
             return Results.Empty;
         }
