@@ -34,6 +34,7 @@
     v1.3 (13/12/2026) - P44e: ficha Valor atualizado das parcelas = FIN-0013.
     v1.4 (19/12/2026) - R16: FIN_RECEITAS_RECEBIDAS = FIN-0014.
     v1.5 (19/12/2026) - R10: FIN_APLICACOES = FIN-0015.
+    v1.6 (22/12/2026) - B1a: COBR_BOLETO = COB-0001 e COBR_CONVENIO = COB-0002.
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -86,6 +87,9 @@ FROM (VALUES
         ('BANCO_EXTRATO',       'BCO-0005'),
         ('BANCO_CAIXA',         'BCO-0006'),
         ('BANCO_CONCILIACAO',   'BCO-0007'),
+        -- Cobrança
+        ('COBR_BOLETO',         'COB-0001'),
+        ('COBR_CONVENIO',       'COB-0002'),
         -- Sistema
         ('SIS_LICENCA',         'SIS-0001'),
         ('SIS_PARAMETRO',       'SIS-0002'),
