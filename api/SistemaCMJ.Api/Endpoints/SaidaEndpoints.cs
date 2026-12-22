@@ -133,12 +133,8 @@ public static class SaidaEndpoints
             if (a is null || dados is null) return Resposta.Atencao(recusa);
 
             var raiz = dados.Texto("PASTA_ANEXOS").Trim();
-            if (raiz.Length == 0) return Resposta.Atencao("A pasta dos anexos não está configurada (parâmetro ANEXO_PASTA_RAIZ).");
-            var agora = DateTime.Now;
-            var pasta = Path.Combine(raiz, "Saidas", agora.ToString("yyyy"), agora.ToString("MM"));
-            Directory.CreateDirectory(pasta);
-            var caminho = Path.Combine(pasta, Guid.NewGuid().ToString("N") + Path.GetExtension(a.Nome));
-            await File.WriteAllBytesAsync(caminho, a.Conteudo, http.RequestAborted);
+            if (raiz.Length == 0) return Resposta.Atencao(SemPastaAnexos);
+            var caminho = await GuardarAnexoAsync(raiz, a.Nome, a.Conteudo, http.RequestAborted);
             try
             {
                 var parametros = Registro(p, "ENVIAR", a, usuario, http);
@@ -164,7 +160,20 @@ public static class SaidaEndpoints
             }
         });
 
-    private static void ApagarSemErro(string caminho)
+    internal const string SemPastaAnexos = "A pasta dos anexos não está configurada (parâmetro ANEXO_PASTA_RAIZ).";
+
+    /// <summary>Guarda o anexo do e-mail em ANEXO_PASTA_RAIZ\Saidas\aaaa\mm até o serviço enviar; devolve o caminho (também no recibo).</summary>
+    internal static async Task<string> GuardarAnexoAsync(string raiz, string nome, byte[] conteudo, CancellationToken cancelar)
+    {
+        var agora = DateTime.Now;
+        var pasta = Path.Combine(raiz, "Saidas", agora.ToString("yyyy"), agora.ToString("MM"));
+        Directory.CreateDirectory(pasta);
+        var caminho = Path.Combine(pasta, Guid.NewGuid().ToString("N") + Path.GetExtension(nome));
+        await File.WriteAllBytesAsync(caminho, conteudo, cancelar);
+        return caminho;
+    }
+
+    internal static void ApagarSemErro(string caminho)
     {
         try { if (File.Exists(caminho)) File.Delete(caminho); } catch { /* sobra um arquivo órfão; não atrapalha */ }
     }

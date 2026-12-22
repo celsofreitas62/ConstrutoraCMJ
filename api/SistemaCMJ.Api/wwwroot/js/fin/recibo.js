@@ -11,6 +11,9 @@
                  - Imprimir (ação IMPRIMIR) e Baixar PDF (ação EXPORTAR) emitem:
                    cada um conta como uma via (a segunda já sai "2ª via"). A
                    janela fica aberta e mostra o número que saiu;
+                 - Enviar por e-mail (ação ENVIAR, P29d): abre a janela de e-mail
+                   já com o contato do cliente, o assunto e a mensagem dos
+                   parâmetros; só emite (e conta a via) ao clicar em Enviar;
                  - baixa de vários clientes de uma vez: um recibo por cliente e
                    empresa, escolhido no campo "Recibo de".
                Regras, numeração e permissão ficam no banco (FIN_Recibo_Emitir).
@@ -22,7 +25,7 @@
 
 const Recibo = (() => {
   /** Há alguma saída liberada para o usuário (acoes = Set das ações de Contas a receber). */
-  const pode = (acoes) => !!acoes && (acoes.has('IMPRIMIR') || acoes.has('EXPORTAR'));
+  const pode = (acoes) => !!acoes && (acoes.has('IMPRIMIR') || acoes.has('EXPORTAR') || acoes.has('ENVIAR'));
 
   /**
    * Recibos de uma gravação: um por cliente e empresa. Devolve [{ idBaixa, rotulo }] ou null (recusa já mostrada).
@@ -46,8 +49,8 @@ const Recibo = (() => {
     return [...grupos.values()].sort((a, b) => a.rotulo.localeCompare(b.rotulo, 'pt-BR'));
   }
 
-  async function conferir(idBaixa, acoes) {
-    const r = await Api.post('/api/fin/recibos/' + idBaixa + '/conferir', { acao: acoes.has('IMPRIMIR') ? 'IMPRIMIR' : 'EXPORTAR' });
+  async function conferir(idBaixa, acoes, acao) {
+    const r = await Api.post('/api/fin/recibos/' + idBaixa + '/conferir', { acao: acao || ['IMPRIMIR', 'EXPORTAR', 'ENVIAR'].find((a) => acoes.has(a)) });
     return (await Mensagens.tratar(r)) ? r.dados : null;
   }
 
@@ -94,6 +97,7 @@ const Recibo = (() => {
       };
       const btFechar = botao('Fechar', '', 'Fecha a janela (Esc). O recibo pode ser tirado depois, na aba Baixas do lançamento.');
       const saidas = [];
+      if (acoes.has('ENVIAR')) saidas.push([botao('Enviar por e-mail…', acoes.has('IMPRIMIR') || acoes.has('EXPORTAR') ? '' : 'botao-principal', 'Abre o e-mail já preenchido para o cliente, com o recibo em PDF anexado. Só emite ao clicar em Enviar.'), 'ENVIAR']);
       if (acoes.has('EXPORTAR')) saidas.push([botao('Baixar PDF', acoes.has('IMPRIMIR') ? '' : 'botao-principal', 'Emite o recibo e baixa em PDF. Conta como uma via.'), 'EXPORTAR']);
       if (acoes.has('IMPRIMIR')) saidas.push([botao('Imprimir', 'botao-principal', 'Emite o recibo e abre a impressão. Conta como uma via.'), 'IMPRIMIR']);
 
@@ -121,7 +125,28 @@ const Recibo = (() => {
         feito.hidden = true;
         desenhar();
         try {
-          const via = dados.via;
+          let via = dados.via;
+          if (acao === 'ENVIAR') {
+            const e = await conferir(atual.idBaixa, acoes, 'ENVIAR');
+            if (!e) return;
+            const para = await Saidas.emailDocumento({
+              titulo: 'Enviar o recibo por e-mail', tela: 'fin/lancamentos.html?tipo=R', idPessoa: e.idPessoa,
+              para: e.emailPara, assunto: e.emailAssunto, mensagem: e.emailTexto,
+              nota: (e.emailPara ? '' : 'O cliente não tem e-mail no cadastro: digite o endereço no "Para". ') + 'O recibo vai anexado em PDF. O envio conta como uma via, mesmo com vários destinatários.',
+              enviar: async (corpo) => {
+                const r = await Api.post('/api/fin/recibos/' + atual.idBaixa + '/email', corpo);
+                if (r.sucesso) via = r.dados.via;
+                return r;
+              }
+            });
+            if (!para) return;
+            dados = await conferir(atual.idBaixa, acoes);
+            if (dados) {
+              feito.textContent = 'Recibo nº ' + dados.numero + (via > 1 ? ' (' + via + 'ª via)' : '') + ' na fila de e-mail para ' + para + '.';
+              feito.hidden = false;
+            }
+            return;
+          }
           const r = await Api.baixar('/api/fin/recibos/' + atual.idBaixa + '/arquivo', { acao });
           if (!r.arquivo) { await Mensagens.tratar(r); return; }
           // dentro da janela: o que está fora dela fica parado enquanto ela está aberta

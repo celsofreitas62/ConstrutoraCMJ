@@ -259,7 +259,7 @@ dialog.janela::backdrop { background: rgba(30, 30, 30, .55); }
 .janela-topo { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
 .janela-topo h2 { margin: 0; font-size: 18px; }
 .janela-texto { margin: 0 0 20px; line-height: 1.5; white-space: pre-line; }
-.janela-botoes { display: flex; justify-content: flex-end; gap: 10px; }
+.janela-botoes { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 10px; }
 .janela-botoes .botao { min-width: 96px; min-height: 42px; }
 .icone-atencao { color: var(--atencao); }
 .icone-erro { color: var(--erro); }
@@ -394,6 +394,12 @@ dialog.janela::backdrop { background: rgba(30, 30, 30, .55); }
 /* P29c: recibo e estorno lado a lado na aba Baixas; dados do recibo na janela */
 #linhas-baixas .col-baixar { white-space: nowrap; text-align: right; }
 #linhas-baixas .col-baixar .botao + .botao { margin-left: 6px; }
+/* P29d: a regra geral (dialog.janela) segurava estas duas em 460 px; o e-mail precisa caber na altura da tela */
+dialog.janela-recibo { width: min(560px, calc(100vw - 32px)); max-width: none; }
+dialog.janela-email-saida { width: min(720px, calc(100vw - 32px)); max-width: none; }
+.janela-email-saida .lista-destinatarios { max-height: 130px; }
+.janela-email-saida .destinatario { padding: 3px 6px; }
+.janela-botoes .botao { white-space: nowrap; flex-shrink: 0; }
 .recibo-dados { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 0 0 16px; }
 .recibo-dados[hidden] { display: none; }
 .recibo-dados dt { color: var(--texto-suave); }

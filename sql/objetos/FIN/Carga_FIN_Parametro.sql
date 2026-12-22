@@ -116,6 +116,7 @@
                         (30) e FIN_DOCS_AVISO_GRUPO (SISTEMA_AVISO).
     v4.5 (22/12/2026) - P29a (recibo): FIN_RECIBO_RESSALVA, FIN_RECIBO_CHEQUE_TEXTO
                         e FIN_RECIBO_ASSINANTE (vazio).
+    v4.6 (22/12/2026) - P29d: FIN_RECIBO_EMAIL_ASSUNTO e FIN_RECIBO_EMAIL_TEXTO.
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -225,6 +226,10 @@ FROM (VALUES
          N'Recibo de recebimento: aviso impresso enquanto o cheque recebido não foi compensado. Vazio = sem aviso.', 1, N''),
         ('FIN_RECIBO_ASSINANTE', N'', 'TEXTO',
          N'Recibo de recebimento: nome de quem assina, impresso abaixo da linha de assinatura junto com a empresa. Vazio = só o nome da empresa.', 1, N''),
+        ('FIN_RECIBO_EMAIL_ASSUNTO', N'Recibo do pagamento de {DATA} - {EMPRESA}', 'TEXTO',
+         N'Recibo por e-mail: assunto que já vem na janela (dá para mudar em cada envio). Trocados sozinhos: {CLIENTE}, {EMPRESA}, {VALOR} e {DATA}.', 1, N''),
+        ('FIN_RECIBO_EMAIL_TEXTO', N'Prezado(a) {CLIENTE},||Confirmamos o recebimento do seu pagamento de {VALOR} em {DATA}. O recibo segue em anexo.||Atenciosamente,|{EMPRESA}', 'TEXTO',
+         N'Recibo por e-mail: mensagem ao cliente que já vem na janela (dá para mudar em cada envio). A barra | muda de linha. Trocados sozinhos: {CLIENTE}, {EMPRESA}, {VALOR} e {DATA}.', 1, N''),
         ('BANCO_CONCILIA_BAIXA_DIAS', N'10', 'INTEIRO',
          N'Conciliação, baixar pela linha do extrato: contas em aberto com vencimento até estes dias antes ou depois da data da linha.', 1, N''),
         ('BANCO_CONCILIA_BAIXA_SO_VALOR_IGUAL', N'N', 'SN',

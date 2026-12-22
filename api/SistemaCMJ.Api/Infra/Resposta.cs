@@ -57,9 +57,11 @@ public static class Resposta
     /// </summary>
     /// <summary>22/12/2026: a pessoa saiu da tela (ou atualizou) no meio do pedido. O SQL Server avisa o cancelamento como
     /// erro 0 ("Operação cancelada pelo usuário") ou 3980 (lote interrompido), e não só como OperationCanceledException.
+    /// Cancelado bem no envio do comando, vem como InvalidOperationException do SqlClient (achado no P29d).
     /// Não é falha do sistema: não vai para o log de erros.</summary>
     public static bool PedidoCancelado(HttpContext http, Exception erro) =>
-        http.RequestAborted.IsCancellationRequested && erro is (OperationCanceledException or SqlException { Number: 0 or 3980 });
+        http.RequestAborted.IsCancellationRequested && (erro is OperationCanceledException or SqlException { Number: 0 or 3980 }
+            || (erro is InvalidOperationException && (erro.StackTrace ?? "").Contains("Microsoft.Data.SqlClient")));
 
     public static async Task<IResult> Rodar(HttpContext http, Banco banco, ILogger logger, Func<Task<IResult>> acao)
     {
@@ -76,7 +78,7 @@ public static class Resposta
             return Results.Empty;
         }
         // Só em consulta (GET): gravação interrompida continua registrada.
-        catch (SqlException erro) when (HttpMethods.IsGet(http.Request.Method) && PedidoCancelado(http, erro))
+        catch (Exception erro) when (HttpMethods.IsGet(http.Request.Method) && PedidoCancelado(http, erro))
         {
             return Results.Empty;
         }

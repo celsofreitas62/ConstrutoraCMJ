@@ -25,7 +25,7 @@
                04g3b: botão Estornar em cada baixa da aba Baixas (ação ESTORNAR;
                janela Baixa.estornar com data, motivo e prévia).
                P29c: botão Recibo em cada recebimento da aba Baixas (ação
-               IMPRIMIR ou EXPORTAR; janela js/fin/recibo.js).
+               IMPRIMIR, EXPORTAR ou ENVIAR; janela js/fin/recibo.js).
                04h2: ?voltar=/ (vem da agenda da tela inicial): o Voltar, o
                Esc e o fim de uma exclusão devolvem à agenda, no mesmo ponto.
                R1 (21/12/2026, dúvida da Renata): botão Corrigir parceiro
@@ -390,7 +390,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       if (!pagar && Recibo.pode(acoes) && lanc && lanc.INTEGRACAO !== 'SO_CONTABIL' && !lanc.NA_LIXEIRA && Number(b.liquido) > 0 && !b.estornada && !b.idBaixaEstornada) {
         const br = Util.el('button', 'botao botao-pequeno', 'Recibo');
         br.type = 'button';
-        br.dataset.dica = 'Mostra o recibo deste recebimento para imprimir ou baixar em PDF. Parcelas do mesmo cliente recebidas juntas saem num recibo só. Se já foi emitido, sai com o mesmo número, como 2ª via.';
+        br.dataset.dica = 'Mostra o recibo deste recebimento para imprimir, baixar em PDF ou enviar por e-mail ao cliente. Parcelas do mesmo cliente recebidas juntas saem num recibo só. Se já foi emitido, sai com o mesmo número, como 2ª via.';
         br.addEventListener('click', () => Recibo.abrir([{ idBaixa: b.id, rotulo: '' }], acoes));
         tdEstornar.append(br);
       }

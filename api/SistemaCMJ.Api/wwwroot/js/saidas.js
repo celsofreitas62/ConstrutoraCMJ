@@ -36,6 +36,11 @@
                Saidas.salvar(blob, nome) e Saidas.imprimir(blob, onde) servem aos
                documentos com arquivo próprio (P29c, recibo); imprimir espera a
                impressão abrir; onde = a janela aberta (dialog), se houver.
+               Saidas.emailDocumento({ titulo, tela, idPessoa, para, assunto, mensagem,
+               nota, enviar }) abre a mesma janela de e-mail para um documento com
+               arquivo próprio (P29d, recibo; depois, boleto): sem escolha de formato,
+               já preenchida; enviar(dados) faz o POST e devolve a resposta da API.
+               Devolve o texto do "Para" se enviou, ou false.
    ========================================================================== */
 'use strict';
 
@@ -183,8 +188,9 @@ const Saidas = (() => {
 
   /** m = modelo pronto ou, com montarNoEnvio, só o cabeçalho (as linhas vêm ao enviar, no formato escolhido). */
   async function janelaEmail(m, opcoes, montarNoEnvio) {
-    const idPessoa = opcoes.idPessoa ? opcoes.idPessoa() : null;
-    const rDest = await Api.get('/api/saidas/destinatarios', { tela: telaAtual(), idPessoa });
+    const doc = opcoes.documento || null;
+    const idPessoa = doc ? doc.idPessoa : (opcoes.idPessoa ? opcoes.idPessoa() : null);
+    const rDest = await Api.get('/api/saidas/destinatarios', { tela: doc ? doc.tela : telaAtual(), idPessoa });
     if (!(await Mensagens.tratar(rDest))) return;
     const sugestoes = rDest.dados || [];
 
@@ -192,7 +198,7 @@ const Saidas = (() => {
     janela.className = 'janela janela-larga janela-email-saida';
     janela.setAttribute('aria-labelledby', 'janela-saida-email-titulo');
     const topo = Util.el('div', 'janela-topo');
-    const h2 = Util.el('h2', null, 'Enviar por e-mail');
+    const h2 = Util.el('h2', null, doc ? doc.titulo : 'Enviar por e-mail');
     h2.id = 'janela-saida-email-titulo';
     topo.append(h2);
     const grade = Util.el('div', 'grade');
@@ -208,13 +214,14 @@ const Saidas = (() => {
     for (const [v, t] of [['PDF', 'PDF (para ler e imprimir)'], ['XLSX', 'Excel (para trabalhar os números)']]) {
       const o = document.createElement('option'); o.value = v; o.textContent = t; formato.append(o);
     }
-    campo('Arquivo anexado', formato, 's-2', 'PDF: no padrão dos relatórios, para ler e imprimir. Excel: para quem vai somar, filtrar ou trabalhar os números.');
+    if (!doc) campo('Arquivo anexado', formato, 's-2', 'PDF: no padrão dos relatórios, para ler e imprimir. Excel: para quem vai somar, filtrar ou trabalhar os números.');
     const assunto = document.createElement('input');
     assunto.type = 'text'; assunto.maxLength = 200;
-    assunto.value = [m.titulo, m.subtitulo].filter(Boolean).join(' - ');
-    campo('Assunto *', assunto, 's-2', 'Assunto do e-mail. Já vem com o nome do relatório.');
+    assunto.value = doc ? doc.assunto : [m.titulo, m.subtitulo].filter(Boolean).join(' - ');
+    campo('Assunto *', assunto, doc ? 's-4' : 's-2', doc ? 'Assunto do e-mail. Já vem preenchido; pode mudar.' : 'Assunto do e-mail. Já vem com o nome do relatório.');
     const para = document.createElement('input');
     para.type = 'text'; para.maxLength = 2000; para.placeholder = 'nome@empresa.com.br; outro@empresa.com.br';
+    if (doc) para.value = doc.para || '';
     campo('Para *', para, 's-4', 'Endereços separados por ponto e vírgula. Marque na lista abaixo ou digite qualquer endereço.').dataset.parametro = 'SAIDA_EMAIL_MAX_DESTINATARIOS';
     const cc = document.createElement('input');
     cc.type = 'text'; cc.maxLength = 2000;
@@ -233,10 +240,12 @@ const Saidas = (() => {
     grade.append(quadroLista);
     const ROTULO = { CONTATO: 'Contato', USUARIO: 'Usuário', GRUPO: 'Grupo' };
     const marcas = [];
+    const jaNoPara = separar(para.value).map((x) => x.toLowerCase());
     for (const s of sugestoes) {
       const lab = Util.el('label', 'destinatario');
       const ck = document.createElement('input');
       ck.type = 'checkbox';
+      ck.checked = jaNoPara.length > 0 && separar(s.EMAIL).every((e) => jaNoPara.includes(e.toLowerCase()));
       ck.addEventListener('change', () => {
         const atuais = separar(para.value);
         const emails = separar(s.EMAIL);
@@ -261,7 +270,8 @@ const Saidas = (() => {
     });
 
     const mensagem = document.createElement('textarea');
-    mensagem.rows = 4; mensagem.maxLength = 4000;
+    mensagem.rows = doc ? 7 : 4; mensagem.maxLength = 4000;
+    if (doc) mensagem.value = doc.mensagem || '';
     campo('Mensagem', mensagem, 's-4', 'Opcional. Texto que vai no corpo do e-mail, antes do aviso do anexo.');
     const copia = document.createElement('input');
     copia.type = 'checkbox';
@@ -269,7 +279,7 @@ const Saidas = (() => {
     labCopia.append(copia, ' Enviar uma cópia para mim');
     labCopia.dataset.dica = 'Você recebe uma cópia no e-mail do seu usuário.';
     grade.append(labCopia);
-    const nota = Util.el('p', 'subtitulo', (montarNoEnvio
+    const nota = Util.el('p', 'subtitulo', doc ? doc.nota : (montarNoEnvio
       ? 'Vão anexadas todas as linhas dos filtros da última busca: ' + Number(m.quantidade || 0).toLocaleString('pt-BR') + ' linha(s)'
       : 'Vai anexado o que está na tela agora: ' + (m.linhas ? m.linhas.length : 0) + ' linha(s)')
       + ((m.filtros || []).some((f) => f.valor) ? ', com os filtros usados.' : '.'));
@@ -296,8 +306,10 @@ const Saidas = (() => {
         enviar.textContent = 'Enviando…';
         let r = null;
         try {
-          const completo = montarNoEnvio ? await montarNoEnvio(formato.value) : m;
-          if (completo) {
+          const completo = doc ? null : (montarNoEnvio ? await montarNoEnvio(formato.value) : m);
+          if (doc) {
+            r = await doc.enviar({ para: para.value, cc: cc.value, copiaParaMim: copia.checked, assunto: assunto.value, mensagem: mensagem.value });
+          } else if (completo) {
             r = await Api.post('/api/saidas/email', {
               tela: telaAtual(), formato: formato.value, modelo: completo, para: para.value, cc: cc.value,
               copiaParaMim: copia.checked, assunto: assunto.value, mensagem: mensagem.value, idEmpresa: empresaAtual(opcoes)
@@ -309,13 +321,16 @@ const Saidas = (() => {
         }
         if (!r) return;   // a tela já avisou (ex.: linhas demais para o formato)
         if (!(await Mensagens.tratar(r, { foco: para }))) return;
-        fechar(true);
+        fechar(para.value.trim());
+        if (doc) return;   // quem abriu mostra o resultado
         Mensagens.sucesso('E-mail na fila de envio: ' + (r.dados && r.dados.arquivo ? r.dados.arquivo : 'arquivo anexado') + '.');
       });
       janela.showModal();
       para.focus();
     });
   }
+
+  const emailDocumento = (documento) => janelaEmail(null, { documento }, null);
 
   // ------------------------------------------------------------------ modelo de lista simples
 
@@ -410,5 +425,5 @@ const Saidas = (() => {
     return true;
   }
 
-  return { ligar, ligarExportar, deLista, filtrosDoForm, baixar, salvar, imprimir };
+  return { ligar, ligarExportar, deLista, filtrosDoForm, baixar, salvar, imprimir, emailDocumento };
 })();

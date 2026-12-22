@@ -26,6 +26,9 @@
                 ficha da empresa) e os dados do recibo; ITENS em JSON.
   Changelog:
     v1.0 (22/12/2026) - Criação (P29a).
+    v1.1 (22/12/2026) - P29d: com @Acao = ENVIAR devolve também EMAIL_PARA (contatos
+                        "Recebe cobrança" do cliente; sem eles, o principal; sem
+                        ele, o primeiro), EMAIL_ASSUNTO e EMAIL_TEXTO (parâmetros).
 
   Homologação (LOCAL):
     -- EXEC FIN.FIN_Recibo_Emitir @IdUsuario = 2, @IdBaixa = 1, @Acao = 'IMPRIMIR', @SomenteConferir = 1;
@@ -75,6 +78,9 @@ BEGIN
     DECLARE @Assinante   NVARCHAR(150) = N'';
     DECLARE @Cheque      NVARCHAR(400) = N'';
     DECLARE @Itens       NVARCHAR(MAX) = N'[]';
+    DECLARE @MailPara    NVARCHAR(2000) = N'';
+    DECLARE @MailAssunto NVARCHAR(400)  = N'';
+    DECLARE @MailTexto   NVARCHAR(4000) = N'';
     DECLARE @I TABLE (ORDEM INT NOT NULL, ID_BAIXA BIGINT NOT NULL PRIMARY KEY, PARCELA SMALLINT NOT NULL, QTD_PARCELAS SMALLINT NOT NULL,
                       DT_VENCIMENTO DATE NOT NULL, DOCUMENTO NVARCHAR(40) NOT NULL, REFERENTE NVARCHAR(200) NOT NULL,
                       PRINCIPAL DECIMAL(18,2) NOT NULL, ACRESCIMO DECIMAL(18,2) NOT NULL, DESCONTO DECIMAL(18,2) NOT NULL,
@@ -251,6 +257,27 @@ BEGIN
                                         i.DOCUMENTO AS documento, i.REFERENTE AS referente, i.PRINCIPAL AS principal, i.ACRESCIMO AS acrescimo,
                                         i.DESCONTO AS desconto, i.RETENCAO AS retencao, i.RECEBIDO AS recebido, i.PARCIAL AS parcial
                                  FROM @I i ORDER BY i.ORDEM FOR JSON PATH, INCLUDE_NULL_VALUES), N'[]');
+
+            IF @Acao = 'ENVIAR'
+            BEGIN
+                SET @EtapaAtual = 'E-mail do cliente';
+                ;WITH c AS
+                (
+                    SELECT pc.ID_PESSOA_CONTATO, LTRIM(RTRIM(pc.VALOR)) AS EMAIL,
+                           DENSE_RANK() OVER (ORDER BY CASE WHEN pc.RECEBE_COBRANCA = 1 THEN 0 WHEN pc.PRINCIPAL = 1 THEN 1 ELSE 2 + pc.ID_PESSOA_CONTATO END) AS GRUPO
+                    FROM CAD.Pessoa_Contato pc
+                    WHERE pc.ID_PESSOA = @IdPessoa AND pc.ATIVO = 1 AND pc.TIPO = 'EMAIL' AND SIS.fn_SIS_Email_Valido(pc.VALOR) = 1
+                )
+                SELECT @MailPara = LEFT(ISNULL(STRING_AGG(CONVERT(NVARCHAR(MAX), c.EMAIL), N'; ') WITHIN GROUP (ORDER BY c.ID_PESSOA_CONTATO), N''), 2000)
+                FROM c WHERE c.GRUPO = 1;
+
+                SET @MailAssunto = LEFT(LTRIM(RTRIM(ISNULL(SIS.fn_SIS_Parametro('FIN_RECIBO_EMAIL_ASSUNTO'), N''))), 400);
+                IF @MailAssunto = N'' SET @MailAssunto = N'Recibo - {EMPRESA}';
+                SET @MailTexto   = REPLACE(LTRIM(RTRIM(ISNULL(SIS.fn_SIS_Parametro('FIN_RECIBO_EMAIL_TEXTO'), N''))), N'|', NCHAR(10));
+                SELECT @MailAssunto = LEFT(REPLACE(REPLACE(REPLACE(REPLACE(@MailAssunto, N'{VALOR}', v.VALOR), N'{DATA}', v.DATA), N'{EMPRESA}', @EmpNome), N'{CLIENTE}', @PesNome), 200),
+                       @MailTexto   = LEFT(REPLACE(REPLACE(REPLACE(REPLACE(@MailTexto,   N'{VALOR}', v.VALOR), N'{DATA}', v.DATA), N'{EMPRESA}', @EmpNome), N'{CLIENTE}', @PesNome), 4000)
+                FROM (SELECT ISNULL(SIS.fn_SIS_Formatar_Moeda(@Valor), N'') AS VALOR, ISNULL(SIS.fn_SIS_Formatar_Data(@DtPagamento), N'') AS DATA) v;
+            END;
             COMMIT TRANSACTION;
         END;
     END TRY
@@ -285,6 +312,9 @@ BEGIN
            @Ressalva                                                                       AS RESSALVA,
            @Assinante                                                                      AS ASSINANTE,
            @Cheque                                                                         AS CHEQUE_TEXTO,
-           @Itens                                                                          AS ITENS;
+           @Itens                                                                          AS ITENS,
+           @MailPara                                                                       AS EMAIL_PARA,
+           @MailAssunto                                                                    AS EMAIL_ASSUNTO,
+           @MailTexto                                                                      AS EMAIL_TEXTO;
 END;
 GO

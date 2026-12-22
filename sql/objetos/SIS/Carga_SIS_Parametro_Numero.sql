@@ -29,6 +29,7 @@
     v1.2 (21/12/2026) - AM-c1: 190 (FIN_ARQ_MORTO_MAX_RETORNAR).
     v1.3 (22/12/2026) - P37 e P38: 191 a 193.
     v1.4 (22/12/2026) - P29a (recibo): 194 a 196.
+    v1.5 (22/12/2026) - P29d (recibo por e-mail): 197 e 198.
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -238,7 +239,9 @@ FROM (VALUES
         ('FIN_DOCS_AVISO_GRUPO', 193),
         ('FIN_RECIBO_RESSALVA', 194),
         ('FIN_RECIBO_CHEQUE_TEXTO', 195),
-        ('FIN_RECIBO_ASSINANTE', 196)
+        ('FIN_RECIBO_ASSINANTE', 196),
+        ('FIN_RECIBO_EMAIL_ASSUNTO', 197),
+        ('FIN_RECIBO_EMAIL_TEXTO', 198)
      ) v (CHAVE, NUMERO);
 
 DECLARE @Erro NVARCHAR(2000) = N'';

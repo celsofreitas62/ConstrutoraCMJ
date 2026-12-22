@@ -853,6 +853,10 @@ foreach (var (rota, oque) in new[] { ("/api/cad/consulta/cep/37701000", "consult
                 if (bytes.Length < 1000 || bytes[0] != '%' || bytes[1] != 'P') return "recibo: PDF invalido";
                 await File.WriteAllBytesAsync(Path.Combine(pasta, arquivo), bytes);
             }
+            // P29d: endereço errado é recusado antes de emitir (a via continua a 3ª, conferida logo abaixo)
+            var recusaEmail = await pagina.EvaluateAsync<JsonElement>(@"async (u) => (await fetch(u, { method: 'POST', credentials: 'same-origin', headers: { 'X-CMJ': '1', 'Content-Type': 'application/json' },
+                body: JSON.stringify({ para: 'isso-nao', assunto: 'x', mensagem: '' }) })).json()", raiz + "/email");
+            if (recusaEmail.GetProperty("sucesso").GetBoolean() || !recusaEmail.GetProperty("mensagem").GetString()!.Contains("isso-nao")) return "recibo por e-mail: endereco errado foi aceito";
             var depois = (await Pedir(raiz + "/conferir", "IMPRIMIR")).GetProperty("corpo").GetProperty("dados");
             return depois.GetProperty("via").GetInt32() == 3 && depois.GetProperty("numero").GetString() != "" ? "" : "recibo: a 2a via nao foi contada";
         }
@@ -878,6 +882,38 @@ foreach (var (rota, oque) in new[] { ("/api/cad/consulta/cep/37701000", "consult
                 await jr.Locator(".botao", new() { HasText = "Imprimir" }).ClickAsync();
                 await jr.Locator(".faixa-ok", new() { HasText = "4ª via) enviado para a impressão" }).WaitForAsync(new() { Timeout = 30000 });
                 if (await jr.Locator(".botao", new() { HasText = "Fechar" }).IsDisabledAsync()) return "janela do recibo: ficou presa depois de imprimir";
+                // P29d: e-mail ao cliente já preenchido; cancelar não emite. O envio é interceptado, salvo "reciboTestarEmail": true (vai ao EMAIL_TESTE)
+                var emailReal = config.TryGetProperty("reciboTestarEmail", out var er12) && er12.ValueKind == JsonValueKind.True;
+                var corpoEmail = "";
+                if (!emailReal) await pagina.RouteAsync("**/api/fin/recibos/*/email", async rota =>
+                {
+                    corpoEmail = rota.Request.PostData ?? "";
+                    await rota.FulfillAsync(new() { Status = 200, ContentType = "application/json", Body = "{\"sucesso\":true,\"mensagem\":\"\",\"dados\":{\"via\":5}}" });
+                });
+                var je12 = pagina.Locator("dialog.janela-email-saida");
+                foreach (var enviar in new[] { false, true })
+                {
+                    await jr.Locator(".botao", new() { HasText = "Enviar por e-mail" }).ClickAsync();
+                    await je12.WaitForAsync(new() { Timeout = 15000 });
+                    if (await je12.Locator("select").CountAsync() != 0) return "recibo por e-mail: a janela nao devia pedir o formato";
+                    var assunto12 = await je12.Locator("label.campo", new() { HasText = "Assunto" }).Locator("input").InputValueAsync();
+                    var texto12 = await je12.Locator("textarea").InputValueAsync();
+                    if (assunto12.Length == 0 || assunto12.Contains('{') || !texto12.Contains("0,10") || texto12.Contains('{') || texto12.Contains('|')) return "recibo por e-mail: assunto ou mensagem: " + assunto12 + " / " + texto12;
+                    if (!enviar)
+                    {
+                        await je12.Locator(".janela-botoes .botao", new() { HasText = "Cancelar" }).ClickAsync();
+                        await je12.WaitForAsync(new() { State = WaitForSelectorState.Detached, Timeout = 5000 });
+                        if (!(await jr.Locator(".recibo-dados").InnerTextAsync()).Contains("5ª via")) return "recibo por e-mail: cancelar gastou uma via";
+                        continue;
+                    }
+                    await je12.Locator("label.campo", new() { HasText = "Para *" }).Locator("input").FillAsync("teste@exemplo.com.br");
+                    await pagina.ScreenshotAsync(new() { Path = Path.Combine(pastaR, "Recibo_janela_email.png") });
+                    await je12.Locator(".janela-botoes .botao-principal").ClickAsync();
+                    await jr.Locator(".faixa-ok", new() { HasText = "5ª via) na fila de e-mail para teste@exemplo.com.br" }).WaitForAsync(new() { Timeout = 30000 });
+                    if (!emailReal && (!corpoEmail.Contains("teste@exemplo.com.br") || !corpoEmail.Contains("0,10"))) return "recibo por e-mail: pedido errado: " + corpoEmail;
+                    if (emailReal && !(await jr.Locator(".recibo-dados").InnerTextAsync()).Contains("6ª via")) return "recibo por e-mail: a via do e-mail nao foi contada";
+                }
+                if (!emailReal) await pagina.UnrouteAsync("**/api/fin/recibos/*/email");
             }
             await pagina.ScreenshotAsync(new() { Path = Path.Combine(config.TryGetProperty("pastaSaida", out var psf12) ? psf12.GetString()! : pastaFotos, foto + ".png") });
             await jr.Locator(".botao", new() { HasText = "Fechar" }).ClickAsync();
@@ -995,7 +1031,7 @@ foreach (var (rota, oque) in new[] { ("/api/cad/consulta/cep/37701000", "consult
         if (motivo12.Length == 0 && errosApi.Count > 0) motivo12 = "API respondeu " + errosApi[0];
     }
     catch (Exception erro) { motivo12 = erro.Message.Split('\n')[0]; }
-    Linha(motivo12.Length == 0, "baixa e estorno: receber 0,10 pela ficha, recibo (janela Concluido, aba Baixas, PDF e vias), estornar, marcar na lista (" + relogio12.Elapsed.TotalSeconds.ToString("0.0") + " s)", motivo12);
+    Linha(motivo12.Length == 0, "baixa e estorno: receber 0,10 pela ficha, recibo (janela Concluido, aba Baixas, PDF, vias e e-mail ao cliente), estornar, marcar na lista (" + relogio12.Elapsed.TotalSeconds.ToString("0.0") + " s)", motivo12);
     if (motivo12.Length > 0) await Foto("fin_baixa");
 }
 

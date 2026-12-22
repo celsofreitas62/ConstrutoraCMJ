@@ -26,6 +26,11 @@
     v1.0 (13/12/2026) - Criação (P39a).
     v1.1 (22/12/2026) - P11: @IdEmpresa (filtro da tela) para os contatos no
                         fim do e-mail.
+    v1.2 (22/12/2026) - P29d: @AoCliente = 1 (documento a cliente, ex.: recibo):
+                        corpo só com a mensagem e o anexo, sem tela, filtros e
+                        quem enviou; @Severidade (cor do título do e-mail);
+                        @SomenteConferir = 1 valida permissão e destinatários
+                        sem gravar nada (antes de emitir o documento).
 
   Homologação (LOCAL):
     -- EXEC SIS.SIS_Saida_Gravar @IdUsuario = 2, @Tela = 'fin/livro-caixa.html', @Acao = 'EXPORTAR', @Formato = 'XLSX',
@@ -52,7 +57,10 @@ CREATE OR ALTER PROCEDURE [SIS].[SIS_Saida_Gravar]
     @Assunto       NVARCHAR(400)  = N'',
     @Mensagem      NVARCHAR(4000) = N'',
     @Caminho       NVARCHAR(400)  = N'',
-    @IdEmpresa     INT            = NULL
+    @IdEmpresa     INT            = NULL,
+    @AoCliente     BIT            = 0,
+    @Severidade    VARCHAR(10)    = 'INFO',
+    @SomenteConferir BIT          = 0
 AS
 BEGIN
     SET NOCOUNT ON;
@@ -96,6 +104,8 @@ BEGIN
         SET @Assunto      = LTRIM(RTRIM(ISNULL(@Assunto, N'')));
         SET @Mensagem     = LTRIM(RTRIM(ISNULL(@Mensagem, N'')));
         SET @Caminho      = LTRIM(RTRIM(ISNULL(@Caminho, N'')));
+        SET @AoCliente    = ISNULL(@AoCliente, 0);
+        SET @SomenteConferir = ISNULL(@SomenteConferir, 0);
 
         SELECT TOP (1) @IdItem = i.ID_ITEM, @Item = i.CODIGO, @TelaNome = i.NOME, @Codigo = ISNULL(i.CODIGO_CURTO, '')
         FROM SIS.Item i WITH (NOLOCK)
@@ -158,7 +168,7 @@ BEGIN
                 SET @Msg = N'O endereço "' + LEFT(@Invalido, 120) + N'" não é um e-mail válido. Corrija e envie de novo.';
             IF @Msg = N'' AND @Qtd > @Max
                 SET @Msg = N'No máximo ' + CONVERT(NVARCHAR(10), @Max) + N' destinatários por envio (você colocou ' + CONVERT(NVARCHAR(10), @Qtd) + N').';
-            IF @Msg = N'' AND (@Caminho = N'' OR @Arquivo = N'')
+            IF @Msg = N'' AND @SomenteConferir = 0 AND (@Caminho = N'' OR @Arquivo = N'')
                 SET @Msg = N'O arquivo para anexar não foi gerado.';
 
             IF @Msg <> N''
@@ -173,6 +183,12 @@ BEGIN
             SET @Destinos = LEFT(N'Para: ' + @Para + CASE WHEN @Cc <> N'' THEN N' | Cc: ' + @Cc ELSE N'' END, 2000);
             DROP TABLE IF EXISTS #Destino;
 
+            IF @SomenteConferir = 1
+            BEGIN
+                SELECT CAST(1 AS BIT) AS SUCESSO, CAST(N'Conferido.' AS NVARCHAR(400)) AS MENSAGEM, CAST(NULL AS BIGINT) AS ID_SAIDA, CAST(NULL AS BIGINT) AS ID_EMAIL;
+                RETURN;
+            END;
+
             SET @EtapaAtual = 'Montar o e-mail';
             IF @Assunto = N'' SET @Assunto = @Titulo;
             IF @Assunto = N'' SET @Assunto = @TelaNome;
@@ -181,16 +197,23 @@ BEGIN
                        THEN N'<p style="white-space:pre-line">' + SIS.fn_SIS_Texto_HTML(@Mensagem) + N'</p>'
                        ELSE N'' END
                 + N'<p>Segue em anexo: <b>' + SIS.fn_SIS_Texto_HTML(@Arquivo) + N'</b>'
-                + CASE WHEN @QtdLinhas > 0 THEN N' (' + CONVERT(NVARCHAR(10), @QtdLinhas) + N' linha' + CASE WHEN @QtdLinhas = 1 THEN N'' ELSE N's' END + N')' ELSE N'' END
+                + CASE WHEN @QtdLinhas > 0 AND @AoCliente = 0 THEN N' (' + CONVERT(NVARCHAR(10), @QtdLinhas) + N' linha' + CASE WHEN @QtdLinhas = 1 THEN N'' ELSE N's' END + N')' ELSE N'' END
                 + N'.</p>'
-                + CASE WHEN @Filtros <> N'' THEN N'<p style="color:#666;font-size:13px">' + SIS.fn_SIS_Texto_HTML(@Filtros) + N'</p>' ELSE N'' END
-                + N'<p style="color:#666;font-size:13px">Enviado por ' + SIS.fn_SIS_Texto_HTML(ISNULL(@UsuNome, N''))
+                + CASE WHEN @Filtros <> N'' AND @AoCliente = 0 THEN N'<p style="color:#666;font-size:13px">' + SIS.fn_SIS_Texto_HTML(@Filtros) + N'</p>' ELSE N'' END
+                + CASE WHEN @AoCliente = 1 THEN N'' ELSE
+                  N'<p style="color:#666;font-size:13px">Enviado por ' + SIS.fn_SIS_Texto_HTML(ISNULL(@UsuNome, N''))
                 + N' pelo sistema, tela ' + SIS.fn_SIS_Texto_HTML(@TelaNome)
-                + CASE WHEN @Codigo <> '' THEN N' (' + CONVERT(NVARCHAR(10), @Codigo) + N')' ELSE N'' END + N'.</p>';
-            SET @Corpo  = SIS.fn_SIS_Email_HTML(@Assunto, 'INFO', @Conteudo, @NomeProc, '', 1);
+                + CASE WHEN @Codigo <> '' THEN N' (' + CONVERT(NVARCHAR(10), @Codigo) + N')' ELSE N'' END + N'.</p>' END;
+            SET @Corpo  = SIS.fn_SIS_Email_HTML(@Assunto, @Severidade, @Conteudo, @NomeProc, '', 1);
             SET @Anexos = (SELECT @Caminho AS caminho, @Arquivo AS nome, N'' AS cid FOR JSON PATH);
             SET @Conta  = UPPER(LTRIM(RTRIM(ISNULL(NULLIF(SIS.fn_SIS_Parametro('SAIDA_EMAIL_CONTA'), N''), N'INTERNA'))));
             SET @Origem = LEFT(@NomeProc + N' ' + CONVERT(NVARCHAR(200), @Tela), 256);
+        END;
+
+        IF @SomenteConferir = 1
+        BEGIN
+            SELECT CAST(1 AS BIT) AS SUCESSO, CAST(N'Conferido.' AS NVARCHAR(400)) AS MENSAGEM, CAST(NULL AS BIGINT) AS ID_SAIDA, CAST(NULL AS BIGINT) AS ID_EMAIL;
+            RETURN;
         END;
 
         SET @EtapaAtual = 'Gravação';

@@ -45,6 +45,17 @@
     <li>Ao clicar em <strong>Pagar/Receber</strong> (ou Ctrl+S), o sistema pergunta "Gravar?" e mostra os avisos que precisarem de confirmação (ex.: data antes da emissão, conta de outra empresa, data fora da trava). Não deixa baixar em mês fechado, com o caixa da conta fechado nesse dia, nem acima do saldo.</li>
     <li>Várias parcelas baixadas juntas viram <strong>um movimento por parcela</strong> na conta (como no extrato do banco); pagas em cheque, um só movimento pelo total. A tarifa fica num movimento só.</li>
   </ul>
+  <h2>Recibo do recebimento</h2>
+  <ul>
+    <li>Depois de receber, clique em <strong>Recibo</strong> na janela "Concluído". Mais tarde, use o botão <strong>Recibo</strong> da aba <strong>Baixas</strong>. Só existe em conta a receber.</li>
+    <li>A janela mostra cliente, empresa e valor antes de emitir. Abrir e fechar não gasta número. O número sai ao clicar em <strong>Imprimir</strong>, <strong>Baixar PDF</strong> ou, no e-mail, em <strong>Enviar</strong>.</li>
+    <li><strong>Enviar por e-mail</strong>: a janela já vem com o e-mail do cliente (os contatos marcados <strong>Recebe cobrança</strong>; sem eles, o principal), o assunto e a mensagem. Confira, mude se precisar e clique em <strong>Enviar</strong>. O recibo vai anexado em PDF. Se o cliente não tem e-mail no cadastro, digite o endereço.</li>
+    <li>A numeração é por empresa e recomeça a cada ano. Cada impressão, PDF ou envio conta uma via: da segunda em diante, sai escrito <strong>2ª via</strong>, com o mesmo número e os dados do dia da emissão.</li>
+    <li>Parcelas do mesmo cliente e da mesma empresa recebidas juntas saem num recibo só. Se a baixa foi de vários clientes, escolha em <strong>Recibo de</strong>.</li>
+    <li>Estornar o recebimento <strong>cancela o recibo</strong>, e o número não volta a ser usado. Se o cliente já recebeu o papel ou o e-mail, avise-o.</li>
+    <li>O lugar impresso no recibo é a cidade da ficha da empresa (<strong>Cadastros › Empresas</strong>).</li>
+    <li>Textos do recibo e do e-mail: parâmetros FIN_RECIBO_RESSALVA, FIN_RECIBO_CHEQUE_TEXTO, FIN_RECIBO_ASSINANTE, FIN_RECIBO_EMAIL_ASSUNTO e FIN_RECIBO_EMAIL_TEXTO.</li>
+  </ul>
   <h2>Estornar uma baixa</h2>
   <ul>
     <li>Na aba <strong>Baixas</strong>, clique em <strong>Estornar</strong> na baixa errada. Informe a <strong>data do estorno</strong> (padrão hoje) e o <strong>motivo</strong> (obrigatório).</li>
