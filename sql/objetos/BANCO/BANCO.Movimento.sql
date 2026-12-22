@@ -10,8 +10,14 @@
                 o extrato. CONCILIADO + ID_EXTRATO_LINHA: conciliação (fase 4).
                 Saldo da conta = SALDO_INICIAL da conta + soma dos movimentos.
 
+                EM_TRANSITO (R24): cheque emitido antes do saldo inicial da conta e
+                ainda não descontado no banco. A data não muda (é a da
+                contabilidade), mas ele conta no saldo a partir do saldo inicial e
+                entra na conciliação. Só a BANCO_Movimento_Transito_Gravar marca.
+
   Changelog:
     v1.0 (17/11/2026) - Criação (etapa 03c).
+    v1.1 (22/12/2026) - R24: EM_TRANSITO.
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -50,4 +56,7 @@ BEGIN
     CREATE INDEX IX_Movimento_CONTA_DATA ON [BANCO].[Movimento] (ID_CONTA, DT_MOVIMENTO) INCLUDE (VALOR, CONCILIADO, SITUACAO);
     CREATE INDEX IX_Movimento_LOTE       ON [BANCO].[Movimento] (ID_LOTE) WHERE ID_LOTE IS NOT NULL;
 END;
+GO
+IF COL_LENGTH(N'BANCO.Movimento', N'EM_TRANSITO') IS NULL
+    ALTER TABLE [BANCO].[Movimento] ADD EM_TRANSITO BIT NOT NULL CONSTRAINT DF_Movimento_EM_TRANSITO DEFAULT (0);
 GO

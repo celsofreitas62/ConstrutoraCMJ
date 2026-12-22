@@ -8,7 +8,8 @@
                 saldos por conta e fechamento de caixa chamam esta função.
                 Regra (aprovada em 19/11/2026): SALDO_INICIAL é o saldo de
                 abertura do dia DT_SALDO_INICIAL; movimento com data anterior
-                nunca altera o saldo (é histórico). Movimentos estornados
+                nunca altera o saldo (é histórico), salvo o cheque em trânsito
+                (EM_TRANSITO = 1, R24), que conta desde o saldo inicial. Movimentos estornados
                 entram (o par original + inverso zera).
                 @IdConta NULL = todas as contas.
                 TEM_SALDO = 0 quando @Data é anterior ao saldo inicial (a
@@ -16,6 +17,7 @@
                 Function em linha (entra no plano de quem chama).
   Changelog:
     v1.0 (27/11/2026) - Criação (etapa 04g2).
+    v1.1 (22/12/2026) - R24: cheque em trânsito conta no saldo.
   Homologação (LOCAL):
     -- SELECT * FROM BANCO.fn_BANCO_Conta_Saldo(NULL, '2026-11-27');
 *******************************************************************************/
@@ -39,6 +41,6 @@ RETURN
                  FROM BANCO.Movimento x WITH (NOLOCK)
                  WHERE x.ID_CONTA = c.ID_CONTA
                    AND x.DT_MOVIMENTO <= @Data
-                   AND (c.DT_SALDO_INICIAL IS NULL OR x.DT_MOVIMENTO >= c.DT_SALDO_INICIAL)) m
+                   AND (c.DT_SALDO_INICIAL IS NULL OR x.DT_MOVIMENTO >= c.DT_SALDO_INICIAL OR x.EM_TRANSITO = 1)) m
     WHERE (@IdConta IS NULL OR c.ID_CONTA = @IdConta);
 GO

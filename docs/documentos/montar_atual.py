@@ -104,6 +104,10 @@ PAINEL_RENATA = [
      "PDF ou enviar por e-mail ao cliente. O e-mail vai para os contatos marcados \"Recebe cobrança\" (sem eles, o principal): confira os "
      "clientes ativos. Leia também o assunto e a mensagem que vão ao cliente (parâmetros nº 197 e 198) e mude se quiser.",
      "Cadastros › Parceiros e Sistema › Configuração › Parâmetros"),
+    ("14", "Já pode adiantar; marcar quando a 3.6 chegar", "Cheques emitidos antes da virada e ainda não descontados: faça a lista (conta, nº do cheque, "
+     "valor, data). Diga também, por conta, se o saldo inicial que você informou era o do extrato do banco (sem abater os cheques) ou já "
+     "com os cheques abatidos. Na 3.6 haverá o botão \"Cheque em trânsito\" para eles entrarem no saldo e na conciliação, sem mudar a data. "
+     "Se o cheque já estava abatido do saldo inicial, não marque. Até lá, não estorne essas baixas.", "Bancos › Extrato e saldos (BCO-0005)"),
 ]
 # O que ela já escreveu na coluna Situação: volta igual em cada geração, até o item sair da lista.
 SITUACAO_RENATA = {   # painel salvo por ela em 22/12/2026, 14h48
@@ -119,7 +123,7 @@ PAINEL_CELSO = [
      "programa. Sugestão do Claude para aprovar: restaurar uma vez o backup oficial num banco separado (o Claude prepara).", "—"),
     ("3", "Com a CMJ", "Servidor: senha do Windows, nobreak e tela 1280×720 (emulador de HDMI).", "—"),
     ("4", "Versão 3.6", "Pronto no notebook: P49 (Renata corrige o saldo inicial da conta) e P50 (número único nos "
-     "parâmetros, nos campos, na ajuda e nos e-mails), correção do botão \"?\" em 5 telas e Arquivo morto completo (consulta, Excel, PDF, e-mail e \"Retornar ao movimento\"), Corrigir parceiro e o Voltar da movimentação (dúvidas da Renata) e contatos da empresa no fim dos e-mails (P11), aviso de falta de nota fiscal e de anexos que vencem (P37 e P38), recibo de recebimento com impressão, PDF e e-mail ao cliente (P29). Boleto Sicredi: o módulo B1 (banco de dados, nosso número e travas) está pronto; faltam os módulos B2 a B8 e os dados do banco, que a Renata está pedindo (itens 8a a 8k do painel dela). Ícone da CMJ já embutido no preparar_computador_usuario e no _externo (o _externo passa a criar atalho .lnk, não .url). Você ainda vai passar "
+     "parâmetros, nos campos, na ajuda e nos e-mails), correção do botão \"?\" em 5 telas e Arquivo morto completo (consulta, Excel, PDF, e-mail e \"Retornar ao movimento\"), Corrigir parceiro e o Voltar da movimentação (dúvidas da Renata) e contatos da empresa no fim dos e-mails (P11), aviso de falta de nota fiscal e de anexos que vencem (P37 e P38), recibo de recebimento com impressão, PDF e e-mail ao cliente (P29), cheque em trânsito (R24). Boleto Sicredi: o módulo B1 (banco de dados, nosso número e travas) está pronto; faltam os módulos B2 a B8 e os dados do banco, que a Renata está pedindo (itens 8a a 8k do painel dela). Ícone da CMJ já embutido no preparar_computador_usuario e no _externo (o _externo passa a criar atalho .lnk, não .url). Você ainda vai passar "
      "mais instruções.", "—"),
     ("5", "Depois (a decidir)", "Pedidos guardados: P35 pagamentos sem nota e caixa em dinheiro; "
      "P40 renegociação de parcela; P43 envio programado "

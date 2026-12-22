@@ -32,6 +32,10 @@
                         comparado só pelos números, sem zeros à esquerda
                         ("ANI000469" = "469" = "Cheque 469").
 
+    v1.2 (22/12/2026) - R24: cheque em trânsito também é par; com o mesmo número
+                        do cheque vale em qualquer data a partir da emissão
+                        (o banco pode descontar semanas depois).
+
   Homologação (LOCAL): ver sql/testes/BANCO/04i2_Homologacao_Conciliacao.sql.
     -- SELECT * FROM BANCO.fn_BANCO_Conciliacao_Candidatos(1, 3);
 *******************************************************************************/
@@ -54,7 +58,7 @@ RETURN
     ),
     Mov AS
     (
-        SELECT m.ID_MOVIMENTO, m.DT_MOVIMENTO, m.VALOR,
+        SELECT m.ID_MOVIMENTO, m.DT_MOVIMENTO, m.VALOR, m.EM_TRANSITO,
                DOC = SUBSTRING(d.D, PATINDEX('%[^0]%', d.D + 'x'), 40)
         FROM BANCO.Movimento m WITH (NOLOCK)
         INNER JOIN BANCO.Conta c WITH (NOLOCK) ON c.ID_CONTA = m.ID_CONTA
@@ -63,7 +67,7 @@ RETURN
           AND m.SITUACAO = 'ATIVO'
           AND m.CONCILIADO = 0
           AND m.TIPO <> 'SALDO_INICIAL'
-          AND (c.DT_SALDO_INICIAL IS NULL OR m.DT_MOVIMENTO >= c.DT_SALDO_INICIAL)
+          AND (c.DT_SALDO_INICIAL IS NULL OR m.DT_MOVIMENTO >= c.DT_SALDO_INICIAL OR m.EM_TRANSITO = 1)
     )
     SELECT x.ID_EXTRATO_LINHA, x.ID_MOVIMENTO, x.DIAS, x.DOC_IGUAL,
            CAST(100 - 10 * x.DIAS + 30 * x.DOC_IGUAL AS INT) AS PONTOS,
@@ -76,7 +80,8 @@ RETURN
         FROM Lin l
         INNER JOIN Mov m
                 ON m.VALOR = l.VALOR
-               AND m.DT_MOVIMENTO BETWEEN DATEADD(DAY, -ISNULL(@Tolerancia, 0), l.DT_LANCAMENTO)
-                                      AND DATEADD(DAY,  ISNULL(@Tolerancia, 0), l.DT_LANCAMENTO)
+               AND (   m.DT_MOVIMENTO BETWEEN DATEADD(DAY, -ISNULL(@Tolerancia, 0), l.DT_LANCAMENTO)
+                                          AND DATEADD(DAY,  ISNULL(@Tolerancia, 0), l.DT_LANCAMENTO)
+                    OR (m.EM_TRANSITO = 1 AND l.DOC <> N'' AND l.DOC = m.DOC AND l.DT_LANCAMENTO >= m.DT_MOVIMENTO))
     ) x;
 GO

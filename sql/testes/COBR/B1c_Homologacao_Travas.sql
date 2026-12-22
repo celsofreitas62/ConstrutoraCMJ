@@ -1,4 +1,4 @@
-/*******************************************************************************
+﻿/*******************************************************************************
   Teste       : B1c - boleto Sicredi: travas do P16 e recebimento por fora
   Autor       : Celso de Freitas / Refatorado: Claude
   Criação     : 22/12/2026. Não deixa nada gravado (ROLLBACK no fim).

@@ -534,7 +534,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (!(await Mensagens.tratar(r))) return;
     const itens = (r.dados || []).map((m) => ({
       id: m.ID_MOVIMENTO, data: m.DT_MOVIMENTO, valor: Number(m.VALOR),
-      texto: (m.PESSOA || m.HISTORICO || '') + (m.DOCUMENTO ? ' · ' + m.DOCUMENTO : '') + (m.PESSOA && m.HISTORICO ? ' · ' + m.HISTORICO : '')
+      texto: (m.PESSOA || m.HISTORICO || '') + (m.DOCUMENTO ? ' · ' + m.DOCUMENTO : '') + (m.PESSOA && m.HISTORICO ? ' · ' + m.HISTORICO : '') + (m.EM_TRANSITO ? ' · cheque em trânsito' : '')
     }));
     const ids = await janelaEscolha({
       titulo: extras && extras.length

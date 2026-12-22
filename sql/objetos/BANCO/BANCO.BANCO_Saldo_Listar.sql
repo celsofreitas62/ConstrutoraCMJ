@@ -24,6 +24,9 @@
                         concilia, há BANCO_CONCILIA_ATRASO_DIAS dias ou mais;
                         0 = não avisa); QTD_EXTRATO_PENDENTES.
 
+    v1.2 (22/12/2026) - R24: cheque em trânsito entra em QTD_NAO_CONCILIADOS (não
+                        deixa a conciliação atrasada).
+
   Homologação (LOCAL):
     -- EXEC BANCO.BANCO_Saldo_Listar @IdUsuario = 2, @Data = '2026-11-27';
 *******************************************************************************/
@@ -81,7 +84,7 @@ BEGIN
         OUTER APPLY (SELECT MAX(m.DT_MOVIMENTO) AS DT FROM BANCO.Movimento m WITH (NOLOCK) WHERE m.ID_CONTA = c.ID_CONTA AND m.DT_MOVIMENTO <= @Data) um
         OUTER APPLY (SELECT COUNT(*) AS QTD FROM BANCO.Movimento m WITH (NOLOCK)
                      WHERE m.ID_CONTA = c.ID_CONTA AND m.CONCILIADO = 0 AND m.SITUACAO = 'ATIVO' AND m.DT_MOVIMENTO <= @Data
-                       AND (c.DT_SALDO_INICIAL IS NULL OR m.DT_MOVIMENTO >= c.DT_SALDO_INICIAL)) nc
+                       AND (c.DT_SALDO_INICIAL IS NULL OR m.DT_MOVIMENTO >= c.DT_SALDO_INICIAL OR m.EM_TRANSITO = 1)) nc
         OUTER APPLY (SELECT MAX(x.DT_FECHAMENTO) AS DT_FECHAMENTO FROM BANCO.Caixa_Fechamento x WITH (NOLOCK)
                      WHERE x.ID_CONTA = c.ID_CONTA AND x.SITUACAO = 'FECHADO') f
         OUTER APPLY (SELECT MIN(m.DT_MOVIMENTO) AS DT FROM BANCO.Movimento m WITH (NOLOCK)

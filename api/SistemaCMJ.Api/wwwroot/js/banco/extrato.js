@@ -15,6 +15,7 @@
                exportar. Endereço: ?conta=ID[&de=aaaa-mm-dd&ate=aaaa-mm-dd]
                abre direto no extrato (atalho da ficha e da lista de contas).
                P39d (13/12/2026): menu Saídas (imprimir, PDF, Excel, e-mail) no lugar do Exportar CSV.
+               R24 (22/12/2026): cheque em trânsito, na coluna Situação (marcar e desmarcar).
    ========================================================================== */
 'use strict';
 
@@ -183,14 +184,47 @@ document.addEventListener('DOMContentLoaded', async () => {
     const td = Util.el('td');
     const et = Util.el('span', 'etiquetas');
     if (l.SITUACAO === 'ESTORNADO') et.append(Util.el('span', 'etiqueta etiqueta-estornado', 'Estornado'));
-    if (l.ID_MOVIMENTO && !l.CONTA_SALDO) {
+    if (l.EM_TRANSITO) {
+      const t = Util.el('span', 'etiqueta etiqueta-correcao', 'Em trânsito');
+      t.dataset.dica = 'Cheque emitido antes do saldo inicial da conta e ainda não descontado no banco: conta no saldo desde o saldo inicial e entra na conciliação. A data dele não muda.';
+      et.append(t);
+    } else if (l.ID_MOVIMENTO && !l.CONTA_SALDO) {
       const h = Util.el('span', 'etiqueta', 'Histórico');
       h.dataset.dica = 'Movimento antes do saldo inicial da conta: aparece só como histórico e não mexe no saldo.';
       et.append(h);
     }
     if (l.CONCILIADO) et.append(Util.el('span', 'etiqueta etiqueta-conciliado', 'Conciliado'));
     td.append(et);
+    if (l.PODE_TRANSITO) {
+      const b = Util.el('button', 'botao-link', l.EM_TRANSITO ? 'Tirar do trânsito' : 'Cheque em trânsito');
+      b.type = 'button';
+      b.dataset.transito = l.ID_MOVIMENTO;
+      b.dataset.dica = l.EM_TRANSITO
+        ? 'O cheque volta a ser só histórico: não conta no saldo nem entra na conciliação.'
+        : 'Para o cheque emitido antes do saldo inicial e que o banco ainda não descontou: passa a contar no saldo e a entrar na conciliação, sem mudar a data. Mostra o saldo antes e depois.';
+      b.addEventListener('click', () => mudarTransito(l));
+      td.append(b);
+    }
     return td;
+  }
+
+  async function mudarTransito(l) {
+    const marcar = !l.EM_TRANSITO;
+    const rota = '/api/banco/movimentos/' + encodeURIComponent(l.ID_MOVIMENTO) + '/transito';
+    const p = await Api.post(rota + '/conferir', { emTransito: marcar });
+    if (!(await Mensagens.tratar(p))) return;
+    const motivo = await Mensagens.pedirTexto(marcar ? 'Marcar como cheque em trânsito?' : 'Tirar do trânsito?',
+      Util.data(l.DT_MOVIMENTO) + ' · ' + (l.PESSOA || l.HISTORICO) + (l.DOCUMENTO ? ' · ' + l.DOCUMENTO : '') + ' · ' + Util.moeda(Math.abs(Number(l.VALOR)))
+      + '\nSaldo de hoje da conta: de ' + Util.moeda(p.dados.hojeAntes) + ' para ' + Util.moeda(p.dados.hojeDepois) + '.'
+      + (marcar ? '\nSó marque se o banco ainda não tinha descontado o cheque no dia do saldo inicial e se ele não foi abatido do saldo inicial.' : '')
+      + (p.dados.aviso ? '\n' + p.dados.aviso : ''),
+      { rotulo: 'Motivo', botao: marcar ? 'Marcar' : 'Tirar do trânsito', obrigatorio: true, minimo: 5, tipo: 'textarea', dica: 'Por que está mudando (ex.: cheque 469 ainda não descontado). Fica registrado.' });
+    if (motivo === null) return;
+    const g = await Api.post(rota, { emTransito: marcar, motivo });
+    if (!(await Mensagens.tratar(g))) return;
+    await Mensagens.concluido(g.mensagem || 'Gravado.');
+    await carregarSaldos();
+    await carregarExtrato();
   }
 
   function desenharExtrato() {
@@ -266,7 +300,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       linhas.map((l) => [Util.data(l.DT_MOVIMENTO), l.HISTORICO, l.DOCUMENTO,
         l.ID_LANCAMENTO ? 'Lançamento ' + l.ID_LANCAMENTO : (l.ID_TRANSFERENCIA ? 'Transferência ' + l.ID_TRANSFERENCIA + ' (' + l.OUTRA_CONTA + ')' : Rotulos.de('movimentoTipo', l.TIPO)),
         l.PESSOA, l.ENTRADA ? Util.moeda(l.ENTRADA) : '', l.SAIDA ? Util.moeda(l.SAIDA) : '', Util.moeda(l.SALDO_ACUMULADO),
-        l.SITUACAO === 'ESTORNADO' ? 'Estornado' : '', l.CONCILIADO ? 'Sim' : '', l.USUARIO_CRIACAO]));
+        l.SITUACAO === 'ESTORNADO' ? 'Estornado' : (l.EM_TRANSITO ? 'Em trânsito' : ''), l.CONCILIADO ? 'Sim' : '', l.USUARIO_CRIACAO]));
   }, { texto: 'Saídas do extrato ▾', form: $('filtros-extrato') });
 
   // ------------------------------------------------------------ eventos

@@ -2707,6 +2707,71 @@ foreach (var (rota, oque) in new[] { ("/api/cad/consulta/cep/37701000", "consult
     catch (Exception erro) { await Foto("falha_saldo_inicial_p49"); Linha(false, "corrigir saldo inicial P49 (passo: " + passo36 + ")", erro.Message.Split('\n')[0]); }
 }
 
+// ---------------------------------------------------------------- 36b) Cheque em trânsito (R24, 22/12/2026)
+// Usa a "Conta das telas R24" (sql/local/R24_Conta_Das_Telas_LOCAL.sql, só no LOCAL): abre a janela, cancela, marca o cheque e tira de novo.
+// As regras estão em sql/testes/BANCO/R24_Homologacao_Cheque_Transito.sql.
+{
+    errosJs.Clear(); errosApi.Clear();
+    var passo36b = "procurar";
+    try
+    {
+        var achou36b = "";
+        long idMov36b = 0;
+        foreach (var c in (await Api("/api/banco/contas")).GetProperty("dados").EnumerateArray())
+        {
+            if (c.GetProperty("DESCRICAO").GetString() != "Conta das telas R24") continue;
+            if (c.GetProperty("DT_SALDO_INICIAL").ValueKind != JsonValueKind.String) continue;
+            var ini = DateTime.Parse(c.GetProperty("DT_SALDO_INICIAL").GetString()![..10]);
+            var trecho = "&de=" + ini.AddDays(-60).ToString("yyyy-MM-dd") + "&ate=" + ini.AddDays(5).ToString("yyyy-MM-dd");
+            var idConta36b = c.GetProperty("ID_CONTA").GetInt32();
+            var ext = await Api("/api/banco/extrato?idConta=" + idConta36b + trecho);
+            if (!ext.TryGetProperty("dados", out var linhas36b) || linhas36b.ValueKind != JsonValueKind.Array) continue;
+            var l = linhas36b.EnumerateArray().FirstOrDefault(x => x.GetProperty("PODE_TRANSITO").GetBoolean() && !x.GetProperty("EM_TRANSITO").GetBoolean());
+            if (l.ValueKind != JsonValueKind.Object) continue;
+            idMov36b = l.GetProperty("ID_MOVIMENTO").GetInt64();
+            achou36b = endereco + "/banco/extrato.html?conta=" + idConta36b + trecho;
+            break;
+        }
+        if (achou36b == "") Linha(false, "cheque em trânsito (R24)", "conta das telas não encontrada ou cheque já marcado: rodar sql/local/R24_Conta_Das_Telas_LOCAL.sql");
+        else
+        {
+            passo36b = "abrir a janela";
+            await pagina.GotoAsync(achou36b, new() { WaitUntil = WaitUntilState.NetworkIdle });
+            await pagina.Locator("[data-transito='" + idMov36b + "']").ClickAsync(new() { Timeout = 10000 });
+            var janela36b = pagina.Locator("dialog[open]");
+            await janela36b.WaitForAsync(new() { Timeout = 5000 });
+            var texto36b = await janela36b.InnerTextAsync();
+            if (!texto36b.Contains("Marcar como cheque em trânsito") || !texto36b.Contains("Saldo de hoje da conta")) throw new Exception("janela inesperada: " + texto36b);
+            await Foto("visual_cheque_transito");
+            passo36b = "cancelar";
+            await janela36b.Locator("button", new() { HasText = "Cancelar" }).ClickAsync();
+            await janela36b.WaitForAsync(new() { State = WaitForSelectorState.Detached, Timeout = 5000 });
+            var botao36b = pagina.Locator("[data-transito='" + idMov36b + "']");
+            async Task Mudar36b(string acao)
+            {
+                passo36b = acao;
+                await botao36b.ClickAsync(new() { Timeout = 10000 });
+                await janela36b.Locator("textarea").FillAsync("Teste das telas R24");
+                await janela36b.Locator("button", new() { HasText = acao }).ClickAsync();
+                await janela36b.Filter(new() { HasText = "Conclu" }).WaitForAsync(new() { Timeout = 10000 });
+                await janela36b.Locator("button").First.ClickAsync();
+                await janela36b.WaitForAsync(new() { State = WaitForSelectorState.Detached, Timeout = 5000 });
+                await pagina.WaitForLoadStateAsync(LoadState.NetworkIdle);
+            }
+            await Mudar36b("Marcar");
+            var linha36b = await pagina.Locator("#extrato tr", new() { Has = botao36b }).InnerTextAsync();
+            if (!linha36b.Contains("Em trânsito") || !linha36b.Contains("700,00")) throw new Exception("linha inesperada depois de marcar: " + linha36b);
+            await Foto("visual_cheque_transito_marcado");
+            await Mudar36b("Tirar do trânsito");
+            linha36b = await pagina.Locator("#extrato tr", new() { Has = botao36b }).InnerTextAsync();
+            if (!linha36b.Contains("Histórico")) throw new Exception("linha inesperada depois de tirar: " + linha36b);
+            var motivo36b = errosJs.Count > 0 ? "erro de JavaScript: " + errosJs[0] : (errosApi.Count > 0 ? "API respondeu " + errosApi[0] : "");
+            Linha(motivo36b.Length == 0, "cheque em trânsito (R24): prévia, cancelar, marcar (saldo 700,00) e tirar do trânsito", motivo36b);
+        }
+    }
+    catch (Exception erro) { await Foto("falha_cheque_transito"); Linha(false, "cheque em trânsito R24 (passo: " + passo36b + ")", erro.Message.Split('\n')[0]); }
+}
+
 // ---------------------------------------------------------------- 37) Número do parâmetro nos campos e telas (P50b-1, 21/12/2026)
 // Só leitura: em cada tela com data-parametro, toda chave tem número no banco, o número aparece, não cobre o texto do
 // rótulo (1280 x 720) e o link abre a tela de parâmetros só com ele; a dica mostra o número no lugar da chave.

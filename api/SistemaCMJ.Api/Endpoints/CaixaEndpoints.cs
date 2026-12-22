@@ -52,6 +52,9 @@ public sealed record CaixaFecharPedido(
 
 public sealed record CaixaReabrirPedido(string? Motivo);
 
+/// <summary>R24: cheque em trânsito (emitido antes do saldo inicial e ainda não descontado).</summary>
+public sealed record TransitoPedido(bool? EmTransito, string? Motivo);
+
 public static class CaixaEndpoints
 {
     public static void Mapear(WebApplication app)
@@ -62,6 +65,8 @@ public static class CaixaEndpoints
         app.MapPost("/api/banco/transferencias/{id:long}/estornar/conferir", (long id, TransferenciaEstornoPedido p, HttpContext h, Banco b, ILogger<Program> l) => EstornarTransferencia(id, p, h, b, l, conferir: true));
         app.MapPost("/api/banco/transferencias/{id:long}/estornar", (long id, TransferenciaEstornoPedido p, HttpContext h, Banco b, ILogger<Program> l) => EstornarTransferencia(id, p, h, b, l, conferir: false));
         app.MapGet("/api/banco/extrato", Extrato);
+        app.MapPost("/api/banco/movimentos/{id:long}/transito/conferir", (long id, TransitoPedido p, HttpContext h, Banco b, ILogger<Program> l) => Transito(id, p, h, b, l, conferir: true));
+        app.MapPost("/api/banco/movimentos/{id:long}/transito", (long id, TransitoPedido p, HttpContext h, Banco b, ILogger<Program> l) => Transito(id, p, h, b, l, conferir: false));
         app.MapGet("/api/banco/saldos", Saldos);
         app.MapGet("/api/banco/caixa", ListarCaixa);
         app.MapPost("/api/banco/caixa/conferir", (CaixaFecharPedido p, HttpContext h, Banco b, ILogger<Program> l) => FecharCaixa(p, h, b, l, conferir: true));
@@ -162,6 +167,25 @@ public static class CaixaEndpoints
                 ["Texto"] = Banco.Cortar(texto?.Trim(), 100)
             }, usuario, http.RequestAborted);
             return Resposta.Ok(linhas);
+        });
+
+    // R24: marca ou desmarca o cheque em trânsito (prévia com o saldo de hoje antes e depois)
+    private static Task<IResult> Transito(long id, TransitoPedido p, HttpContext http, Banco banco, ILogger<Program> logger, bool conferir) =>
+        Resposta.Rodar(http, banco, logger, async () =>
+        {
+            var usuario = http.Usuario();
+            var linha = await banco.ExecutarUmaLinhaAsync("BANCO.BANCO_Movimento_Transito_Gravar", new Dictionary<string, object?>
+            {
+                ["IdUsuario"] = usuario.IdUsuario,
+                ["IdMovimento"] = id,
+                ["EmTransito"] = p.EmTransito ?? true,
+                ["Motivo"] = Banco.Cortar(p.Motivo?.Trim(), 400),
+                ["SomenteConferir"] = conferir
+            }, usuario, http.RequestAborted);
+            if (!linha.Bool("SUCESSO"))
+                return Resposta.Atencao(linha.Texto("MENSAGEM"));
+            return Resposta.Ok(new { id, valor = linha["VALOR"], hojeAntes = linha["HOJE_ANTES"], hojeDepois = linha["HOJE_DEPOIS"], aviso = linha.Texto("AVISO") },
+                               linha.Texto("MENSAGEM"));
         });
 
     private static Task<IResult> Saldos(DateOnly? data, int? idEmpresa, bool? todas, bool? inativas,

@@ -16,6 +16,8 @@
                 Permissão: VER em BANCO_CONCILIACAO (recusa por THROW 50001).
   Changelog:
     v1.0 (30/11/2026) - Criação (etapa 04i2c).
+    v1.1 (22/12/2026) - R24: cheque em trânsito ainda não conciliado aparece
+                        sempre, mesmo emitido antes do período; EM_TRANSITO.
 
   Homologação (LOCAL): ver sql/testes/BANCO/04i2_Homologacao_Conciliacao.sql.
     -- EXEC BANCO.BANCO_Conciliacao_Movimentos_Listar @IdUsuario = 2, @IdConta = 1;
@@ -72,7 +74,8 @@ BEGIN
                m.SITUACAO, m.CONCILIADO, m.ID_EXTRATO_LINHA, m.ID_TRANSFERENCIA, m.ID_LOTE,
                ISNULL(o.ID_LANCAMENTO, 0) AS ID_LANCAMENTO, ISNULL(o.LANC_TIPO, '') AS LANCAMENTO_TIPO, ISNULL(o.PESSOA, N'') AS PESSOA,
                ISNULL(o.QTD, 0) AS QTD_BAIXAS, ISNULL(oc.DESCRICAO, N'') AS OUTRA_CONTA,
-               ISNULL(mc.QTD, 0) AS QTD_LINHAS_CANDIDATAS
+               ISNULL(mc.QTD, 0) AS QTD_LINHAS_CANDIDATAS,
+               CAST(CASE WHEN m.EM_TRANSITO = 1 AND m.DT_MOVIMENTO < c.DT_SALDO_INICIAL THEN 1 ELSE 0 END AS BIT) AS EM_TRANSITO
         FROM BANCO.Movimento m WITH (NOLOCK)
         INNER JOIN BANCO.Conta c WITH (NOLOCK) ON c.ID_CONTA = m.ID_CONTA
         LEFT  JOIN #MC mc ON mc.ID_MOVIMENTO = m.ID_MOVIMENTO
@@ -89,9 +92,9 @@ BEGIN
                      INNER JOIN BANCO.Conta k WITH (NOLOCK) ON k.ID_CONTA = CASE WHEN t.ID_CONTA_ORIGEM = @IdConta THEN t.ID_CONTA_DESTINO ELSE t.ID_CONTA_ORIGEM END
                      WHERE m.ID_TRANSFERENCIA IS NOT NULL AND t.ID_TRANSFERENCIA = m.ID_TRANSFERENCIA) oc
         WHERE m.ID_CONTA = @IdConta
-          AND m.DT_MOVIMENTO BETWEEN @De AND @Ate
+          AND (m.DT_MOVIMENTO BETWEEN @De AND @Ate OR (m.EM_TRANSITO = 1 AND m.CONCILIADO = 0 AND m.DT_MOVIMENTO <= @Ate))
           AND m.TIPO <> 'SALDO_INICIAL'
-          AND (c.DT_SALDO_INICIAL IS NULL OR m.DT_MOVIMENTO >= c.DT_SALDO_INICIAL)
+          AND (c.DT_SALDO_INICIAL IS NULL OR m.DT_MOVIMENTO >= c.DT_SALDO_INICIAL OR m.EM_TRANSITO = 1)
           AND (ISNULL(@SoNaoConciliados, 1) = 0 OR (m.CONCILIADO = 0 AND m.SITUACAO = 'ATIVO'))
           AND (@Procurar IS NULL OR m.HISTORICO LIKE N'%' + @Procurar + N'%' OR m.DOCUMENTO LIKE N'%' + @Procurar + N'%'
                OR o.PESSOA LIKE N'%' + @Procurar + N'%' OR (@ProcValor IS NOT NULL AND ABS(m.VALOR) = ABS(@ProcValor)))

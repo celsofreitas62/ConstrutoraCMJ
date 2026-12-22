@@ -25,6 +25,9 @@
     v1.0 (27/11/2026) - Criação (etapa 04g2).
     v1.1 (06/12/2026) - DROP das #temp no CATCH só com XACT_STATE() <> -1 (regra
                         19; a transação condenada não aceita escrita).
+    v1.2 (22/12/2026) - R24: cheque em trânsito (EM_TRANSITO) aparece com a data
+                        dele logo depois do saldo inicial e conta no saldo;
+                        PODE_TRANSITO = dá para marcar ou desmarcar.
 
   Homologação (LOCAL):
     -- EXEC BANCO.BANCO_Extrato_Listar @IdUsuario = 2, @IdConta = 1, @DtDe = '2026-11-01', @DtAte = '2026-11-30';
@@ -52,6 +55,7 @@ BEGIN
     DECLARE @SaldoIni     DECIMAL(18,2);
     DECLARE @SaldoAnt     DECIMAL(18,2);
     DECLARE @DtAnterior   DATE;
+    DECLARE @PodeTransito BIT = 0;
 
     DROP TABLE IF EXISTS #L;
 
@@ -74,6 +78,10 @@ BEGIN
         SET @Texto      = NULLIF(LTRIM(RTRIM(ISNULL(@Texto, N''))), N'');
         SET @DtAnterior = DATEADD(DAY, -1, @DtDe);
 
+        IF @DtSaldoIni IS NOT NULL
+           AND EXISTS (SELECT 1 FROM BANCO.Conta c WHERE c.ID_CONTA = @IdConta AND c.ID_BANCO IS NOT NULL AND c.DT_EXCLUSAO IS NULL)
+            SET @PodeTransito = SIS.fn_SIS_Tem_Permissao(@IdUsuario, 'BANCO_CONTA', 'SALDO_INICIAL');
+
         SET @EtapaAtual = 'Saldo anterior';
         SELECT @SaldoAnt = s.SALDO FROM BANCO.fn_BANCO_Conta_Saldo(@IdConta, @DtAnterior) s;
         SET @SaldoAnt = ISNULL(@SaldoAnt, 0);
@@ -83,6 +91,8 @@ BEGIN
         (
             SEQ               INT            NOT NULL,
             DT_MOVIMENTO      DATE           NOT NULL,
+            DT_ORDEM          DATE           NOT NULL,
+            EM_TRANSITO       BIT            NOT NULL,
             ID_MOVIMENTO      BIGINT         NULL,
             TIPO              VARCHAR(15)    NOT NULL,
             HISTORICO         NVARCHAR(200)  NOT NULL,
@@ -96,24 +106,26 @@ BEGIN
             USUARIO_CRIACAO   NVARCHAR(100)  NOT NULL
         );
 
-        INSERT INTO #L (SEQ, DT_MOVIMENTO, ID_MOVIMENTO, TIPO, HISTORICO, DOCUMENTO, VALOR, CONTA_SALDO, SITUACAO, CONCILIADO, ID_TRANSFERENCIA, ID_LOTE, USUARIO_CRIACAO)
-        SELECT 0, @DtAnterior, NULL, 'SALDO_ANTERIOR', N'Saldo anterior', N'', @SaldoAnt, 0, 'ATIVO', 0, NULL, NULL, N''
+        INSERT INTO #L (SEQ, DT_MOVIMENTO, DT_ORDEM, EM_TRANSITO, ID_MOVIMENTO, TIPO, HISTORICO, DOCUMENTO, VALOR, CONTA_SALDO, SITUACAO, CONCILIADO, ID_TRANSFERENCIA, ID_LOTE, USUARIO_CRIACAO)
+        SELECT 0, @DtAnterior, @DtAnterior, 0, NULL, 'SALDO_ANTERIOR', N'Saldo anterior', N'', @SaldoAnt, 0, 'ATIVO', 0, NULL, NULL, N''
         UNION ALL
-        SELECT 1, @DtSaldoIni, NULL, 'SALDO_INICIAL', N'Saldo inicial da conta', N'', @SaldoIni, 1, 'ATIVO', 0, NULL, NULL, N''
+        SELECT 1, @DtSaldoIni, @DtSaldoIni, 0, NULL, 'SALDO_INICIAL', N'Saldo inicial da conta', N'', @SaldoIni, 1, 'ATIVO', 0, NULL, NULL, N''
         WHERE @DtSaldoIni BETWEEN @DtDe AND @DtAte
         UNION ALL
-        SELECT 2, m.DT_MOVIMENTO, m.ID_MOVIMENTO, m.TIPO, m.HISTORICO, m.DOCUMENTO, m.VALOR,
-               CAST(CASE WHEN @DtSaldoIni IS NULL OR m.DT_MOVIMENTO >= @DtSaldoIni THEN 1 ELSE 0 END AS BIT),
+        SELECT 2, m.DT_MOVIMENTO, CASE WHEN t.TRANSITO = 1 AND @DtSaldoIni <= @DtAte THEN @DtSaldoIni ELSE m.DT_MOVIMENTO END, t.TRANSITO, m.ID_MOVIMENTO, m.TIPO, m.HISTORICO, m.DOCUMENTO, m.VALOR,
+               CAST(CASE WHEN @DtSaldoIni IS NULL OR m.DT_MOVIMENTO >= @DtSaldoIni OR (t.TRANSITO = 1 AND @DtSaldoIni <= @DtAte) THEN 1 ELSE 0 END AS BIT),
                m.SITUACAO, m.CONCILIADO, m.ID_TRANSFERENCIA, m.ID_LOTE, m.USUARIO_CRIACAO
         FROM BANCO.Movimento m WITH (NOLOCK)
-        WHERE m.ID_CONTA = @IdConta AND m.DT_MOVIMENTO BETWEEN @DtDe AND @DtAte;
+        CROSS APPLY (SELECT CAST(CASE WHEN m.EM_TRANSITO = 1 AND m.DT_MOVIMENTO < @DtSaldoIni THEN 1 ELSE 0 END AS BIT) AS TRANSITO) t
+        WHERE m.ID_CONTA = @IdConta
+          AND (m.DT_MOVIMENTO BETWEEN @DtDe AND @DtAte OR (t.TRANSITO = 1 AND @DtSaldoIni BETWEEN @DtDe AND @DtAte));
 
         SET @EtapaAtual = 'Consulta';
         ;WITH a AS
         (
             SELECT l.*,
                    CAST(@SaldoAnt + SUM(CASE WHEN l.SEQ > 0 AND l.CONTA_SALDO = 1 THEN l.VALOR ELSE 0 END)
-                        OVER (ORDER BY l.DT_MOVIMENTO, l.SEQ, l.ID_MOVIMENTO ROWS UNBOUNDED PRECEDING) AS DECIMAL(18,2)) AS SALDO_ACUMULADO,
+                        OVER (ORDER BY l.DT_ORDEM, l.SEQ, l.ID_MOVIMENTO ROWS UNBOUNDED PRECEDING) AS DECIMAL(18,2)) AS SALDO_ACUMULADO,
                    CAST(SUM(CASE WHEN l.SEQ = 2 AND l.CONTA_SALDO = 1 AND l.VALOR > 0 THEN l.VALOR ELSE 0 END) OVER () AS DECIMAL(18,2)) AS TOTAL_ENTRADAS,
                    CAST(SUM(CASE WHEN l.SEQ = 2 AND l.CONTA_SALDO = 1 AND l.VALOR < 0 THEN -l.VALOR ELSE 0 END) OVER () AS DECIMAL(18,2)) AS TOTAL_SAIDAS,
                    CAST(@SaldoAnt + SUM(CASE WHEN l.SEQ > 0 AND l.CONTA_SALDO = 1 THEN l.VALOR ELSE 0 END) OVER () AS DECIMAL(18,2)) AS SALDO_FINAL
@@ -125,7 +137,10 @@ BEGIN
                a.SALDO_ACUMULADO, a.CONTA_SALDO, a.SITUACAO, a.CONCILIADO, a.ID_TRANSFERENCIA, a.ID_LOTE, a.USUARIO_CRIACAO,
                ISNULL(b.ID_LANCAMENTO, 0) AS ID_LANCAMENTO, ISNULL(b.LANC_TIPO, '') AS LANCAMENTO_TIPO, ISNULL(b.PESSOA, N'') AS PESSOA,
                ISNULL(b.QTD, 0) AS QTD_BAIXAS, ISNULL(oc.DESCRICAO, N'') AS OUTRA_CONTA,
-               CAST(@SaldoAnt AS DECIMAL(18,2)) AS SALDO_ANTERIOR, a.TOTAL_ENTRADAS, a.TOTAL_SAIDAS, a.SALDO_FINAL
+               CAST(@SaldoAnt AS DECIMAL(18,2)) AS SALDO_ANTERIOR, a.TOTAL_ENTRADAS, a.TOTAL_SAIDAS, a.SALDO_FINAL,
+               a.EM_TRANSITO,
+               CAST(CASE WHEN @PodeTransito = 1 AND a.SEQ = 2 AND a.TIPO IN ('BAIXA', 'TRANSFERENCIA') AND a.VALOR < 0 AND a.SITUACAO = 'ATIVO'
+                              AND a.CONCILIADO = 0 AND a.DT_MOVIMENTO < @DtSaldoIni THEN 1 ELSE 0 END AS BIT) AS PODE_TRANSITO
         FROM a
         OUTER APPLY (SELECT TOP 1 l.ID_LANCAMENTO, l.TIPO AS LANC_TIPO, ISNULL(NULLIF(pe.NOME_FANTASIA, N''), pe.NOME) AS PESSOA,
                             COUNT(*) OVER () AS QTD
@@ -144,7 +159,7 @@ BEGIN
            OR ((ISNULL(@OcultarEstornados, 0) = 0 OR a.SITUACAO = 'ATIVO')
                AND (@Texto IS NULL OR a.HISTORICO LIKE N'%' + @Texto + N'%' OR a.DOCUMENTO LIKE N'%' + @Texto + N'%'
                     OR ISNULL(b.PESSOA, N'') LIKE N'%' + @Texto + N'%'))
-        ORDER BY a.DT_MOVIMENTO, a.SEQ, a.ID_MOVIMENTO;
+        ORDER BY a.DT_ORDEM, a.SEQ, a.ID_MOVIMENTO;
 
         DROP TABLE IF EXISTS #L;
     END TRY

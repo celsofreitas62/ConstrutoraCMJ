@@ -38,6 +38,9 @@
                         BLOQUEIO LINHA_EXTRA (inexistente, de outra conta ou
                         não pendente). VALOR_LINHA devolvido = soma das linhas.
 
+    v1.3 (22/12/2026) - R24: cheque em trânsito concilia mesmo anterior ao saldo
+                        inicial, sem o aviso DATA_DISTANTE.
+
   Homologação (LOCAL): ver sql/testes/BANCO/04i2_Homologacao_Conciliacao.sql.
 *******************************************************************************/
 SET ANSI_NULLS ON;
@@ -149,7 +152,7 @@ BEGIN
         FROM #CM c
         INNER JOIN BANCO.Movimento m ON m.ID_MOVIMENTO = c.ID_MOVIMENTO
         INNER JOIN BANCO.Conta k ON k.ID_CONTA = m.ID_CONTA
-        WHERE m.TIPO = 'SALDO_INICIAL' OR m.DT_MOVIMENTO < k.DT_SALDO_INICIAL;
+        WHERE m.TIPO = 'SALDO_INICIAL' OR (m.DT_MOVIMENTO < k.DT_SALDO_INICIAL AND m.EM_TRANSITO = 0);
 
         IF @Soma <> @ValorLinha
             INSERT INTO #Regra (CODIGO, NIVEL, MENSAGEM)
@@ -162,7 +165,8 @@ BEGIN
                N'Há movimento com ' + CONVERT(NVARCHAR(10), MAX(ABS(DATEDIFF(DAY, @DtLinha, m.DT_MOVIMENTO))) OVER ()) + N' dias de diferença da data do extrato (tolerância: '
                + CONVERT(NVARCHAR(10), @Tolerancia) + N' dias). Confira se é o mesmo lançamento.'
         FROM #CM c INNER JOIN BANCO.Movimento m ON m.ID_MOVIMENTO = c.ID_MOVIMENTO
-        WHERE ABS(DATEDIFF(DAY, @DtLinha, m.DT_MOVIMENTO)) > @Tolerancia;
+        WHERE ABS(DATEDIFF(DAY, @DtLinha, m.DT_MOVIMENTO)) > @Tolerancia
+          AND NOT (m.EM_TRANSITO = 1 AND @DtLinha >= m.DT_MOVIMENTO);
 
         SET @Avisos = ISNULL((SELECT r.CODIGO AS codigo, r.NIVEL AS nivel, r.MENSAGEM AS mensagem, r.ID_REFERENCIA AS idReferencia, r.CAMPO AS campo
                               FROM #Regra r ORDER BY CASE r.NIVEL WHEN 'BLOQUEIO' THEN 0 ELSE 1 END, r.ORDEM

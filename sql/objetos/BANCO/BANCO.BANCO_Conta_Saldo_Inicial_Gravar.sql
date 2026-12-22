@@ -27,6 +27,7 @@
 
   Changelog:
     v1.0 (21/12/2026) - Criação (P49).
+    v1.1 (22/12/2026) - R24: a prévia conta o cheque em trânsito.
 
   Homologação (LOCAL):
     -- EXEC BANCO.BANCO_Conta_Saldo_Inicial_Gravar @IdUsuario = 2, @IdConta = 1, @SaldoInicial = 100.00, @DtSaldoInicial = '2026-12-21', @SomenteConferir = 1;
@@ -125,9 +126,9 @@ BEGIN
             SET @EtapaAtual = 'Prévia';
             SELECT @HojeAntes = s.SALDO FROM BANCO.fn_BANCO_Conta_Saldo(@IdConta, @Hoje) s;
 
-            SELECT @HojeDepois = @SaldoInicial + ISNULL(SUM(CASE WHEN m.DT_MOVIMENTO >= @DtSaldoInicial AND m.DT_MOVIMENTO <= @Hoje THEN m.VALOR ELSE 0 END), 0),
-                   @QtdEntram  = ISNULL(SUM(CASE WHEN m.DT_MOVIMENTO >= @DtSaldoInicial AND m.DT_MOVIMENTO < @DataAntes THEN 1 ELSE 0 END), 0),
-                   @QtdSaem    = ISNULL(SUM(CASE WHEN m.DT_MOVIMENTO < @DtSaldoInicial AND (@DataAntes IS NULL OR m.DT_MOVIMENTO >= @DataAntes) THEN 1 ELSE 0 END), 0)
+            SELECT @HojeDepois = @SaldoInicial + ISNULL(SUM(CASE WHEN (m.DT_MOVIMENTO >= @DtSaldoInicial OR m.EM_TRANSITO = 1) AND m.DT_MOVIMENTO <= @Hoje THEN m.VALOR ELSE 0 END), 0),
+                   @QtdEntram  = ISNULL(SUM(CASE WHEN m.DT_MOVIMENTO >= @DtSaldoInicial AND m.DT_MOVIMENTO < @DataAntes AND m.EM_TRANSITO = 0 THEN 1 ELSE 0 END), 0),
+                   @QtdSaem    = ISNULL(SUM(CASE WHEN m.DT_MOVIMENTO < @DtSaldoInicial AND (@DataAntes IS NULL OR m.DT_MOVIMENTO >= @DataAntes) AND m.EM_TRANSITO = 0 THEN 1 ELSE 0 END), 0)
             FROM BANCO.Movimento m
             WHERE m.ID_CONTA = @IdConta;
         END;

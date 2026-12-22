@@ -17,6 +17,8 @@
                 Permissão: VER em BANCO_CONCILIACAO (recusa por THROW 50001).
   Changelog:
     v1.0 (30/11/2026) - Criação (etapa 04i2c).
+    v1.1 (22/12/2026) - R24: cheque em trânsito entra nos movimentos sem conciliar,
+                        mas não deixa a conta atrasada (esperar é normal).
 
   Homologação (LOCAL): ver sql/testes/BANCO/04i2_Homologacao_Conciliacao.sql.
     -- EXEC BANCO.BANCO_Conciliacao_Resumo @IdUsuario = 2, @IdConta = 1;
@@ -105,8 +107,8 @@ BEGIN
         OUTER APPLY (SELECT COUNT(*) AS QTD, CAST(SUM(m.VALOR) AS DECIMAL(18,2)) AS TOTAL
                      FROM BANCO.Movimento m WITH (NOLOCK)
                      WHERE m.ID_CONTA = c.ID_CONTA AND m.CONCILIADO = 0 AND m.SITUACAO = 'ATIVO' AND m.TIPO <> 'SALDO_INICIAL'
-                       AND m.DT_MOVIMENTO BETWEEN @De AND @Ate
-                       AND (c.DT_SALDO_INICIAL IS NULL OR m.DT_MOVIMENTO >= c.DT_SALDO_INICIAL)) mv
+                       AND (   (m.DT_MOVIMENTO BETWEEN @De AND @Ate AND (c.DT_SALDO_INICIAL IS NULL OR m.DT_MOVIMENTO >= c.DT_SALDO_INICIAL))
+                            OR (m.EM_TRANSITO = 1 AND m.DT_MOVIMENTO <= @Ate))) mv
         OUTER APPLY (SELECT TOP 1 a.ID_EXTRATO_ARQUIVO, a.NOME_ARQUIVO, a.DT_CRIACAO, a.USUARIO_CRIACAO, a.DT_FIM, a.SALDO_FINAL, a.DT_SALDO_FINAL
                      FROM BANCO.Extrato_Arquivo a WITH (NOLOCK) WHERE a.ID_CONTA = c.ID_CONTA
                      ORDER BY ISNULL(a.DT_FIM, '19000101') DESC, a.ID_EXTRATO_ARQUIVO DESC) ua
