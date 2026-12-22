@@ -28,6 +28,7 @@
     v1.1 (21/12/2026) - AM-a: 189 (FIN_ARQ_MORTO_MAX_EXPORTAR).
     v1.2 (21/12/2026) - AM-c1: 190 (FIN_ARQ_MORTO_MAX_RETORNAR).
     v1.3 (22/12/2026) - P37 e P38: 191 a 193.
+    v1.4 (22/12/2026) - P29a (recibo): 194 a 196.
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -234,7 +235,10 @@ FROM (VALUES
         ('FIN_ARQ_MORTO_MAX_RETORNAR', 190),
         ('FIN_PEND_SEM_NF_DIAS', 191),
         ('FIN_DOCS_VALIDADE_DIAS', 192),
-        ('FIN_DOCS_AVISO_GRUPO', 193)
+        ('FIN_DOCS_AVISO_GRUPO', 193),
+        ('FIN_RECIBO_RESSALVA', 194),
+        ('FIN_RECIBO_CHEQUE_TEXTO', 195),
+        ('FIN_RECIBO_ASSINANTE', 196)
      ) v (CHAVE, NUMERO);
 
 DECLARE @Erro NVARCHAR(2000) = N'';

@@ -78,6 +78,8 @@ PAINEL_RENATA = [
      "Documentos na tela inicial e e-mail às 07h20. Confira no plano de contas a marca \"Dispensa nota fiscal\": folha, encargos, "
      "impostos e retiradas já vêm marcados; marque as outras contas que não têm nota. Para certidões, alvarás e seguros, "
      "anexe na ficha com a validade preenchida.", "Cadastros › Plano de contas"),
+    ("12", "Antes da versão 3.6", "Recibo de recebimento: preencha a cidade e o endereço de cada empresa. Sem a cidade, o "
+     "recibo sai sem o lugar do recebimento.", "Cadastros › Empresas"),
 ]
 PAINEL_CELSO = [
     ("1", "Virada", "CONCLUÍDA em 21/12: SisCMJ aprovado e em uso definitivo na CMJ. Falta só acrescentar _FEITO "

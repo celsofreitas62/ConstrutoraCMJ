@@ -114,6 +114,8 @@
     v4.3 (21/12/2026) - AM-c1: FIN_ARQ_MORTO_MAX_RETORNAR (50).
     v4.4 (22/12/2026) - P37 e P38: FIN_PEND_SEM_NF_DIAS (5), FIN_DOCS_VALIDADE_DIAS
                         (30) e FIN_DOCS_AVISO_GRUPO (SISTEMA_AVISO).
+    v4.5 (22/12/2026) - P29a (recibo): FIN_RECIBO_RESSALVA, FIN_RECIBO_CHEQUE_TEXTO
+                        e FIN_RECIBO_ASSINANTE (vazio).
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -217,6 +219,12 @@ FROM (VALUES
          N'Baixa de várias parcelas: formas que continuam com um movimento só pelo total (ex.: um cheque que paga várias parcelas), separadas por vírgula.', 1, N''),
         ('FIN_BAIXA_FORMA_PADRAO', N'PIX', 'TEXTO',
          N'Janela de baixa: forma de pagamento que já vem escolhida (o usuário pode trocar).', 1, N'PIX;BOLETO;TED;DOC;DEBITO;DINHEIRO;CHEQUE;PERMUTA;CARTAO;OUTRA'),
+        ('FIN_RECIBO_RESSALVA', N'Este recibo quita somente as parcelas e os valores listados acima.', 'TEXTO',
+         N'Recibo de recebimento: ressalva impressa no fim do recibo. Pela lei, o recibo da última parcela faz presumir pagas as anteriores; a ressalva evita essa dúvida. Vazio = sem ressalva. Vale para os recibos novos; a 2ª via repete o texto do dia da emissão.', 1, N''),
+        ('FIN_RECIBO_CHEQUE_TEXTO', N'Pagamento em cheque: este recibo só vale depois da compensação do cheque.', 'TEXTO',
+         N'Recibo de recebimento: aviso impresso enquanto o cheque recebido não foi compensado. Vazio = sem aviso.', 1, N''),
+        ('FIN_RECIBO_ASSINANTE', N'', 'TEXTO',
+         N'Recibo de recebimento: nome de quem assina, impresso abaixo da linha de assinatura junto com a empresa. Vazio = só o nome da empresa.', 1, N''),
         ('BANCO_CONCILIA_BAIXA_DIAS', N'10', 'INTEIRO',
          N'Conciliação, baixar pela linha do extrato: contas em aberto com vencimento até estes dias antes ou depois da data da linha.', 1, N''),
         ('BANCO_CONCILIA_BAIXA_SO_VALOR_IGUAL', N'N', 'SN',
