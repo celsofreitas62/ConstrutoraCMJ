@@ -209,7 +209,7 @@ public static class RelatorioSaida
 
     // ------------------------------------------------------------------ PDF
 
-    private static Color Cor(string hex, Color padrao)
+    internal static Color Cor(string hex, Color padrao)
     {
         if (hex.Length == 7 && hex[0] == '#'
             && byte.TryParse(hex.AsSpan(1, 2), NumberStyles.HexNumber, null, out var r)
@@ -256,22 +256,7 @@ public static class RelatorioSaida
 
         // ---- cabeçalho (toda página)
         var cab = secao.Headers.Primary;
-        if (id.Teste)
-        {
-            var marca = cab.AddTextFrame();
-            marca.RelativeHorizontal = RelativeHorizontal.Page;
-            marca.RelativeVertical = RelativeVertical.Page;
-            marca.Left = ShapePosition.Center;
-            marca.Top = ShapePosition.Center;
-            marca.Width = Unit.FromCentimeter(18);
-            marca.Height = Unit.FromCentimeter(5);
-            marca.WrapFormat.Style = WrapStyle.Through;
-            var pm = marca.AddParagraph("TESTE");
-            pm.Format.Alignment = ParagraphAlignment.Center;
-            pm.Format.Font.Size = 110;
-            pm.Format.Font.Bold = true;
-            pm.Format.Font.Color = new Color(0xEE, 0xEE, 0xEE);
-        }
+        if (id.Teste) MarcaTeste(cab);
         var tc = cab.AddTable();
         tc.Borders.Width = 0;
         tc.AddColumn(Unit.FromCentimeter(5.2));
@@ -429,7 +414,25 @@ public static class RelatorioSaida
         return Render(doc);
     }
 
-    private static byte[] Render(Document doc)
+    /// <summary>Marca d'água TESTE no meio da página (cabeçalho: repete em todas). Também no recibo (ReciboPdf).</summary>
+    internal static void MarcaTeste(HeaderFooter cab)
+    {
+        var marca = cab.AddTextFrame();
+        marca.RelativeHorizontal = RelativeHorizontal.Page;
+        marca.RelativeVertical = RelativeVertical.Page;
+        marca.Left = ShapePosition.Center;
+        marca.Top = ShapePosition.Center;
+        marca.Width = Unit.FromCentimeter(18);
+        marca.Height = Unit.FromCentimeter(5);
+        marca.WrapFormat.Style = WrapStyle.Through;
+        var pm = marca.AddParagraph("TESTE");
+        pm.Format.Alignment = ParagraphAlignment.Center;
+        pm.Format.Font.Size = 110;
+        pm.Format.Font.Bold = true;
+        pm.Format.Font.Color = new Color(0xEE, 0xEE, 0xEE);
+    }
+
+    internal static byte[] Render(Document doc)
     {
         var renderer = new PdfDocumentRenderer { Document = doc };
         renderer.RenderDocument();

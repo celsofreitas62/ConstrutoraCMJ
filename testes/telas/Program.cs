@@ -130,6 +130,15 @@ async Task<(string Titulo, string Texto)?> JanelaAberta()
 async Task<JsonElement> Api(string caminho) =>
     await pagina.EvaluateAsync<JsonElement>("async (u) => (await fetch(u, { headers: { 'X-CMJ': '1' }, credentials: 'same-origin' })).json()", caminho);
 
+// ---------------------------------------------------------------- 0) Desenho do recibo (P29b, 22/12/2026): amostras sem banco
+try
+{
+    var pastaRecibo = config.TryGetProperty("pastaSaida", out var psr) ? psr.GetString()! : pastaFotos;
+    var logoRecibo = Path.GetFullPath(Path.Combine(pastaRecibo, "..", "..", "..", "docs", "identidade", "logo_horizontal.png"));
+    Linha(true, "desenho do recibo: " + ReciboAmostras.Gerar(pastaRecibo, File.Exists(logoRecibo) ? logoRecibo : null).Count + " amostras em PDF");
+}
+catch (Exception erro) { Linha(false, "desenho do recibo", erro.Message.Split('\n')[0]); }
+
 // ---------------------------------------------------------------- 1) Entrar
 var relogio = Stopwatch.StartNew();
 try
@@ -818,6 +827,35 @@ foreach (var (rota, oque) in new[] { ("/api/cad/consulta/cep/37701000", "consult
             var l = await Api("/api/fin/lancamentos/" + idLanc);
             return l.GetProperty("dados").GetProperty("PARCELAS")[0].GetProperty("saldo").GetDecimal();
         }
+        async Task<string> Recibo12(long id)
+        {
+            async Task<JsonElement> Pedir(string caminho, string acao) =>
+                await pagina.EvaluateAsync<JsonElement>(@"async ([u, a]) => {
+                    const r = await fetch(u, { method: 'POST', credentials: 'same-origin', headers: { 'X-CMJ': '1', 'Content-Type': 'application/json' }, body: JSON.stringify({ acao: a }) });
+                    if (!(r.headers.get('content-type') || '').includes('pdf')) return { pdf: false, corpo: await r.json() };
+                    const b = new Uint8Array(await r.arrayBuffer()); let s = ''; for (const x of b) s += String.fromCharCode(x);
+                    return { pdf: true, nome: r.headers.get('content-disposition') || '', base64: btoa(s) }; }", new object[] { caminho, acao });
+            var baixas = (await Api("/api/fin/lancamentos/" + id)).GetProperty("dados").GetProperty("BAIXAS");
+            var ultima = baixas.EnumerateArray().Max(b => b.GetProperty("id").GetInt64());
+            var raiz = "/api/fin/recibos/" + ultima;
+            var previa = (await Pedir(raiz + "/conferir", "IMPRIMIR")).GetProperty("corpo");
+            if (!previa.GetProperty("sucesso").GetBoolean()) return "recibo, conferir: " + previa.GetProperty("mensagem").GetString();
+            if (previa.GetProperty("dados").GetProperty("numero").GetString() != "" || previa.GetProperty("dados").GetProperty("valor").GetDecimal() != 0.10m)
+                return "recibo: a conferencia devia vir sem numero e com 0,10";
+            if ((await Pedir(raiz + "/arquivo", "OUTRA")).GetProperty("pdf").GetBoolean()) return "recibo: saida invalida foi aceita";
+            var pasta = config.TryGetProperty("pastaSaida", out var ps) ? ps.GetString()! : pastaFotos;
+            foreach (var (acao, arquivo) in new[] { ("EXPORTAR", "Recibo_teste.pdf"), ("IMPRIMIR", "Recibo_teste_2a_via.pdf") })
+            {
+                var r = await Pedir(raiz + "/arquivo", acao);
+                if (!r.GetProperty("pdf").GetBoolean()) return "recibo, " + acao + ": " + r.GetProperty("corpo").GetProperty("mensagem").GetString();
+                if (!r.GetProperty("nome").GetString()!.Contains("Recibo_0")) return "recibo: nome do arquivo " + r.GetProperty("nome").GetString();
+                var bytes = Convert.FromBase64String(r.GetProperty("base64").GetString()!);
+                if (bytes.Length < 1000 || bytes[0] != '%' || bytes[1] != 'P') return "recibo: PDF invalido";
+                await File.WriteAllBytesAsync(Path.Combine(pasta, arquivo), bytes);
+            }
+            var depois = (await Pedir(raiz + "/conferir", "IMPRIMIR")).GetProperty("corpo").GetProperty("dados");
+            return depois.GetProperty("via").GetInt32() == 3 && depois.GetProperty("numero").GetString() != "" ? "" : "recibo: a 2a via nao foi contada";
+        }
         // conclui a gravação: avisos (Estou ciente + motivo), se vierem, e a janela "Concluído"
         async Task<string> Concluir(string acao)
         {
@@ -868,6 +906,8 @@ foreach (var (rota, oque) in new[] { ("/api/cad/consulta/cep/37701000", "consult
                 }
             }
         }
+        // P29b: recibo da baixa que acabou de entrar (conferir, emitir e 2a via); o estorno logo abaixo cancela o recibo
+        if (motivo12.Length == 0) motivo12 = await Recibo12(idLanc);
         if (motivo12.Length == 0)
         {
             var antes = await Saldo();
@@ -909,7 +949,7 @@ foreach (var (rota, oque) in new[] { ("/api/cad/consulta/cep/37701000", "consult
         if (motivo12.Length == 0 && errosApi.Count > 0) motivo12 = "API respondeu " + errosApi[0];
     }
     catch (Exception erro) { motivo12 = erro.Message.Split('\n')[0]; }
-    Linha(motivo12.Length == 0, "baixa e estorno: receber 0,10 pela ficha, estornar, marcar na lista (" + relogio12.Elapsed.TotalSeconds.ToString("0.0") + " s)", motivo12);
+    Linha(motivo12.Length == 0, "baixa e estorno: receber 0,10 pela ficha, recibo (PDF e 2a via), estornar, marcar na lista (" + relogio12.Elapsed.TotalSeconds.ToString("0.0") + " s)", motivo12);
     if (motivo12.Length > 0) await Foto("fin_baixa");
 }
 

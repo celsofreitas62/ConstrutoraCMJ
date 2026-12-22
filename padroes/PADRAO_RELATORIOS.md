@@ -26,3 +26,4 @@ Regras para todo relatório e documento impresso ou enviado (pedido 12 do Celso,
 11. **Extrato do cliente** (posição da compra do imóvel): unidade, contrato, parcelas pagas (data, valor, juros/multa/desconto) e a pagar (vencimento, valor atualizado), totais, com logomarca da empresa e da obra. Enviado a pedido do cliente.
 12. **Extrato do fornecedor**: valores pagos e a pagar no período, por documento/medição, com totais.
 13. Documento para cliente ou fornecedor segue o rodapé "externo" do padrão de e-mail (sem detalhes técnicos, com aviso contra golpe do boleto quando houver boleto).
+14. **Recibo de recebimento** (P29b, 22/12/2026): `Infra/ReciboPdf.cs`. Documento numerado: conferir (sem gravar), montar uma vez o PDF e só então emitir, para não gastar número; registrar em `SIS.Saida`. Rodapé com a empresa que emite. Mesmo caminho para o próximo documento numerado.

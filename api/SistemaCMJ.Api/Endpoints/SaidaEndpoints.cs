@@ -67,9 +67,7 @@ public static class SaidaEndpoints
             return (null, "São " + linhas.Count.ToString("N0") + " linhas, mais que o limite de " + maxPdf.ToString("N0")
                           + " para PDF e impressão. Use o Excel ou filtre mais.", null);
 
-        var id = new SaidaIdentidade(
-            dados.Texto("RAZAO_SOCIAL"), dados.Texto("CNPJ"), dados.Texto("USUARIO_NOME"), dados.Texto("TELA_NOME"), dados.Texto("CODIGO_CURTO"),
-            dados.Texto("SISTEMA_NOME"), dados.Texto("COR_PRINCIPAL"), Logo(dados, configuracao), dados.Bool("AMBIENTE_TESTE"));
+        var id = Identidade(dados, configuracao);
 
         var titulo = (m.Titulo ?? "").Trim();
         if (titulo == "") titulo = id.TelaNome;
@@ -80,6 +78,11 @@ public static class SaidaEndpoints
                                   formato, linhas.Count(l => !l.Subtotal), RelatorioSaida.Filtros(m), titulo);
         return (arquivo, "", dados);
     }
+
+    /// <summary>Cabeçalho e rodapé a partir da linha do SIS_Saida_Obter (também no recibo, ReciboEndpoints).</summary>
+    internal static SaidaIdentidade Identidade(Linha dados, IConfiguration configuracao) => new(
+        dados.Texto("RAZAO_SOCIAL"), dados.Texto("CNPJ"), dados.Texto("USUARIO_NOME"), dados.Texto("TELA_NOME"), dados.Texto("CODIGO_CURTO"),
+        dados.Texto("SISTEMA_NOME"), dados.Texto("COR_PRINCIPAL"), Logo(dados, configuracao), dados.Bool("AMBIENTE_TESTE"));
 
     /// <summary>Logomarca horizontal (pasta de identidade ou a reserva da configuração); só PNG/JPG, que o PDF aceita.</summary>
     private static string? Logo(Linha dados, IConfiguration configuracao)
