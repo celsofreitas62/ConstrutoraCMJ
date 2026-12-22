@@ -63,9 +63,29 @@ PAINEL_RENATA = [
     ("6", "Primeira semana, todo dia", "Conferir o saldo de cada banco com o extrato e, no fim do dia, a aba Baixas automáticas.", "Bancos › Extrato e saldos (BCO-0005) e Bancos › Conciliação (BCO-0007)"),
     ("7", "Sem pressa", "53 lançamentos que vieram do Access já baixados, mas com data futura. Anote na "
      "coluna \"O que fazer\" (data certa, estornar ou está certo).", "RENATA_04_Lancamentos_com_Data_Futura.xlsx"),
-    ("8", "Para o boleto (versão 3.6)", "Com o Celso: convênio Sicredi de cada empresa, um boleto e um "
-     "arquivo de retorno reais com o último nosso número, as regras da cobrança (multa, juros, protesto) e o "
-     "texto do e-mail ao cliente.", "—"),
+    ("8", "Para o boleto (versão 3.6): já pode adiantar", "BOLETO SICREDI: peça ao gerente da cooperativa os itens 8a a 8g "
+     "(há uma mensagem pronta no fim deste documento) e escreva a resposta na coluna Situação, por empresa. Não escreva senhas "
+     "nem chaves de acesso aqui: anote só \"recebido\" e passe direto ao Celso.", "Cooperativa Sicredi 0217"),
+    ("8a", "Boleto: cooperativa", "Confirmar os dados de cobrança. Orion: posto 55, beneficiário 73623, conta 73623-5. Opera: posto 55, "
+     "beneficiário 77315, conta 77315-4. Music: posto 55, beneficiário 94652, conta 94652-1. Alguma outra empresa (Construtora, Holding) "
+     "também vai emitir boleto? Se sim, os mesmos dados dela.", "—"),
+    ("8b", "Boleto: cooperativa", "Último nosso número usado por cada empresa em 2026 e quais \"bytes de geração\" (de 2 a 9) já foram usados. "
+     "Vamos usar o byte 2 para arquivo (CNAB 240) e o 3 para a API: a cooperativa confirma que estão livres?", "—"),
+    ("8c", "Boleto: cooperativa", "Quem imprime e entrega o boleto é a CMJ (não o banco). Confirmar que o cadastro de cada empresa está assim.", "—"),
+    ("8d", "Boleto: cooperativa", "Boleto com QR Code PIX (boleto híbrido): está liberado para cada empresa? Se não, pedir a liberação.", "—"),
+    ("8e", "Boleto: cooperativa", "Homologação do CNAB 240 (obrigatória antes do primeiro boleto): pedir o acesso ao Portal de Homologação do "
+     "Sicredi para cada empresa. O Celso é quem envia os arquivos.", "—"),
+    ("8f", "Boleto: cooperativa", "API de Cobrança do Sicredi: pedir a liberação para cada empresa e o que é preciso para receber as credenciais.", "—"),
+    ("8g", "Boleto: cooperativa", "Tarifas: quanto custa cada boleto registrado, liquidado e baixado, e se o boleto vencido é baixado sozinho "
+     "pelo banco (depois de quantos dias).", "—"),
+    ("8h", "Boleto: arquivos", "Um boleto real em PDF e um arquivo de retorno real de cada empresa. Salve nesta mesma pasta, com o nome "
+     "começando por RENATA_05_ (ex.: RENATA_05_Boleto_Orion.pdf).", "Internet banking do Sicredi"),
+    ("8i", "Boleto: contador", "Espécie do documento que sai no boleto das parcelas de venda: duplicata mercantil (DMI), duplicata de serviço (DSI), "
+     "recibo (RC) ou outros (OS)?", "—"),
+    ("8j", "Boleto: CMJ confirma", "Regras já informadas por vocês, só confirmar: multa 2%, juros 1% ao mês a partir do dia seguinte ao vencimento, "
+     "sem protesto e sem negativação, desconto só caso a caso.", "—"),
+    ("8k", "Boleto: CMJ escreve", "O texto do e-mail que vai ao cliente com o boleto e as instruções que devem sair impressas no boleto "
+     "(ex.: não receber depois de quantos dias vencido).", "—"),
     ("9", "Resposta às suas dúvidas de 21/12", "(1) Lançamento pago no parceiro errado: a próxima versão (3.6) traz o botão "
      "Corrigir parceiro na ficha. Muda só o parceiro; o pagamento fica como está e nenhum estorno aparece. Até lá, não "
      "estorne nem lance de novo: anote aqui, na coluna Situação, o nº do lançamento e o parceiro certo. (2) Voltar da "
@@ -100,7 +120,7 @@ PAINEL_CELSO = [
      "obra e Painel.", "docs\\requisitos\\Pedidos_Futuros.md"),
 ]
 
-def painel(nome, para, itens, combinado):
+def painel(nome, para, itens, combinado, final=()):
     d = docx.Document()
     sec = d.sections[0]
     sec.orientation = WD_ORIENT.LANDSCAPE
@@ -112,7 +132,7 @@ def painel(nome, para, itens, combinado):
     d.add_paragraph(f"Atualizado pelo Claude em {HOJE}. Esta é a única pasta a abrir: Documentos_SisCMJ\\ATUAL. "
                     f"Os arquivos que começam com {para.upper()}_ são seus.")
     d.add_paragraph(combinado)
-    t = d.add_table(rows=1, cols=5); t.style = "Table Grid"
+    t = d.add_table(rows=1, cols=5); t.style = "Table Grid"; t.autofit = False
     for c, txt in zip(t.rows[0].cells, ("Nº", "Quando", "O que fazer", "Arquivo ou tela", "Situação")):
         c.text = ""; r = c.paragraphs[0].add_run(txt); r.bold = True
     for item in itens:
@@ -120,20 +140,42 @@ def painel(nome, para, itens, combinado):
         for c, txt in zip(cells, list(item) + [""]):
             c.text = txt
     larg = [1.2, 3.5, 12.5, 6.0, 3.5]
+    for col, w in zip(t.columns, larg):
+        col.width = docx.shared.Cm(w)
     for row in t.rows:
         for c, w in zip(row.cells, larg):
             c.width = docx.shared.Cm(w)
     d.add_paragraph()
     d.add_paragraph("Resolvido: o item sai desta lista na próxima atualização, e o documento vai para Documentos_SisCMJ\\Historico.")
+    if final:
+        d.add_heading(final[0], level=2)
+        for txt in final[1:]:
+            d.add_paragraph(txt)
     d.save(os.path.join(ATUAL, nome))
 
+MENSAGEM_SICREDI = (
+    "Mensagem pronta para o gerente do Sicredi (itens 8a a 8g)",
+    "Olá! Vamos passar a emitir os boletos das nossas empresas pelo nosso próprio sistema, e para isso precisamos da ajuda da cooperativa. "
+    "São a Orion Incorporadora (beneficiário 73623), a Opera Incorporadora (77315) e a Music Incorporadora (94652), todas na cooperativa 0217, posto 55.",
+    "Para cada uma, você pode nos informar:",
+    "1. Se os dados acima estão certos e se o cadastro está como \"boleto emitido e entregue pelo beneficiário\".",
+    "2. O último nosso número usado em 2026 e se os bytes de geração 2 e 3 estão livres.",
+    "3. Se o boleto híbrido, com QR Code PIX, está liberado (se não, pedimos a liberação).",
+    "4. O acesso ao Portal de Homologação, para testarmos o CNAB 240.",
+    "5. Como liberar a API de Cobrança e receber as credenciais.",
+    "6. As tarifas de registro, liquidação e baixa, e se o boleto vencido é baixado automaticamente (e em quantos dias).",
+    "Não conseguimos emitir o primeiro boleto antes da homologação, por isso o item 4 é o mais urgente. Obrigada!",
+)
+
 if __name__ == "__main__":
+    import sys
     os.makedirs(ATUAL, exist_ok=True)
-    copiar_docs()
+    if "--so-paineis" not in sys.argv:   # não regravar documentos que a Renata já pode estar respondendo
+        copiar_docs()
     painel("RENATA_00_LEIA_PRIMEIRO_Pendencias.docx", "Renata", PAINEL_RENATA,
            "Como devolver: responda no próprio arquivo e acrescente _RESPONDIDO no fim do nome "
            "(ex.: RENATA_02_Inclusoes_Apos_a_Virada_RESPONDIDO.docx). O Claude aplica e arquiva. "
-           "Dúvidas e melhorias continuam na conversa \"Renata - Dúvidas e Aprimoramento\".")
+           "Dúvidas e melhorias continuam na conversa \"Renata - Dúvidas e Aprimoramento\".", MENSAGEM_SICREDI)
     painel("CELSO_00_LEIA_PRIMEIRO_Pendencias.docx", "Celso", PAINEL_CELSO,
            "Quando terminar um documento seu, acrescente _FEITO no fim do nome. O Claude confere e arquiva.")
     print(sorted(os.listdir(ATUAL)))
