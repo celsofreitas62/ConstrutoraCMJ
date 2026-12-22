@@ -138,6 +138,12 @@ try
     Linha(true, "desenho do recibo: " + ReciboAmostras.Gerar(pastaRecibo, File.Exists(logoRecibo) ? logoRecibo : null).Count + " amostras em PDF");
 }
 catch (Exception erro) { Linha(false, "desenho do recibo", erro.Message.Split('\n')[0]); }
+try // desenho do boleto (B2a, 22/12/2026)
+{
+    var pastaBoleto = config.TryGetProperty("pastaSaida", out var psb) ? psb.GetString()! : pastaFotos;
+    Linha(true, "desenho do boleto: " + BoletoAmostras.Gerar(pastaBoleto).Count + " amostras em PDF");
+}
+catch (Exception erro) { Linha(false, "desenho do boleto", erro.Message.Split('\n')[0]); }
 
 // ---------------------------------------------------------------- 1) Entrar
 var relogio = Stopwatch.StartNew();

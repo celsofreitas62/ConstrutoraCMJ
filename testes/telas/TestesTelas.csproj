@@ -20,6 +20,7 @@
   <!-- P29b: o desenho do recibo e testado com o mesmo codigo da API (ReciboAmostras.cs) -->
   <ItemGroup>
     <Compile Include="..\..\api\SistemaCMJ.Api\Infra\ReciboPdf.cs" Link="Infra\ReciboPdf.cs" />
+    <Compile Include="..\..\api\SistemaCMJ.Api\Infra\BoletoPdf.cs" Link="Infra\BoletoPdf.cs" />
     <Compile Include="..\..\api\SistemaCMJ.Api\Infra\RelatorioSaida.cs" Link="Infra\RelatorioSaida.cs" />
     <Compile Include="..\..\api\SistemaCMJ.Api\Infra\PlanilhaXlsx.cs" Link="Infra\PlanilhaXlsx.cs" />
   </ItemGroup>
