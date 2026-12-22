@@ -105,6 +105,13 @@ PAINEL_RENATA = [
      "clientes ativos. Leia também o assunto e a mensagem que vão ao cliente (parâmetros nº 197 e 198) e mude se quiser.",
      "Cadastros › Parceiros e Sistema › Configuração › Parâmetros"),
 ]
+# O que ela já escreveu na coluna Situação: volta igual em cada geração, até o item sair da lista.
+SITUACAO_RENATA = {   # painel salvo por ela em 22/12/2026, 14h48
+    "8a": "OK Construtora não emite boletos por enquanto",
+    "8j": "OK",
+    "8k": "Ver com Danielle",
+    "9": "Fiz estorno de parcelas no parceiro Riber Bond. Não tem movimentação neste parceiro.",
+}
 PAINEL_CELSO = [
     ("1", "Virada", "CONCLUÍDA em 21/12: SisCMJ aprovado e em uso definitivo na CMJ. Falta só acrescentar _FEITO "
      "no nome do documento ao lado.", "CELSO_01_Primeiro_Dia_Conferencias.docx"),
@@ -133,7 +140,7 @@ def conferir_paineis(nomes):
         raise SystemExit("PARADO, nada foi gravado. Alguém escreveu em: " + ", ".join(mudados) +
                          ". Ler o que mudou, aplicar e guardar a cópia no Historico; depois apagar a linha dele de " + MARCAS + " e a do ATUAL.")
 
-def painel(nome, para, itens, combinado, final=()):
+def painel(nome, para, itens, combinado, final=(), situacao={}):
     d = docx.Document()
     sec = d.sections[0]
     sec.orientation = WD_ORIENT.LANDSCAPE
@@ -150,7 +157,7 @@ def painel(nome, para, itens, combinado, final=()):
         c.text = ""; r = c.paragraphs[0].add_run(txt); r.bold = True
     for item in itens:
         cells = t.add_row().cells
-        for c, txt in zip(cells, list(item) + [""]):
+        for c, txt in zip(cells, list(item) + [situacao.get(item[0], "")]):
             c.text = txt
     larg = [1.2, 3.5, 12.5, 6.0, 3.5]
     for col, w in zip(t.columns, larg):
@@ -192,7 +199,7 @@ if __name__ == "__main__":
     painel("RENATA_00_LEIA_PRIMEIRO_Pendencias.docx", "Renata", PAINEL_RENATA,
            "Como devolver: responda no próprio arquivo e acrescente _RESPONDIDO no fim do nome "
            "(ex.: RENATA_02_Inclusoes_Apos_a_Virada_RESPONDIDO.docx). O Claude aplica e arquiva. "
-           "Dúvidas e melhorias continuam na conversa \"Renata - Dúvidas e Aprimoramento\".", MENSAGEM_SICREDI)
+           "Dúvidas e melhorias continuam na conversa \"Renata - Dúvidas e Aprimoramento\".", MENSAGEM_SICREDI, SITUACAO_RENATA)
     painel("CELSO_00_LEIA_PRIMEIRO_Pendencias.docx", "Celso", PAINEL_CELSO,
            "Quando terminar um documento seu, acrescente _FEITO no fim do nome. O Claude confere e arquiva.")
     print(sorted(os.listdir(ATUAL)))
