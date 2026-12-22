@@ -12,6 +12,7 @@
                 NOME, ENDERECO e CIDADE já saem como vão no arquivo (40, 40 e 15 letras).
   Changelog:
     v1.0 (22/12/2026) - Criação (B3a).
+    v1.1 (22/12/2026) - B3b: CNPJ com letras fica de fora (o arquivo só aceita números).
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -35,6 +36,7 @@ RETURN
                     WHEN 'SEM_CHAVE_PIX'       THEN N'Boleto com QR Code PIX, mas o convênio está sem a chave PIX (Cobrança › Convênios de cobrança).'
                     WHEN 'ENCARGO_DECIMAIS'    THEN N'Multa ou juros com mais de 2 casas decimais: o Sicredi só aceita 2. Acerte no convênio, cancele e emita outro.'
                     WHEN 'PAGADOR_INVALIDO'    THEN N'Nome, endereço ou cidade do cliente sem nenhuma letra que o banco aceite: acerte o cadastro, cancele e emita outro.'
+                    WHEN 'DOCUMENTO_LETRAS'    THEN N'CNPJ do cliente com letras: o arquivo do Sicredi só aceita números. Fale com a cooperativa.'
                     WHEN 'ENTRADA_NAO_ENVIADA' THEN N'O registro deste boleto está na remessa nº ' + CONVERT(NVARCHAR(10), en.NUMERO) + N', que ainda não foi marcada como enviada. A baixa só vai depois.'
                     ELSE N'' END AS NVARCHAR(400)) AS MENSAGEM,
            CAST(CASE WHEN k.CODIGO <> '' OR m.MOVIMENTO <> '01' THEN N''
@@ -58,6 +60,7 @@ RETURN
                                   WHEN b.DT_VENCIMENTO < @Hoje THEN 'VENCIDO'
                                   WHEN b.HIBRIDO = 1 AND v.CHAVE_PIX = '' THEN 'SEM_CHAVE_PIX'
                                   WHEN b.MULTA_PERC <> ROUND(b.MULTA_PERC, 2) OR b.JUROS_MES_PERC <> ROUND(b.JUROS_MES_PERC, 2) THEN 'ENCARGO_DECIMAIS'
+                                  WHEN b.PAGADOR_CPF_CNPJ LIKE '%[^0-9]%' OR LEN(b.PAGADOR_CPF_CNPJ) NOT IN (11, 14) THEN 'DOCUMENTO_LETRAS'
                                   WHEN t.NOME = '' OR t.ENDERECO = '' OR t.CIDADE = '' THEN 'PAGADOR_INVALIDO'
                                   ELSE '' END AS VARCHAR(40)) AS CODIGO) k
     WHERE b.ID_CONVENIO = @IdConvenio
