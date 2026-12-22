@@ -33,6 +33,9 @@
                (Util.exportarCsv) pelo menu, aproveitando o código da tela.
                Saidas.baixar(modelo, 'XLSX'|'PDF') baixa um arquivo direto, sem
                o menu (R16: um Excel por empresa); registra a saída igual.
+               Saidas.salvar(blob, nome) e Saidas.imprimir(blob, onde) servem aos
+               documentos com arquivo próprio (P29c, recibo); imprimir espera a
+               impressão abrir; onde = a janela aberta (dialog), se houver.
    ========================================================================== */
 'use strict';
 
@@ -152,20 +155,24 @@ const Saidas = (() => {
   }
 
   /** Abre a impressão do PDF sem sair da tela; se o navegador não deixar, abre o PDF numa aba (Ctrl+P lá). */
-  function imprimir(blob) {
+  function imprimir(blob, onde = document.body) {
     const url = URL.createObjectURL(blob);
     const quadro = document.createElement('iframe');
     quadro.className = 'quadro-impressao';
     quadro.title = 'Impressão';
     quadro.src = url;
-    quadro.addEventListener('load', () => {
-      setTimeout(() => {
-        try { quadro.contentWindow.focus(); quadro.contentWindow.print(); }
-        catch { window.open(url, '_blank'); }
-      }, 300);
-      setTimeout(() => { quadro.remove(); URL.revokeObjectURL(url); }, 120000);
+    return new Promise((pronto) => {
+      quadro.addEventListener('load', () => {
+        setTimeout(() => {
+          try { quadro.contentWindow.focus(); quadro.contentWindow.print(); }
+          catch { window.open(url, '_blank'); }
+          pronto();
+        }, 300);
+        setTimeout(() => { quadro.remove(); URL.revokeObjectURL(url); }, 120000);
+      }, { once: true });
+      onde.append(quadro);
+      setTimeout(pronto, 10000); // o navegador não carregou o PDF no quadro: não prende quem espera
     });
-    document.body.append(quadro);
   }
 
   // ------------------------------------------------------------------ e-mail
@@ -403,5 +410,5 @@ const Saidas = (() => {
     return true;
   }
 
-  return { ligar, ligarExportar, deLista, filtrosDoForm, baixar };
+  return { ligar, ligarExportar, deLista, filtrosDoForm, baixar, salvar, imprimir };
 })();

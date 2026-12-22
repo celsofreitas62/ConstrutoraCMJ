@@ -24,6 +24,8 @@
                só com a ação BAIXAR, lançamento ativo e que não é previsão.
                04g3b: botão Estornar em cada baixa da aba Baixas (ação ESTORNAR;
                janela Baixa.estornar com data, motivo e prévia).
+               P29c: botão Recibo em cada recebimento da aba Baixas (ação
+               IMPRIMIR ou EXPORTAR; janela js/fin/recibo.js).
                04h2: ?voltar=/ (vem da agenda da tela inicial): o Voltar, o
                Esc e o fim de uma exclusão devolvem à agenda, no mesmo ponto.
                R1 (21/12/2026, dúvida da Renata): botão Corrigir parceiro
@@ -154,7 +156,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   async function baixar(ids) {
     if (sujo) { await Mensagens.alerta('Há alterações na ficha que ainda não foram gravadas. Grave (ou descarte) antes de baixar.', 'ATENCAO'); return; }
-    if (await Baixa.abrir({ parcelas: ids })) Util.recarregar(fichaUrl(idLancamento) + '#baixas');
+    if (await Baixa.abrir({ parcelas: ids, acoes })) Util.recarregar(fichaUrl(idLancamento) + '#baixas');
   }
 
   function atualizarMarcadas() {
@@ -385,6 +387,13 @@ document.addEventListener('DOMContentLoaded', async () => {
         Util.el('td', null, b.forma || ''), Util.el('td', 'numero', Util.moeda(b.principal)), Util.el('td', 'numero', acrescimo ? Util.moeda(acrescimo) : ''),
         Util.el('td', 'numero', desconto ? Util.moeda(desconto) : ''), Util.el('td', 'numero forte', Util.moeda(b.liquido)), Util.el('td', null, sit));
       const tdEstornar = Util.el('td', 'col-baixar');
+      if (!pagar && Recibo.pode(acoes) && lanc && lanc.INTEGRACAO !== 'SO_CONTABIL' && !lanc.NA_LIXEIRA && Number(b.liquido) > 0 && !b.estornada && !b.idBaixaEstornada) {
+        const br = Util.el('button', 'botao botao-pequeno', 'Recibo');
+        br.type = 'button';
+        br.dataset.dica = 'Mostra o recibo deste recebimento para imprimir ou baixar em PDF. Parcelas do mesmo cliente recebidas juntas saem num recibo só. Se já foi emitido, sai com o mesmo número, como 2ª via.';
+        br.addEventListener('click', () => Recibo.abrir([{ idBaixa: b.id, rotulo: '' }], acoes));
+        tdEstornar.append(br);
+      }
       if (podeEstornar && !b.estornada && !b.idBaixaEstornada) {
         const bt = Util.el('button', 'botao botao-pequeno', 'Estornar');
         bt.type = 'button';

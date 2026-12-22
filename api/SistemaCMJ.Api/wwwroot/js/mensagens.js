@@ -9,7 +9,9 @@
                                             com Esc nem clicando fora; depois do
                                             OK o cursor volta ao campo indicado.
      Mensagens.confirmar(titulo, texto, botao) janela Confirmar/Cancelar -> true/false
-     Mensagens.concluido(texto)             janela com OK: registro gravado (todas as telas)
+     Mensagens.concluido(texto, {extra})    janela com OK: registro gravado (todas as telas);
+                                            extra = texto de um segundo botão (ex.: 'Recibo',
+                                            P29c) -> 'EXTRA' se ele foi clicado
      Mensagens.sucesso(texto)               aviso discreto que some sozinho
      Mensagens.pedirTexto(titulo, texto, {rotulo, botao, obrigatorio, minimo,
                           tipo, valor, dica})   janela com um campo (ex.: motivo,
@@ -111,13 +113,13 @@ const Mensagens = (() => {
     });
   }
 
-  function concluido(texto) {
+  function concluido(texto, opcoes = {}) {
     return enfileirar(() => criarJanela({
       icone: ICONES.OK,
       classeIcone: 'icone-ok',
       titulo: 'Concluído',
       texto: texto || 'Registro gravado.',
-      botoes: [{ texto: 'OK', valor: true, principal: true }],
+      botoes: [...(opcoes.extra ? [{ texto: opcoes.extra, valor: 'EXTRA' }] : []), { texto: 'OK', valor: true, principal: true }],
       escFecha: true
     }));
   }

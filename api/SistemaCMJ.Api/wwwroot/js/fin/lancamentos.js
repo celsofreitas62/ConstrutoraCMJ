@@ -228,7 +228,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   $('botao-desmarcar').addEventListener('click', () => { marcadas.clear(); desenhar(linhasNaTela); });
   $('botao-baixar').addEventListener('click', async () => {
     if (!marcadas.size) return;
-    if (await Baixa.abrir({ parcelas: [...marcadas.keys()] })) {
+    if (await Baixa.abrir({ parcelas: [...marcadas.keys()], acoes })) {
       marcadas.clear();
       await carregar();
       carregarResumo();

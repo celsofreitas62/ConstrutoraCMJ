@@ -391,6 +391,13 @@ dialog.janela::backdrop { background: rgba(30, 30, 30, .55); }
 .grupo-info { margin-right: 12px; line-height: 30px; }
 .grupo-acoes { display: inline-flex; flex-wrap: wrap; gap: 6px; float: right; }
 .botao-pequeno { min-height: 30px; padding: 0 10px; font-size: 12px; }
+/* P29c: recibo e estorno lado a lado na aba Baixas; dados do recibo na janela */
+#linhas-baixas .col-baixar { white-space: nowrap; text-align: right; }
+#linhas-baixas .col-baixar .botao + .botao { margin-left: 6px; }
+.recibo-dados { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 0 0 16px; }
+.recibo-dados[hidden] { display: none; }
+.recibo-dados dt { color: var(--texto-suave); }
+.recibo-dados dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
 .celula-valor { max-width: 340px; overflow-wrap: anywhere; }
 .tabela-previa { width: 100%; }
 .tabela-previa td { vertical-align: top; font-size: 13px; }

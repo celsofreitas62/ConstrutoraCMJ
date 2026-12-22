@@ -27,7 +27,9 @@
                motivo obrigatório; prévia pelo /estornar/conferir: quantas
                baixas e o valor; pagamento em lote estorna inteiro, com a
                tarifa; bloqueio aparece na janela e não deixa confirmar).
-   Uso       : const gravou = await Baixa.abrir({ parcelas: [12, 13] });
+               P29c: conta a receber com a ação IMPRIMIR ou EXPORTAR ganha o
+               botão Recibo na janela "Concluído" (js/fin/recibo.js).
+   Uso       : const gravou = await Baixa.abrir({ parcelas: [12, 13], acoes });
                const estornou = await Baixa.estornar({ idBaixa: 7, descricao: 'parcela 2/5, 10/11/2026, 1.000,00' });
    ========================================================================== */
 'use strict';
@@ -50,7 +52,7 @@ const Baixa = (() => {
     return Array.isArray(r.dados) ? r.dados : [];
   }
 
-  async function abrir({ parcelas: ids }) {
+  async function abrir({ parcelas: ids, acoes }) {
     const lista = [...new Set((ids || []).map(Number).filter((n) => n > 0))];
     if (!lista.length) { await Mensagens.alerta('Escolha pelo menos uma parcela para baixar.', 'ATENCAO'); return false; }
     let data = hojeIso();
@@ -315,7 +317,12 @@ const Baixa = (() => {
             const r = await Api.post('/api/fin/baixas', corpoPedido);
             if (r.sucesso) {
               janela.close(); janela.remove();
-              await Mensagens.concluido(r.mensagem || 'Baixa gravada.');
+              const comRecibo = !pagar && c(liquido) > 0 && r.dados && r.dados.id && typeof Recibo !== 'undefined' && Recibo.pode(acoes);
+              const escolha = await Mensagens.concluido(r.mensagem || 'Baixa gravada.', { extra: comRecibo ? 'Recibo' : '' });
+              if (escolha === 'EXTRA') {
+                const recibos = await Recibo.daBaixa(r.dados.id, itens.map((it) => it.l));
+                if (recibos) await Recibo.abrir(recibos, acoes);
+              }
               resolver(true);
               return;
             }

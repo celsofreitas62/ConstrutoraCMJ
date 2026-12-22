@@ -856,6 +856,34 @@ foreach (var (rota, oque) in new[] { ("/api/cad/consulta/cep/37701000", "consult
             var depois = (await Pedir(raiz + "/conferir", "IMPRIMIR")).GetProperty("corpo").GetProperty("dados");
             return depois.GetProperty("via").GetInt32() == 3 && depois.GetProperty("numero").GetString() != "" ? "" : "recibo: a 2a via nao foi contada";
         }
+        // P29c: janela do recibo aberta; confere o número, baixa o PDF se pedido, e fecha
+        async Task<string> JanelaRecibo12(string numero, bool baixar, string foto)
+        {
+            var jr = pagina.Locator("dialog.janela-recibo");
+            await jr.WaitForAsync(new() { Timeout = 15000 });
+            var dadosRecibo = await jr.Locator(".recibo-dados").InnerTextAsync();
+            if (!dadosRecibo.Contains(numero) || !dadosRecibo.Contains("0,10")) return "janela do recibo: esperava '" + numero + "' e 0,10, veio " + dadosRecibo.Replace("\n", " | ");
+            if (await jr.Locator(".botao", new() { HasText = "Imprimir" }).CountAsync() != 1) return "janela do recibo: falta o botao Imprimir";
+            if (baixar)
+            {
+                var pastaR = config.TryGetProperty("pastaSaida", out var psr12) ? psr12.GetString()! : pastaFotos;
+                var d = await pagina.RunAndWaitForDownloadAsync(() => jr.Locator(".botao", new() { HasText = "Baixar PDF" }).ClickAsync(), new() { Timeout = 60000 });
+                var pdf = Path.Combine(pastaR, "Recibo_teste_janela.pdf");
+                await d.SaveAsAsync(pdf);
+                var ini = await File.ReadAllBytesAsync(pdf);
+                if (ini.Length < 1000 || ini[0] != '%' || ini[1] != 'P' || !d.SuggestedFilename.StartsWith("Recibo_0")) return "janela do recibo: PDF invalido (" + d.SuggestedFilename + ")";
+                await jr.Locator(".faixa-ok", new() { HasText = "3ª via" }).WaitForAsync(new() { Timeout = 15000 });
+                if (!(await jr.Locator(".recibo-dados").InnerTextAsync()).Contains("4ª via")) return "janela do recibo: depois de baixar, nao mostrou a proxima via";
+                // imprimir pela janela: emite a 4a via e a janela volta a responder
+                await jr.Locator(".botao", new() { HasText = "Imprimir" }).ClickAsync();
+                await jr.Locator(".faixa-ok", new() { HasText = "4ª via) enviado para a impressão" }).WaitForAsync(new() { Timeout = 30000 });
+                if (await jr.Locator(".botao", new() { HasText = "Fechar" }).IsDisabledAsync()) return "janela do recibo: ficou presa depois de imprimir";
+            }
+            await pagina.ScreenshotAsync(new() { Path = Path.Combine(config.TryGetProperty("pastaSaida", out var psf12) ? psf12.GetString()! : pastaFotos, foto + ".png") });
+            await jr.Locator(".botao", new() { HasText = "Fechar" }).ClickAsync();
+            await jr.WaitForAsync(new() { State = WaitForSelectorState.Detached, Timeout = 5000 });
+            return "";
+        }
         // conclui a gravação: avisos (Estou ciente + motivo), se vierem, e a janela "Concluído"
         async Task<string> Concluir(string acao)
         {
@@ -871,7 +899,17 @@ foreach (var (rota, oque) in new[] { ("/api/cad/consulta/cep/37701000", "consult
                 await avisos.Locator(".botao-principal").ClickAsync();
             }
             await pagina.WaitForFunctionAsync("() => { const d = [...document.querySelectorAll('dialog.janela')].pop(); const h = d && d.querySelector('h2'); return h && h.textContent === 'Concluído'; }", null, new() { Timeout = 15000 });
-            await pagina.Locator("dialog.janela").Last.Locator(".botao-principal").ClickAsync();
+            // P29c: a baixa a receber oferece o recibo; abrir e fechar não gasta número
+            var botaoRecibo = pagina.Locator("dialog.janela").Last.Locator(".botao", new() { HasText = "Recibo" });
+            var temRecibo = await botaoRecibo.CountAsync() > 0;
+            if (temRecibo != (acao == "baixa")) return acao + ": botao Recibo na janela Concluido = " + temRecibo;
+            if (temRecibo)
+            {
+                await botaoRecibo.ClickAsync();
+                var falhaRecibo = await JanelaRecibo12("sai ao emitir", false, "Recibo_janela_concluido");
+                if (falhaRecibo.Length > 0) return falhaRecibo;
+            }
+            else await pagina.Locator("dialog.janela").Last.Locator(".botao-principal").ClickAsync();
             await pagina.WaitForLoadStateAsync(LoadState.NetworkIdle);
             await pagina.WaitForTimeoutAsync(500);
             return "";
@@ -912,6 +950,13 @@ foreach (var (rota, oque) in new[] { ("/api/cad/consulta/cep/37701000", "consult
         {
             var antes = await Saldo();
             await pagina.GotoAsync(endereco + "/fin/lancamento.html?tipo=R&id=" + idLanc + "#baixas", new() { WaitUntil = WaitUntilState.NetworkIdle, Timeout = 30000 });
+            // P29c: o botão Recibo da aba Baixas; as duas vias já saíram pela API, esta é a 3ª
+            var recibosAba = pagina.Locator("#linhas-baixas .botao", new() { HasText = "Recibo" });
+            if (await recibosAba.CountAsync() != 1) throw new Exception("aba Baixas: esperava 1 botao Recibo, ha " + await recibosAba.CountAsync());
+            await pagina.ScreenshotAsync(new() { Path = Path.Combine(config.TryGetProperty("pastaSaida", out var psb12) ? psb12.GetString()! : pastaFotos, "Recibo_aba_baixas.png") });
+            await recibosAba.First.ClickAsync();
+            var falhaAba = await JanelaRecibo12("3ª via", true, "Recibo_janela_emitido");
+            if (falhaAba.Length > 0) throw new Exception(falhaAba);
             await pagina.Locator("#linhas-baixas .botao", new() { HasText = "Estornar" }).First.ClickAsync();
             var janela = pagina.Locator("dialog.janela", new() { HasText = "Estornar baixa" });
             await janela.WaitForAsync(new() { Timeout = 10000 });
@@ -923,6 +968,7 @@ foreach (var (rota, oque) in new[] { ("/api/cad/consulta/cep/37701000", "consult
             await pagina.Locator("dialog.janela").Last.Locator(".botao-principal").ClickAsync();
             motivo12 = await Concluir("estorno");
             if (motivo12.Length == 0 && await Saldo() != antes + 0.10m) motivo12 = "depois do estorno, o saldo nao voltou";
+            if (motivo12.Length == 0 && await recibosAba.CountAsync() != 0) motivo12 = "baixa estornada continua com o botao Recibo";
         }
         if (motivo12.Length == 0)
         {
@@ -949,7 +995,7 @@ foreach (var (rota, oque) in new[] { ("/api/cad/consulta/cep/37701000", "consult
         if (motivo12.Length == 0 && errosApi.Count > 0) motivo12 = "API respondeu " + errosApi[0];
     }
     catch (Exception erro) { motivo12 = erro.Message.Split('\n')[0]; }
-    Linha(motivo12.Length == 0, "baixa e estorno: receber 0,10 pela ficha, recibo (PDF e 2a via), estornar, marcar na lista (" + relogio12.Elapsed.TotalSeconds.ToString("0.0") + " s)", motivo12);
+    Linha(motivo12.Length == 0, "baixa e estorno: receber 0,10 pela ficha, recibo (janela Concluido, aba Baixas, PDF e vias), estornar, marcar na lista (" + relogio12.Elapsed.TotalSeconds.ToString("0.0") + " s)", motivo12);
     if (motivo12.Length > 0) await Foto("fin_baixa");
 }
 

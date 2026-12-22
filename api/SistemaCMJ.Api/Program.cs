@@ -106,7 +106,7 @@ app.Use(async (http, proximo) =>
     cabecalhos["X-Frame-Options"] = "DENY";
     cabecalhos["Referrer-Policy"] = "no-referrer";
     cabecalhos["Content-Security-Policy"] =
-        "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'";
+        "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; frame-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'";
     if (http.Request.Path.StartsWithSegments("/api"))
         cabecalhos.CacheControl = "no-store";
     await proximo();
