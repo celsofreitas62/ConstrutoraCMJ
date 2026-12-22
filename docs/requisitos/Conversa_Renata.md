@@ -123,3 +123,7 @@ Situações: RESPONDIDA · AGUARDA CELSO · APROVADA · FEITA NO LOCAL (falta ir
 
 ### R25 (22/12/2026, na conversa do Celso)
 > Duvida: Uma compra de material, com entrega futura (fabricação do material), conforme contrato de compra pagar 50% na assinatura e o saldo parcelar em 3 boletos com vencimentos 30, 60 e 90 dias. Como devo lançar no Contas a pagar?
+> A nota fiscal é emitida para o transito do material, na entrega. Normalmente será apenas uma.
+> Adiantamento a fornecedor.
+
+(R25, orientação: o plano não tem conta de adiantamento (conferido no LOCAL em 22/12); criar "Adiantamento a fornecedor" no mesmo subgrupo do material, com a conta contábil que o contador indicar. Um lançamento só nessa conta. Na chegada da nota, preencher Documento e Emissão e **não trocar a conta do plano**: a troca mudaria o livro caixa de meses já entregues; quem transfere do adiantamento para o material é o contador, pela relação de notas. O custo da obra fica certo no total e no subgrupo, mas aparece na conta Adiantamento.)
