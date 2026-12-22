@@ -619,6 +619,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     const janela = document.createElement('dialog');
     janela.className = 'janela janela-larga';
     janela.id = 'janela-documentos';
+    janela.style.width = 'min(760px, calc(100vw - 32px))';
+    janela.style.maxWidth = 'none';
     janela.setAttribute('aria-labelledby', 'janela-documentos-titulo');
     const topo = Util.el('div', 'janela-topo');
     const h2 = Util.el('h2', null, 'Documentos');
@@ -632,7 +634,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       if (!lista.length) return;
       const h3 = Util.el('h3', null, titulo + ' (' + lista.length + ')');
       h3.dataset.parametro = chave;
-      const tabela = Util.el('table', 'tabela');
+      const tabela = Util.el('table', 'tabela tabela-lancamentos');
       const cab = Util.el('tr');
       for (const [nome, classe] of colunas) cab.append(Util.el('th', classe || null, nome));
       const thead = Util.el('thead');
