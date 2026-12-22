@@ -598,7 +598,86 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (rolagemVolta !== null) { const y = rolagemVolta; rolagemVolta = null; requestAnimationFrame(() => window.scrollTo(0, y)); }
   }
 
+  // ---------- Documentos (P37 e P38): notas fiscais que faltam e anexos a vencer ----------
+  let documentos = [];
+  async function carregarDocumentos() {
+    const r = await Api.get('/api/fin/agenda/documentos');
+    if (!(await Mensagens.tratar(r))) return;
+    documentos = r.dados || [];
+    const notas = documentos.filter((d) => d.GRUPO === 'NOTA').length;
+    const validades = documentos.length - notas;
+    $('quadro-documentos').hidden = !documentos.length;
+    $('valor-documentos').textContent = String(documentos.length);
+    $('qtd-documentos').textContent = [notas ? notas + ' sem nota fiscal' : '', validades ? validades + ' com validade' : ''].filter(Boolean).join(' · ');
+  }
+  const FICHAS = { 'CAD.Empresa': '/cad/empresa.html', 'CAD.Pessoa': '/cad/pessoa.html', 'CAD.Centro_Custo': '/cad/centro-custo.html', 'BANCO.Conta': '/banco/conta.html' };
+  function textoPrazo(d, vencido) {
+    if (d.DIAS < 0) return vencido + ' há ' + qtdTexto(-d.DIAS, 'dia', 'dias');
+    return d.DIAS === 0 ? 'vence hoje' : 'vence em ' + qtdTexto(d.DIAS, 'dia', 'dias');
+  }
+  function abrirDocumentos() {
+    const janela = document.createElement('dialog');
+    janela.className = 'janela janela-larga';
+    janela.id = 'janela-documentos';
+    janela.setAttribute('aria-labelledby', 'janela-documentos-titulo');
+    const topo = Util.el('div', 'janela-topo');
+    const h2 = Util.el('h2', null, 'Documentos');
+    h2.id = 'janela-documentos-titulo';
+    topo.append(h2);
+    const conteudo = Util.el('div');
+    conteudo.style.maxHeight = '60vh';
+    conteudo.style.overflow = 'auto';
+    const fechar = () => { janela.close(); janela.remove(); $('quadro-documentos').focus(); };
+    const quadro = (titulo, explica, chave, colunas, lista, linha) => {
+      if (!lista.length) return;
+      const h3 = Util.el('h3', null, titulo + ' (' + lista.length + ')');
+      h3.dataset.parametro = chave;
+      const tabela = Util.el('table', 'tabela');
+      const cab = Util.el('tr');
+      for (const [nome, classe] of colunas) cab.append(Util.el('th', classe || null, nome));
+      const thead = Util.el('thead');
+      thead.append(cab);
+      const tbody = Util.el('tbody');
+      for (const d of lista) {
+        const tr = Util.el('tr');
+        tr.append(...linha(d));
+        tbody.append(tr);
+      }
+      tabela.append(thead, tbody);
+      conteudo.append(h3, Util.el('p', 'janela-texto', explica), tabela);
+    };
+    const ligacao = (d, texto) => {
+      const td = Util.el('td');
+      const a = Util.el('a', null, texto);
+      const lancamento = d.TABELA === 'FIN.Lancamento';
+      a.href = lancamento ? '/fin/lancamento.html?tipo=' + d.TIPO_LANCAMENTO + '&id=' + encodeURIComponent(d.ID_REGISTRO) + '&voltar=%2F'
+        : FICHAS[d.TABELA] + '?id=' + encodeURIComponent(d.ID_REGISTRO) + '#anexos';
+      if (lancamento) a.addEventListener('click', (e) => { e.preventDefault(); fechar(); abrirLancamento({ TIPO: d.TIPO_LANCAMENTO, ID_LANCAMENTO: d.ID_REGISTRO }); });
+      td.append(a);
+      return td;
+    };
+    quadro('Contas a pagar sem a nota fiscal', 'Informe o número da nota no campo Documento ou anexe a nota. Se a despesa não tem nota, marque "Dispensa nota fiscal" na conta do plano de contas.',
+      'FIN_PEND_SEM_NF_DIAS', [['Vencimento', 'col-data'], ['Lançamento'], ['Parceiro'], ['Valor', 'numero']], documentos.filter((d) => d.GRUPO === 'NOTA'),
+      (d) => [celula(Util.data(d.DATA), textoPrazo(d, 'vencida'), 'col-data'), ligacao(d, 'nº ' + d.ID_REGISTRO), celula(d.NOME, d.BLOQUEIA ? 'não pode ser paga sem a nota' : ''), celula(Util.moeda(d.VALOR), '', 'numero')]);
+    quadro('Documentos vencidos ou a vencer', 'Anexe o documento novo com a validade dele (mesmo tipo e mesma descrição) ou exclua o antigo.',
+      'FIN_DOCS_VALIDADE_DIAS', [['Validade', 'col-data'], ['De quem'], ['Documento']], documentos.filter((d) => d.GRUPO === 'VALIDADE'),
+      (d) => [celula(Util.data(d.DATA), textoPrazo(d, 'vencido'), 'col-data'), ligacao(d, d.NOME), celula(d.DETALHE)]);
+    const barra = Util.el('div', 'janela-botoes');
+    const ok = Util.el('button', 'botao botao-principal', 'Fechar');
+    ok.type = 'button';
+    ok.dataset.dica = 'Fecha a lista (Esc).';
+    ok.addEventListener('click', fechar);
+    janela.addEventListener('cancel', (e) => { e.preventDefault(); fechar(); });
+    barra.append(ok);
+    janela.append(topo, conteudo, barra);
+    document.body.append(janela);
+    janela.showModal();
+    ok.focus();
+  }
+  $('quadro-documentos').addEventListener('click', abrirDocumentos);
+
   async function carregarTudo() {
+    carregarDocumentos();
     if (await carregarResumo()) await carregarCorpo();
   }
 

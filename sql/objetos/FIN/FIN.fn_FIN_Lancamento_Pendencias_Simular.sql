@@ -17,6 +17,7 @@
   Changelog:
     v1.0 (26/11/2026) - Criação (etapa 04f2d): corpo trazido da
                         fn_FIN_Lancamento_Pendencias v1.0, sem mudança de regra.
+    v1.1 (22/12/2026) - P37: regra SEM_NF (FIN_PEND_SEM_NF_DIAS).
   Homologação (LOCAL):
     -- SELECT f.* FROM FIN.fn_FIN_Lancamento_Pendencias_Simular(1, 'FIN_PEND_VENCIDA_DIAS', N'5') f;
 *******************************************************************************/
@@ -36,6 +37,7 @@ RETURN
                ISNULL(MAX(CASE WHEN p.CHAVE = 'FIN_PEND_PAGAR_SEM_ANEXO_VALOR' THEN TRY_CONVERT(DECIMAL(18,2), REPLACE(p.VALOR, N',', N'.')) END), 0) AS ANEXO_VALOR,
                MAX(CASE WHEN p.CHAVE = 'FIN_PEND_RECEBER_NAO_APTO' AND UPPER(LTRIM(RTRIM(p.VALOR))) = N'S' THEN 1 ELSE 0 END) AS NAO_APTO,
                ISNULL(MAX(CASE WHEN p.CHAVE = 'FIN_PEND_VENCIDA_DIAS' THEN TRY_CONVERT(INT, p.VALOR) END), 0) AS VENCIDA_DIAS,
+               ISNULL(MAX(CASE WHEN p.CHAVE = 'FIN_PEND_SEM_NF_DIAS' THEN TRY_CONVERT(INT, p.VALOR) END), 0) AS NF_DIAS,
                ISNULL(MAX(CASE WHEN p.CHAVE = 'FIN_PEND_A_PARTIR_DE' THEN TRY_CONVERT(DATE, p.VALOR, 23) END), CAST('19000101' AS DATE)) AS A_PARTIR_DE,
                CAST(SYSDATETIME() AS DATE) AS HOJE
         FROM (SELECT x.CHAVE, CASE WHEN x.CHAVE = @Chave THEN ISNULL(@Valor, x.VALOR) ELSE x.VALOR END AS VALOR
@@ -43,7 +45,7 @@ RETURN
               WHERE x.CHAVE LIKE 'FIN[_]PEND[_]%') p
     ),
     lanc AS (
-        SELECT l.ID_LANCAMENTO, l.TIPO, l.ID_PESSOA, l.ID_CENTRO_CUSTO, l.ID_PLANO_CONTA, l.DOCUMENTO, l.VALOR_TOTAL, l.DT_EMISSAO
+        SELECT l.ID_LANCAMENTO, l.TIPO, l.ID_PESSOA, l.ID_CENTRO_CUSTO, l.ID_PLANO_CONTA, l.DOCUMENTO, l.VALOR_TOTAL, l.DT_EMISSAO, l.INTEGRACAO, l.PREVISAO
         FROM FIN.Lancamento l
         WHERE l.ID_LANCAMENTO = @IdLancamento
           AND l.SITUACAO = 'ATIVO'
@@ -85,6 +87,25 @@ RETURN
     WHERE a.TIPO = 'P' AND a.ANEXO_VALOR > 0 AND a.VALOR_TOTAL > a.ANEXO_VALOR
       AND NOT EXISTS (SELECT 1 FROM SIS.Anexo x
                       WHERE x.TABELA_REFERENCIA = N'FIN.Lancamento' AND x.ID_REFERENCIA = a.ID_LANCAMENTO AND x.SITUACAO = 'ATIVO')
+
+    UNION ALL   -- P37: despesa que vai para a contabilidade, perto de vencer (ou vencida), sem número de documento e sem a nota anexada
+    SELECT a.ID_LANCAMENTO, n.ID_PARCELA, NULL, 'AUTOMATICA', 'SEM_NF',
+           N'Falta a nota fiscal (vencimento ' + CONVERT(NVARCHAR(10), n.DT_VENCIMENTO, 103) + N')',
+           N'Informe o número da nota no campo Documento ou anexe a nota fiscal na aba Anexos. Se esta despesa não tem nota, marque "Dispensa nota fiscal" na conta do plano de contas.',
+           0, 0, NULL, NULL, NULL
+    FROM aberto a
+    CROSS APPLY (SELECT TOP (1) p.ID_PARCELA, p.DT_VENCIMENTO
+                 FROM FIN.Parcela p
+                 WHERE p.ID_LANCAMENTO = a.ID_LANCAMENTO AND p.SITUACAO IN ('ABERTA', 'PARCIAL')
+                   AND p.DT_VENCIMENTO <= DATEADD(DAY, a.NF_DIAS, a.HOJE)
+                 ORDER BY p.DT_VENCIMENTO, p.NUMERO) n
+    WHERE a.TIPO = 'P' AND a.NF_DIAS > 0 AND a.PREVISAO = 0
+      AND a.INTEGRACAO IN ('COMPLETA', 'SO_CONTABIL')
+      AND LTRIM(RTRIM(a.DOCUMENTO)) = N''
+      AND NOT EXISTS (SELECT 1 FROM CAD.Plano_Conta pc WHERE pc.ID_PLANO_CONTA = a.ID_PLANO_CONTA AND pc.DISPENSA_NF = 1)
+      AND NOT EXISTS (SELECT 1 FROM SIS.Anexo x INNER JOIN SIS.Anexo_Tipo xt ON xt.ID_ANEXO_TIPO = x.ID_ANEXO_TIPO
+                      WHERE x.TABELA_REFERENCIA = N'FIN.Lancamento' AND x.ID_REFERENCIA = a.ID_LANCAMENTO
+                        AND x.SITUACAO = 'ATIVO' AND xt.CODIGO = 'NOTA_FISCAL')
 
     UNION ALL
     SELECT a.ID_LANCAMENTO, NULL, NULL, 'AUTOMATICA', 'NAO_APTO',

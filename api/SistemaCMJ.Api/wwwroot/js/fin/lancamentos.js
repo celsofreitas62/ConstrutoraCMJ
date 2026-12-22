@@ -442,6 +442,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     { codigo: 'SEM_PLANO', nome: 'Sem conta do plano', tipos: 'PR' },
     { codigo: 'SEM_DOCUMENTO', nome: 'Sem número de documento', tipos: 'PR' },
     { codigo: 'SEM_ANEXO', nome: 'Sem anexo (valor alto)', tipos: 'P' },
+    { codigo: 'SEM_NF', nome: 'Falta a nota fiscal', tipos: 'P' },
     { codigo: 'NAO_APTO', nome: 'Cliente não apto para cobrança', tipos: 'R' },
     { codigo: 'VENCIDA', nome: 'Vencida há muito tempo', tipos: 'PR' }
   ];

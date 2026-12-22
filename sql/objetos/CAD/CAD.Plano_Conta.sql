@@ -52,6 +52,21 @@ GO
 IF COL_LENGTH(N'CAD.Plano_Conta', N'USUARIO_EXCLUSAO') IS NULL
     ALTER TABLE [CAD].[Plano_Conta] ADD USUARIO_EXCLUSAO NVARCHAR(100) NULL;
 GO
+-- P37 (22/12/2026): DISPENSA_NF = a despesa desta conta não tem nota fiscal (folha, encargos, impostos, retiradas).
+-- Na criação da coluna (uma vez só) marca as contas em que isso é certo pelo nome; depois quem manda é a tela.
+IF COL_LENGTH(N'CAD.Plano_Conta', N'DISPENSA_NF') IS NULL
+BEGIN
+    ALTER TABLE [CAD].[Plano_Conta] ADD DISPENSA_NF BIT NOT NULL CONSTRAINT DF_Plano_Conta_DISPENSA_NF DEFAULT (0);
+    EXEC (N'UPDATE c
+               SET c.DISPENSA_NF = 1
+            FROM CAD.Plano_Conta c
+            INNER JOIN CAD.Plano_Subgrupo s ON s.ID_PLANO_SUBGRUPO = c.ID_PLANO_SUBGRUPO
+            WHERE s.DESCRICAO LIKE N''%ENCARGOS SOCIAIS%'' OR s.DESCRICAO LIKE N''%IMPOSTOS%''
+               OR c.DESCRICAO LIKE N''Folha%'' OR c.DESCRICAO LIKE N''Sal[aá]rio%'' OR c.DESCRICAO LIKE N''Pr[oó][ -]Labore%''
+               OR c.DESCRICAO LIKE N''Distribui%lucro%'' OR c.DESCRICAO LIKE N''Despesas particulares%''
+               OR c.DESCRICAO LIKE N''%Tarifa%banc%'' OR c.DESCRICAO LIKE N''IPTU%'' OR c.DESCRICAO LIKE N''IOF%'';');
+END;
+GO
 GO
 -- P02g: FK do parceiro para a conta do plano padrão (no MASTER do zero o CAD.Pessoa vem antes)
 IF OBJECT_ID(N'[CAD].[Pessoa]', N'U') IS NOT NULL AND COL_LENGTH(N'CAD.Pessoa', N'ID_PLANO_CONTA_PADRAO') IS NOT NULL

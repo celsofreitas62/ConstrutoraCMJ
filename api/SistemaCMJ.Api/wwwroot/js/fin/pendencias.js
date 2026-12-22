@@ -31,6 +31,7 @@ const Pendencias = (() => {
     SEM_PLANO: 'Ir para a conta do plano',
     SEM_DOCUMENTO: 'Ir para o documento',
     SEM_ANEXO: 'Abrir a aba Anexos',
+    SEM_NF: 'Ir para o documento',
     NAO_APTO: 'Abrir o cadastro do parceiro',
     VENCIDA: 'Ver as parcelas'
   };

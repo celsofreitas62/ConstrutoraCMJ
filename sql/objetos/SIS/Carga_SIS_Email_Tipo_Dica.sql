@@ -52,6 +52,8 @@ FROM (VALUES
          N'Quem recebe: o grupo de e-mail do parâmetro BANCO_SALDO_INICIAL_AVISO_GRUPO (fábrica: SISTEMA_AVISO; vazio = não avisa).|Quando avisa: a cada correção do saldo inicial (valor ou data) em Bancos › Contas bancárias.|Quem pode corrigir: a ação "Corrigir o saldo inicial da conta" em Sistema › Perfis (os administradores já têm).')
         ,('SAUDE_DIARIA', N'Resumo diário do sistema',
          N'Quem recebe: o grupo de e-mail do parâmetro SAUDE_DIARIA_GRUPO (Sistema › E-mails › Grupos de e-mail).|Mandar todo dia ou só quando houver erro: parâmetro SAUDE_DIARIA_SEM_NOVIDADE.')
+        ,('DOCUMENTO_AVISO', N'Documentos: notas fiscais que faltam e anexos a vencer',
+         N'Quem recebe: o grupo de e-mail do parâmetro FIN_DOCS_AVISO_GRUPO (fábrica: SISTEMA_AVISO; vazio = não manda).|Quantos dias antes do vencimento da conta: parâmetro FIN_PEND_SEM_NF_DIAS; antes da validade do anexo: FIN_DOCS_VALIDADE_DIAS.|Despesa que não tem nota: marcar "Dispensa nota fiscal" na conta, em Cadastros › Plano de contas.')
      ) v (TIPO, NOME, DICAS)
 WHERE NOT EXISTS (SELECT 1 FROM SIS.Email_Tipo_Dica d WHERE d.TIPO = v.TIPO);
 GO
@@ -71,7 +73,8 @@ LEFT JOIN (VALUES
         ('OCORRENCIA_AUTOMATICA', 'FIN_OCORRENCIA_AUTO_GRUPO FIN_OCORRENCIA_AUTO_ATIVA FIN_OCORRENCIA_AUTO_DIAS_ANTES FIN_OCORRENCIA_AUTO_MESES_FRENTE'),
         ('LIVRO_ENTREGA_AVISO',   'FIN_LIVRO_AVISO_GRUPO FIN_LIVRO_CONFERIR_MESES FIN_LIVRO_ENTREGA_DIA_LIMITE'),
         ('SALDO_INICIAL',         'BANCO_SALDO_INICIAL_AVISO_GRUPO'),
-        ('SAUDE_DIARIA',          'SAUDE_DIARIA_GRUPO SAUDE_DIARIA_SEM_NOVIDADE')
+        ('SAUDE_DIARIA',          'SAUDE_DIARIA_GRUPO SAUDE_DIARIA_SEM_NOVIDADE'),
+        ('DOCUMENTO_AVISO',       'FIN_DOCS_AVISO_GRUPO FIN_PEND_SEM_NF_DIAS FIN_DOCS_VALIDADE_DIAS')
      ) v (TIPO, PARAMETROS) ON v.TIPO = d.TIPO
 WHERE d.PARAMETROS <> ISNULL(v.PARAMETROS, '');
 GO

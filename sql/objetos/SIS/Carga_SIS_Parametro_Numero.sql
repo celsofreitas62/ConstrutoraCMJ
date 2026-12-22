@@ -27,6 +27,7 @@
     v1.0 (21/12/2026) - Criação (P50): números 1 a 188.
     v1.1 (21/12/2026) - AM-a: 189 (FIN_ARQ_MORTO_MAX_EXPORTAR).
     v1.2 (21/12/2026) - AM-c1: 190 (FIN_ARQ_MORTO_MAX_RETORNAR).
+    v1.3 (22/12/2026) - P37 e P38: 191 a 193.
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -230,7 +231,10 @@ FROM (VALUES
         ('VERSAO_AVISO_GRUPO', 188),
         -- Incluídos depois da P50 (na ordem em que nasceram)
         ('FIN_ARQ_MORTO_MAX_EXPORTAR', 189),
-        ('FIN_ARQ_MORTO_MAX_RETORNAR', 190)
+        ('FIN_ARQ_MORTO_MAX_RETORNAR', 190),
+        ('FIN_PEND_SEM_NF_DIAS', 191),
+        ('FIN_DOCS_VALIDADE_DIAS', 192),
+        ('FIN_DOCS_AVISO_GRUPO', 193)
      ) v (CHAVE, NUMERO);
 
 DECLARE @Erro NVARCHAR(2000) = N'';

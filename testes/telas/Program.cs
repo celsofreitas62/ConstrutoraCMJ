@@ -1160,6 +1160,22 @@ foreach (var (rota, oque) in new[] { ("/api/cad/consulta/cep/37701000", "consult
             var esperadoD = td.ValueKind == JsonValueKind.Null ? "—" : td.GetDecimal().ToString("N2", br);
             if (r.GetProperty("VER_PAGAR").GetBoolean() && tela != esperadoD) motivo14 = "barra D: tela '" + tela + "', API '" + esperadoD + "'";
         }
+        // b2) quadro Documentos (P37 e P38): confere com a API e abre a janela
+        if (motivo14.Length == 0)
+        {
+            var docs14 = (await Api("/api/fin/agenda/documentos")).GetProperty("dados").GetArrayLength();
+            var quadro14 = pagina.Locator("#quadro-documentos");
+            if (await quadro14.IsVisibleAsync() != docs14 > 0) motivo14 = "Documentos: quadro visivel diferente da API (" + docs14 + ")";
+            else if (docs14 > 0)
+            {
+                await quadro14.ClickAsync();
+                var janela14 = pagina.Locator("#janela-documentos");
+                var n14 = await janela14.Locator("tbody tr").CountAsync();
+                await pagina.ScreenshotAsync(new() { Path = Path.Combine(@"C:\SistemaCMJ\testes\telas\saida", "Documentos.png") });
+                if (n14 != docs14) motivo14 = "Documentos: " + n14 + " linhas na janela, " + docs14 + " na API";
+                await janela14.Locator(".botao-principal").ClickAsync();
+            }
+        }
         // c) abrir um lançamento e voltar
         if (motivo14.Length == 0)
         {

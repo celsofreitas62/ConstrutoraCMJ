@@ -24,7 +24,8 @@ public sealed record PlanoItemPedido(
     bool CustoObra,
     short? Ordem,
     bool Contabil,
-    string? ContaContabilRef);
+    string? ContaContabilRef,
+    bool? DispensaNF = null);
 
 public sealed record PlanoExcluirPedido(int Nivel, bool Reativar);
 
@@ -69,7 +70,8 @@ public static class PlanoContaEndpoints
                 3 => ("CAD.CAD_Plano_Conta_Gravar", new Dictionary<string, object?>
                 {
                     ["IdPlanoConta"] = id, ["IdPlanoSubgrupo"] = p.IdPai, ["Numero"] = p.Numero, ["Descricao"] = descricao,
-                    ["Contabil"] = p.Contabil, ["ContaContabilRef"] = Banco.Cortar(p.ContaContabilRef?.Trim(), 30)
+                    ["Contabil"] = p.Contabil, ["ContaContabilRef"] = Banco.Cortar(p.ContaContabilRef?.Trim(), 30),
+                    ["DispensaNF"] = p.DispensaNF
                 }),
                 _ => (null as string, null as Dictionary<string, object?>)
             };

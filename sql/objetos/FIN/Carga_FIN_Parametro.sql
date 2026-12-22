@@ -112,6 +112,8 @@
                         FIN_REAJUSTE_VENCIDAS = S (vencidas não pagas também
                         reajustam) e FIN_REAJUSTE_TIPO_PARCELA = ARRUMADO.
     v4.3 (21/12/2026) - AM-c1: FIN_ARQ_MORTO_MAX_RETORNAR (50).
+    v4.4 (22/12/2026) - P37 e P38: FIN_PEND_SEM_NF_DIAS (5), FIN_DOCS_VALIDADE_DIAS
+                        (30) e FIN_DOCS_AVISO_GRUPO (SISTEMA_AVISO).
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -181,6 +183,12 @@ FROM (VALUES
          N'Pendência automática: conta a receber em aberto de parceiro com o cadastro não apto para cobrança (falta CPF/CNPJ, endereço completo ou e-mail de cobrança).', 1, N''),
         ('FIN_PEND_VENCIDA_DIAS', N'30', 'INTEIRO',
          N'Pendência automática: parcela em aberto vencida há mais destes dias. 0 = desligada.', 1, N''),
+        ('FIN_PEND_SEM_NF_DIAS', N'5', 'INTEIRO',
+         N'Pendência automática e aviso: conta a pagar que vai para a contabilidade, vencendo em até estes dias (ou já vencida), sem número de documento e sem a nota fiscal anexada. Contas do plano marcadas "Dispensa nota fiscal" ficam de fora. 0 = desligada.', 1, N''),
+        ('FIN_DOCS_VALIDADE_DIAS', N'30', 'INTEIRO',
+         N'Documentos anexados com validade (certidões, alvarás, seguros, contratos): com quantos dias de antecedência aparecem no quadro Documentos da tela inicial e no e-mail de aviso. Vencidos continuam até serem trocados ou excluídos. 0 = só os já vencidos.', 1, N''),
+        ('FIN_DOCS_AVISO_GRUPO', N'SISTEMA_AVISO', 'TEXTO',
+         N'Aviso de documentos (rotina DOCUMENTO_AVISO, 07:20): grupo de e-mail que recebe as contas a pagar sem nota fiscal e os documentos a vencer. Só sai quando há algo a avisar. Vazio = não manda e-mail.', 1, N''),
         ('FIN_PEND_A_PARTIR_DE', N'2022-01-01', 'DATA',
          N'As pendências automáticas só olham os lançamentos em aberto com emissão a partir desta data. 01/01/2022 (início dos dados migrados) = todos.', 1, N''),
         ('FIN_BAIXA_MULTA_PERC', N'2.00', 'DECIMAL',

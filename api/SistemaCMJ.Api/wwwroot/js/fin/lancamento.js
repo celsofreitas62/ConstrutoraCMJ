@@ -437,7 +437,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   function irParaPendencia(codigo) {
     if (codigo === 'SEM_CENTRO') focarCampo('idCentroCusto');
     else if (codigo === 'SEM_PLANO') focarCampo('idPlanoConta');
-    else if (codigo === 'SEM_DOCUMENTO') focarCampo('documento');
+    else if (codigo === 'SEM_DOCUMENTO' || codigo === 'SEM_NF') focarCampo('documento');
     else if (codigo === 'SEM_ANEXO') abrirAba($('aba-anexos'));
     else if (codigo === 'VENCIDA') abrirAba($('aba-parcelas'));
     else if (codigo === 'NAO_APTO' && lanc && lanc.ID_PESSOA) sair('/cad/pessoa.html?id=' + encodeURIComponent(lanc.ID_PESSOA));

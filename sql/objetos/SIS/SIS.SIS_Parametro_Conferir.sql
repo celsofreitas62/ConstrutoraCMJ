@@ -76,6 +76,7 @@ BEGIN
                           WHEN 'FIN_PEND_PAGAR_SEM_ANEXO_VALOR' THEN 'SEM_ANEXO'
                           WHEN 'FIN_PEND_RECEBER_NAO_APTO'      THEN 'NAO_APTO'
                           WHEN 'FIN_PEND_VENCIDA_DIAS'          THEN 'VENCIDA'
+                          WHEN 'FIN_PEND_SEM_NF_DIAS'           THEN 'SEM_NF'
                           WHEN 'FIN_PEND_A_PARTIR_DE'           THEN '*'
                       END;
 

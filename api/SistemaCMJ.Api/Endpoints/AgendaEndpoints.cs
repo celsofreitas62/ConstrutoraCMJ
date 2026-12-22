@@ -37,6 +37,7 @@ public static class AgendaEndpoints
         app.MapGet("/api/fin/agenda/resumo", Resumo);
         app.MapGet("/api/fin/agenda/periodos", Periodos);
         app.MapGet("/api/fin/agenda/lista", Lista);
+        app.MapGet("/api/fin/agenda/documentos", Documentos);   // P37 e P38
         app.MapGet("/api/sis/preferencias", ListarPreferencias);
         app.MapPost("/api/sis/preferencias", GravarPreferencias);
     }
@@ -57,6 +58,17 @@ public static class AgendaEndpoints
                 ["IncluiProjecao"] = incluiProjecao
             }, usuario, http.RequestAborted);
             return Resposta.Ok(linha);
+        });
+
+    private static Task<IResult> Documentos(HttpContext http, Banco banco, ILogger<Program> logger) =>
+        Resposta.Rodar(http, banco, logger, async () =>
+        {
+            var usuario = http.Usuario();
+            var linhas = await banco.ExecutarAsync("FIN.FIN_Documento_Aviso_Listar", new Dictionary<string, object?>
+            {
+                ["IdUsuario"] = usuario.IdUsuario
+            }, usuario, http.RequestAborted);
+            return Resposta.Ok(linhas);
         });
 
     private static Task<IResult> Periodos(DateOnly? de, DateOnly? ate, string? agrupamento, int? mesesGrupo, int? idEmpresa,

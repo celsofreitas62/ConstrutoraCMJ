@@ -89,6 +89,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       if (n.NIVEL === 1) etiquetas.append(Util.el('span', 'etiqueta plano-tipo-' + n.TIPO.toLowerCase(), Rotulos.de('grupoTipo', n.TIPO)));
       if (n.NIVEL === 1 && n.CUSTO_OBRA) etiquetas.append(Util.el('span', 'etiqueta', 'Custo de obra'));
       if (n.NIVEL === 3 && n.CONTABIL) etiquetas.append(Util.el('span', 'etiqueta', 'Contábil'));
+      if (n.NIVEL === 3 && n.DISPENSA_NF) etiquetas.append(Util.el('span', 'etiqueta', 'Sem nota fiscal'));
       if (!n.ATIVO) etiquetas.append(Util.el('span', 'etiqueta etiqueta-correcao', 'Inativo'));
       linha.append(etiquetas);
       if (n.QTD_LANCAMENTOS) linha.append(Util.el('span', 'suave plano-qtd', n.QTD_LANCAMENTOS.toLocaleString('pt-BR') + ' lanç.'));
@@ -177,6 +178,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     $('ordem').value = novo || !n.ORDEM ? '' : n.ORDEM;
     $('custoObra').checked = !novo && !!n.CUSTO_OBRA;
     $('contabil').checked = !novo && !!n.CONTABIL;
+    $('dispensaNf').checked = !novo && !!n.DISPENSA_NF;
     $('contaContabilRef').value = novo ? '' : (n.CONTA_CONTABIL_REF || '');
     const pode = novo ? podeIncluir : podeAlterar;
     for (const el of $('ficha-conteudo').querySelectorAll('input, select')) el.disabled = !pode;
@@ -230,7 +232,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       nivel: n.NIVEL, id: n.ID, idPai: n.NIVEL > 1 ? Number($('idPai').value) : null,
       numero: $('numero').value === '' ? null : Number($('numero').value), descricao: desc,
       tipo: $('tipoGrupo').value, custoObra: $('custoObra').checked, ordem: $('ordem').value === '' ? null : Number($('ordem').value),
-      contabil: $('contabil').checked, contaContabilRef: $('contaContabilRef').value
+      contabil: $('contabil').checked, dispensaNF: $('dispensaNf').checked, contaContabilRef: $('contaContabilRef').value
     });
     botao.disabled = false;
     if (!(await Mensagens.tratar(r))) return;

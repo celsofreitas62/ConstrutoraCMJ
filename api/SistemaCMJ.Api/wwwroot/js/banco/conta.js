@@ -353,4 +353,5 @@ document.addEventListener('DOMContentLoaded', async () => {
   $('botao-cancelar').addEventListener('click', () => sair(voltar));
   $('link-voltar').addEventListener('click', (e) => { e.preventDefault(); sair(voltar); });
   if (idConta && location.hash === '#historico') abrirAba($('aba-historico'));
+  if (idConta && location.hash === '#anexos') abrirAba($('aba-anexos'));
 });

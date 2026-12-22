@@ -14,6 +14,7 @@
     v1.1 (22/11/2026) - Etapa 04b (P20): recusa alterar registro que está na lixeira e escolher registro ligado que está na lixeira.
     v1.2 (25/11/2026) - Etapa 04e: conta com lançamentos não muda de subgrupo
                         (mudaria o grupo e o tipo dos lançamentos já feitos).
+    v1.3 (22/12/2026) - P37: @DispensaNF.
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -26,7 +27,8 @@ CREATE OR ALTER PROCEDURE [CAD].[CAD_Plano_Conta_Gravar]
     @Numero            SMALLINT     = NULL,
     @Descricao         NVARCHAR(80),
     @Contabil          BIT          = 0,
-    @ContaContabilRef  VARCHAR(30)  = NULL
+    @ContaContabilRef  VARCHAR(30)  = NULL,
+    @DispensaNF        BIT          = NULL   -- P37: NULL = mantém (conta nova: 0)
 AS
 BEGIN
     SET NOCOUNT ON;
@@ -88,14 +90,14 @@ BEGIN
 
         IF @IdPlanoConta IS NULL
         BEGIN
-            INSERT INTO CAD.Plano_Conta (ID_PLANO_SUBGRUPO, NUMERO, DESCRICAO, CONTABIL, CONTA_CONTABIL_REF, USUARIO_CRIACAO)
-            VALUES (@IdPlanoSubgrupo, @Numero, @Descricao, @Contabil, @ContaContabilRef, @Usuario);
+            INSERT INTO CAD.Plano_Conta (ID_PLANO_SUBGRUPO, NUMERO, DESCRICAO, CONTABIL, CONTA_CONTABIL_REF, DISPENSA_NF, USUARIO_CRIACAO)
+            VALUES (@IdPlanoSubgrupo, @Numero, @Descricao, @Contabil, @ContaContabilRef, ISNULL(@DispensaNF, 0), @Usuario);
             SET @IdPlanoConta = SCOPE_IDENTITY();
         END
         ELSE
             UPDATE c
                SET c.ID_PLANO_SUBGRUPO = @IdPlanoSubgrupo, c.NUMERO = @Numero, c.DESCRICAO = @Descricao, c.CONTABIL = @Contabil,
-                   c.CONTA_CONTABIL_REF = @ContaContabilRef, c.DT_ALTERACAO = SYSDATETIME(), c.USUARIO_ALTERACAO = @Usuario
+                   c.CONTA_CONTABIL_REF = @ContaContabilRef, c.DISPENSA_NF = ISNULL(@DispensaNF, c.DISPENSA_NF), c.DT_ALTERACAO = SYSDATETIME(), c.USUARIO_ALTERACAO = @Usuario
             FROM CAD.Plano_Conta c
             WHERE c.ID_PLANO_CONTA = @IdPlanoConta;
 

@@ -74,6 +74,10 @@ PAINEL_RENATA = [
     ("10", "Quando a versão 3.6 chegar", "Contatos no fim dos e-mails: em cada empresa, aba Rodapé dos e-mails, escreva "
      "os contatos que o cliente e o contador devem ver (e-mail, telefone, site), um por linha. Já pode preencher agora; "
      "começa a sair nos e-mails com a 3.6.", "Cadastros › Empresas"),
+    ("11", "Quando a versão 3.6 chegar", "Aviso de falta de nota fiscal e de documentos que vencem (seus pedidos): quadro "
+     "Documentos na tela inicial e e-mail às 07h20. Confira no plano de contas a marca \"Dispensa nota fiscal\": folha, encargos, "
+     "impostos e retiradas já vêm marcados; marque as outras contas que não têm nota. Para certidões, alvarás e seguros, "
+     "anexe na ficha com a validade preenchida.", "Cadastros › Plano de contas"),
 ]
 PAINEL_CELSO = [
     ("1", "Virada", "CONCLUÍDA em 21/12: SisCMJ aprovado e em uso definitivo na CMJ. Falta só acrescentar _FEITO "
@@ -82,10 +86,10 @@ PAINEL_CELSO = [
      "programa. Sugestão do Claude para aprovar: restaurar uma vez o backup oficial num banco separado (o Claude prepara).", "—"),
     ("3", "Com a CMJ", "Servidor: senha do Windows, nobreak e tela 1280×720 (emulador de HDMI).", "—"),
     ("4", "Versão 3.6", "Pronto no notebook: P49 (Renata corrige o saldo inicial da conta) e P50 (número único nos "
-     "parâmetros, nos campos, na ajuda e nos e-mails), correção do botão \"?\" em 5 telas e Arquivo morto completo (consulta, Excel, PDF, e-mail e \"Retornar ao movimento\"), Corrigir parceiro e o Voltar da movimentação (dúvidas da Renata) e contatos da empresa no fim dos e-mails (P11). Falta: boleto Sicredi, que espera os dados do banco. Ícone da CMJ já embutido no preparar_computador_usuario e no _externo (o _externo passa a criar atalho .lnk, não .url). Você ainda vai passar "
+     "parâmetros, nos campos, na ajuda e nos e-mails), correção do botão \"?\" em 5 telas e Arquivo morto completo (consulta, Excel, PDF, e-mail e \"Retornar ao movimento\"), Corrigir parceiro e o Voltar da movimentação (dúvidas da Renata) e contatos da empresa no fim dos e-mails (P11), aviso de falta de nota fiscal e de anexos que vencem (P37 e P38). Falta: boleto Sicredi, que espera os dados do banco. Ícone da CMJ já embutido no preparar_computador_usuario e no _externo (o _externo passa a criar atalho .lnk, não .url). Você ainda vai passar "
      "mais instruções.", "—"),
-    ("5", "Depois (a decidir)", "Pedidos guardados: P35 pagamentos sem nota e caixa em dinheiro; P37 aviso de "
-     "falta de nota fiscal; P38 aviso de anexos que vencem; P40 renegociação de parcela; P43 envio programado "
+    ("5", "Depois (a decidir)", "Pedidos guardados: P35 pagamentos sem nota e caixa em dinheiro; "
+     "P40 renegociação de parcela; P43 envio programado "
      "de relatórios; P09 pagamento a maior da parcela; módulos Imóveis, Vendas, Compras, Cobrança, Custos de "
      "obra e Painel.", "docs\\requisitos\\Pedidos_Futuros.md"),
 ]

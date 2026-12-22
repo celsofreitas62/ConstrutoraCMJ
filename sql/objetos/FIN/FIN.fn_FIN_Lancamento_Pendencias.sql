@@ -20,6 +20,11 @@
                     VENCIDA         FIN_PEND_VENCIDA_DIAS (0 = desligada; uma
                                     linha por lançamento, com a parcela mais
                                     antiga)
+                    SEM_NF          FIN_PEND_SEM_NF_DIAS (P37: a pagar que vai
+                                    para a contabilidade, vencendo em até N
+                                    dias ou vencida, sem nº de documento e sem
+                                    nota anexada; 0 = desligada; fora as contas
+                                    do plano com DISPENSA_NF)
                   Automáticas nunca bloqueiam a baixa.
                 MANUAL: FIN.Lancamento_Pendencia ABERTA e ativa, de lançamento
                   ativo fora da lixeira (pago ou não). BLOQUEIA_BAIXA vem do

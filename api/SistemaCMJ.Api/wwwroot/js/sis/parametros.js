@@ -44,6 +44,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   const ASSUNTOS = [
     [/^FIN_(REGRA_|VALOR_FORA_|DUPLIC_)/, 'Financeiro › Avisos ao lançar (proteção contra erro de digitação)'],
     [/^FIN_PEND_/, 'Financeiro › Pendências automáticas dos lançamentos'],
+    [/^FIN_DOCS_/, 'Financeiro › Documentos (notas que faltam e validades)'],
     [/^FIN_(TRAVA_|DATA_|EMISSAO_|VENCIMENTO_|BAIXA_|COMPETENCIA_|DIAS_TOLERANCIA)/, 'Financeiro › Trava de datas'],
     [/^FIN_LISTA_/, 'Financeiro › Lista de contas a pagar e a receber'],
     [/^FIN_LIVRO_/, 'Financeiro › Livro caixa contábil'],
