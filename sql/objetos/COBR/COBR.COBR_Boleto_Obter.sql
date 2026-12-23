@@ -14,6 +14,9 @@
                         (JSON: cada impressão, download e e-mail do boleto).
     v1.3 (23/12/2026) - B5c1: EMPRESA e PAGO_PENDENTE (pago no banco e ainda não
                         baixado), para a janela da tela Boletos.
+    v1.4 (23/12/2026) - B6c: @DataPagamento (NULL = hoje) e a segunda via do vencido: DT_LIMITE
+                        (até quando se paga sem encargos), SEGUNDA_VIA (JSON; '' = não há) e
+                        RECUSA_DATA (a data escolhida não serve).
 
   Homologação (LOCAL):
     -- EXEC COBR.COBR_Boleto_Obter @IdUsuario = 2, @IdBoleto = 1;
@@ -23,8 +26,9 @@ SET QUOTED_IDENTIFIER ON;
 GO
 
 CREATE OR ALTER PROCEDURE [COBR].[COBR_Boleto_Obter]
-    @IdUsuario  INT,
-    @IdBoleto   BIGINT
+    @IdUsuario      INT,
+    @IdBoleto       BIGINT,
+    @DataPagamento  DATE = NULL
 AS
 BEGIN
     SET NOCOUNT ON;
@@ -41,10 +45,15 @@ BEGIN
                         FROM COBR.Boleto_Historico h WHERE h.ID_BOLETO = b.ID_BOLETO ORDER BY h.ID_BOLETO_HISTORICO FOR JSON PATH), N'[]') AS NVARCHAR(MAX)) AS HISTORICO,
            CAST(ISNULL((SELECT s.DT_HORA AS data, s.ACAO AS acao, x.CONFERENCIA AS conferencia, s.DESTINATARIOS AS destinatarios, s.USUARIO_CRIACAO AS usuario
                         FROM COBR.Boleto_Saida x INNER JOIN SIS.Saida s ON s.ID_SAIDA = x.ID_SAIDA
-                        WHERE x.ID_BOLETO = b.ID_BOLETO ORDER BY x.ID_BOLETO_SAIDA FOR JSON PATH), N'[]') AS NVARCHAR(MAX)) AS SAIDAS
+                        WHERE x.ID_BOLETO = b.ID_BOLETO ORDER BY x.ID_BOLETO_SAIDA FOR JSON PATH), N'[]') AS NVARCHAR(MAX)) AS SAIDAS,
+           l.DT_LIMITE,
+           CAST(ISNULL((SELECT v.DT_PAGAMENTO AS data, v.DIAS_ATRASO AS dias, v.VALOR AS valor, v.MULTA AS multa, v.JUROS AS juros, v.TOTAL AS total
+                        FROM COBR.fn_COBR_Boleto_Segunda_Via(b.ID_BOLETO, @DataPagamento) v FOR JSON PATH, WITHOUT_ARRAY_WRAPPER), N'') AS NVARCHAR(1000)) AS SEGUNDA_VIA,
+           COBR.fn_COBR_Segunda_Via_Data_Recusa(@DataPagamento) AS RECUSA_DATA
     FROM COBR.vw_COBR_Boleto_Documento b
     INNER JOIN CAD.Empresa e ON e.ID_EMPRESA = b.ID_EMPRESA
     OUTER APPLY COBR.fn_COBR_Boleto_Pago_Pendente(b.ID_BOLETO) pg
+    OUTER APPLY COBR.fn_COBR_Boleto_Encargos(b.ID_BOLETO, NULL) l
     WHERE b.ID_BOLETO = @IdBoleto
       AND SIS.fn_SIS_Tem_Permissao(@IdUsuario, 'COBR_BOLETO', 'VER') = 1;
 END;

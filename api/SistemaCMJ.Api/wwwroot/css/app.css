@@ -927,6 +927,14 @@ dialog.janela-boleto { width: min(820px, calc(100vw - 32px)); max-width: none; }
 .tabela-parcelas .boleto-icone { display: flex; width: max-content; margin: 4px 0 0; }
 a.boleto-icone:hover { outline: 2px solid currentColor; }
 .boleto-linha { font-variant-numeric: tabular-nums; margin-right: 10px; }
+/* B6c: segunda via do boleto vencido */
+.segunda-via { display: flex; flex-wrap: wrap; gap: 8px 20px; align-items: flex-end; padding: 12px 14px; margin-bottom: 12px; border: 1px solid var(--laranja-borda); border-radius: var(--raio); background: var(--laranja-fundo); }
+.segunda-via .campo { flex: 0 0 170px; color: var(--laranja-texto); }
+.segunda-via-conta { flex: 1 1 380px; display: flex; flex-wrap: wrap; gap: 8px 20px; align-items: flex-end; min-height: 40px; color: var(--laranja-texto); }
+.segunda-via-conta strong { display: block; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.segunda-via-conta .sub, .segunda-via-nota { font-size: 12px; color: var(--laranja-texto); }
+.segunda-via-total strong { font-size: 19px; }
+.segunda-via-nota { flex: 1 0 100%; margin: 0; }
 .linha-tempo { list-style: none; margin: 0 0 4px 6px; padding: 0; border-left: 2px solid var(--borda); }
 .linha-tempo li { position: relative; padding: 0 0 12px 18px; font-size: 13px; overflow-wrap: anywhere; }
 .linha-tempo li::before { content: ''; position: absolute; left: -6px; top: 4px; width: 10px; height: 10px; border-radius: 50%; background: var(--cor-principal); }

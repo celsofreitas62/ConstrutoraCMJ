@@ -63,6 +63,12 @@ static class BoletoAmostras
     // exemplo de BR Code do manual CNAB 240 v2.9, capítulo 12 (não é cobrança de ninguém)
     private const string Pix = "00020126910014br.gov.bcb.pix2569pix-qrcode.sicredi.com.br/qr/v2/cobv/c1f7e23631cd49c8be2ec56551f129775204000053039865802BR5903PIX6006Cidade62070503***63048A39";
 
+    private static BoletoDados Segunda(BoletoDados b, DateTime data)
+    {
+        decimal multa = Math.Round(b.Valor * b.MultaPerc / 100, 2), juros = Math.Round(b.Valor * b.JurosMesPerc / 100 / 30 * (data - b.Vencimento).Days, 2);
+        return b with { SegundaVia = new SegundaVia(data, multa, juros, b.Valor + multa + juros) };
+    }
+
     public static List<string> Gerar(string pasta, string? logo)
     {
         var id = new SaidaIdentidade("Construtora Amostra Ltda", "11.222.333/0001-81", "teste", "Boletos", "COB-0001", "SisCMJ", "#D43414", logo, false);
@@ -82,6 +88,8 @@ static class BoletoAmostras
             ["homologacao"] = new[] { Boleto(7, 1234.56m, new DateTime(2027, 1, 22), registrado: false, homologacao: true, pix: "") },
             ["ambiente_teste"] = new[] { Boleto(8, 1234.56m, new DateTime(2027, 1, 22)), Boleto(9, 1234.56m, new DateTime(2027, 1, 22), registrado: false) },
             ["sem_encargos"] = new[] { Boleto(3, 0.01m, new DateTime(2026, 12, 22), multa: 0, juros: 0, bairro: "", referente: "") },
+            ["segunda_via"] = new[] { Segunda(Boleto(30, 1234.56m, new DateTime(2026, 12, 10), instrucao: "Pague em qualquer banco ou aplicativo.|Depois do vencimento, use este mesmo boleto: o banco calcula a multa e os juros."), new DateTime(2026, 12, 23)),
+                                      Segunda(Boleto(31, 99999999.99m, new DateTime(2026, 11, 3), pix: ""), new DateTime(2027, 12, 23)) },
             ["varios"] = Enumerable.Range(1, 12).Select(i => Boleto(10 + i, 1500 + i, new DateTime(2027, 1, 10).AddMonths(i - 1))).ToArray()
         };
         var arquivos = new List<string>();
@@ -98,6 +106,8 @@ static class BoletoAmostras
         {
             ("valor", simples with { Valor = 1234.57m }), ("vencimento", simples with { Vencimento = simples.Vencimento.AddDays(1) }),
             ("linha de outro boleto", simples with { LinhaDigitavel = Boleto(4, 1234.56m, simples.Vencimento).LinhaDigitavel }), ("tamanho", simples with { CodigoBarras = simples.CodigoBarras[1..] }),
+            ("soma da segunda via", Segunda(simples, simples.Vencimento.AddDays(5)) with { Valor = simples.Valor, SegundaVia = new SegundaVia(simples.Vencimento.AddDays(5), 1, 1, simples.Valor) }),
+            ("segunda via sem registro", Segunda(simples, simples.Vencimento.AddDays(5)) with { Registrado = false }),
             ("codigo PIX", simples with { PixCopiaCola = Pix.Replace("c1f7", "c1f8") }), ("codigo PIX cortado", simples with { PixCopiaCola = Pix[..^1] })
         };
         foreach (var (nome, dados) in ruins)

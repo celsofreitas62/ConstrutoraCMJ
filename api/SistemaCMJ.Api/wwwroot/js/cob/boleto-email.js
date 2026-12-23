@@ -9,7 +9,9 @@
                (Saidas.emailDocumento). Vários: mostra a lista, e cada e-mail é aberto e
                enviado de uma vez. Nada sai sem alguém clicar em Enviar.
                Regras, textos e destinatários são da COBR_Boleto_Email_Listar; aqui só se mostra.
+               B6c: o vencido vai com o valor para pagar no dia, no texto e no PDF.
    Uso       : if (await BoletoEmail.enviar([7, 8])) ...   // true = pelo menos um e-mail na fila
+               opcoes.pagarEm = dia em que o cliente vai pagar o vencido (vazio = hoje).
    ========================================================================== */
 'use strict';
 
@@ -22,13 +24,15 @@ const BoletoEmail = (() => {
   /** Janela do e-mail de um cliente. Devolve o texto do "Para" se foi para a fila, ou false. */
   function abrirEmail(e) {
     const ids = e.boletos.map((b) => b.id);
+    const pagarEm = (e.boletos.find((b) => b.pagarEm) || {}).pagarEm;   // o mesmo dia no texto e no PDF, mesmo que a janela fique aberta até amanhã
     return Saidas.emailDocumento({
       titulo: ids.length === 1 ? 'Enviar o boleto por e-mail' : 'Enviar ' + quantos(ids.length) + ' por e-mail', tela: 'cob/boletos.html', idPessoa: e.idPessoa,
       para: e.para, assunto: e.assunto, mensagem: e.texto, mensagemMax: 100000,
       nota: (e.para ? '' : 'O cliente não tem e-mail no cadastro: digite o endereço no "Para". ')
         + 'Vai anexado um PDF com ' + quantos(ids.length) + ', R$ ' + Util.moeda(e.total) + ', de ' + e.cliente + '.'
+        + (pagarEm ? ' ' + (ids.length === 1 ? 'Está vencido: mostra' : 'Os vencidos mostram') + ' o valor para pagar em ' + Util.data(pagarEm) + (ids.length === 1 ? ', R$ ' + Util.moeda(e.boletos[0].pagar) : '') + '.' : '')
         + (e.fora.length ? ' Não vai: ' + motivos(e).join(' ') : ''),
-      enviar: (corpo) => Api.post('/api/cob/boletos/email', { ...corpo, boletos: ids })
+      enviar: (corpo) => Api.post('/api/cob/boletos/email', { ...corpo, boletos: ids, dataPagamento: pagarEm })
     });
   }
 
@@ -101,11 +105,11 @@ const BoletoEmail = (() => {
     });
   }
 
-  async function enviar(ids) {
+  async function enviar(ids, opcoes = {}) {
     if (ocupado || !ids.length) return false;
     ocupado = true;
     try {
-      const r = await Api.post('/api/cob/boletos/email/conferir', { boletos: ids });
+      const r = await Api.post('/api/cob/boletos/email/conferir', { boletos: ids, dataPagamento: opcoes.pagarEm || undefined });
       if (!(await Mensagens.tratar(r))) return false;
       const emails = r.dados.emails;
       if (emails.length > 1) return await lista(emails);

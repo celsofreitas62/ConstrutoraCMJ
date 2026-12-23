@@ -4979,6 +4979,113 @@ static string ArquivoRetorno(string cnpj, int numero, params (string Mov, string
     try { await pagina.UnrouteAsync("**/api/cob/boletos/email"); await pagina.UnrouteAsync("**/api/cob/boletos/email/conferir"); await pagina.SetViewportSizeAsync(1366, 900); } catch { }
 }
 
+// ---------------------------------------------------------------- 56) Segunda via do boleto vencido (B6c, 23/12/2026)
+// Só com a Cobrança ligada: boleto vencido inventado do sql/local/B2c_Boletos_Das_Telas_LOCAL.sql (parcela 2). Confere a conta da tela com a feita
+// aqui, a troca da data, o PDF e o e-mail (interceptado) com o mesmo dia, e que o boleto a vencer não tem o quadro.
+{
+    errosJs.Clear();
+    errosApi.Clear();
+    var passo56 = "ler os boletos";
+    var pasta56 = config.TryGetProperty("pastaSaida", out var ps56) ? ps56.GetString()! : pastaFotos;
+    async Task Tirar56(string nome) => await pagina.ScreenshotAsync(new() { Path = Path.Combine(pasta56, "B6c_" + nome + ".png") });
+    async Task SemRolagem56() { if (await pagina.EvaluateAsync<bool>("() => ['#janela-boleto', '#janela-boleto .rolagem', '#bo-segunda-via'].some((s) => { const d = document.querySelector(s); return d.scrollWidth > d.clientWidth + 1; })")) throw new Exception("a janela rola para o lado"); }
+    var br56 = System.Globalization.CultureInfo.GetCultureInfo("pt-BR");
+    try
+    {
+        await pagina.GotoAsync(endereco + "/", new() { WaitUntil = WaitUntilState.NetworkIdle, Timeout = 30000 });
+        if ((await Api("/api/cob/boletos/resumo")).GetProperty("sucesso").GetBoolean())
+        {
+            var bol56 = (await Api("/api/cob/boletos?situacao=ATIVOS&busca=" + Uri.EscapeDataString("CT B2c"))).GetProperty("dados").EnumerateArray().ToList();
+            JsonElement B56(int parcela) => bol56.First(x => x.GetProperty("PARCELA").GetInt32() == parcela);
+            long bom56 = B56(1).GetProperty("ID_BOLETO").GetInt64(), vencido56 = B56(2).GetProperty("ID_BOLETO").GetInt64();
+            var valor56 = B56(2).GetProperty("VALOR").GetDecimal();
+            var venc56 = DateTime.Parse(B56(2).GetProperty("DT_VENCIMENTO").GetString()!, System.Globalization.CultureInfo.InvariantCulture).Date;
+            string Total56(DateTime dia) => (valor56 + Math.Round(valor56 * 0.02m, 2, MidpointRounding.AwayFromZero) + Math.Round(valor56 * 0.01m / 30 * (dia - venc56).Days, 2, MidpointRounding.AwayFromZero)).ToString("#,##0.00", br56);
+
+            passo56 = "recusas da API";
+            if ((await Api("/api/cob/boletos/" + vencido56 + "?pagarEm=" + DateTime.Today.AddDays(-1).ToString("yyyy-MM-dd"))).GetProperty("sucesso").GetBoolean()) throw new Exception("aceitou data que ja passou");
+            var pdf56 = await pagina.EvaluateAsync<string>("async ([id, dia]) => { const r = await fetch('/api/cob/boletos/pdf', { method: 'POST', headers: { 'X-CMJ': '1', 'Content-Type': 'application/json' }, credentials: 'same-origin', body: JSON.stringify({ boletos: [Number(id)], acao: 'EXPORTAR', dataPagamento: dia }) }); return r.headers.get('content-type') || ''; }", new[] { vencido56.ToString(), DateTime.Today.AddDays(-1).ToString("yyyy-MM-dd") });
+            if (pdf56.Contains("pdf")) throw new Exception("PDF com data que ja passou");
+
+            passo56 = "boleto a vencer: sem o quadro";
+            await pagina.GotoAsync(endereco + "/cob/boletos.html?id=" + bom56, new() { WaitUntil = WaitUntilState.NetworkIdle, Timeout = 30000 });
+            await pagina.Locator("#janela-boleto[open]").WaitForAsync(new() { Timeout = 15000 });
+            if (await pagina.Locator("#bo-segunda-via").CountAsync() != 0) throw new Exception("boleto a vencer com segunda via");
+
+            passo56 = "vencido: conta de hoje";
+            await pagina.GotoAsync(endereco + "/cob/boletos.html?id=" + vencido56, new() { WaitUntil = WaitUntilState.NetworkIdle, Timeout = 30000 });
+            var total56 = pagina.Locator("#bo-segunda-via .segunda-via-total strong");
+            await total56.WaitForAsync(new() { Timeout = 15000 });
+            if (!(await total56.InnerTextAsync()).Contains(Total56(DateTime.Today))) throw new Exception("total de hoje: " + await total56.InnerTextAsync() + ", esperado " + Total56(DateTime.Today));
+            await SemRolagem56();
+            await Tirar56("janela_claro");
+
+            passo56 = "data que nao serve";
+            var dia56 = pagina.Locator("#bo-pagar-em");
+            await dia56.FillAsync(DateTime.Today.AddDays(-3).ToString("yyyy-MM-dd"));
+            await dia56.DispatchEventAsync("change");
+            await pagina.Locator("#bo-segunda-via", new() { HasText = "Escolha um dia" }).WaitForAsync(new() { Timeout = 5000 });
+            await pagina.Locator("#bo-email").ClickAsync();
+            var aviso56 = pagina.Locator("dialog[open]", new() { HasText = "Escolha o dia do pagamento" }).Last;
+            await aviso56.WaitForAsync(new() { Timeout = 5000 });
+            await aviso56.Locator("button").Last.ClickAsync();
+
+            passo56 = "outra data";
+            var alvo56 = DateTime.Today.AddDays(10);
+            await dia56.FillAsync(alvo56.ToString("yyyy-MM-dd"));
+            await dia56.DispatchEventAsync("change");
+            await total56.WaitForAsync(new() { Timeout = 10000 });
+            if (!(await total56.InnerTextAsync()).Contains(Total56(alvo56))) throw new Exception("total em 10 dias: " + await total56.InnerTextAsync() + ", esperado " + Total56(alvo56));
+
+            passo56 = "PDF da janela, com o dia escolhido";
+            await pagina.Locator("#bo-exportar").ClickAsync();
+            var jp56 = pagina.Locator("#janela-boleto-pdf[open]");
+            await jp56.WaitForAsync(new() { Timeout = 15000 });
+            if (!(await jp56.InnerTextAsync()).Contains("para pagar em " + alvo56.ToString("dd/MM/yyyy") + ": R$ " + Total56(alvo56))) throw new Exception("aviso do PDF: " + await jp56.InnerTextAsync());
+            var baixado56 = await pagina.RunAndWaitForDownloadAsync(async () => await jp56.Locator("#bp-sair").ClickAsync(), new() { Timeout = 60000 });
+            await baixado56.SaveAsAsync(Path.Combine(pasta56, "B6c_segunda_via.pdf"));
+            if (new FileInfo(Path.Combine(pasta56, "B6c_segunda_via.pdf")).Length < 1000) throw new Exception("PDF vazio");
+
+            passo56 = "e-mail do vencido, com o dia escolhido";
+            var corpo56 = "";
+            await pagina.RouteAsync("**/api/cob/boletos/email", async rota =>
+            {
+                corpo56 = rota.Request.PostData ?? "";
+                await rota.FulfillAsync(new() { Status = 200, ContentType = "application/json", Body = "{\"sucesso\":true,\"mensagem\":\"\",\"dados\":{\"qtd\":1}}" });
+            });
+            await pagina.Locator("#bo-email").ClickAsync();
+            var je56 = pagina.Locator("dialog.janela-email-saida[open]");
+            await je56.WaitForAsync(new() { Timeout = 15000 });
+            var texto56 = await je56.Locator("textarea").InputValueAsync();
+            if (!texto56.Contains("Valor para pagar em " + alvo56.ToString("dd/MM/yyyy") + ": R$ " + Total56(alvo56)) || !texto56.Contains("Ainda não identificamos") || !(await je56.InnerTextAsync()).Contains("Está vencido")) throw new Exception("texto: " + texto56);
+            await Tirar56("janela_email");
+            await je56.Locator("label.campo", new() { HasText = "Para *" }).Locator("input").FillAsync("teste@exemplo.com.br");
+            await je56.Locator(".janela-botoes .botao-principal").ClickAsync();
+            var fim56 = pagina.Locator("dialog[open]", new() { HasText = "na fila de e-mail para teste@exemplo.com.br" }).Last;
+            await fim56.WaitForAsync(new() { Timeout = 15000 });
+            await fim56.Locator("button").Last.ClickAsync();
+            if (!corpo56.Contains("\"dataPagamento\":\"" + alvo56.ToString("yyyy-MM-dd") + "\"")) throw new Exception("o e-mail nao levou o dia: " + corpo56);
+
+            passo56 = "escuro e celular";
+            await pagina.EvaluateAsync("() => { document.documentElement.dataset.tema = 'escuro'; }");
+            await Tirar56("janela_escuro");
+            await pagina.SetViewportSizeAsync(390, 844);
+            await SemRolagem56();
+            await Tirar56("janela_celular_escuro");
+            await pagina.EvaluateAsync("() => { document.documentElement.dataset.tema = 'claro'; }");
+            if (errosJs.Count > 0) throw new Exception("erro de JavaScript: " + errosJs[0]);
+            if (errosApi.Count > 0) throw new Exception("API respondeu " + errosApi[0]);
+            Linha(true, "segunda via do boleto vencido (B6c): conta de hoje e de outro dia, recusas, PDF e e-mail com o mesmo dia");
+        }
+    }
+    catch (Exception erro)
+    {
+        await Foto("falha_segunda_via");
+        Linha(false, "segunda via B6c (passo: " + passo56 + ")", erro.Message.Split('\n')[0]);
+    }
+    try { await pagina.UnrouteAsync("**/api/cob/boletos/email"); await pagina.SetViewportSizeAsync(1366, 900); } catch { }
+}
+
 // ---------------------------------------------------------------- Fim
 try { await pagina.EvaluateAsync("() => fetch('/api/logout', { method: 'POST', headers: { 'X-CMJ': '1' } })"); } catch { }
 Console.WriteLine(new string('=', 70));

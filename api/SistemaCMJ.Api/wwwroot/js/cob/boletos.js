@@ -13,6 +13,8 @@
                o boleto ou pedir a baixa.
                B5d: janela Remessa e o lembrete da remessa que falta enviar (js/cob/remessa.js).
                B6b: enviar por e-mail ao cliente os marcados ou o da janela (js/cob/boleto-email.js).
+               B6c: segunda via do vencido na janela do boleto: valor com multa e juros no dia
+               escolhido, que vai também no PDF e no e-mail. A conta é do banco (SEGUNDA_VIA).
                B5e: janela Retorno e o aviso dos títulos que esperam alguém resolver (js/cob/retorno.js).
    ========================================================================== */
 'use strict';
@@ -195,6 +197,50 @@ document.addEventListener('DOMContentLoaded', async () => {
     return lista.map((x, i) => ({ ...x, i })).sort((x, y) => String(x.data).localeCompare(String(y.data)) || x.i - y.i);
   }
 
+  /** Segunda via do vencido: quadro com o dia do pagamento e a conta. dia() = data escolhida, ou null se não serve. */
+  function segundaVia(id, inicial) {
+    let atual = inicial, pedido = 0;
+    const quadro = Util.el('section', 'segunda-via');
+    quadro.id = 'bo-segunda-via';
+    quadro.setAttribute('aria-label', 'Segunda via atualizada');
+    const campo = Util.el('label', 'campo', 'Valor para pagar em');
+    campo.dataset.dica = 'Dia em que o cliente vai pagar. Muda a multa e os juros aqui, no PDF e no e-mail. De hoje até um ano.';
+    const data = document.createElement('input');
+    data.type = 'date';
+    data.id = 'bo-pagar-em';
+    data.value = data.min = inicial.data;
+    data.max = (Number(inicial.data.slice(0, 4)) + 1) + inicial.data.slice(4).replace('-02-29', '-02-28');
+    data.required = true;
+    campo.append(data);
+    const conta = Util.el('div', 'segunda-via-conta');
+    conta.setAttribute('role', 'status');
+    const nota = Util.el('p', 'segunda-via-nota', 'É o mesmo boleto. Quem cobra o valor certo é o banco, na hora do pagamento.');
+    function desenhar() {
+      const dias = atual.dias === 1 ? '1 dia' : atual.dias + ' dias';
+      conta.replaceChildren(...[['Boleto', atual.valor], ['Multa', atual.multa], ['Juros (' + dias + ')', atual.juros], ['Total', atual.total]].map(([rotulo, v]) => {
+        const d = Util.el('div', rotulo === 'Total' ? 'segunda-via-total' : null);
+        d.append(Util.el('span', 'sub', rotulo), Util.el('strong', null, 'R$ ' + Util.moeda(v)));
+        return d;
+      }));
+    }
+    const semConta = (texto) => conta.replaceChildren(Util.el('span', 'sub', texto));
+    data.addEventListener('change', async () => {
+      const meu = ++pedido;
+      atual = null;
+      if (!data.validity.valid) { semConta('Escolha um dia, de hoje até ' + Util.data(data.max) + '.'); return; }   // digitando o ano, a data passa por valores incompletos
+      semConta('Calculando…');
+      const r = await Api.get('/api/cob/boletos/' + encodeURIComponent(id), { pagarEm: data.value });
+      if (meu !== pedido || !quadro.isConnected) return;
+      const nova = r.sucesso && r.dados.SEGUNDA_VIA ? JSON.parse(r.dados.SEGUNDA_VIA) : null;
+      if (!nova) { semConta(r.sucesso ? 'Este boleto não tem mais segunda via: feche e abra de novo.' : r.mensagem); return; }
+      atual = nova;
+      desenhar();
+    });
+    desenhar();
+    quadro.append(campo, conta, nota);
+    return { quadro, campo: data, dia: () => (atual ? atual.data : null) };
+  }
+
   async function abrir(id) {
     if (document.getElementById('janela-boleto')) return;
     const r = await Api.get('/api/cob/boletos/' + encodeURIComponent(id));
@@ -211,6 +257,18 @@ document.addEventListener('DOMContentLoaded', async () => {
     janela.append(topo, etiquetas({ ...b, VENCIDO: passou }));
     if (b.PAGO_PENDENTE) janela.append(Util.el('div', 'aviso-faixa', b.PAGO_PENDENTE));
     if (b.HOMOLOGACAO) janela.append(Util.el('div', 'aviso-faixa', 'Boleto de homologação: só para o Sicredi conferir. Não vale como cobrança.'));
+
+    const via = b.SEGUNDA_VIA ? segundaVia(id, JSON.parse(b.SEGUNDA_VIA)) : null;
+    /** Dia do pagamento para o PDF e o e-mail; false = a data escolhida não serve (já avisou). */
+    async function diaEscolhido() {
+      if (!via) return undefined;
+      const dia = via.dia();
+      if (dia) return dia;
+      await Mensagens.alerta('Escolha o dia do pagamento, de hoje até ' + Util.data(via.campo.max) + ', e espere a conta aparecer.', 'ATENCAO', { foco: via.campo });
+      return false;
+    }
+    if (passou && !via && b.SITUACAO === 'REGISTRADO' && !b.HOMOLOGACAO && !b.PAGO_PENDENTE)
+      janela.append(Util.el('div', 'aviso-faixa', 'O vencimento caiu em dia sem expediente no banco: dá para pagar até ' + Util.data(Util.dataIso(b.DT_LIMITE)) + ', sem multa nem juros.'));
 
     const perc = (v) => Util.moeda(v) + '%';
     const campos = [
@@ -260,6 +318,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
     desenharTempo(b);
     const rolagem = Util.el('div', 'rolagem');
+    if (via) rolagem.append(via.quadro);
     rolagem.append(tabela, Util.el('h3', null, 'Linha do tempo'), tempo);
 
     const barra = Util.el('div', 'janela-botoes');
@@ -305,7 +364,10 @@ document.addEventListener('DOMContentLoaded', async () => {
       m.type = 'button';
       m.id = 'bo-email';
       m.dataset.dica = 'Abre o e-mail já preenchido para o cliente, com o boleto em PDF. Só sai ao clicar em Enviar.';
-      m.addEventListener('click', async () => { if (await BoletoEmail.enviar([b.ID_BOLETO])) await atualizarTempo(); });
+      m.addEventListener('click', async () => {
+        const pagarEm = await diaEscolhido();
+        if (pagarEm !== false && await BoletoEmail.enviar([b.ID_BOLETO], { pagarEm })) await atualizarTempo();
+      });
       barra.append(m);
     }
     if (vale) {
@@ -316,7 +378,8 @@ document.addEventListener('DOMContentLoaded', async () => {
         s.id = 'bo-' + acao.toLowerCase();
         s.dataset.dica = dica;
         s.addEventListener('click', async () => {
-          if (await BoletoPdf.sair([b.ID_BOLETO], acao, { onde: janela })) await atualizarTempo();
+          const pagarEm = await diaEscolhido();
+          if (pagarEm !== false && await BoletoPdf.sair([b.ID_BOLETO], acao, { onde: janela, pagarEm })) await atualizarTempo();
         });
         barra.append(s);
       }

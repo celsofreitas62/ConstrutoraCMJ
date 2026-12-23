@@ -18,6 +18,8 @@
     v1.1 (23/12/2026) - B5c2: AVISO também no boleto que o banco já informou como pago e
                         que ainda não foi baixado.
     v1.2 (23/12/2026) - B6a: com ENVIAR, o já pago no banco não sai (fn_COBR_Boleto_Saida_Regra).
+    v1.3 (23/12/2026) - B6c: @DataPagamento (NULL = hoje) e a segunda via do vencido, no fim das
+                        colunas (SEGUNDA_VIA_*; NULL = não há) e no AVISO.
 
   Homologação (LOCAL):
     -- EXEC COBR.COBR_Boleto_Impressao_Listar @IdUsuario = 2, @Boletos = N'[1]', @Conferencia = 1;
@@ -27,10 +29,11 @@ SET QUOTED_IDENTIFIER ON;
 GO
 
 CREATE OR ALTER PROCEDURE [COBR].[COBR_Boleto_Impressao_Listar]
-    @IdUsuario    INT,
-    @Boletos      NVARCHAR(MAX),
-    @Acao         VARCHAR(20) = 'IMPRIMIR',
-    @Conferencia  BIT         = 0
+    @IdUsuario      INT,
+    @Boletos        NVARCHAR(MAX),
+    @Acao           VARCHAR(20) = 'IMPRIMIR',
+    @Conferencia    BIT         = 0,
+    @DataPagamento  DATE        = NULL
 AS
 BEGIN
     SET NOCOUNT ON;
@@ -54,6 +57,8 @@ BEGIN
 
         IF @Acao NOT IN ('IMPRIMIR', 'EXPORTAR', 'ENVIAR')
             SET @Msg = N'Saída inválida.';
+        IF @Msg = N''
+            SET @Msg = COBR.fn_COBR_Segunda_Via_Data_Recusa(@DataPagamento);
         IF @Msg = N'' AND SIS.fn_SIS_Tem_Permissao(@IdUsuario, 'COBR_BOLETO', 'VER') = 0
             SET @Msg = N'Você não tem permissão para ver os boletos.';
         IF @Msg = N'' AND SIS.fn_SIS_Tem_Permissao(@IdUsuario, 'COBR_BOLETO', @Acao) = 0
@@ -97,18 +102,21 @@ BEGIN
                CAST(CASE WHEN i.CODIGO <> '' THEN N''
                          WHEN pg.TEXTO IS NOT NULL THEN LEFT(N'Já foi pago: não mande ao cliente. ' + pg.TEXTO, 400)
                          ELSE CASE WHEN b.DT_VENCIMENTO < @Hoje THEN N'Vencido em ' + CONVERT(NVARCHAR(10), b.DT_VENCIMENTO, 103) + N'. ' ELSE N'' END
-                              + CASE WHEN b.REGISTRADO = 1 AND b.HOMOLOGACAO = 0 AND b.HIBRIDO = 1 AND b.PIX_COPIA_COLA = N'' THEN N'Sai sem o QR Code PIX: o banco não devolveu o código.' ELSE N'' END
+                              + CASE WHEN b.REGISTRADO = 1 AND b.HOMOLOGACAO = 0 AND b.HIBRIDO = 1 AND b.PIX_COPIA_COLA = N'' THEN N'Sai sem o QR Code PIX: o banco não devolveu o código. ' ELSE N'' END
+                              + CASE WHEN sv.TOTAL IS NOT NULL THEN N'O PDF mostra o valor para pagar em ' + CONVERT(NVARCHAR(10), sv.DT_PAGAMENTO, 103) + N': ' + SIS.fn_SIS_Formatar_Moeda(sv.TOTAL) + N'.' ELSE N'' END
                     END AS NVARCHAR(400)) AS AVISO,
                CAST(CASE WHEN b.HOMOLOGACAO = 1 OR b.REGISTRADO = 0 THEN 1 ELSE 0 END AS BIT) AS VIA_CONFERENCIA,
                b.ID_EMPRESA, b.ID_PESSOA, b.HOMOLOGACAO, b.SITUACAO, b.NOSSO_NUMERO_TEXTO, b.SEU_NUMERO, b.DOCUMENTO, b.PARCELA, b.QTD_PARCELAS,
                b.REFERENTE, b.DT_EMISSAO, b.DT_VENCIMENTO, b.VALOR, b.MULTA_PERC, b.JUROS_MES_PERC, b.MULTA_VALOR, b.JUROS_DIA_VALOR, b.ESPECIE,
                b.ACEITE, b.HIBRIDO, b.INSTRUCAO, b.COOPERATIVA, b.POSTO, b.BENEFICIARIO, b.BENEFICIARIO_NOME, b.BENEFICIARIO_CNPJ,
                b.BENEFICIARIO_ENDERECO, b.PAGADOR_NOME, b.PAGADOR_CPF_CNPJ, b.PAGADOR_ENDERECO, b.PAGADOR_BAIRRO, b.PAGADOR_CEP, b.PAGADOR_CIDADE,
-               b.PAGADOR_UF, b.CODIGO_BARRAS, b.LINHA_DIGITAVEL, b.PIX_COPIA_COLA, b.REGISTRADO, b.AVISO_GOLPE
+               b.PAGADOR_UF, b.CODIGO_BARRAS, b.LINHA_DIGITAVEL, b.PIX_COPIA_COLA, b.REGISTRADO, b.AVISO_GOLPE,
+               sv.DT_PAGAMENTO AS SEGUNDA_VIA_DATA, sv.MULTA AS SEGUNDA_VIA_MULTA, sv.JUROS AS SEGUNDA_VIA_JUROS, sv.TOTAL AS SEGUNDA_VIA_TOTAL
         FROM (SELECT 1 AS X) u
         LEFT JOIN #I i ON @Msg = N''
         LEFT JOIN COBR.vw_COBR_Boleto_Documento b ON b.ID_BOLETO = i.ID_BOLETO
         OUTER APPLY COBR.fn_COBR_Boleto_Pago_Pendente(i.ID_BOLETO) pg
+        OUTER APPLY COBR.fn_COBR_Boleto_Segunda_Via(i.ID_BOLETO, @DataPagamento) sv
         ORDER BY i.ORDEM, i.ID_BOLETO;
         DROP TABLE IF EXISTS #I;
     END TRY

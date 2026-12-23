@@ -25,9 +25,12 @@
 //                - boleto de homologação: tarja só no recibo; a ficha sai limpa, porque
 //                  é ela que o Sicredi confere;
 //                - ambiente de teste: TESTE em cinza atrás, longe do código de barras.
+//              B6c: segunda via do vencido, o mesmo boleto com o quadro "Valor para pagar em"
+//              no recibo (multa, juros e total do dia). A ficha não muda: Mora/Multa e Valor
+//              cobrado são do banco.
 //              Última defesa: código de barras, linha digitável, valor e vencimento
 //              que não batem entre si, ou código PIX estragado (CRC), não viram PDF
-//              (InvalidOperationException).
+//              (InvalidOperationException). Vale também para a soma da segunda via.
 //              Desenho em posição exata (PDFsharp), não em fluxo (MigraDoc).
 // =============================================================================
 using System.Globalization;
@@ -50,7 +53,10 @@ public sealed record BoletoDados(string NossoNumero, string SeuNumero, DateTime 
                                  string PagadorCep, string PagadorCidade, string PagadorUf,
                                  string CodigoBarras, string LinhaDigitavel,
                                  string Documento, int Parcela, int QtdParcelas, string Referente, string PixCopiaCola, string AvisoGolpe,
-                                 bool Registrado, bool Homologacao);
+                                 bool Registrado, bool Homologacao, SegundaVia? SegundaVia = null);
+
+/// <summary>Quanto o cliente paga pelo boleto vencido no dia Data (COBR.fn_COBR_Boleto_Segunda_Via).</summary>
+public sealed record SegundaVia(DateTime Data, decimal Multa, decimal Juros, decimal Total);
 
 public static class BoletoPdf
 {
@@ -111,6 +117,8 @@ public static class BoletoPdf
             throw new InvalidOperationException("Boleto " + b.NossoNumero + ": o vencimento não é o do código de barras.");
         if (b.PixCopiaCola != "" && !PixInteiro(b.PixCopiaCola))
             throw new InvalidOperationException("Boleto " + b.NossoNumero + ": o código PIX que veio do banco está incompleto ou alterado.");
+        if (b.SegundaVia is { } s && (!b.Registrado || b.Homologacao || s.Data.Date <= b.Vencimento.Date || s.Multa < 0 || s.Juros < 0 || s.Total != b.Valor + s.Multa + s.Juros))
+            throw new InvalidOperationException("Boleto " + b.NossoNumero + ": a conta da segunda via não bate.");
     }
 
     /// <summary>Código PIX (BR Code): começa com 000201 e termina com o CRC-16 (CCITT, início FFFF) de tudo o que vem antes.</summary>
@@ -142,7 +150,7 @@ public static class BoletoPdf
         }
         else TextoAjustado(g, b.BeneficiarioNome, 12, true, Esq, 17, 115);
         g.DrawString("RECIBO DO PAGADOR", Fonte(14, true), new XSolidBrush(principal), new XPoint(Pt(Dir), Pt(14.5)), XStringFormats.BaseLineRight);
-        Texto(g, "Boleto " + b.NossoNumero, Fonte(9), Dir, 19.5, XStringFormats.BaseLineRight);
+        Texto(g, "Boleto " + b.NossoNumero + (b.SegundaVia is null ? "" : " - segunda via atualizada"), Fonte(9), Dir, 19.5, XStringFormats.BaseLineRight);
         Linha(g, new XPen(principal, 1.5), Esq, 23, Dir, 23);
 
         // ---- banco e linha digitável
@@ -193,7 +201,30 @@ public static class BoletoPdf
         // ---- via que não se paga
         if (b.Homologacao) Tarja(g, "HOMOLOGAÇÃO, NÃO PAGAR", "Boleto emitido só para os testes com o banco. Não tem valor de cobrança.", Esq, y, Dir - Esq, 16);
         else if (!b.Registrado) Tarja(g, "NÃO REGISTRADO, NÃO PAGAR", "Via só para conferência: o banco ainda não confirmou este boleto.", Esq, y, Dir - Esq, 16);
-        Texto(g, "Autenticação mecânica", Fonte(6), Dir, y + 20, XStringFormats.BaseLineRight);
+        if (b.SegundaVia is not null) Atualizado(g, b, b.SegundaVia, y, principal);
+        Texto(g, "Autenticação mecânica", Fonte(6), Dir, y + (b.SegundaVia is null ? 20 : 33), XStringFormats.BaseLineRight);
+    }
+
+    /// <summary>Segunda via do vencido: quanto pagar no dia escolhido. O código de barras continua o mesmo.</summary>
+    private static void Atualizado(XGraphics g, BoletoDados b, SegundaVia s, double y, XColor principal)
+    {
+        const double alto = 28, total = 143;
+        var cor = new XSolidBrush(principal);
+        string Moeda(decimal v) => "R$ " + v.ToString("#,##0.00", Br);
+        g.DrawRectangle(new XPen(principal, 1.2), Pt(Esq), Pt(y), Pt(Dir - Esq), Pt(alto));
+        g.DrawString("VALOR PARA PAGAR EM " + s.Data.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture), Fonte(11, true), cor, new XPoint(Pt(Esq + 2.5), Pt(y + 6)), XStringFormats.BaseLineLeft);
+        Texto(g, "Boleto vencido em " + b.Vencimento.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture), Fonte(9), Dir - 2.5, y + 6, XStringFormats.BaseLineRight);
+        var partes = new (string Titulo, string Valor)[] { ("Valor do boleto", Moeda(b.Valor)), ("(+) Multa", Moeda(s.Multa)), ("(+) Juros até esse dia", Moeda(s.Juros)) };
+        double largura = (total - Esq - 2.5) / partes.Length, x = Esq + 2.5;
+        foreach (var (titulo, valor) in partes)
+        {
+            Texto(g, titulo, Fonte(7), x, y + 11.5, XStringFormats.BaseLineLeft);
+            TextoAjustado(g, valor, 11, false, x, y + 17, largura - 2);
+            x += largura;
+        }
+        Texto(g, "(=) Total", Fonte(7, true), total, y + 11.5, XStringFormats.BaseLineLeft);
+        TextoAjustado(g, Moeda(s.Total), 15, true, total, y + 17.3, Dir - total - 2.5);
+        TextoAjustado(g, "Pague com este mesmo boleto. Quem cobra o valor certo é o banco, na hora do pagamento. Em outro dia, os juros mudam.", 8.5, false, Esq + 2.5, y + 24.5, Dir - Esq - 5);
     }
 
     private static void Pix(XGraphics g, string codigo, double x1, double y, double x2, double h, XColor principal)

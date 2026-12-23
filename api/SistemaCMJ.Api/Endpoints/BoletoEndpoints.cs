@@ -7,6 +7,7 @@
 //                GET  /api/cob/boletos               uma página da lista; tudo=true (menu Saídas) traz todas
 //                GET  /api/cob/boletos/resumo        quadros do alto e as empresas do filtro
 //                GET  /api/cob/boletos/{id}          um boleto, com a linha do tempo (HISTORICO e SAIDAS em JSON)
+//                     pagarEm=AAAA-MM-DD: a segunda via do vencido nessa data (SEGUNDA_VIA; sem ela, hoje)
 //              Emitir e cancelar (B5c2):
 //                GET  /api/cob/boletos/a-emitir      parcelas que podem ser escolhidas e as empresas ligadas
 //                POST /api/cob/boletos/emitir        { parcelas: [1,2], avisos, somenteConferir, qtdPrevia, totalPrevia }
@@ -34,6 +35,9 @@
 //                POST /api/cob/boletos/email { boletos, para, cc, copiaParaMim, assunto, mensagem }
 //                     um e-mail, com os boletos num PDF. Fila de e-mail e registro de cada
 //                     boleto na mesma transação (COBR_Boleto_Email_Enviar)
+//              Segunda via do vencido (B6c): no PDF e no e-mail, dataPagamento (vazia = hoje) é o
+//              dia em que o cliente vai pagar. O boleto é o mesmo; o PDF mostra a mais o valor com
+//              multa e juros nesse dia (COBR.fn_COBR_Boleto_Segunda_Via).
 // =============================================================================
 using System.Globalization;
 using System.Security.Cryptography;
@@ -42,11 +46,11 @@ using SistemaCMJ.Api.Infra;
 
 namespace SistemaCMJ.Api.Endpoints;
 
-public sealed record BoletoPdfPedido(long[]? Boletos, string? Acao, bool? Conferencia);
+public sealed record BoletoPdfPedido(long[]? Boletos, string? Acao, bool? Conferencia, DateOnly? DataPagamento);
 
 public sealed record BoletoEmitirPedido(long[]? Parcelas, string? Avisos, bool? SomenteConferir, int? QtdPrevia, decimal? TotalPrevia);
 public sealed record BoletoCancelarPedido(string? Motivo);
-public sealed record BoletoEmailPedido(long[]? Boletos, string? Para, string? Cc, bool? CopiaParaMim, string? Assunto, string? Mensagem);
+public sealed record BoletoEmailPedido(long[]? Boletos, string? Para, string? Cc, bool? CopiaParaMim, string? Assunto, string? Mensagem, DateOnly? DataPagamento);
 
 public static class BoletoEndpoints
 {
@@ -106,12 +110,13 @@ public static class BoletoEndpoints
             }, usuario, http.RequestAborted));
         });
 
-    private static Task<IResult> Obter(long id, HttpContext http, Banco banco, ILogger<Program> logger) =>
+    private static Task<IResult> Obter(long id, DateOnly? pagarEm, HttpContext http, Banco banco, ILogger<Program> logger) =>
         Resposta.Rodar(http, banco, logger, async () =>
         {
             var usuario = http.Usuario();
-            var linhas = await banco.ExecutarAsync("COBR.COBR_Boleto_Obter", new Dictionary<string, object?> { ["IdUsuario"] = usuario.IdUsuario, ["IdBoleto"] = id }, usuario, http.RequestAborted);
-            return linhas.Count == 0 ? Resposta.Atencao("Boleto não encontrado, ou você não tem permissão para ver os boletos.") : Resposta.Ok(linhas[0]);
+            var linhas = await banco.ExecutarAsync("COBR.COBR_Boleto_Obter", new Dictionary<string, object?> { ["IdUsuario"] = usuario.IdUsuario, ["IdBoleto"] = id, ["DataPagamento"] = pagarEm }, usuario, http.RequestAborted);
+            if (linhas.Count == 0) return Resposta.Atencao("Boleto não encontrado, ou você não tem permissão para ver os boletos.");
+            return linhas[0].Texto("RECUSA_DATA") is { Length: > 0 } recusa ? Resposta.Atencao(recusa) : Resposta.Ok(linhas[0]);
         });
 
     private static Task<IResult> AEmitir(int? empresa, DateOnly? de, DateOnly? ate, string? busca, HttpContext http, Banco banco, ILogger<Program> logger) =>
@@ -187,8 +192,12 @@ public static class BoletoEndpoints
             ["IdUsuario"] = usuario.IdUsuario,
             ["Boletos"] = JsonSerializer.Serialize(p.Boletos ?? Array.Empty<long>()),
             ["Acao"] = Banco.Cortar(acao, 20),
-            ["Conferencia"] = p.Conferencia == true
+            ["Conferencia"] = p.Conferencia == true,
+            ["DataPagamento"] = p.DataPagamento
         }, usuario, http.RequestAborted);
+
+    private static SegundaVia? Segunda(Linha l) => l["SEGUNDA_VIA_DATA"] is null ? null : new(
+        Convert.ToDateTime(l["SEGUNDA_VIA_DATA"]), Convert.ToDecimal(l["SEGUNDA_VIA_MULTA"]), Convert.ToDecimal(l["SEGUNDA_VIA_JUROS"]), Convert.ToDecimal(l["SEGUNDA_VIA_TOTAL"]));
 
     private static BoletoDados Dados(Linha l) => new(
         l.Texto("NOSSO_NUMERO_TEXTO"), l.Texto("SEU_NUMERO"), Convert.ToDateTime(l["DT_EMISSAO"]), Convert.ToDateTime(l["DT_VENCIMENTO"]), Convert.ToDecimal(l["VALOR"]),
@@ -198,7 +207,7 @@ public static class BoletoEndpoints
         l.Texto("PAGADOR_NOME"), l.Texto("PAGADOR_CPF_CNPJ"), l.Texto("PAGADOR_ENDERECO"), l.Texto("PAGADOR_BAIRRO"),
         l.Texto("PAGADOR_CEP"), l.Texto("PAGADOR_CIDADE"), l.Texto("PAGADOR_UF"), l.Texto("CODIGO_BARRAS"), l.Texto("LINHA_DIGITAVEL"),
         l.Texto("DOCUMENTO"), l.Int("PARCELA") ?? 1, l.Int("QTD_PARCELAS") ?? 1, l.Texto("REFERENTE"), l.Texto("PIX_COPIA_COLA"), l.Texto("AVISO_GOLPE"),
-        l.Bool("REGISTRADO"), l.Bool("HOMOLOGACAO"));
+        l.Bool("REGISTRADO"), l.Bool("HOMOLOGACAO"), Segunda(l));
 
     /// <summary>Código, linha, valor, vencimento ou PIX que não batem: a frase para a tela; o erro vai também para o log, porque é defeito de dados.</summary>
     private static async Task<string> DefeitoAsync(Linha l, Banco banco)
@@ -275,6 +284,10 @@ public static class BoletoEndpoints
         var titulo = (um ? "Boleto " + linhas[0].Texto("NOSSO_NUMERO_TEXTO") : linhas.Count + " boletos") + (tarja == 0 ? "" : um ? " (via de conferência)" : " (" + tarja + " em via de conferência)");
         var filtros = um ? "Empresa: " + linhas[0].Texto("BENEFICIARIO_NOME") + " · Cliente: " + linhas[0].Texto("PAGADOR_NOME")
                          : "Boletos: " + string.Join(", ", linhas.Select(l => l.Texto("NOSSO_NUMERO_TEXTO")));
+        // no registro da saída, o que o cliente viu: a data e, num boleto só, o total
+        if (linhas.Select(Segunda).FirstOrDefault(s => s is not null) is { } via)
+            filtros += " · " + (um ? "Segunda via" : "Vencidos com o valor") + " para pagar em " + via.Data.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture)
+                     + (um ? ": R$ " + via.Total.ToString("#,##0.00", CultureInfo.GetCultureInfo("pt-BR")) : "");
         return (new Montado(conteudo, nome, titulo, filtros, linhas, pasta), "");
     }
 
@@ -323,7 +336,8 @@ public static class BoletoEndpoints
             var linhas = await banco.ExecutarAsync("COBR.COBR_Boleto_Email_Listar", new Dictionary<string, object?>
             {
                 ["IdUsuario"] = usuario.IdUsuario,
-                ["Boletos"] = JsonSerializer.Serialize(p.Boletos ?? Array.Empty<long>())
+                ["Boletos"] = JsonSerializer.Serialize(p.Boletos ?? Array.Empty<long>()),
+                ["DataPagamento"] = p.DataPagamento
             }, usuario, http.RequestAborted);
             // pedido recusado inteiro (permissão, lista vazia): uma linha sem cliente
             if (linhas.Count == 0 || linhas[0].Int("ID_PESSOA") is null) return Resposta.Atencao(linhas.Count == 0 ? "Escolha pelo menos um boleto." : linhas[0].Texto("MENSAGEM_GERAL"));
@@ -360,7 +374,7 @@ public static class BoletoEndpoints
             // boletos, permissão e destinatários antes de montar o PDF
             var conferido = await banco.ExecutarUmaLinhaAsync("COBR.COBR_Boleto_Email_Enviar", Pedido(true), usuario, http.RequestAborted);
             if (!conferido.Bool("SUCESSO")) return Resposta.Atencao(conferido.Texto("MENSAGEM"));
-            var (m, recusa) = await MontarAsync(new BoletoPdfPedido(ids, "ENVIAR", false), "ENVIAR", banco, usuario, configuracao, http);
+            var (m, recusa) = await MontarAsync(new BoletoPdfPedido(ids, "ENVIAR", false, p.DataPagamento), "ENVIAR", banco, usuario, configuracao, http);
             if (m is null) return Resposta.Atencao(recusa);
 
             var caminho = await SaidaEndpoints.GuardarAnexoAsync(m.PastaAnexos, m.Nome, m.Conteudo, http.RequestAborted);

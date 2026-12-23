@@ -12,6 +12,7 @@
                As regras são da COBR_Boleto_Impressao_Listar; aqui só se mostra.
    Uso       : if (await BoletoPdf.sair([7, 8], 'IMPRIMIR')) ...   // ou 'EXPORTAR'
                opcoes.onde = janela aberta (dialog) de onde a impressão sai.
+               opcoes.pagarEm = dia em que o cliente vai pagar o vencido (B6c; vazio = hoje).
    ========================================================================== */
 'use strict';
 
@@ -103,7 +104,7 @@ const BoletoPdf = (() => {
     if (ocupado || !ids.length) return false;
     ocupado = true;
     try {
-      const r = await Api.post('/api/cob/boletos/pdf/conferir', { boletos: ids, acao });
+      const r = await Api.post('/api/cob/boletos/pdf/conferir', { boletos: ids, acao, dataPagamento: opcoes.pagarEm || undefined });
       if (!(await Mensagens.tratar(r))) return false;
       const boletos = r.dados.boletos;
       let pedido = { ids: boletos.filter((b) => b.pode).map((b) => b.id), conferencia: false };
@@ -112,7 +113,7 @@ const BoletoPdf = (() => {
         pedido = await escolher(boletos, acao);
         if (!pedido) return false;
       }
-      const a = await Api.baixar('/api/cob/boletos/pdf', { boletos: pedido.ids, acao, conferencia: pedido.conferencia });
+      const a = await Api.baixar('/api/cob/boletos/pdf', { boletos: pedido.ids, acao, conferencia: pedido.conferencia, dataPagamento: opcoes.pagarEm || undefined });
       if (!a.arquivo) { await Mensagens.tratar(a); return false; }
       if (acao === 'IMPRIMIR') await Saidas.imprimir(a.arquivo, opcoes.onde || document.body);
       else Saidas.salvar(a.arquivo, a.nome);
