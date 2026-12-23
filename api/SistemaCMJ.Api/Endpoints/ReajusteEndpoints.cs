@@ -12,7 +12,9 @@
 //                  (uma aba com todas e, se pedido, uma aba por empresa);
 //                - R27b (23/12/2026): dados de reajuste da venda nova, na ficha
 //                  do lançamento a receber (prévia, gravação, histórico e
-//                  desfazer).
+//                  desfazer);
+//                - R27c (23/12/2026): vendas com parcelas em aberto sem os
+//                  dados de reajuste (lista na tela do reajuste).
 //              A API só repassa: permissão e regras estão nas procedures
 //              CAD_Indice_* e FIN_Reajuste_*.
 // =============================================================================
@@ -45,6 +47,7 @@ public static class ReajusteEndpoints
         app.MapGet("/api/fin/reajuste", Listar);
         app.MapPost("/api/fin/reajuste/{id:int}/desfazer", Desfazer);
         app.MapGet("/api/fin/reajuste/planilha", Planilha);
+        app.MapGet("/api/fin/reajuste/sem-dados", SemDados);
         app.MapGet("/api/fin/lancamentos/{id:long}/reajuste-dados", DadosListar);
         app.MapPost("/api/fin/lancamentos/{id:long}/reajuste-dados", DadosGravar);
         app.MapPost("/api/fin/reajuste-dados/{id:int}/desfazer", DadosDesfazer);
@@ -147,6 +150,19 @@ public static class ReajusteEndpoints
             {
                 ["IdUsuario"] = usuario.IdUsuario,
                 ["Meses"] = meses ?? 24
+            }, usuario, http.RequestAborted);
+            return Resposta.Ok(linhas);
+        });
+
+    /// <summary>R27c: vendas com parcelas em aberto sem os dados de reajuste (uma linha por lançamento).</summary>
+    private static Task<IResult> SemDados(int? idEmpresa, HttpContext http, Banco banco, ILogger<Program> logger) =>
+        Resposta.Rodar(http, banco, logger, async () =>
+        {
+            var usuario = http.Usuario();
+            var linhas = await banco.ExecutarAsync("FIN.FIN_Reajuste_Sem_Dados_Listar", new Dictionary<string, object?>
+            {
+                ["IdUsuario"] = usuario.IdUsuario,
+                ["IdEmpresa"] = idEmpresa is > 0 ? idEmpresa : null
             }, usuario, http.RequestAborted);
             return Resposta.Ok(linhas);
         });

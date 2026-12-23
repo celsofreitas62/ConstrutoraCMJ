@@ -29,6 +29,8 @@
     v1.5 (21/12/2026) - Lançamento de ocorrência mensal (RECORRENTE) pode ser
                         alterado e cancelado na ficha, como o Gravar e o
                         Cancelar já aceitam desde a P02b (OK do Celso).
+    v1.6 (23/12/2026) - R27c: QTD_SEM_REAJUSTE (parcelas de venda em aberto sem
+                        os dados de reajuste; fn_FIN_Reajuste_Sem_Dados).
   Homologação (LOCAL):
     -- EXEC FIN.FIN_Lancamento_Obter @IdUsuario = 2, @IdLancamento = 1;
 *******************************************************************************/
@@ -140,7 +142,8 @@ BEGIN
                        FROM FIN.Lancamento_Venda_Access va WITH (NOLOCK) WHERE va.ID_LANCAMENTO = l.ID_LANCAMENTO), N'') AS VENDA_ACCESS,
                CAST(CASE WHEN @TemBaixa = 1 AND l.SITUACAO = 'ATIVO' AND l.ORIGEM IN ('MANUAL', 'MIGRACAO', 'RECORRENTE') AND @NaLixeira = 0 AND @MesFechado = 0
                               AND SIS.fn_SIS_Tem_Permissao(@IdUsuario, @Item, 'CORRIGIR_PARCEIRO') = 1 AND SIS.fn_SIS_Usuario_Nivel_Admin(@IdUsuario) >= 1
-                         THEN 1 ELSE 0 END AS BIT) AS PODE_CORRIGIR_PARCEIRO
+                         THEN 1 ELSE 0 END AS BIT) AS PODE_CORRIGIR_PARCEIRO,
+               (SELECT COUNT(*) FROM FIN.fn_FIN_Reajuste_Sem_Dados(l.ID_LANCAMENTO) sr) AS QTD_SEM_REAJUSTE
         FROM FIN.Lancamento l WITH (NOLOCK)
         INNER JOIN CAD.Empresa e            WITH (NOLOCK) ON e.ID_EMPRESA = l.ID_EMPRESA
         LEFT  JOIN CAD.Centro_Custo cc      WITH (NOLOCK) ON cc.ID_CENTRO_CUSTO = l.ID_CENTRO_CUSTO

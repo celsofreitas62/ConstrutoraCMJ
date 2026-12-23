@@ -118,6 +118,7 @@
                         e FIN_RECIBO_ASSINANTE (vazio).
     v4.6 (22/12/2026) - P29d: FIN_RECIBO_EMAIL_ASSUNTO e FIN_RECIBO_EMAIL_TEXTO.
     v4.7 (23/12/2026) - B4d2a (boleto): BANCO_CONCILIA_SOMA_MAX (15).
+    v4.8 (23/12/2026) - R27c: FIN_REAJUSTE_CONTAS_VENDA (20.1.01).
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -277,6 +278,8 @@ FROM (VALUES
          N'Reajuste das parcelas de venda: casas decimais do fator (número-índice do mês ÷ número-índice da data-base). O valor da parcela fica sempre com 2 casas.', 1, N''),
         ('FIN_REAJUSTE_TIPO_PARCELA', N'ARRUMADO', 'TEXTO',
          N'Planilha das parcelas: ACCESS = tipo de parcela como veio do Access; ARRUMADO = nome padrão (Mensal, Semestral, Anual, Chaves, Aporte, Entrada, Reserva) com o número.', 1, N'ACCESS;ARRUMADO'),
+        ('FIN_REAJUSTE_CONTAS_VENDA', N'20.1.01', 'TEXTO',
+         N'Reajuste das parcelas de venda: contas do plano que são venda de imóvel, pelo código, separadas por ponto e vírgula. O código de um grupo ou subgrupo vale para todas as contas dele. Parcela em aberto dessas contas sem os dados de reajuste aparece no aviso da ficha e na lista da tela do reajuste. Vazio = não avisa.', 1, N''),
         ('FIN_LIVRO_MODO', N'INTEGRADOS', 'TEXTO',
          N'Livro caixa contábil: INTEGRADOS = como o "Extrato Movimento Contábil" do Access (só lançamentos com integração, empresa do lançamento, transferências só do lado do Caixa contábil); REAL = tudo o que passou nas contas da empresa (bate com o extrato do banco).', 1, N'INTEGRADOS;REAL'),
         ('FIN_LIVRO_CAIXA_CONTABIL', N'Caixa contábil', 'TEXTO',

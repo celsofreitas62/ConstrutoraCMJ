@@ -1,6 +1,6 @@
 # R27 – Dados de reajuste na venda nova (desenho aprovado)
 
-23/12/2026. Situação: **APROVADO pelo Celso em 23/12/2026, 09h21** (as seis regras e a divisão em R27a, R27b e R27c). **R27a feito no LOCAL em 23/12, 09h40; R27b em 23/12, 10h07**; próximo: R27c.
+23/12/2026. Situação: **APROVADO pelo Celso em 23/12/2026, 09h21** (as seis regras e a divisão em R27a, R27b e R27c). **R27a feito no LOCAL em 23/12, 09h40; R27b em 23/12, 10h07; R27c em 23/12, 10h32**. Módulo fechado.
 
 ## O problema
 O reajuste mensal do INCC-M só pega parcela que tem os dados em `FIN.Parcela_Reajuste` (índice, mês da data-base, valor do contrato, tipo, nº/total). Hoje só a migração grava esses dados. Venda lançada direto no SisCMJ fica fora do reajuste, sem aviso. Casos esperando: apto. 25 do Music (R26) e Antonio Adriano (Music).

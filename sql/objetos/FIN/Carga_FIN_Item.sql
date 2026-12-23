@@ -77,6 +77,7 @@
                         financeiras: resgate e rendimentos para o IR/CSLL;
                         nasce desligada): VER, INCLUIR e EXPORTAR.
     AM-c1 (21/12/2026)  - ação RETORNAR no Arquivo morto (nenhum perfil recebe).
+    R27c (23/12/2026)   - FIN.Reajuste_Dados nas tabelas da tela FIN_REAJUSTE.
     R1 (21/12/2026)     - ação CORRIGIR_PARCEIRO em pagar e receber (nenhum perfil recebe).
 *******************************************************************************/
 SET ANSI_NULLS ON;
@@ -365,10 +366,17 @@ GO
 
 -- P33a2: Reajuste das parcelas de venda
 INSERT INTO SIS.Item (ID_MODULO, ID_ITEM_PAI, CODIGO, NOME, TIPO, CAMINHO, ORDEM, EXCLUSIVO_GERAL, HABILITADO, TABELAS_DA_TELA)
-SELECT m.ID_MODULO, NULL, 'FIN_REAJUSTE', N'Reajuste das parcelas de venda', 'TELA', 'fin/reajuste.html', 35, 0, 0, 'FIN.Reajuste,FIN.Parcela_Reajuste'
+SELECT m.ID_MODULO, NULL, 'FIN_REAJUSTE', N'Reajuste das parcelas de venda', 'TELA', 'fin/reajuste.html', 35, 0, 0, 'FIN.Reajuste,FIN.Parcela_Reajuste,FIN.Reajuste_Dados'
 FROM SIS.Modulo m
 WHERE m.CODIGO = 'FIN'
   AND NOT EXISTS (SELECT 1 FROM SIS.Item i WHERE i.CODIGO = 'FIN_REAJUSTE');
+
+-- R27c: item que já existia (só muda por carga)
+UPDATE i
+   SET i.TABELAS_DA_TELA = 'FIN.Reajuste,FIN.Parcela_Reajuste,FIN.Reajuste_Dados', i.DT_ALTERACAO = SYSDATETIME(), i.USUARIO_ALTERACAO = N'instalacao'
+FROM SIS.Item i
+WHERE i.CODIGO = 'FIN_REAJUSTE'
+  AND i.TABELAS_DA_TELA <> 'FIN.Reajuste,FIN.Parcela_Reajuste,FIN.Reajuste_Dados';
 
 INSERT INTO SIS.Item_Acao (ID_ITEM, ID_ACAO)
 SELECT i.ID_ITEM, a.ID_ACAO

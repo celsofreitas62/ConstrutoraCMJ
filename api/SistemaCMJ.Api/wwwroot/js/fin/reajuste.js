@@ -10,6 +10,9 @@
                confirmação), baixa a planilha Excel das parcelas do mês e vê os
                reajustes feitos (com Desfazer). Regras e permissão em
                FIN_Reajuste_*.
+               R27c (23/12/2026): quadro "Vendas sem os dados de reajuste" no
+               alto (só aparece quando há alguma) e o lembrete na confirmação
+               do reajuste.
    ========================================================================== */
 'use strict';
 
@@ -25,6 +28,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   let previa = [];
   let visiveis = [];
   let prontas = 0;
+  let semDados = 0;       // R27c: parcelas de venda em aberto sem os dados de reajuste
 
   $('botao-reajustar').hidden = !acoes.has('GERAR');
   $('botao-planilha').hidden = !acoes.has('EXPORTAR');
@@ -38,6 +42,35 @@ document.addEventListener('DOMContentLoaded', async () => {
     for (const i of indices) $('indice').append(new Option(i.CODIGO, String(i.ID_INDICE)));
     const inc = indices.find((i) => i.CODIGO === 'INCC-M') || indices[0];
     if (inc) { $('indice').value = String(inc.ID_INDICE); if (inc.ULTIMO_MES) $('mes-indice').value = String(inc.ULTIMO_MES).substring(0, 7); }
+  }
+
+  // ------------------------------------------- vendas sem os dados (R27c)
+  async function carregarSemDados() {
+    const r = await Api.get('/api/fin/reajuste/sem-dados');
+    if (!(await Mensagens.tratar(r))) return;
+    const vendas = r.dados || [];
+    semDados = vendas.reduce((s, x) => s + Number(x.QTD_PARCELAS || 0), 0);
+    $('quadro-sem-dados').hidden = !vendas.length;
+    $('sem-dados-texto').textContent = (semDados === 1 ? '1 parcela em aberto fica' : semDados + ' parcelas em aberto ficam') + ' fora do reajuste até receber os dados (índice, data-base e valor do contrato). Abra a ficha e use o botão Dados de reajuste.';
+    const corpo = $('linhas-sem-dados');
+    corpo.replaceChildren();
+    for (const x of vendas) {
+      const endereco = '/fin/lancamento.html?tipo=R&id=' + encodeURIComponent(x.ID_LANCAMENTO) + '&voltar=' + encodeURIComponent('/fin/reajuste.html') + '#parcelas';
+      const tr = Util.el('tr');
+      const emp = Util.el('td');
+      emp.append(Util.el('div', 'forte', x.OBRA || ''), Util.el('div', 'subtitulo', x.EMPRESA || ''));
+      const de = Util.data(x.PRIMEIRO_VENCIMENTO);
+      const ate = Util.data(x.ULTIMO_VENCIMENTO);
+      const abrir = Util.el('a', 'botao botao-pequeno', acoes.has('GERAR') ? 'Informar' : 'Abrir');
+      abrir.href = endereco;
+      abrir.setAttribute('aria-label', abrir.textContent + ' a conta a receber nº ' + x.ID_LANCAMENTO);
+      abrir.dataset.dica = 'Abre a ficha desta venda na aba Parcelas, onde fica o botão Dados de reajuste.';
+      const tdAbrir = Util.el('td');
+      tdAbrir.append(abrir);
+      tr.append(emp, Util.el('td', null, x.CLIENTE || ''), Util.el('td', null, x.HISTORICO || ''), Util.el('td', 'numero', String(x.QTD_PARCELAS)),
+        Util.el('td', null, de === ate ? de : de + ' a ' + ate), Util.el('td', 'numero', Util.moeda(x.TOTAL)), tdAbrir);
+      corpo.append(tr);
+    }
   }
 
   function limparPrevia() {
@@ -145,7 +178,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     const geral = previa[0] || {};
     const indice = ($('indice').selectedOptions[0] || {}).text || 'índice';
     if (!(await Mensagens.confirmar('Reajustar?', 'Confirma reajustar ' + prontas + ' parcela(s) de venda com o ' + indice + ' de ' + mesBr($('mes-indice').value + '-01')
-      + ' (vencimentos a partir de ' + Util.data(geral.VENCIMENTO_DE) + ')? O valor das parcelas e dos lançamentos a receber muda agora; dá para desfazer em "Reajustes feitos" enquanto nenhuma parcela receber baixa.', 'Reajustar'))) return;
+      + ' (vencimentos a partir de ' + Util.data(geral.VENCIMENTO_DE) + ')? O valor das parcelas e dos lançamentos a receber muda agora; dá para desfazer em "Reajustes feitos" enquanto nenhuma parcela receber baixa.'
+      + (semDados ? '\n\nAtenção: ' + (semDados === 1 ? '1 parcela de venda sem os dados de reajuste fica' : semDados + ' parcelas de venda sem os dados de reajuste ficam') + ' de fora (quadro no alto da tela).' : ''), 'Reajustar'))) return;
     $('botao-reajustar').disabled = true;
     $('botao-previa').disabled = true;
     const l = await chamar(false);
@@ -271,5 +305,5 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
   });
 
-  await carregarIndices();
+  await Promise.all([carregarIndices(), carregarSemDados()]);
 });

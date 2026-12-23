@@ -21,7 +21,7 @@ DECLARE @Geral INT = (SELECT TOP 1 u.ID_USUARIO FROM SIS.Usuario u JOIN SIS.Perf
 DECLARE @Ok BIT, @Msg NVARCHAR(400), @Id INT, @Id2 INT, @Qtd INT, @Esperado INT, @Vencidas INT, @Antes DECIMAL(18,2), @P BIGINT;
 DECLARE @Num DECIMAL(18,6) = CAD.fn_CAD_Indice_Numero('INCC-M', '2026-11-01');
 
-INSERT @r SELECT N'estrutura: 2 tabelas, 4 procedures, função do tipo, tela FIN_REAJUSTE com 6 ações (P39: IMPRIMIR e ENVIAR), 4 parâmetros', N'2|4|1|6|4',
+INSERT @r SELECT N'estrutura: 2 tabelas, 4 procedures, função do tipo, tela FIN_REAJUSTE com 6 ações (P39: IMPRIMIR e ENVIAR), 5 parâmetros', N'2|4|1|6|5',
        CAST((SELECT COUNT(*) FROM sys.tables WHERE object_id IN (OBJECT_ID(N'FIN.Reajuste'), OBJECT_ID(N'FIN.Reajuste_Item'))) AS NVARCHAR(5)) + N'|'
      + CAST((SELECT COUNT(*) FROM sys.procedures WHERE object_id IN (OBJECT_ID(N'FIN.FIN_Reajuste_Aplicar'), OBJECT_ID(N'FIN.FIN_Reajuste_Desfazer'),
                                                                      OBJECT_ID(N'FIN.FIN_Reajuste_Listar'), OBJECT_ID(N'FIN.FIN_Reajuste_Planilha_Listar'))) AS NVARCHAR(5)) + N'|'

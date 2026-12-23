@@ -26,6 +26,27 @@
         <button type="button" class="botao botao-ajuda" id="botao-ajuda" aria-label="Ajuda desta tela">?</button>
       </div>
 
+      <section class="cartao" aria-labelledby="titulo-sem-dados" id="quadro-sem-dados" hidden>
+        <h2 data-parametro="FIN_REAJUSTE_CONTAS_VENDA" id="titulo-sem-dados">Vendas sem os dados de reajuste</h2>
+        <p class="aviso-faixa" id="sem-dados-texto" role="status"></p>
+        <div class="rolagem">
+          <table class="tabela tabela-larga">
+            <thead>
+              <tr>
+                <th scope="col">Empresa / obra</th>
+                <th scope="col">Cliente</th>
+                <th scope="col">Histórico</th>
+                <th scope="col" class="numero">Parcelas</th>
+                <th scope="col">Vencimentos</th>
+                <th scope="col" class="numero">Total</th>
+                <th scope="col" aria-label="Abrir a ficha"></th>
+              </tr>
+            </thead>
+            <tbody id="linhas-sem-dados"></tbody>
+          </table>
+        </div>
+      </section>
+
       <section class="cartao" aria-labelledby="titulo-reajuste" id="quadro-reajuste">
         <h2 data-parametro="FIN_REAJUSTE_VENCIDAS FIN_REAJUSTE_CASAS_FATOR" id="titulo-reajuste">Reajustar</h2>
         <form class="linha-meses" id="form-reajuste">

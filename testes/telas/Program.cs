@@ -3632,6 +3632,103 @@ foreach (var (rota, oque) in new[] { ("/api/cad/consulta/cep/37701000", "consult
     }
 }
 
+// ---------------------------------------------------------------- 46) Vendas sem os dados de reajuste e valor mudado à mão (R27c, 23/12/2026)
+// Usa a conta de teste da seção 45: o aviso na ficha, o quadro na tela do reajuste e o atalho "Informar"; grava os dados com o valor
+// do contrato diferente do valor da parcela (como numa parcela já reajustada), confere que o aviso e o quadro somem, muda o valor à
+// mão, vê o aviso, volta sem gravar e desfaz os dados. O valor da parcela nunca é gravado.
+{
+    errosJs.Clear();
+    errosApi.Clear();
+    var passo46 = "conta de teste";
+    long id46 = 0;
+    async Task<JsonElement> Post46(string caminho, object corpo) => await pagina.EvaluateAsync<JsonElement>("async ([c, b]) => (await fetch(c, { method: 'POST', headers: { 'X-CMJ': '1', 'Content-Type': 'application/json' }, credentials: 'same-origin', body: b })).json()", new object[] { caminho, JsonSerializer.Serialize(corpo) });
+    async Task Desfazer46()
+    {
+        foreach (var g in (await Api("/api/fin/lancamentos/" + id46 + "/reajuste-dados")).GetProperty("dados").EnumerateArray().Where(x => x.GetProperty("SITUACAO").GetString() == "GRAVADO").ToList())
+            await Post46("/api/fin/reajuste-dados/" + g.GetProperty("ID_REAJUSTE_DADOS").GetInt32() + "/desfazer", new { motivo = "teste das telas R27c" });
+    }
+    async Task Ir46(string caminho)
+    {
+        await pagina.GotoAsync("about:blank");
+        await pagina.GotoAsync(endereco + caminho, new() { WaitUntil = WaitUntilState.NetworkIdle, Timeout = 30000 });
+    }
+    try
+    {
+        await Ir46("/fin/lancamentos.html?tipo=R");
+        id46 = (await Api("/api/fin/lancamentos?tipo=R&texto=" + Uri.EscapeDataString("Mensal - Teste das telas R27b"))).GetProperty("dados").EnumerateArray().Select(x => x.GetProperty("ID_LANCAMENTO").GetInt64()).FirstOrDefault();
+        if (id46 == 0) throw new Exception("a conta da secao 45 nao existe");
+        await Desfazer46();
+        var ficha46 = "/fin/lancamento.html?tipo=R&id=" + id46;
+
+        passo46 = "quadro na tela do reajuste";
+        await Ir46("/fin/reajuste.html");
+        var linha46 = pagina.Locator("#linhas-sem-dados tr", new() { HasText = "Mensal - Teste das telas R27b" });
+        await linha46.WaitForAsync(new() { Timeout = 10000 });
+        if (!(await linha46.InnerTextAsync()).Contains("999,99")) throw new Exception("total da venda: " + await linha46.InnerTextAsync());
+        await pagina.Locator("#titulo-sem-dados .parametro-numeros, #titulo-sem-dados", new() { HasText = "nº 203" }).First.WaitForAsync(new() { Timeout = 10000 });
+        await Foto("visual_reajuste_sem_dados");
+        if (await pagina.EvaluateAsync<bool>("() => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1")) throw new Exception("a tela rola para o lado");
+        await linha46.Locator("a.botao", new() { HasText = "Informar" }).ClickAsync();
+        await pagina.WaitForURLAsync("**/fin/lancamento.html?tipo=R&id=" + id46 + "*", new() { Timeout = 15000 });
+        await pagina.WaitForLoadStateAsync(LoadState.NetworkIdle);
+        if (!await pagina.Locator("#painel-parcelas").IsVisibleAsync()) throw new Exception("a ficha nao abriu na aba Parcelas");
+
+        passo46 = "aviso na ficha";
+        await pagina.Locator("#aviso-reajuste", new() { HasText = "3 parcelas desta venda estão sem os dados de reajuste" }).WaitForAsync(new() { Timeout = 10000 });
+        await Foto("visual_ficha_sem_reajuste");
+        await pagina.Locator("#botao-aviso-reajuste").ClickAsync();
+        var j46 = pagina.Locator("#janela-reajuste-dados[open]");
+        await j46.WaitForAsync(new() { Timeout = 15000 });
+        await pagina.WaitForLoadStateAsync(LoadState.NetworkIdle);
+        await pagina.Keyboard.PressAsync("Escape");
+        await j46.WaitForAsync(new() { State = WaitForSelectorState.Detached, Timeout = 10000 });
+
+        passo46 = "com os dados, o aviso some";
+        var parc46 = (await Api("/api/fin/lancamentos/" + id46)).GetProperty("dados").GetProperty("PARCELAS");
+        var ids46 = (parc46.ValueKind == JsonValueKind.String ? JsonDocument.Parse(parc46.GetString()!).RootElement : parc46).EnumerateArray().Select(p => p.GetProperty("id").GetInt64()).ToArray();
+        var gr46 = await Post46("/api/fin/lancamentos/" + id46 + "/reajuste-dados", new { mesBase = DateTime.Today.AddMonths(-3).ToString("yyyy-MM"), parcelas = ids46.Select(i => new { id = i, valorContrato = 300m }).ToArray(), totalPrevia = 999.99m, somenteConferir = false });
+        if (!gr46.GetProperty("sucesso").GetBoolean()) throw new Exception("gravar os dados: " + gr46.GetProperty("mensagem").GetString());
+        await Ir46("/fin/reajuste.html");
+        if (await pagina.Locator("#linhas-sem-dados tr", new() { HasText = "Mensal - Teste das telas R27b" }).CountAsync() != 0) throw new Exception("a venda com os dados continua no quadro");
+        await Ir46(ficha46 + "#parcelas");
+        if (await pagina.Locator("#aviso-reajuste").IsVisibleAsync()) throw new Exception("o aviso continua na ficha");
+
+        passo46 = "valor mudado a mao";
+        var antes46 = (await Api("/api/fin/lancamentos/" + id46)).GetProperty("dados").GetProperty("VALOR_TOTAL").GetDecimal();
+        foreach (var (n46, v46) in new[] { (0, "343,33"), (1, "323,33") })
+        {
+            var campo46 = pagina.Locator("#linhas-parcelas input[inputmode=decimal]").Nth(n46);
+            await campo46.FillAsync(v46);
+            await campo46.DispatchEventAsync("change");
+        }
+        await pagina.Locator("#botao-gravar").ClickAsync();
+        await pagina.WaitForFunctionAsync("() => { const d = [...document.querySelectorAll('dialog.janela[open]')].pop(); const h = d && d.querySelector('h2'); return h && h.textContent === 'Gravar?'; }", null, new() { Timeout = 15000 });
+        await pagina.Locator("dialog.janela[open]").Last.Locator(".janela-botoes .botao-principal").ClickAsync();
+        var av46 = pagina.Locator("dialog.janela-avisos[open]");
+        await av46.WaitForAsync(new() { Timeout = 15000 });
+        if (!(await av46.InnerTextAsync()).Contains("2 parcelas já foram reajustadas")) throw new Exception("aviso: " + (await av46.InnerTextAsync()).Replace('\n', ' '));
+        await Foto("visual_valor_mudado_reajustada");
+        await av46.Locator("button", new() { HasText = "Voltar e corrigir" }).ClickAsync();
+        await av46.WaitForAsync(new() { State = WaitForSelectorState.Detached, Timeout = 10000 });
+        var depois46 = (await Api("/api/fin/lancamentos/" + id46)).GetProperty("dados");
+        if (depois46.GetProperty("VALOR_TOTAL").GetDecimal() != antes46 || !depois46.GetProperty("PARCELAS").GetRawText().Contains("333.33") || depois46.GetProperty("PARCELAS").GetRawText().Contains("343.33")) throw new Exception("gravou sem confirmar");
+        await Desfazer46();
+
+        passo46 = "conta a pagar e conta nova";
+        await Ir46("/fin/lancamento.html?tipo=R");
+        if (await pagina.Locator("#aviso-reajuste").IsVisibleAsync()) throw new Exception("o aviso aparece na conta nova");
+        if (errosJs.Count > 0) throw new Exception("erro de JavaScript: " + errosJs[0]);
+        if (errosApi.Count > 0) throw new Exception("API respondeu " + errosApi[0]);
+        Linha(true, "vendas sem os dados de reajuste (R27c): quadro, atalho, aviso na ficha e aviso ao mudar o valor de parcela reajustada");
+    }
+    catch (Exception erro)
+    {
+        await Foto("falha_sem_reajuste");
+        Linha(false, "vendas sem os dados de reajuste R27c (passo: " + passo46 + ")", erro.Message.Split('\n')[0]);
+        try { if (id46 > 0) await Desfazer46(); } catch { }
+    }
+}
+
 // ---------------------------------------------------------------- Fim
 try { await pagina.EvaluateAsync("() => fetch('/api/logout', { method: 'POST', headers: { 'X-CMJ': '1' } })"); } catch { }
 Console.WriteLine(new string('=', 70));

@@ -697,6 +697,7 @@ dialog.janela-email-saida { width: min(720px, calc(100vw - 32px)); max-width: no
 .parametro-numero-link { color: var(--texto-suave); text-decoration: none; }
 a.parametro-numero-link:hover { color: var(--cor-principal-texto); text-decoration: underline; }
 button + .parametro-numeros { margin-left: -4px; }
+.aviso-faixa button + .parametro-numeros { margin-left: 4px; }
 [hidden] + .parametro-numeros { display: none; }
 @media print { .parametro-numeros { display: none !important; } }
 .janela-codigo { margin: 4px 0 0; font-size: 12px; color: var(--texto-suave); }

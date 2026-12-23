@@ -34,6 +34,7 @@
     v1.7 (22/12/2026) - B2c (boleto): 200 (COBR_BOLETO_PDF_MAX).
     v1.8 (23/12/2026) - B3c (boleto): 201 (COBR_REMESSA_HORA_LIMITE).
     v1.9 (23/12/2026) - B4d2a (boleto, conciliação): 202 (BANCO_CONCILIA_SOMA_MAX).
+    v2.0 (23/12/2026) - R27c: 203 (FIN_REAJUSTE_CONTAS_VENDA).
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -249,7 +250,8 @@ FROM (VALUES
         ('COBR_BOLETO_AVISO_GOLPE', 199),
         ('COBR_BOLETO_PDF_MAX', 200),
         ('COBR_REMESSA_HORA_LIMITE', 201),
-        ('BANCO_CONCILIA_SOMA_MAX', 202)
+        ('BANCO_CONCILIA_SOMA_MAX', 202),
+        ('FIN_REAJUSTE_CONTAS_VENDA', 203)
      ) v (CHAVE, NUMERO);
 
 DECLARE @Erro NVARCHAR(2000) = N'';

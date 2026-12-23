@@ -18,11 +18,19 @@
     <li>Depois, em <strong>Planilha das parcelas do mês</strong>, escolha o mês de vencimento (o sistema já sugere o mês seguinte ao reajuste) e clique em <strong>Baixar planilha (.xlsx)</strong>. Marque <strong>Uma aba por empresa</strong> se quiser uma aba separada para cada empresa.</li>
     <li><strong>Reajustes feitos</strong> mostra o histórico (quem fez, quando, totais) e permite <strong>Desfazer</strong> o mais novo, com motivo.</li>
   </ul>
+  <h2>Vendas sem os dados de reajuste</h2>
+  <ul>
+    <li>Venda lançada direto no sistema só entra no reajuste depois de receber os <strong>dados de reajuste</strong>: índice, mês da data-base e valor do contrato de cada parcela.</li>
+    <li>Enquanto houver venda com parcela em aberto sem esses dados, ela aparece no quadro no alto da tela. Clique em <strong>Informar</strong>: a ficha abre na aba <strong>Parcelas</strong>, onde fica o botão <strong>Dados de reajuste</strong>.</li>
+    <li>Parcela de <strong>valor fixo</strong> (ex.: entrada) também recebe os dados, com <strong>Sofre reajuste: Não</strong>. Assim ela sai do quadro e o valor nunca muda.</li>
+    <li>Quais contas do plano contam como venda: parâmetro FIN_REAJUSTE_CONTAS_VENDA.</li>
+  </ul>
   <h2>Cuidados</h2>
   <ul>
     <li>O mesmo índice e mês não é aplicado duas vezes: para refazer, desfaça antes. Também não dá para aplicar um mês mais antigo por cima de um mais novo.</li>
     <li>Desfazer só é possível enquanto nenhuma parcela do reajuste recebeu baixa ou foi mudada depois.</li>
     <li>As regras que ainda dependem de confirmação da CMJ (reajustar ou não as vencidas, nome do tipo de parcela, casas do índice) ficam em <strong>Parâmetros de uso</strong> (FIN_REAJUSTE_*).</li>
+    <li>O reajuste parte sempre do <strong>valor do contrato</strong>. Se alguém mudar à mão, na ficha, o valor de uma parcela já reajustada, o próximo reajuste volta à conta do contrato (a ficha avisa antes de gravar).</li>
     <li>Só aparecem os botões que o seu usuário pode usar.</li>
   </ul>
 </body>

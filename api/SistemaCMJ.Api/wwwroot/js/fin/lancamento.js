@@ -34,6 +34,8 @@
                R27b (23/12/2026): botão Dados de reajuste na aba Parcelas da conta a
                receber (js/fin/reajuste-dados.js), para quem aplica o reajuste
                (ação GERAR em FIN_REAJUSTE).
+               R27c (23/12/2026): aviso no alto da ficha da venda com parcelas
+               em aberto sem os dados de reajuste (QTD_SEM_REAJUSTE).
                P02g (12/12/2026, teste da Renata): campo Contabilidade
                (Integra / Só contábil / Não integra) e aviso de vencimento em
                sábado, domingo ou feriado bancário (GET /api/fin/lancamentos/
@@ -554,6 +556,16 @@ document.addEventListener('DOMContentLoaded', async () => {
     faixa.hidden = false;
   }
 
+  /** R27c: venda com parcelas sem os dados de reajuste. Quem aplica o reajuste ganha o atalho; os outros, o aviso. */
+  function mostrarSemReajuste() {
+    const qtd = Number(lanc.QTD_SEM_REAJUSTE || 0);
+    const pode = !$('botao-reajuste-dados').hidden;
+    $('aviso-reajuste').hidden = !qtd;
+    $('aviso-reajuste-texto').textContent = (qtd === 1 ? '1 parcela desta venda está sem os dados de reajuste e fica' : qtd + ' parcelas desta venda estão sem os dados de reajuste e ficam')
+      + ' fora do reajuste do mês.' + (pode ? '' : ' Avise quem faz o reajuste das parcelas de venda.');
+    $('botao-aviso-reajuste').hidden = !pode;
+  }
+
   if (idLancamento || idCopiar) {
     const r = await Api.get('/api/fin/lancamentos/' + (idLancamento || idCopiar));
     if (!(await Mensagens.tratar(r))) { location.href = lista; return; }
@@ -575,6 +587,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       $('botao-cancelar-lanc').hidden = !l.PODE_CANCELAR;
       $('botao-corrigir-parceiro').hidden = !l.PODE_CORRIGIR_PARCEIRO;
       $('botao-reajuste-dados').hidden = pagar || l.NA_LIXEIRA || l.SITUACAO !== 'ATIVO' || !Layout.acoesDe('fin/reajuste.html').has('GERAR');
+      mostrarSemReajuste();
       iniciarPendencias();
     }
   } else {
@@ -715,6 +728,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (sujo && podeEditar) { await Mensagens.alerta('Há alterações na ficha que ainda não foram gravadas. Grave (ou descarte) antes de informar os dados de reajuste.', 'ATENCAO'); return; }
     if (await ReajusteDados.abrir({ idLancamento, parcelas, marcadas: [...marcadas], acoes: Layout.acoesDe('fin/reajuste.html') })) Util.recarregar(fichaUrl(idLancamento) + '#parcelas');
   });
+  $('botao-aviso-reajuste').addEventListener('click', () => { abrirAba($('aba-parcelas')); $('botao-reajuste-dados').click(); });
   $('botao-excluir').addEventListener('click', async () => {
     if (!(await semAlteracaoPendente('Excluir'))) return;
     const motivo = await Mensagens.pedirTexto('Excluir lançamento?',

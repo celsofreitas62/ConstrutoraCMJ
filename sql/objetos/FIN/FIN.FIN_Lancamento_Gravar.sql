@@ -53,6 +53,10 @@
                         recusava); a que já foi reajustada pelo SisCMJ não sai,
                         guarda o histórico. Nº, total e valor mudados na ficha
                         seguem para os dados de quem ainda não foi reajustado.
+    v1.7 (23/12/2026) - R27c (decisão do Celso): aviso PARCELA_REAJUSTADA quando
+                        o valor mudado à mão não chega ao valor do contrato
+                        (parcela já reajustada): o próximo reajuste volta à
+                        conta do contrato. A conta do reajuste não muda.
 
   Homologação (LOCAL):
     -- EXEC FIN.FIN_Lancamento_Gravar @IdUsuario = 2, @Tipo = 'P', @IdCentroCusto = 1, @IdPessoa = 1, @IdPlanoConta = 1,
@@ -425,6 +429,21 @@ BEGIN
               AND l.ID_LANCAMENTO <> ISNULL(@IdLancamento, 0)
               AND NOT EXISTS (SELECT 1 FROM #Regra r WHERE r.CODIGO = 'DUPLIC_DOCUMENTO' AND r.ID_REFERENCIA = l.ID_LANCAMENTO)
             ORDER BY ABS(DATEDIFF(DAY, x.DT_VENCIMENTO, p.DT_VENCIMENTO)), l.ID_LANCAMENTO DESC;
+
+        -- R27c: valor mudado à mão em parcela já reajustada (o valor do contrato não acompanha)
+        IF @Novo = 0
+            INSERT INTO #Regra (CODIGO, NIVEL, MENSAGEM, CAMPO)
+            SELECT 'PARCELA_REAJUSTADA', 'AVISO',
+                   CASE WHEN r.QTD = 1 THEN N'A parcela ' + CONVERT(NVARCHAR(5), r.NUMERO) + N' já foi reajustada. O valor novo vale só até o próximo reajuste, que volta'
+                        ELSE CONVERT(NVARCHAR(5), r.QTD) + N' parcelas já foram reajustadas. Os valores novos valem só até o próximo reajuste, que volta' END
+                   + N' à conta do valor do contrato. Para mudar de vez, use o botão "Dados de reajuste", na aba Parcelas, e corrija o valor do contrato.', 'parcelas'
+            FROM (SELECT COUNT(*) AS QTD, MIN(x.NUMERO) AS NUMERO
+                  FROM #P x
+                  INNER JOIN FIN.Parcela p          ON p.ID_PARCELA = x.ID_PARCELA
+                  INNER JOIN FIN.Parcela_Reajuste d ON d.ID_PARCELA = p.ID_PARCELA
+                  WHERE d.SOFRE_REAJUSTE = 1 AND p.VALOR <> x.VALOR
+                    AND (d.ULTIMO_MES_INDICE IS NOT NULL OR d.VALOR_BASE <> p.VALOR)) r
+            WHERE r.QTD > 0;
 
         -- valor fora do padrão (média do mesmo parceiro e conta do plano)
         SET @Nivel = FIN.fn_FIN_Regra_Nivel('FIN_REGRA_VALOR_FORA_PADRAO');
