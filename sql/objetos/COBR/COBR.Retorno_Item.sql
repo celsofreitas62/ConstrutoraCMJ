@@ -15,11 +15,14 @@
                 Pagamento de boleto de fora (ACAO DE_FORA): ID_PARCELA = a parcela que a pessoa escolheu;
                 ID_BAIXA = a baixa gerada ou, se o dinheiro já tinha entrado pelo extrato, a que já
                 existia (SITUACAO INFORMATIVO). Estornar a baixa devolve o item para PENDENTE.
+                DT_RESOLVIDO preenchida = alguém deu por resolvido (COBR_Retorno_Item_Resolver): SITUACAO
+                INFORMATIVO, com o motivo. Reabrir limpa os três campos (o antes fica na auditoria).
   Changelog:
     v1.0 (23/12/2026) - Criação (B4a).
     v1.1 (23/12/2026) - B4b: SITUACAO.
     v1.2 (23/12/2026) - B4c: ID_BAIXA.
     v1.3 (23/12/2026) - B4d1: ID_PARCELA (boleto de fora) e índice por ID_BAIXA.
+    v1.4 (23/12/2026) - B5e: MOTIVO_RESOLVIDO, DT_RESOLVIDO e USUARIO_RESOLVIDO.
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -93,4 +96,11 @@ GO
 
 IF NOT EXISTS (SELECT 1 FROM sys.indexes i WHERE i.object_id = OBJECT_ID(N'[COBR].[Retorno_Item]') AND i.name = N'IX_Retorno_Item_BAIXA')
     CREATE INDEX IX_Retorno_Item_BAIXA ON [COBR].[Retorno_Item] (ID_BAIXA) WHERE ID_BAIXA IS NOT NULL;
+GO
+
+IF COL_LENGTH(N'COBR.Retorno_Item', N'DT_RESOLVIDO') IS NULL
+    ALTER TABLE [COBR].[Retorno_Item] ADD
+        MOTIVO_RESOLVIDO   NVARCHAR(400)  NOT NULL CONSTRAINT DF_Retorno_Item_MOTIVO_RESOLVIDO  DEFAULT (N''),
+        DT_RESOLVIDO       DATETIME2(0)   NULL,
+        USUARIO_RESOLVIDO  NVARCHAR(100)  NOT NULL CONSTRAINT DF_Retorno_Item_USUARIO_RESOLVIDO DEFAULT (N'');
 GO

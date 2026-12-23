@@ -3729,6 +3729,45 @@ foreach (var (rota, oque) in new[] { ("/api/cad/consulta/cep/37701000", "consult
     }
 }
 
+// Arquivo de retorno CNAB 240 do convênio inventado do B4e (seções 47 e 53); cnpjRetorno = o da empresa dele, achado na seção 47
+var cnpjRetorno = "";
+static string NossoB4e(int tipo, int seq)
+{
+    var b = "26" + tipo + seq.ToString("D5"); var t = "09971399997" + b; var soma = 0;
+    for (var i = 0; i < t.Length; i++) soma += (t[t.Length - 1 - i] - '0') * (2 + i % 8);
+    var dv = 11 - soma % 11;
+    return b + (dv > 9 ? 0 : dv);
+}
+static string ArquivoRetorno(string cnpj, int numero, params (string Mov, string Nosso, DateTime Venc, decimal Valor, decimal Acrescimo, bool Pago, string Pix)[] titulos)
+{
+    static string Reg(params (int Pos, string Texto)[] campos)
+    {
+        var l = new string(' ', 240).ToCharArray();
+        foreach (var (pos, t) in campos) t.CopyTo(0, l, pos - 1, t.Length);
+        return new string(l);
+    }
+    static string Valor(decimal v) => ((long)(v * 100)).ToString("D15");
+    static string Dia(DateTime? d) => d is null ? "00000000" : d.Value.ToString("ddMMyyyy");
+    var hoje = DateTime.Today;
+    var ls = new List<string>
+    {
+        Reg((1, "74800000"), (18, "2" + cnpj), (53, "00997"), (59, "000000099997" + "5"), (73, "EMPRESA DAS TELAS B4E"), (103, "SICREDI"), (143, "2" + Dia(hoje) + "063000" + numero.ToString("D6") + "081" + "01600")),
+        Reg((1, "74800011T01"), (14, "040"), (18, "2" + cnpj.PadLeft(15, '0')), (54, "00997"), (60, "000000099997" + "5"), (184, numero.ToString("D8") + Dia(hoje)))
+    };
+    var seq = 0;
+    foreach (var (mov, nosso, venc, valor, acrescimo, pago, pix) in titulos)
+    {
+        string Det(string seg) => "74800013" + (++seq).ToString("D5") + seg + " " + mov;
+        ls.Add(Reg((1, Det("T")), (18, "00997"), (24, "000000099997" + "5"), (38, nosso), (58, "1"), (74, Dia(venc)), (82, Valor(valor)), (131, "09" + "1" + "39053344705".PadLeft(15, '0')), (149, "JOSÉ DAS TELAS B4E"), (199, Valor(0)), (214, "00")));
+        var total = pago ? valor + acrescimo : 0m;
+        ls.Add(Reg((1, Det("U")), (18, Valor(acrescimo) + Valor(0) + Valor(0) + Valor(0) + Valor(total) + Valor(total) + Valor(0) + Valor(0)), (138, Dia(hoje) + Dia(pago ? hoje : null))));
+        if (pix.Length > 0) ls.Add(Reg((1, Det("Y")), (18, "04"), (82, pix), (159, "TXIDB4E")));
+    }
+    ls.Add(Reg((1, "74800015"), (18, ls.Count.ToString("D6"))));
+    ls.Add(Reg((1, "74899999"), (18, "000001" + (ls.Count + 1).ToString("D6"))));
+    return string.Join("\r\n", ls) + "\r\n";
+}
+
 // ---------------------------------------------------------------- 47) Retorno dos boletos pela API (B4e, 23/12/2026)
 // Convênio, parcelas e boletos inventados: sql/local/B4e_Retorno_Das_Telas_LOCAL.sql, rodado antes de cada teste completo (com a
 // Cobrança ligada). O arquivo é montado aqui; duas parcelas são baixadas de verdade e estornadas no fim.
@@ -3777,51 +3816,17 @@ foreach (var (rota, oque) in new[] { ("/api/cad/consulta/cep/37701000", "consult
 
             passo47 = "montar o arquivo";
             var hoje47 = DateTime.Today;
-            static string Reg47(params (int Pos, string Texto)[] campos)
-            {
-                var l = new string(' ', 240).ToCharArray();
-                foreach (var (pos, t) in campos) t.CopyTo(0, l, pos - 1, t.Length);
-                return new string(l);
-            }
-            static string Valor47(decimal v) => ((long)(v * 100)).ToString("D15");
-            static string Dia47(DateTime? d) => d is null ? "00000000" : d.Value.ToString("ddMMyyyy");
-            static string Nosso47(int tipo, int seq)
-            {
-                var b = "26" + tipo + seq.ToString("D5"); var t = "09971399997" + b; var soma = 0;
-                for (var i = 0; i < t.Length; i++) soma += (t[t.Length - 1 - i] - '0') * (2 + i % 8);
-                var dv = 11 - soma % 11;
-                return b + (dv > 9 ? 0 : dv);
-            }
-            string Arquivo47(string cnpj)
-            {
-                var ls = new List<string>
-                {
-                    Reg47((1, "74800000"), (18, "2" + cnpj), (53, "00997"), (59, "000000099997" + "5"), (73, "EMPRESA DAS TELAS B4E"), (103, "SICREDI"), (143, "2" + Dia47(hoje47) + "063000" + "000001" + "081" + "01600")),
-                    Reg47((1, "74800011T01"), (14, "040"), (18, "2" + cnpj.PadLeft(15, '0')), (54, "00997"), (60, "000000099997" + "5"), (184, "00000001" + Dia47(hoje47)))
-                };
-                var seq = 0;
-                void Titulo(string mov, string motivo, string nosso, DateTime venc, decimal valor, decimal acrescimo, bool pago, string pix)
-                {
-                    string Det(string seg) => "74800013" + (++seq).ToString("D5") + seg + " " + mov;
-                    ls.Add(Reg47((1, Det("T")), (18, "00997"), (24, "000000099997" + "5"), (38, nosso), (58, "1"), (74, Dia47(venc)), (82, Valor47(valor)), (131, "09" + "1" + "39053344705".PadLeft(15, '0')), (149, "JOSÉ DAS TELAS B4E"), (199, Valor47(0)), (214, motivo)));
-                    var total = pago ? valor + acrescimo : 0m;
-                    ls.Add(Reg47((1, Det("U")), (18, Valor47(acrescimo) + Valor47(0) + Valor47(0) + Valor47(0) + Valor47(total) + Valor47(total) + Valor47(0) + Valor47(0)), (138, Dia47(hoje47) + Dia47(pago ? hoje47 : null))));
-                    if (pix.Length > 0) ls.Add(Reg47((1, Det("Y")), (18, "04"), (82, pix), (159, "TXIDB4E")));
-                }
-                Titulo("02", "00", Nosso47(2, 1), hoje47.AddDays(30), 503m, 0m, false, "pix-qrcode.sicredi.com.br/qr/v2/cobv/00000000000000000000000000000b4e");
-                Titulo("06", "00", Nosso47(2, 2), hoje47.AddDays(-10), 502m, 10.04m, true, "");
-                Titulo("06", "00", Nosso47(1, 1), hoje47, 503m, 0m, true, "");
-                ls.Add(Reg47((1, "74800015"), (18, ls.Count.ToString("D6"))));
-                ls.Add(Reg47((1, "74899999"), (18, "000001" + (ls.Count + 1).ToString("D6"))));
-                return string.Join("\r\n", ls) + "\r\n";
-            }
+            string Arquivo47(string cnpj) => ArquivoRetorno(cnpj, 1,
+                ("02", NossoB4e(2, 1), hoje47.AddDays(30), 503m, 0m, false, "pix-qrcode.sicredi.com.br/qr/v2/cobv/00000000000000000000000000000b4e"),
+                ("06", NossoB4e(2, 2), hoje47.AddDays(-10), 502m, 10.04m, true, ""),
+                ("06", NossoB4e(1, 1), hoje47, 503m, 0m, true, ""));
 
             passo47 = "previa";
             string arq47 = ""; JsonElement previa47 = default; var ultima47 = "";
             foreach (var cnpj in Dados47(await Api("/api/cad/empresas")).EnumerateArray().Select(e => new string((e.GetProperty("CNPJ").GetString() ?? "").Where(char.IsDigit).ToArray())).Where(c => c.Length == 14).Distinct())
             {
                 var r = await Enviar47(url47 + "/previa", Arquivo47(cnpj));
-                if (r.GetProperty("sucesso").GetBoolean()) { arq47 = Arquivo47(cnpj); previa47 = r.GetProperty("dados"); break; }
+                if (r.GetProperty("sucesso").GetBoolean()) { cnpjRetorno = cnpj; arq47 = Arquivo47(cnpj); previa47 = r.GetProperty("dados"); break; }
                 ultima47 = Msg47(r);
                 if (!ultima47.Contains("sem convênio")) break;
             }
@@ -4553,6 +4558,143 @@ foreach (var (rota, oque) in new[] { ("/api/cad/consulta/cep/37701000", "consult
         Linha(false, "janela Remessa B5d (passo: " + passo52 + ")", erro.Message.Split('\n')[0]);
     }
     try { foreach (var b in bol52) await Post52("/api/cob/boletos/" + b + "/cancelar", new { motivo = "teste das telas B5d" }); } catch { }
+}
+
+// ---------------------------------------------------------------- 53) Janela Retorno na tela Boletos (B5e, 23/12/2026)
+// Cobrança desligada: a API recusa. Ligada: segundo arquivo do convênio inventado da seção 47 (sql/local/B4e_Retorno_Das_Telas_LOCAL.sql):
+// prévia, gravar, escolher a parcela do boleto de fora, dar por resolvido e reabrir. As duas baixas são estornadas no fim.
+{
+    errosJs.Clear();
+    errosApi.Clear();
+    var passo53 = "ler os pendentes";
+    long lanc53 = 0;
+    async Task<JsonElement> Post53(string url, object corpo) => await pagina.EvaluateAsync<JsonElement>("async ([c, b]) => (await fetch(c, { method: 'POST', headers: { 'X-CMJ': '1', 'Content-Type': 'application/json' }, credentials: 'same-origin', body: b })).json()", new object[] { url, JsonSerializer.Serialize(corpo) });
+    async Task<string> Janela53(string titulo, string botao)
+    {
+        await pagina.WaitForFunctionAsync("(t) => { const d = [...document.querySelectorAll('dialog.janela[open]')].pop(); const h = d && d.querySelector('h2'); return h && h.textContent === t; }", titulo, new() { Timeout = 20000 });
+        var d = pagina.Locator("dialog.janela[open]").Last;
+        var texto = await d.InnerTextAsync();
+        await d.Locator(".janela-botoes .botao-principal", new() { HasText = botao }).ClickAsync();
+        return texto;
+    }
+    async Task SemRolagem53() { if (await pagina.EvaluateAsync<bool>("() => { const d = document.getElementById('janela-retorno'); return d.scrollWidth > d.clientWidth + 1; }")) throw new Exception("a janela rola para o lado"); }
+    async Task<List<JsonElement>> Itens53(long id) => (await Api("/api/cob/retornos/" + id + "/itens")).GetProperty("dados").EnumerateArray().ToList();
+    long ret53 = 0;
+    try
+    {
+        await pagina.GotoAsync(endereco + "/", new() { WaitUntil = WaitUntilState.NetworkIdle, Timeout = 30000 });
+        var pen53 = await Api("/api/cob/retornos/pendentes");
+        if (!pen53.GetProperty("sucesso").GetBoolean())
+        {
+            if (!pen53.GetProperty("mensagem").GetString()!.Contains("não tem permissão")) throw new Exception(pen53.GetProperty("mensagem").GetString());
+            foreach (var u in new[] { "/api/cob/retornos", "/api/cob/retornos/1/itens", "/api/cob/retornos/de-fora/1/parcelas?busca=xx" })
+                if ((await Api(u)).GetProperty("sucesso").GetBoolean()) throw new Exception("respondeu sem permissao: " + u);
+            if ((await Post53("/api/cob/retornos/itens/1/resolver", new { motivo = "teste das telas" })).GetProperty("sucesso").GetBoolean()) throw new Exception("resolveu sem permissao");
+            Linha(true, "janela Retorno (B5e): Cobranca desligada, a API recusa");
+        }
+        else
+        {
+            if (cnpjRetorno == "") throw new Exception("a secao 47 nao achou o convenio (rodar sql/local/B4e_Retorno_Das_Telas_LOCAL.sql)");
+            var hoje53 = DateTime.Today;
+            // boleto 1 pago (baixa); boleto 2 pago de novo (conferir: pago duas vezes); boleto de fora de R$ 503,00 que vence hoje (parcela 3)
+            var arq53 = ArquivoRetorno(cnpjRetorno, 2, ("06", NossoB4e(2, 1), hoje53.AddDays(30), 503m, 0m, true, ""), ("06", NossoB4e(2, 2), hoje53.AddDays(-10), 502m, 10.04m, true, ""), ("06", NossoB4e(1, 2), hoje53, 503m, 0m, true, ""));
+
+            passo53 = "escolher o arquivo e a previa";
+            await pagina.GotoAsync(endereco + "/cob/boletos.html", new() { WaitUntil = WaitUntilState.NetworkIdle, Timeout = 30000 });
+            await pagina.Locator("#botao-retorno").ClickAsync();
+            var j53 = pagina.Locator("#janela-retorno[open]");
+            await j53.WaitForAsync(new() { Timeout = 10000 });
+            await SemRolagem53();
+            async Task Escolher53(string nome, string texto) => await pagina.SetInputFilesAsync("#rt-arquivo", new FilePayload { Name = nome, MimeType = "application/octet-stream", Buffer = System.Text.Encoding.Latin1.GetBytes(texto) });
+            await Escolher53("errado.txt", "isto nao e um retorno");
+            if (!(await Janela53("Atenção", "OK")).Contains("não é um arquivo de retorno")) throw new Exception("aceitou um texto qualquer");
+            await Escolher53("teste53.CRT", arq53);
+            await j53.Locator("#rt-previa tr").First.WaitForAsync(new() { Timeout = 15000 });
+            var pre53 = await j53.InnerTextAsync();
+            if (await j53.Locator("#rt-previa tr").CountAsync() != 3 || !pre53.Contains("1 pagamento · R$ 503,00") || !pre53.Contains("pago duas vezes") || !pre53.Contains("De fora")) throw new Exception("previa: " + pre53.Replace("\n", " "));
+            await Foto("visual_retorno_previa");
+            await SemRolagem53();
+            await pagina.Keyboard.PressAsync("Escape");
+            await j53.Locator("#rt-escolher:not(:disabled)").WaitForAsync(new() { Timeout = 10000 });
+            if ((await Api("/api/cob/retornos")).GetProperty("dados").EnumerateArray().Any(r => r.GetProperty("ARQUIVO").GetString() == "teste53.CRT")) throw new Exception("voltar da previa gravou");
+
+            passo53 = "gravar";
+            await Escolher53("teste53.CRT", arq53);
+            await j53.Locator("#rt-gravar").ClickAsync();
+            await Janela53("Gravar?", "Gravar");
+            var fim53 = await Janela53("Concluído", "OK");
+            if (!fim53.Contains("gravado") || !fim53.Contains("baixado")) throw new Exception("mensagem: " + fim53);
+            ret53 = (await Api("/api/cob/retornos")).GetProperty("dados").EnumerateArray().First(r => r.GetProperty("ARQUIVO").GetString() == "teste53.CRT").GetProperty("ID_RETORNO").GetInt64();
+            var it53 = await Itens53(ret53);
+            lanc53 = it53.First(i => i.GetProperty("ID_LANCAMENTO").ValueKind == JsonValueKind.Number).GetProperty("ID_LANCAMENTO").GetInt64();
+            var fora53 = it53.Single(i => i.GetProperty("TIPO").GetString() == "DE_FORA").GetProperty("ID_RETORNO_ITEM").GetInt64();
+            var dois53 = it53.Single(i => i.GetProperty("TIPO").GetString() == "CONFERIR").GetProperty("ID_RETORNO_ITEM").GetInt64();
+            await j53.Locator("#rt-pendentes tr[data-id='" + dois53 + "']").WaitForAsync(new() { Timeout = 10000 });
+            await Foto("visual_retorno_lista");
+            await SemRolagem53();
+
+            passo53 = "escolher a parcela";
+            await j53.Locator("#rt-pendentes tr[data-id='" + fora53 + "'] button", new() { HasText = "Escolher parcela" }).ClickAsync();
+            await j53.Locator("#rt-parcelas tr").First.WaitForAsync(new() { Timeout = 10000 });
+            if (await j53.Locator("#rt-parcelas input:checked").CountAsync() != 1 || !(await j53.Locator("#rt-parcelas tr", new() { Has = pagina.Locator("input:checked") }).InnerTextAsync()).Contains("Sugerida")) throw new Exception("nao veio a sugerida: " + await j53.Locator("#rt-parcelas").InnerTextAsync());
+            await Foto("visual_retorno_parcela");
+            await SemRolagem53();
+            await j53.Locator("#rt-busca").FillAsync("das telas B4e");
+            await j53.Locator("#rt-busca").PressAsync("Enter");
+            await pagina.WaitForFunctionAsync("() => document.querySelector('#janela-retorno [role=status].suave')?.textContent.includes('encontrada')", null, new() { Timeout = 10000 });
+            if (await j53.Locator("#rt-baixar").IsEnabledAsync()) throw new Exception("baixar ficou ligado sem parcela marcada depois da busca");
+            await j53.Locator("#rt-parcelas tr", new() { HasText = "Pode ser" }).Filter(new() { HasText = "parcela 3/3" }).First.Locator("input").CheckAsync();
+            await j53.Locator("#rt-baixar").ClickAsync();
+            await Janela53("Gravar?", "Baixar");
+            await Janela53("Concluído", "OK");
+            await pagina.WaitForFunctionAsync("(i) => !document.querySelector(`#rt-pendentes tr[data-id='${i}']`)", fora53, new() { Timeout = 10000 });
+
+            passo53 = "dar por resolvido e reabrir";
+            await j53.Locator("#rt-pendentes tr[data-id='" + dois53 + "'] button", new() { HasText = "Dar por resolvido" }).ClickAsync();
+            var m53 = pagina.Locator("dialog.janela[open]").Last;
+            await m53.Locator("textarea").FillAsync("teste das telas B5e");
+            await m53.Locator(".botao-principal").ClickAsync();
+            if (!(await Janela53("Concluído", "OK")).Contains("Dado por resolvido")) throw new Exception("a mensagem nao disse que foi resolvido");
+            await pagina.WaitForFunctionAsync("(i) => !document.querySelector(`#rt-pendentes tr[data-id='${i}']`)", dois53, new() { Timeout = 10000 });
+            await j53.Locator("#rt-gravados tr[data-id='" + ret53 + "'] button", new() { HasText = "Ver" }).ClickAsync();
+            var l53 = j53.Locator("#rt-itens tr[data-id='" + dois53 + "']");
+            await l53.WaitForAsync(new() { Timeout = 10000 });
+            if (!(await l53.InnerTextAsync()).Contains("teste das telas B5e")) throw new Exception("o motivo nao aparece: " + await l53.InnerTextAsync());
+            await Foto("visual_retorno_itens");
+            await SemRolagem53();
+            await l53.Locator("button", new() { HasText = "Reabrir" }).ClickAsync();
+            await Janela53("Reabrir?", "Reabrir");
+            await Janela53("Concluído", "OK");
+            await l53.Locator("button", new() { HasText = "Dar por resolvido" }).WaitForAsync(new() { Timeout = 10000 });
+            await pagina.Keyboard.PressAsync("Escape");
+            await j53.Locator("#rt-escolher:not(:disabled)").WaitForAsync(new() { Timeout = 10000 });
+            await j53.Locator("button:not(:disabled)", new() { HasText = "Fechar" }).ClickAsync();
+            await j53.WaitForAsync(new() { State = WaitForSelectorState.Detached, Timeout = 10000 });
+            await pagina.Locator("#lembrete-retorno", new() { HasText = "para conferir" }).WaitForAsync(new() { Timeout = 10000 });
+            await Foto("visual_retorno_aviso");
+            if (errosJs.Count > 0) throw new Exception("erro de JavaScript: " + errosJs[0]);
+            if (errosApi.Count > 0) throw new Exception("API respondeu " + errosApi[0]);
+            Linha(true, "janela Retorno (B5e): arquivo errado, previa, voltar, gravar com baixa, boleto de fora com busca, dar por resolvido, reabrir e aviso");
+        }
+    }
+    catch (Exception erro)
+    {
+        await Foto("falha_retorno_janela");
+        Linha(false, "janela Retorno B5e (passo: " + passo53 + ")", erro.Message.Split('\n')[0]);
+    }
+    try
+    {
+        if (lanc53 > 0)
+        {
+            var bx53 = (await Api("/api/fin/lancamentos/" + lanc53)).GetProperty("dados").GetProperty("BAIXAS");
+            foreach (var x in (bx53.ValueKind == JsonValueKind.String ? JsonDocument.Parse(bx53.GetString()!).RootElement : bx53).EnumerateArray().Where(x => x.GetProperty("idBaixaEstornada").ValueKind == JsonValueKind.Null && !x.GetProperty("estornada").GetBoolean()))
+            {
+                var r = await Post53("/api/fin/baixas/" + x.GetProperty("id").GetInt64() + "/estornar", new { motivo = "teste das telas B5e" });
+                if (!r.GetProperty("sucesso").GetBoolean()) throw new Exception(r.GetProperty("mensagem").GetString());
+            }
+        }
+    }
+    catch (Exception erro) { Linha(false, "janela Retorno B5e: estornar as baixas do teste", erro.Message.Split('\n')[0]); }
 }
 
 // ---------------------------------------------------------------- Fim

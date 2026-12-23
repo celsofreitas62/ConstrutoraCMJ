@@ -16,8 +16,14 @@
 //                GET  /api/cob/retornos/de-fora?idRetorno=      pagos de boletos emitidos fora do SisCMJ
 //                POST /api/cob/retornos/de-fora/{idItem}/baixar { idParcela, confirmado, motivo, somenteConferir }
 //                     um a um; com aviso e sem confirmado, volta pendente = true e nada é gravado
+//              B5e (23/12/2026), para a janela Retorno da tela Boletos:
+//                GET  /api/cob/retornos?pagina=                 retornos gravados
+//                GET  /api/cob/retornos/pendentes               o que espera alguém ou a data do crédito
+//                GET  /api/cob/retornos/{id}/itens              tudo o que um retorno trouxe
+//                POST /api/cob/retornos/itens/{idItem}/resolver { motivo, reabrir }
+//                GET  /api/cob/retornos/de-fora/{idItem}/parcelas?busca=   procura outra parcela
 //              O arquivo é lido como Latin-1 (os nomes podem vir com acento). Regras e
-//              permissões ficam nas procedures COBR_Retorno_*. Os botões são do módulo B5.
+//              permissões ficam nas procedures COBR_Retorno_*. Janela: js/cob/retorno.js.
 // =============================================================================
 using System.Globalization;
 using System.Text;
@@ -29,6 +35,8 @@ namespace SistemaCMJ.Api.Endpoints;
 public sealed record RetornoBaixarPedido(long? IdRetorno, string? Motivo, bool? SomenteConferir);
 public sealed record RetornoDeForaPedido(long? IdParcela, bool? Confirmado, string? Motivo, bool? SomenteConferir);
 
+public sealed record RetornoResolverPedido(string? Motivo, bool? Reabrir);
+
 public static class RetornoEndpoints
 {
     // proteção técnica, não regra de negócio: são mais de 20 mil linhas, e um retorno real tem algumas dezenas
@@ -36,6 +44,11 @@ public static class RetornoEndpoints
 
     public static void Mapear(WebApplication app)
     {
+        app.MapGet("/api/cob/retornos", Listar);
+        app.MapGet("/api/cob/retornos/pendentes", Pendentes);
+        app.MapGet("/api/cob/retornos/{id:long}/itens", Itens);
+        app.MapPost("/api/cob/retornos/itens/{idItem:long}/resolver", Resolver);
+        app.MapGet("/api/cob/retornos/de-fora/{idItem:long}/parcelas", DeForaBuscar);
         app.MapPost("/api/cob/retornos/previa", Previa);
         app.MapPost("/api/cob/retornos", Gravar);
         app.MapPost("/api/cob/retornos/baixar", Baixar);
@@ -160,6 +173,56 @@ public static class RetornoEndpoints
         {
             var l = await BaixarPagos(banco, http.Usuario(), p.IdRetorno, p.Motivo, p.SomenteConferir ?? false);
             return l.Bool("SUCESSO") ? Resposta.Ok(DadosDaBaixa(l), l.Texto("MENSAGEM")) : Resposta.Atencao(l.Texto("MENSAGEM"));
+        });
+
+    private static Task<IResult> Listar(int? pagina, HttpContext http, Banco banco, ILogger<Program> logger) =>
+        Resposta.Rodar(http, banco, logger, async () =>
+        {
+            var usuario = http.Usuario();
+            return Resposta.Ok(await banco.ExecutarAsync("COBR.COBR_Retorno_Listar", new Dictionary<string, object?> { ["IdUsuario"] = usuario.IdUsuario, ["Pagina"] = pagina ?? 1 }, usuario, http.RequestAborted));
+        });
+
+    private static Task<IResult> ListarItens(long? idRetorno, HttpContext http, Banco banco, ILogger<Program> logger) =>
+        Resposta.Rodar(http, banco, logger, async () =>
+        {
+            var usuario = http.Usuario();
+            return Resposta.Ok(await banco.ExecutarAsync("COBR.COBR_Retorno_Item_Listar", new Dictionary<string, object?> { ["IdUsuario"] = usuario.IdUsuario, ["IdRetorno"] = idRetorno }, usuario, http.RequestAborted));
+        });
+
+    private static Task<IResult> Pendentes(HttpContext http, Banco banco, ILogger<Program> logger) => ListarItens(null, http, banco, logger);
+
+    private static Task<IResult> Itens(long id, HttpContext http, Banco banco, ILogger<Program> logger) => ListarItens(id, http, banco, logger);
+
+    private static Task<IResult> Resolver(long idItem, RetornoResolverPedido p, HttpContext http, Banco banco, ILogger<Program> logger) =>
+        Resposta.Rodar(http, banco, logger, async () =>
+        {
+            var usuario = http.Usuario();
+            var l = await banco.ExecutarUmaLinhaAsync("COBR.COBR_Retorno_Item_Resolver", new Dictionary<string, object?>
+            {
+                ["IdUsuario"] = usuario.IdUsuario,
+                ["IdRetornoItem"] = idItem,
+                ["Motivo"] = Banco.Cortar(p.Motivo?.Trim(), 400),
+                ["Reabrir"] = p.Reabrir ?? false
+            }, usuario);
+            return l.Bool("SUCESSO") ? Resposta.Ok(new { id = idItem }, l.Texto("MENSAGEM")) : Resposta.Atencao(l.Texto("MENSAGEM"));
+        });
+
+    // mesmos nomes das parcelas de DeForaListar: a tela desenha as duas do mesmo jeito
+    private static Task<IResult> DeForaBuscar(long idItem, string? busca, HttpContext http, Banco banco, ILogger<Program> logger) =>
+        Resposta.Rodar(http, banco, logger, async () =>
+        {
+            var usuario = http.Usuario();
+            var linhas = await banco.ExecutarAsync("COBR.COBR_Retorno_De_Fora_Buscar", new Dictionary<string, object?>
+            {
+                ["IdUsuario"] = usuario.IdUsuario,
+                ["IdRetornoItem"] = idItem,
+                ["Busca"] = Banco.Cortar(busca?.Trim(), 100)
+            }, usuario, http.RequestAborted);
+            return Resposta.Ok(linhas.Select(l => new
+            {
+                idParcela = l.Long("ID_PARCELA"), idLancamento = l.Long("ID_LANCAMENTO"), parcela = l.Int("NUMERO"), qtdParcelas = l.Int("QTD_PARCELAS"), vencimento = Dia(l["DT_VENCIMENTO"]), saldo = l["SALDO"],
+                cliente = l.Texto("CLIENTE"), historico = l.Texto("HISTORICO"), mesmoCliente = l.Bool("MESMO_CLIENTE"), doSite = l.Bool("DO_SITE"), jaRecebida = l.Bool("JA_RECEBIDA"), pode = l.Bool("PODE"), motivo = l.Texto("MOTIVO")
+            }).ToList());
         });
 
     private static Task<IResult> DeForaListar(long? idRetorno, HttpContext http, Banco banco, ILogger<Program> logger) =>

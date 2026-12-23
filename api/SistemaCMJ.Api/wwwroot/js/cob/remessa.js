@@ -37,7 +37,7 @@ const Remessa = (() => {
     const tabela = Util.el('table', 'tabela tabela-larga');
     const tr = Util.el('tr');
     for (const t of titulos) {
-      const th = Util.el('th', t === 'Valor' ? 'numero' : null, t);
+      const th = Util.el('th', t.startsWith('Valor') || t === 'Saldo' ? 'numero' : null, t);
       th.scope = 'col';
       tr.append(th);
     }
@@ -274,5 +274,5 @@ const Remessa = (() => {
     });
   }
 
-  return { abrir, lembrar };
+  return { abrir, lembrar, pecas: { plural, botao, celula, tabelaDe, linhaVazia } };   // pecas: usadas também em js/cob/retorno.js (B5e)
 })();

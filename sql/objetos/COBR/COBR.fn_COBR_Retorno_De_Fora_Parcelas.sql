@@ -14,6 +14,8 @@
                 (parâmetro BANCO_CONCILIA_DIAS_TOLERANCIA).
   Changelog:
     v1.0 (23/12/2026) - Criação (B4d1).
+    v1.1 (23/12/2026) - B5e: DO_SITE, a parcela marcada com este mesmo nosso número (COBR.Boleto_Site),
+                        entra na lista e vem primeiro (200 pontos).
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -26,7 +28,8 @@ RETURN
 (
     SELECT p.ID_PARCELA, p.ID_LANCAMENTO, p.NUMERO, p.QTD_PARCELAS, p.DT_VENCIMENTO, p.VALOR, p.SALDO, l.ID_PESSOA, CAST(ISNULL(pe.NOME, N'') AS NVARCHAR(150)) AS CLIENTE, l.HISTORICO,
            CAST(k.MESMO AS BIT) AS MESMO_CLIENTE, k.DIAS, g.CODIGO, g.TEXTO, g.AVISO, g.ID_BAIXA, CAST(w.PODE AS BIT) AS PODE,
-           100 * k.MESMO + 50 * w.PODE + CASE WHEN k.DIAS = 0 THEN 30 WHEN k.DIAS < 20 THEN 20 - k.DIAS ELSE 0 END AS PONTOS
+           CAST(s.MARCA AS BIT) AS DO_SITE,
+           200 * s.MARCA + 100 * k.MESMO + 50 * w.PODE + CASE WHEN k.DIAS = 0 THEN 30 WHEN k.DIAS < 20 THEN 20 - k.DIAS ELSE 0 END AS PONTOS
     FROM COBR.Retorno_Item i
     INNER JOIN COBR.Retorno r   ON r.ID_RETORNO = i.ID_RETORNO
     INNER JOIN COBR.Convenio v  ON v.ID_CONVENIO = r.ID_CONVENIO
@@ -37,10 +40,12 @@ RETURN
     CROSS APPLY (SELECT CASE WHEN i.PAGADOR_CPF_CNPJ <> '' AND pe.CPF_CNPJ = i.PAGADOR_CPF_CNPJ THEN 1 ELSE 0 END AS MESMO, ISNULL(ABS(DATEDIFF(DAY, i.DT_VENCIMENTO, p.DT_VENCIMENTO)), 9999) AS DIAS) k
     CROSS APPLY COBR.fn_COBR_Retorno_Parcela(p.ID_PARCELA, c.ID_CONTA, i.VALOR, i.VALOR_PAGO, i.DT_CREDITO, @Dias) g
     CROSS APPLY (SELECT CASE WHEN g.CODIGO IN ('', 'JA_BAIXADA') THEN 1 ELSE 0 END AS PODE) w
+    CROSS APPLY (SELECT CASE WHEN i.NOSSO_NUMERO <> '' AND EXISTS (SELECT 1 FROM COBR.Boleto_Site b WHERE b.ID_EMPRESA = c.ID_EMPRESA AND b.NOSSO_NUMERO = i.NOSSO_NUMERO AND b.ID_PARCELA = p.ID_PARCELA AND b.ATIVO = 1) THEN 1 ELSE 0 END AS MARCA) s
     WHERE i.ID_RETORNO_ITEM = @IdRetornoItem
       AND (p.ID_PARCELA = @IdParcela
            OR (@IdParcela IS NULL
-               AND (   (p.SALDO > 0 AND k.MESMO = 1 AND (p.SALDO = i.VALOR OR k.DIAS <= @Dias))
+               AND (   s.MARCA = 1
+                    OR (p.SALDO > 0 AND k.MESMO = 1 AND (p.SALDO = i.VALOR OR k.DIAS <= @Dias))
                     OR (p.SALDO = i.VALOR AND k.DIAS = 0)
                     OR (p.SALDO <= 0 AND (k.MESMO = 1 OR k.DIAS <= @Dias)
                         AND EXISTS (SELECT 1 FROM FIN.Baixa x WHERE x.ID_PARCELA = p.ID_PARCELA AND x.ID_CONTA = c.ID_CONTA AND x.VALOR_LIQUIDO = i.VALOR_PAGO)

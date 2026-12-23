@@ -1,6 +1,6 @@
 # B5 – Telas do boleto Sicredi (desenho aprovado)
 
-23/12/2026. Situação: **APROVADO pelo Celso em 23/12/2026, 11h27** (as quatro regras e a divisão). **B5a feito no LOCAL em 23/12, 12h20; B5b em 23/12, 13h50; B5c1 em 23/12, 14h45; B5c2 em 23/12, 15h20; B5d em 23/12, 16h00.**
+23/12/2026. Situação: **APROVADO pelo Celso em 23/12/2026, 11h27** (as quatro regras e a divisão). **B5a feito no LOCAL em 23/12, 12h20; B5b em 23/12, 13h50; B5c1 em 23/12, 14h45; B5c2 em 23/12, 15h20; B5d em 23/12, 16h00; B5e em 23/12, 16h50.**
 
 ## O que mudou
 A Renata informou em 23/12/2026 que os boletos de hoje são feitos **dentro do site do Sicredi**. Então não existe arquivo de retorno para conferir (item 8h). Consequências:
@@ -38,3 +38,9 @@ Avisar também, sem bloquear, ao **cancelar ou excluir o lançamento inteiro** q
 Acréscimo aprovado pelo Celso em 23/12/2026, 15h22: o mesmo lembrete ao **desfazer a inclusão** do lançamento pela aba Histórico (que também manda para a lixeira). Entra no B5d.
 
 Conferido no B5d: esse caminho não existe. O sistema recusa desfazer a inclusão de um lançamento pelo Histórico (as parcelas travam), então o lembrete não foi programado. Restam Cancelar e Excluir, que já avisam.
+
+## Escolhas do Claude no B5e
+- "Dar por resolvido" não baixa nada; pede o motivo e avisa se a parcela continua em aberto. Se o banco recebeu pelo boleto, ele fica como pago.
+- Botão **Reabrir**, para o clique por engano.
+- Aviso no alto da tela Boletos quando algum título do retorno espera alguém.
+- Estornar a baixa de um boleto do SisCMJ não devolve o pagamento para a lista: a rotina automática baixaria de novo no dia seguinte.
