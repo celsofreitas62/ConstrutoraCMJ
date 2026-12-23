@@ -34,3 +34,5 @@ Avisar também, sem bloquear, quando mudar só o **vencimento** de parcela com b
 
 ## Regra 7 (aprovada pelo Celso em 23/12/2026, 14h45)
 Avisar também, sem bloquear, ao **cancelar ou excluir o lançamento inteiro** que tem parcela com boleto do site: o boleto continua valendo no banco e precisa ser cancelado lá. Entra no B5c2.
+
+Acréscimo aprovado pelo Celso em 23/12/2026, 15h22: o mesmo lembrete ao **desfazer a inclusão** do lançamento pela aba Histórico (que também manda para a lixeira). Entra no B5d.
