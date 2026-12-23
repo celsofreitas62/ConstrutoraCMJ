@@ -233,7 +233,7 @@ const ReajusteDados = (() => {
             const nome = { INCLUIR: 'Recebe os dados', ALTERAR: 'Corrige os dados' }[x.ACAO] || 'Não muda';
             l.resultado.append(Util.el('span', 'situacao ' + (x.ACAO === 'IGUAL' ? 'situacao-inativo' : 'situacao-ativo'), nome));
           }
-          if (x.TRAVADA && x.MENSAGEM) l.resultado.append(Util.el('div', 'subtitulo', x.MENSAGEM));
+          if (x.MENSAGEM) l.resultado.append(Util.el('div', 'subtitulo', x.MENSAGEM));
         }
         const antes = linhasPrevia.reduce((s, x) => s + Number(x.VALOR_ANTES || 0), 0);
         totais.replaceChildren(Util.el('span', null, 'Marcadas: ' + linhasPrevia.length), Util.el('span', null, 'Total de hoje: ' + Util.moeda(antes)),

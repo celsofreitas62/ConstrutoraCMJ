@@ -877,6 +877,20 @@ dialog.janela-boleto-site { width: min(860px, calc(100vw - 32px)); max-width: no
 .barra-lista .botoes-parcelas { display: flex; flex-wrap: wrap; gap: 8px; }
 .janela-boleto-site summary { cursor: pointer; font-weight: 600; margin-bottom: 8px; }
 .janela-boleto-site details { margin-bottom: 8px; }
+/* B5b: convênios de cobrança (js/cob/convenios.js) */
+dialog.janela-convenio { width: min(900px, calc(100vw - 32px)); max-width: none; }
+.janela-convenio .grade { margin-bottom: 12px; }
+.janela-convenio .campo textarea { min-height: 52px; }
+.janela-convenio .marcacoes { flex-direction: row; flex-wrap: wrap; justify-content: flex-start; align-items: center; gap: 8px 24px; }
+.janela-convenio .marcacoes .marcacao { margin: 0; padding: 0; min-height: 0; }
+.convenio-extras { display: grid; gap: 8px; margin-bottom: 14px; font-size: 13px; }
+.convenio-numero { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.convenio-extras summary { cursor: pointer; font-weight: 600; }
+dialog.janela-sem-boleto { width: min(980px, calc(100vw - 32px)); max-width: none; }
+.janela-sem-boleto .rolagem { max-height: calc(44vh / var(--zoom, 1)); overflow: auto; margin-bottom: 8px; }
+.janela-sem-boleto .tabela th, .janela-sem-boleto .tabela td { padding: 6px 8px; }
+.janela-sem-boleto .tabela th.numero, .janela-sem-boleto .tabela td.numero { text-align: right; white-space: nowrap; }
+.janela-sem-boleto .tabela input[type="checkbox"] { width: 18px; height: 18px; min-height: 0; margin: 0; }
 dialog.janela-reajuste-dados { width: min(1100px, calc(100vw - 32px)); max-width: none; }
 .janela-reajuste-dados .grade { margin-bottom: 12px; }
 .janela-reajuste-dados .rolagem { max-height: calc(34vh / var(--zoom, 1)); overflow: auto; margin-bottom: 8px; }

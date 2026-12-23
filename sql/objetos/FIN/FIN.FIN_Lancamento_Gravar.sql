@@ -57,6 +57,9 @@
                         o valor mudado à mão não chega ao valor do contrato
                         (parcela já reajustada): o próximo reajuste volta à
                         conta do contrato. A conta do reajuste não muda.
+    v1.8 (23/12/2026) - B5b (regra 5, decisão do Celso): aviso BOLETO_SITE_VALOR
+                        quando muda o valor de parcela com boleto feito no site
+                        do Sicredi (o boleto de lá fica com o valor antigo).
 
   Homologação (LOCAL):
     -- EXEC FIN.FIN_Lancamento_Gravar @IdUsuario = 2, @Tipo = 'P', @IdCentroCusto = 1, @IdPessoa = 1, @IdPlanoConta = 1,
@@ -443,6 +446,20 @@ BEGIN
                   INNER JOIN FIN.Parcela_Reajuste d ON d.ID_PARCELA = p.ID_PARCELA
                   WHERE d.SOFRE_REAJUSTE = 1 AND p.VALOR <> x.VALOR
                     AND (d.ULTIMO_MES_INDICE IS NOT NULL OR d.VALOR_BASE <> p.VALOR)) r
+            WHERE r.QTD > 0;
+
+        -- B5b: valor mudado em parcela com boleto feito no site do Sicredi (só avisa)
+        IF @Novo = 0
+            INSERT INTO #Regra (CODIGO, NIVEL, MENSAGEM, CAMPO)
+            SELECT 'BOLETO_SITE_VALOR', 'AVISO',
+                   CASE WHEN r.QTD = 1 THEN N'A parcela ' + CONVERT(NVARCHAR(5), r.NUMERO) + N' tem boleto feito no site do Sicredi, e o boleto fica com o valor antigo.'
+                        ELSE CONVERT(NVARCHAR(5), r.QTD) + N' parcelas têm boleto feito no site do Sicredi, e os boletos ficam com o valor antigo.' END
+                   + N' Acerte também no site do banco.', 'parcelas'
+            FROM (SELECT COUNT(*) AS QTD, MIN(x.NUMERO) AS NUMERO
+                  FROM #P x
+                  INNER JOIN FIN.Parcela p      ON p.ID_PARCELA = x.ID_PARCELA
+                  INNER JOIN COBR.Boleto_Site s ON s.ID_PARCELA = p.ID_PARCELA AND s.ATIVO = 1
+                  WHERE p.VALOR <> x.VALOR AND x.VALOR - p.VALOR_BAIXADO <> s.VALOR) r
             WHERE r.QTD > 0;
 
         -- valor fora do padrão (média do mesmo parceiro e conta do plano)

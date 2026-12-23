@@ -43,6 +43,9 @@
                         PARCIAL só com abatimento entra no reajuste.
     v1.3 (22/12/2026) - B1c (P16): parcela com boleto ativo fica de fora, com o
                         motivo na lista.
+    v1.4 (23/12/2026) - B5b (regra 5, decisão do Celso): parcela com boleto feito
+                        no site do Sicredi é reajustada, com aviso na MENSAGEM da
+                        linha (primeiras da lista) e a quantidade na mensagem geral.
 
   Homologação (LOCAL):
     -- EXEC FIN.FIN_Reajuste_Aplicar @IdUsuario = 2, @MesIndice = '2026-11-01';
@@ -71,7 +74,7 @@ BEGIN
     DECLARE @EtapaAtual VARCHAR(100)  = 'Validação';
     DECLARE @Usuario    NVARCHAR(100) = ISNULL(SIS.fn_SIS_Usuario_Login(@IdUsuario), N'sistema');
     DECLARE @Numero DECIMAL(18,6), @CodIndice VARCHAR(20), @VencDe DATE, @Vencidas BIT, @Casas INT, @MesesApos INT, @IdLote BIGINT, @Nulo BIGINT, @Trava INT;
-    DECLARE @DescLote NVARCHAR(400);
+    DECLARE @DescLote NVARCHAR(400), @AvisoSite NVARCHAR(200) = N'';
 
     SELECT @Sucesso = 0, @Mensagem = N'', @IdReajuste = NULL, @QtdReajustadas = 0;
     DROP TABLE IF EXISTS #P;
@@ -159,6 +162,16 @@ BEGIN
             WHERE x.SITUACAO = 'OK';
             UPDATE #P SET SITUACAO = 'IGUAL', MENSAGEM = N'O valor não muda.' WHERE SITUACAO = 'OK' AND VALOR_DEPOIS = VALOR_ANTES;
 
+            -- B5b: o reajuste vale, mas o boleto feito no site do banco fica com o valor antigo
+            UPDATE x SET x.MENSAGEM = N'Tem boleto feito no site do Sicredi, que fica com o valor antigo: acerte no site do banco.'
+            FROM #P x
+            INNER JOIN FIN.Parcela p      ON p.ID_PARCELA = x.ID_PARCELA
+            INNER JOIN COBR.Boleto_Site s ON s.ID_PARCELA = x.ID_PARCELA AND s.ATIVO = 1
+            WHERE x.SITUACAO = 'OK' AND x.VALOR_DEPOIS - p.VALOR_BAIXADO <> s.VALOR;
+            IF EXISTS (SELECT 1 FROM #P WHERE SITUACAO = 'OK' AND MENSAGEM <> N'')
+                SET @AvisoSite = N' Atenção: ' + CAST((SELECT COUNT(*) FROM #P WHERE SITUACAO = 'OK' AND MENSAGEM <> N'') AS NVARCHAR(10))
+                               + N' com boleto feito no site do Sicredi, que fica com o valor antigo.';
+
             IF NOT EXISTS (SELECT 1 FROM #P WHERE SITUACAO = 'OK')
                 SELECT @Sucesso = CASE WHEN EXISTS (SELECT 1 FROM #P) THEN 1 ELSE 0 END,
                        @Mensagem = CASE WHEN EXISTS (SELECT 1 FROM #P) THEN N'Nenhuma parcela muda de valor com este índice.'
@@ -169,7 +182,7 @@ BEGIN
                                  + FORMAT((SELECT SUM(VALOR_ANTES) FROM #P WHERE SITUACAO = 'OK'), 'N2', 'pt-BR') + N' passam a '
                                  + FORMAT((SELECT SUM(VALOR_DEPOIS) FROM #P WHERE SITUACAO = 'OK'), 'N2', 'pt-BR') + N')'
                                  + CASE WHEN EXISTS (SELECT 1 FROM #P WHERE SITUACAO = 'FORA')
-                                        THEN N'; ' + CAST((SELECT COUNT(*) FROM #P WHERE SITUACAO = 'FORA') AS NVARCHAR(10)) + N' ficam de fora' ELSE N'' END + N'.';
+                                        THEN N'; ' + CAST((SELECT COUNT(*) FROM #P WHERE SITUACAO = 'FORA') AS NVARCHAR(10)) + N' ficam de fora' ELSE N'' END + N'.' + @AvisoSite;
         END;
 
         -- Gravação
@@ -227,7 +240,7 @@ BEGIN
                        @Mensagem = CAST(@QtdReajustadas AS NVARCHAR(10)) + N' parcela(s) reajustada(s) com o ' + @CodIndice + N' de '
                                  + RIGHT(CONVERT(NVARCHAR(10), @MesIndice, 103), 7) + N' (reajuste nº ' + CAST(@IdReajuste AS NVARCHAR(10)) + N')'
                                  + CASE WHEN EXISTS (SELECT 1 FROM #P WHERE SITUACAO = 'FORA')
-                                        THEN N'; ' + CAST((SELECT COUNT(*) FROM #P WHERE SITUACAO = 'FORA') AS NVARCHAR(10)) + N' ficaram de fora' ELSE N'' END + N'.';
+                                        THEN N'; ' + CAST((SELECT COUNT(*) FROM #P WHERE SITUACAO = 'FORA') AS NVARCHAR(10)) + N' ficaram de fora' ELSE N'' END + N'.' + @AvisoSite;
             END;
         END;
 
@@ -236,7 +249,7 @@ BEGIN
                    x.VALOR_BASE, x.MES_BASE, x.NUMERO_BASE, x.FATOR, x.VALOR_ANTES, x.VALOR_DEPOIS, CAST(x.VALOR_DEPOIS - x.VALOR_ANTES AS DECIMAL(18,2)) AS DIFERENCA,
                    x.SITUACAO, x.MENSAGEM, @Numero AS NUMERO_INDICE, @VencDe AS VENCIMENTO_DE, @Sucesso AS SUCESSO_GERAL, @Mensagem AS MENSAGEM_GERAL, @IdReajuste AS ID_REAJUSTE
             FROM #P x
-            ORDER BY CASE x.SITUACAO WHEN 'FORA' THEN 0 WHEN 'OK' THEN 1 ELSE 2 END, x.EMPRESA, x.OBRA, x.CLIENTE, x.DT_VENCIMENTO;
+            ORDER BY CASE x.SITUACAO WHEN 'FORA' THEN 0 WHEN 'OK' THEN 1 ELSE 2 END, CASE WHEN x.SITUACAO = 'OK' AND x.MENSAGEM <> N'' THEN 0 ELSE 1 END, x.EMPRESA, x.OBRA, x.CLIENTE, x.DT_VENCIMENTO;
         DROP TABLE IF EXISTS #P;
     END TRY
     BEGIN CATCH

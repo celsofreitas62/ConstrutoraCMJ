@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <title>Ajuda: Convênios de cobrança</title>
+</head>
+<body>
+  <p><strong>Para que serve:</strong> guardar os dados da cobrança do Sicredi de cada empresa e ligar ou desligar a emissão de boletos pelo SisCMJ.</p>
+  <h2>Como usar</h2>
+  <ul>
+    <li>Cada linha é uma conta corrente do Sicredi. Clique em <strong>Alterar</strong> para abrir os dados.</li>
+    <li><strong>Cooperativa</strong>, <strong>posto</strong> e <strong>beneficiário</strong> vêm do Sicredi. Depois do primeiro boleto numerado, não mudam mais.</li>
+    <li><strong>Espécie do documento</strong>: quem define é o contador.</li>
+    <li><strong>Multa</strong> e <strong>juros</strong> em branco usam os parâmetros FIN_BAIXA_MULTA_PERC e FIN_BAIXA_JUROS_MES_PERC.</li>
+    <li><strong>Chave PIX</strong>: a chave aleatória da conta. É necessária para o boleto com QR Code.</li>
+    <li><strong>Último nosso número</strong> e <strong>última remessa</strong>: informe só se a cooperativa disser que já houve boletos ou arquivos com essa numeração.</li>
+  </ul>
+  <h2>Situação do convênio</h2>
+  <ul>
+    <li><strong>Desligado</strong>: não emite boleto.</li>
+    <li><strong>Homologação</strong>: emite só boletos para o Sicredi conferir. Não têm valor e não devem ir para o cliente.</li>
+    <li><strong>Produção</strong>: os boletos valem de verdade. Só com a data em que o Sicredi aprovou a homologação.</li>
+  </ul>
+  <h2>Antes de ligar: conferir com o site do Sicredi</h2>
+  <ul>
+    <li>Ao ligar, o sistema mostra as parcelas em aberto que não têm boleto no SisCMJ nem a marca <strong>Boleto feito no site</strong>. Confira com o site do banco, para o cliente não receber dois boletos da mesma parcela.</li>
+    <li>Escolha as parcelas que já têm boleto no site e clique em <strong>Marcar com boleto do site</strong>. Dá para filtrar pelo cliente e pelo vencimento, e escolher todas da lista.</li>
+    <li>Quando sobrarem só as que não têm boleto no site, clique em <strong>Conferi, continuar</strong>.</li>
+    <li>A conferência pode ser feita aos poucos, antes de ligar, pelo botão <strong>Conferir</strong> da lista.</li>
+    <li>Marcou errado? Tire a marca na ficha da conta a receber, aba Parcelas, botão <strong>Boleto do site</strong>.</li>
+  </ul>
+  <h2>Cuidados</h2>
+  <ul>
+    <li>Para ligar, a empresa precisa ter CNPJ, endereço, cidade e UF preenchidos em Cadastros › Empresas.</li>
+    <li>Desligar não cancela os boletos já emitidos.</li>
+    <li>O <strong>Histórico</strong>, no fim da janela, mostra quem mudou o quê e quando.</li>
+    <li>Só aparecem os botões que o seu usuário pode usar.</li>
+  </ul>
+</body>
+</html>

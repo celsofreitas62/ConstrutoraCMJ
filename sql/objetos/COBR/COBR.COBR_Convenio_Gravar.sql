@@ -9,11 +9,16 @@
                 iguais ou fora de 2 a 9; ligar sem espécie, sem CNPJ válido ou sem
                 endereço da empresa; PRODUCAO sem a data da homologação; mudar conta,
                 cooperativa, posto ou beneficiário de convênio que já tem boleto.
+                Ao ligar, ou passar da homologação para a produção, @QtdSemBoleto é a
+                quantidade de parcelas em aberto sem boleto e sem marca que a pessoa
+                conferiu com o site do Sicredi: se houver alguma e o número não vier ou não
+                bater, recusa (regra 4 do desenho do B5).
                 Permissão: INCLUIR ou ALTERAR em COBR_CONVENIO.
                 Devolve 1 linha: SUCESSO, MENSAGEM, ID.
   Changelog:
     v1.0 (22/12/2026) - Criação (B1a).
     v1.1 (22/12/2026) - B3a: @ChavePix (chave aleatória; NULL = não muda).
+    v1.2 (23/12/2026) - B5b: @QtdSemBoleto, conferência com o site antes de ligar (regra 4).
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -37,7 +42,8 @@ CREATE OR ALTER PROCEDURE [COBR].[COBR_Convenio_Gravar]
     @JurosMesPerc   DECIMAL(9,4)   = NULL,
     @Instrucao      NVARCHAR(400)  = N'',
     @DtHomologacao  DATE           = NULL,
-    @ChavePix       VARCHAR(100)   = NULL
+    @ChavePix       VARCHAR(100)   = NULL,
+    @QtdSemBoleto   INT            = NULL
 AS
 BEGIN
     SET NOCOUNT ON;
@@ -50,6 +56,7 @@ BEGIN
     DECLARE @Banco      VARCHAR(10);
     DECLARE @TipoConta  VARCHAR(10);
     DECLARE @EmpresaOk  BIT = 0;
+    DECLARE @IdEmpresa  INT, @SemBoleto INT = 0;
 
     BEGIN TRY
         SET @Cooperativa  = RIGHT('0000' + LTRIM(RTRIM(ISNULL(@Cooperativa, ''))), CASE WHEN LEN(LTRIM(RTRIM(ISNULL(@Cooperativa, '')))) BETWEEN 1 AND 4 THEN 4 ELSE 10 END);
@@ -61,7 +68,7 @@ BEGIN
         SET @Instrucao    = LTRIM(RTRIM(ISNULL(@Instrucao, N'')));
         SET @ChavePix     = LOWER(LTRIM(RTRIM(@ChavePix)));
 
-        SELECT @TipoConta = c.TIPO, @Banco = b.CODIGO,
+        SELECT @TipoConta = c.TIPO, @Banco = b.CODIGO, @IdEmpresa = c.ID_EMPRESA,
                @EmpresaOk = CASE WHEN d.VALIDO = 1 AND LEN(e.CNPJ) = 14 AND e.LOGRADOURO <> N'' AND e.CIDADE <> N'' AND LEN(e.UF) = 2 THEN 1 ELSE 0 END
         FROM BANCO.Conta c
         INNER JOIN CAD.Empresa e ON e.ID_EMPRESA = c.ID_EMPRESA
@@ -107,6 +114,16 @@ BEGIN
                                        AND (v.ID_CONTA <> @IdConta OR v.COOPERATIVA <> @Cooperativa OR v.POSTO <> @Posto OR v.BENEFICIARIO <> @Beneficiario)
                                        AND EXISTS (SELECT 1 FROM COBR.Nosso_Numero n WHERE n.ID_CONVENIO = v.ID_CONVENIO AND n.ULTIMO_NUMERO > 0))
             SET @Recusa = N'Este convênio já numerou boletos: a conta e os códigos do Sicredi não podem mudar.';
+
+        -- regra 4 do B5: antes de ligar, conferir com o site as parcelas sem boleto e sem marca
+        IF @Recusa = N'' AND @Situacao <> 'DESLIGADO' AND NOT EXISTS (SELECT 1 FROM COBR.Convenio v WHERE v.ID_CONVENIO = @IdConvenio AND v.SITUACAO IN (@Situacao, 'PRODUCAO'))
+        BEGIN
+            SET @SemBoleto = (SELECT COUNT(*) FROM COBR.fn_COBR_Parcelas_Sem_Boleto(@IdEmpresa));
+            IF @SemBoleto > 0 AND @QtdSemBoleto IS NULL
+                SET @Recusa = N'Antes de ligar, confira com o site do Sicredi as ' + CONVERT(NVARCHAR(10), @SemBoleto) + N' parcela(s) em aberto sem boleto e marque as que já têm boleto no site.';
+            ELSE IF @SemBoleto > 0 AND @QtdSemBoleto <> @SemBoleto
+                SET @Recusa = N'A lista de parcelas sem boleto mudou (agora são ' + CONVERT(NVARCHAR(10), @SemBoleto) + N'). Confira de novo antes de ligar.';
+        END;
 
         IF @Recusa <> N''
         BEGIN

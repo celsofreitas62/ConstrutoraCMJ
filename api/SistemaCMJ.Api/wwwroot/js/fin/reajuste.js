@@ -13,6 +13,8 @@
                R27c (23/12/2026): quadro "Vendas sem os dados de reajuste" no
                alto (só aparece quando há alguma) e o lembrete na confirmação
                do reajuste.
+               B5b (23/12/2026): a confirmação lembra as parcelas com boleto feito no site
+               do Sicredi, que fica com o valor antigo (MENSAGEM da linha que reajusta).
    ========================================================================== */
 'use strict';
 
@@ -177,9 +179,11 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (!prontas) return;
     const geral = previa[0] || {};
     const indice = ($('indice').selectedOptions[0] || {}).text || 'índice';
+    const doSite = previa.filter((x) => x.SITUACAO === 'OK' && x.MENSAGEM).length;
     if (!(await Mensagens.confirmar('Reajustar?', 'Confirma reajustar ' + prontas + ' parcela(s) de venda com o ' + indice + ' de ' + mesBr($('mes-indice').value + '-01')
       + ' (vencimentos a partir de ' + Util.data(geral.VENCIMENTO_DE) + ')? O valor das parcelas e dos lançamentos a receber muda agora; dá para desfazer em "Reajustes feitos" enquanto nenhuma parcela receber baixa.'
-      + (semDados ? '\n\nAtenção: ' + (semDados === 1 ? '1 parcela de venda sem os dados de reajuste fica' : semDados + ' parcelas de venda sem os dados de reajuste ficam') + ' de fora (quadro no alto da tela).' : ''), 'Reajustar'))) return;
+      + (semDados ? '\n\nAtenção: ' + (semDados === 1 ? '1 parcela de venda sem os dados de reajuste fica' : semDados + ' parcelas de venda sem os dados de reajuste ficam') + ' de fora (quadro no alto da tela).' : '')
+      + (doSite ? '\n\nAtenção: ' + doSite + ' parcela(s) com boleto feito no site do Sicredi. O boleto de lá fica com o valor antigo: acerte no site do banco.' : ''), 'Reajustar'))) return;
     $('botao-reajustar').disabled = true;
     $('botao-previa').disabled = true;
     const l = await chamar(false);

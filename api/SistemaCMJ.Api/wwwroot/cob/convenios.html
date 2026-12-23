@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SistemaCMJ – Convênios de cobrança</title>
+  <link rel="stylesheet" href="/css/app.css">
+  <script src="/js/api.js" defer></script>
+  <script src="/js/mensagens.js" defer></script>
+  <script src="/js/dicas.js" defer></script>
+  <script src="/js/layout.js" defer></script>
+  <script src="/js/historico.js" defer></script>
+  <script src="/js/cob/convenios.js" defer></script>
+</head>
+<body data-tela="cob/convenios.html" data-ajuda="cob-convenios" data-exige-tela>
+  <header class="topo" id="topo"></header>
+  <div class="corpo">
+    <nav class="menu" id="menu"></nav>
+    <main class="conteudo">
+      <div class="cabecalho">
+        <div class="cabecalho-titulo">
+          <div class="caminho">Cobrança › Convênios de cobrança</div>
+          <h1>Convênios de cobrança</h1>
+        </div>
+        <button data-dica="Cadastra o convênio de outra conta corrente do Sicredi. Nasce desligado." type="button" class="botao botao-principal" id="botao-incluir" hidden>+ Incluir convênio</button>
+        <button type="button" class="botao botao-ajuda" id="botao-ajuda" aria-label="Ajuda desta tela">?</button>
+      </div>
+
+      <div class="area-lista">
+        <div class="cartao">
+          <div class="rolagem">
+            <table class="tabela tabela-larga">
+              <thead>
+                <tr>
+                  <th scope="col">Empresa / conta</th>
+                  <th scope="col">Beneficiário</th>
+                  <th scope="col">Canal</th>
+                  <th scope="col">Situação</th>
+                  <th scope="col">Parcelas sem boleto</th>
+                  <th scope="col"><span class="so-leitor">Abrir</span></th>
+                </tr>
+              </thead>
+              <tbody id="linhas"></tbody>
+            </table>
+          </div>
+          <div class="rodape-lista">
+            <span id="contagem" aria-live="polite"></span>
+            <span>Um convênio para cada conta corrente do Sicredi</span>
+          </div>
+        </div>
+        <aside class="cartao ajuda nao-imprimir" id="ajuda" hidden></aside>
+      </div>
+    </main>
+  </div>
+</body>
+</html>

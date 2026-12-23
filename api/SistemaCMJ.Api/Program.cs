@@ -151,6 +151,7 @@ BaixaEndpoints.Mapear(app);
 ReciboEndpoints.Mapear(app);
 BoletoEndpoints.Mapear(app);
 BoletoSiteEndpoints.Mapear(app);
+ConvenioEndpoints.Mapear(app);
 RemessaEndpoints.Mapear(app);
 RetornoEndpoints.Mapear(app);
 CaixaEndpoints.Mapear(app);

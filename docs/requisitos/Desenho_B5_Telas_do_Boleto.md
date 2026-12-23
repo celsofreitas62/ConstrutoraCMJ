@@ -1,6 +1,6 @@
 # B5 – Telas do boleto Sicredi (desenho aprovado)
 
-23/12/2026. Situação: **APROVADO pelo Celso em 23/12/2026, 11h27** (as quatro regras e a divisão). **B5a feito no LOCAL em 23/12, 12h20.**
+23/12/2026. Situação: **APROVADO pelo Celso em 23/12/2026, 11h27** (as quatro regras e a divisão). **B5a feito no LOCAL em 23/12, 12h20; B5b em 23/12, 13h50.**
 
 ## O que mudou
 A Renata informou em 23/12/2026 que os boletos de hoje são feitos **dentro do site do Sicredi**. Então não existe arquivo de retorno para conferir (item 8h). Consequências:
@@ -23,4 +23,10 @@ A Renata informou em 23/12/2026 que os boletos de hoje são feitos **dentro do s
 2. **Quem marca**: quem pode emitir boleto. Marcar e desmarcar ficam no histórico.
 3. **Pagamento dos boletos do site**: continua como hoje, pelo extrato (OFX) e pela conciliação. A marca não muda valor, saldo nem baixa.
 4. **Antes de ligar a Cobrança de uma empresa**: o sistema mostra as parcelas em aberto sem boleto e sem marca, para a Renata conferir com o site.
-5. **Valor mudado** (aprovada pelo Celso em 23/12/2026, 12h32): se o valor de uma parcela com boleto do site mudar, na ficha ou no reajuste do mês, o sistema avisa que o boleto do site ficou com o valor antigo. Só avisa, não bloqueia. Entra no B5b.
+5. **Valor mudado** (aprovada pelo Celso em 23/12/2026, 12h32): se o valor de uma parcela com boleto do site mudar, na ficha ou no reajuste do mês, o sistema avisa que o boleto do site ficou com o valor antigo. Só avisa, não bloqueia. Feita no B5b.
+
+## Acréscimo feito no B5b
+Na conferência da regra 4, dá para marcar **várias parcelas de uma vez** com "Boleto feito no site". As vendas vindas do Access têm um lançamento por parcela (443 só na Opera), e marcar uma a uma na ficha seria inviável.
+
+## A decidir
+Avisar também quando mudar só o **vencimento**, ou quando a parcela com boleto do site for retirada da ficha (hoje só o valor avisa).

@@ -38,6 +38,8 @@
                 ID_PARCELA nulo quando não há lista.
   Changelog:
     v1.0 (23/12/2026) - Criação (R27a).
+    v1.1 (23/12/2026) - B5b (regra 5): avisa quando muda o valor de parcela com boleto
+                        feito no site do Sicredi (MENSAGEM da linha e mensagem geral).
 
   Homologação (LOCAL):
     -- EXEC FIN.FIN_Reajuste_Dados_Gravar @IdUsuario = 2, @IdLancamento = 1, @MesBase = '2026-10-01';
@@ -70,7 +72,7 @@ BEGIN
     DECLARE @TipoLanc CHAR(1), @SitLanc VARCHAR(10), @Excluido DATETIME2(0), @IdEmpresa INT, @Historico NVARCHAR(200), @TipoSugerido NVARCHAR(30) = N'', @MesFechado NVARCHAR(400) = N'';
     DECLARE @CodIndice VARCHAR(20), @NumeroBase DECIMAL(18,6), @Casas INT, @IdLote BIGINT, @Nulo BIGINT, @DescLote NVARCHAR(400);
     DECLARE @IdRj INT, @MesRj DATE, @NumeroRj DECIMAL(18,6), @VencDeRj DATE, @VencidasRj BIT;
-    DECLARE @Oferece BIT = 0, @PedeMotivo BIT = 0, @TotalDepois DECIMAL(18,2), @QtdGravar INT = 0, @QtdValor INT = 0, @QtdTravadas INT = 0, @IdDados INT;
+    DECLARE @Oferece BIT = 0, @PedeMotivo BIT = 0, @TotalDepois DECIMAL(18,2), @QtdGravar INT = 0, @QtdValor INT = 0, @QtdTravadas INT = 0, @QtdSite INT = 0, @IdDados INT;
 
     DROP TABLE IF EXISTS #D;
     DROP TABLE IF EXISTS #J;
@@ -252,6 +254,13 @@ BEGIN
                    @TotalDepois = SUM(VALOR_DEPOIS)
             FROM #D;
 
+            -- B5b: o boleto feito no site do banco fica com o valor antigo (só avisa)
+            UPDATE d SET d.MENSAGEM = N'Tem boleto feito no site do Sicredi, que fica com o valor antigo: acerte no site do banco.'
+            FROM #D d
+            INNER JOIN COBR.Boleto_Site s ON s.ID_PARCELA = d.ID_PARCELA AND s.ATIVO = 1
+            WHERE d.VALOR_DEPOIS <> d.VALOR_ANTES AND d.VALOR_DEPOIS - d.VALOR_BAIXADO <> s.VALOR;
+            SET @QtdSite = @@ROWCOUNT;
+
             IF @Recusa = N'' AND @QtdGravar = 0
                 SET @Recusa = N'Nada mudou: as parcelas já têm estes dados.';
             ELSE IF @Recusa = N'' AND @SomenteConferir = 0 AND @TotalPrevia IS NOT NULL AND @TotalPrevia <> @TotalDepois
@@ -340,7 +349,8 @@ BEGIN
                                 ELSE CAST(@QtdGravar AS NVARCHAR(10)) + CASE WHEN @SomenteConferir = 1 THEN N' parcela(s) vão receber os dados' ELSE N' parcela(s) com os dados de reajuste gravados' END
                                    + CASE WHEN @QtdValor > 0 THEN N'; ' + CAST(@QtdValor AS NVARCHAR(10)) + CASE WHEN @SomenteConferir = 1 THEN N' mudam' ELSE N' mudaram' END
                                                + N' de valor com o ' + @CodIndice + N' de ' + RIGHT(CONVERT(NVARCHAR(10), @MesRj, 103), 7) ELSE N'' END
-                                   + CASE WHEN @QtdTravadas > 0 THEN N'; ' + CAST(@QtdTravadas AS NVARCHAR(10)) + N' ficam com o valor de hoje' ELSE N'' END + N'.' END;
+                                   + CASE WHEN @QtdTravadas > 0 THEN N'; ' + CAST(@QtdTravadas AS NVARCHAR(10)) + N' ficam com o valor de hoje' ELSE N'' END + N'.'
+                                   + CASE WHEN @QtdSite > 0 THEN N' Atenção: ' + CAST(@QtdSite AS NVARCHAR(10)) + N' com boleto feito no site do Sicredi, que fica com o valor antigo.' ELSE N'' END END;
 
         IF @SemLista = 1
             INSERT INTO #D (ID_PARCELA) VALUES (0);

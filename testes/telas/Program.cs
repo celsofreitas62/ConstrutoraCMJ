@@ -197,7 +197,7 @@ var telas = new List<string>();
 if (menu.GetProperty("sucesso").GetBoolean())
     foreach (var item in menu.GetProperty("dados").EnumerateArray())
         if (item.GetProperty("TIPO").GetString() == "TELA" && item.TryGetProperty("CAMINHO", out var c) && c.GetString() is { Length: > 0 } caminho)
-            if (!caminho.StartsWith("cob/")) telas.Add(caminho); // Cobrança: páginas no módulo B5 (tirar esta condição lá)
+            telas.Add(caminho); // tela sem página nem aparece no menu (SoTelasProntas)
 Linha(telas.Count > 0, "menu carregado", telas.Count + " telas");
 foreach (var ficha in fichas) if (!telas.Contains(ficha)) telas.Add(ficha);
 
@@ -3995,6 +3995,162 @@ foreach (var (rota, oque) in new[] { ("/api/cad/consulta/cep/37701000", "consult
         await Foto("falha_boleto_site");
         Linha(false, "boleto do site B5a (passo: " + passo48 + ")", erro.Message.Split('\n')[0]);
         try { if (id48 > 0) await Limpar48(); } catch { }
+    }
+}
+
+// ---------------------------------------------------------------- 49) Convênios de cobrança e valor mudado com boleto do site (B5b, 23/12/2026)
+// Cobrança desligada: a tela não está no menu e a API recusa. Ligada: usa a empresa, o convênio (desligado) e as parcelas inventadas do
+// sql/local/B5b_Convenio_Das_Telas_LOCAL.sql, rodado antes de cada teste completo, e a conta de teste da seção 45. No fim, o convênio volta a desligado e as marcas do teste saem.
+{
+    errosJs.Clear();
+    errosApi.Clear();
+    var passo49 = "ler os convenios";
+    long id49 = 0;
+    var marcadas49 = new List<(long Lancamento, long Parcela)>();
+    async Task<JsonElement> Post49(string url, object corpo) => await pagina.EvaluateAsync<JsonElement>("async ([c, b]) => (await fetch(c, { method: 'POST', headers: { 'X-CMJ': '1', 'Content-Type': 'application/json' }, credentials: 'same-origin', body: b })).json()", new object[] { url, JsonSerializer.Serialize(corpo) });
+    async Task<JsonElement?> Convenio49()
+    {
+        foreach (var x in (await Api("/api/cob/convenios")).GetProperty("dados").EnumerateArray()) if (x.GetProperty("CONTA").GetString() == "Conta das telas B5b") return x;
+        return null;
+    }
+    async Task Situacao49(string situacao, int? qtd)
+    {
+        var c = (await Convenio49())!.Value;
+        var r = await Post49("/api/cob/convenios", new { idConvenio = c.GetProperty("ID_CONVENIO").GetInt32(), idConta = c.GetProperty("ID_CONTA").GetInt32(), cooperativa = c.GetProperty("COOPERATIVA").GetString(), posto = c.GetProperty("POSTO").GetString(),
+            beneficiario = c.GetProperty("BENEFICIARIO").GetString(), canal = "CNAB240", situacao, byteCnab = 2, byteApi = 3, hibrido = true, especie = situacao == "DESLIGADO" ? "" : "DMI", aceite = false, instrucao = "", chavePix = "", qtdSemBoleto = qtd });
+        if (!r.GetProperty("sucesso").GetBoolean()) throw new Exception(r.GetProperty("mensagem").GetString());
+    }
+    async Task Limpar49()
+    {
+        foreach (var g in marcadas49.GroupBy(x => x.Lancamento).ToList()) await Post49("/api/cob/lancamentos/" + g.Key + "/boletos-site", new { itens = g.Select(x => new { id = x.Parcela, marcado = false }).ToArray() });
+        marcadas49.Clear();
+        if (await Convenio49() is { } c && c.GetProperty("SITUACAO").GetString() != "DESLIGADO") await Situacao49("DESLIGADO", null);
+    }
+    async Task Confirmar49(string titulo, string botao)
+    {
+        await pagina.WaitForFunctionAsync("(t) => { const d = [...document.querySelectorAll('dialog.janela[open]')].pop(); const h = d && d.querySelector('h2'); return h && h.textContent === t; }", titulo, new() { Timeout = 15000 });
+        await pagina.Locator("dialog.janela[open]").Last.Locator(".janela-botoes .botao-principal", new() { HasText = botao }).ClickAsync();
+    }
+    try
+    {
+        await pagina.GotoAsync(endereco + "/", new() { WaitUntil = WaitUntilState.NetworkIdle, Timeout = 30000 });
+        var contas49 = await Api("/api/cob/convenios/contas");
+        if (!contas49.GetProperty("sucesso").GetBoolean())
+        {
+            if (!contas49.GetProperty("mensagem").GetString()!.Contains("não tem permissão")) throw new Exception(contas49.GetProperty("mensagem").GetString());
+            var rec49 = await Post49("/api/cob/convenios", new { idConvenio = 1, idConta = 1, situacao = "PRODUCAO" });
+            if (rec49.GetProperty("sucesso").GetBoolean() || !rec49.GetProperty("mensagem").GetString()!.Contains("não tem permissão")) throw new Exception("gravou sem permissao");
+            if (telas.Contains("cob/convenios.html")) throw new Exception("a tela aparece no menu com a Cobranca desligada");
+            Linha(true, "convenios (B5b): Cobranca desligada, fora do menu e a API recusa");
+        }
+        else
+        {
+            if (!telas.Contains("cob/convenios.html")) throw new Exception("a tela nao esta no menu");
+            if (await Convenio49() is null) throw new Exception("falta o convenio das telas (sql/local/B5b_Convenio_Das_Telas_LOCAL.sql)");
+            await Limpar49();
+            var c49 = (await Convenio49())!.Value;
+            var idc49 = c49.GetProperty("ID_CONVENIO").GetInt32();
+            passo49 = "lista e foto";
+            await pagina.GotoAsync(endereco + "/cob/convenios.html", new() { WaitUntil = WaitUntilState.NetworkIdle, Timeout = 30000 });
+            var linha49 = pagina.Locator("#linhas tr[data-id='" + idc49 + "']");
+            if (!(await linha49.InnerTextAsync()).Contains("Desligado")) throw new Exception("situacao errada na lista");
+            await Foto("visual_convenios");
+            passo49 = "numero do parametro e recusa sem especie";
+            await linha49.Locator("button", new() { HasText = "Alterar" }).ClickAsync();
+            var j49 = pagina.Locator("#janela-convenio[open]");
+            await j49.WaitForAsync(new() { Timeout = 10000 });
+            await pagina.WaitForTimeoutAsync(400);
+            if (await j49.Locator(".parametro-canto").CountAsync() < 2) throw new Exception("faltou o numero do parametro na multa e nos juros");
+            await Foto("visual_convenio");
+            if (await pagina.EvaluateAsync<bool>("() => { const d = document.getElementById('janela-convenio'); return d.scrollWidth > d.clientWidth + 1; }")) throw new Exception("a janela rola para o lado");
+            await j49.Locator("#cv-situacao").SelectOptionAsync("HOMOLOGACAO");
+            await pagina.Keyboard.PressAsync("Control+s");
+            await pagina.Locator("dialog.janela[open]", new() { HasText = "informe a espécie" }).Last.WaitForAsync(new() { Timeout = 10000 });
+            await Confirmar49("Atenção", "OK");
+            passo49 = "conferir antes de ligar";
+            var lista49 = (await Api("/api/cob/convenios/" + idc49 + "/sem-boleto")).GetProperty("dados").EnumerateArray().ToList();
+            if (lista49.Count < 2) throw new Exception("a empresa das telas precisa de 2 parcelas sem boleto, tem " + lista49.Count);
+            await j49.Locator("#cv-especie").SelectOptionAsync("DMI");
+            await j49.Locator(".janela-botoes .botao-principal").ClickAsync();
+            var s49 = pagina.Locator("#janela-sem-boleto[open]");
+            await s49.WaitForAsync(new() { Timeout = 10000 });
+            if (await s49.Locator("#sb-linhas tr").CountAsync() != lista49.Count) throw new Exception("a conferencia nao mostrou as " + lista49.Count + " parcelas");
+            await s49.Locator("#sb-linhas input[type=checkbox]").Nth(0).CheckAsync();
+            await Foto("visual_convenio_conferir");
+            if (await pagina.EvaluateAsync<bool>("() => { const d = document.getElementById('janela-sem-boleto'); return d.scrollWidth > d.clientWidth + 1; }")) throw new Exception("a conferencia rola para o lado");
+            await s49.Locator("#sb-continuar").ClickAsync();
+            await pagina.Locator("dialog.janela[open]", new() { HasText = "ainda não marcadas" }).Last.WaitForAsync(new() { Timeout = 10000 });
+            await Confirmar49("Atenção", "OK");
+            marcadas49.Add((lista49[0].GetProperty("ID_LANCAMENTO").GetInt64(), lista49[0].GetProperty("ID_PARCELA").GetInt64()));
+            await s49.Locator("#sb-marcar").ClickAsync();
+            await Confirmar49("Gravar?", "Gravar");
+            await Confirmar49("Concluído", "OK");
+            await pagina.WaitForFunctionAsync("(n) => document.querySelectorAll('#sb-linhas input[type=checkbox]').length === n", lista49.Count - 1, new() { Timeout = 10000 });
+            await s49.Locator("#sb-busca").FillAsync("zzzz nada");
+            await pagina.WaitForFunctionAsync("() => document.querySelector('#sb-linhas .vazio')", null, new() { Timeout = 5000 });
+            await s49.Locator("#sb-continuar").ClickAsync();
+            await pagina.Locator("dialog.janela[open]", new() { HasText = (lista49.Count - 1) + " parcela(s) em aberto ficaram sem marca" }).Last.WaitForAsync(new() { Timeout = 10000 });
+            await Confirmar49("Gravar?", "Gravar");
+            await Confirmar49("Concluído", "OK");
+            await pagina.WaitForLoadStateAsync(LoadState.NetworkIdle);
+            await pagina.WaitForTimeoutAsync(300);
+            if (!(await linha49.InnerTextAsync()).Contains("Homologação")) throw new Exception("o convenio nao ligou");
+            passo49 = "historico e desligar";
+            await linha49.Locator("button", new() { HasText = "Alterar" }).ClickAsync();
+            await j49.WaitForAsync(new() { Timeout = 10000 });
+            await j49.Locator("#cv-historico summary").ClickAsync();
+            await j49.Locator("#cv-historico tr.linha-grupo").First.WaitForAsync(new() { Timeout = 10000 });
+            await j49.Locator("#cv-situacao").SelectOptionAsync("DESLIGADO");
+            await j49.Locator(".janela-botoes .botao-principal").Last.ClickAsync();
+            await pagina.Locator("dialog.janela[open]", new() { HasText = "Os já emitidos continuam valendo" }).Last.WaitForAsync(new() { Timeout = 10000 });
+            await Confirmar49("Gravar?", "Gravar");
+            await Confirmar49("Concluído", "OK");
+            await pagina.WaitForLoadStateAsync(LoadState.NetworkIdle);
+            passo49 = "incluir: contas sem convenio";
+            await pagina.Locator("#botao-incluir").ClickAsync();
+            await j49.WaitForAsync(new() { Timeout = 10000 });
+            if (await j49.Locator("#cv-conta option").CountAsync() < 2) throw new Exception("nao trouxe as contas sem convenio");
+            await pagina.Keyboard.PressAsync("Escape");
+            await j49.WaitForAsync(new() { State = WaitForSelectorState.Detached, Timeout = 10000 });
+            await Limpar49();
+
+            passo49 = "valor mudado na ficha";
+            id49 = (await Api("/api/fin/lancamentos?tipo=R&texto=" + Uri.EscapeDataString("Mensal - Teste das telas R27b"))).GetProperty("dados").EnumerateArray().Select(x => x.GetProperty("ID_LANCAMENTO").GetInt64()).FirstOrDefault();
+            if (id49 == 0) throw new Exception("a conta de teste da secao 45 nao existe");
+            var p49 = (await Api("/api/cob/lancamentos/" + id49 + "/boletos-site")).GetProperty("dados").GetProperty("parcelas").EnumerateArray().First();
+            marcadas49.Add((id49, p49.GetProperty("ID_PARCELA").GetInt64()));
+            var m49 = await Post49("/api/cob/lancamentos/" + id49 + "/boletos-site", new { itens = new[] { new { id = p49.GetProperty("ID_PARCELA").GetInt64(), marcado = true, nossoNumero = "" } } });
+            if (!m49.GetProperty("sucesso").GetBoolean()) throw new Exception(m49.GetProperty("mensagem").GetString());
+            var f49 = (await Api("/api/fin/lancamentos/" + id49)).GetProperty("dados");
+            await pagina.GotoAsync("about:blank");
+            await pagina.GotoAsync(endereco + "/fin/lancamento.html?tipo=R&id=" + id49 + "#parcelas", new() { WaitUntil = WaitUntilState.NetworkIdle, Timeout = 30000 });
+            // passa 10,00 da 2ª parcela para a 1ª, só na tela
+            var br49 = System.Globalization.CultureInfo.GetCultureInfo("pt-BR");
+            var campos49 = pagina.Locator("#linhas-parcelas input[inputmode=decimal]");
+            foreach (var (n, mais) in new[] { (0, 10m), (1, -10m) })
+            {
+                await campos49.Nth(n).FillAsync((decimal.Parse(await campos49.Nth(n).InputValueAsync(), br49) + mais).ToString("N2", br49));
+                await campos49.Nth(n).DispatchEventAsync("change");
+            }
+            await pagina.Locator("#botao-gravar").ClickAsync();
+            await Confirmar49("Gravar?", "Gravar");
+            await pagina.Locator("dialog.janela-avisos[open]", new() { HasText = "tem boleto feito no site do Sicredi, e o boleto fica com o valor antigo" }).WaitForAsync(new() { Timeout = 15000 });
+            await Foto("visual_valor_boleto_site");
+            await pagina.Locator("dialog.janela-avisos[open] button", new() { HasText = "Voltar e corrigir" }).ClickAsync();
+            if ((await Api("/api/fin/lancamentos/" + id49)).GetProperty("dados").GetProperty("VALOR_TOTAL").GetDecimal() != f49.GetProperty("VALOR_TOTAL").GetDecimal()) throw new Exception("gravou sem confirmar");
+            await pagina.GotoAsync("about:blank");
+            await pagina.GotoAsync(endereco + "/", new() { WaitUntil = WaitUntilState.NetworkIdle, Timeout = 30000 });
+            await Limpar49();
+            if (errosJs.Count > 0) throw new Exception("erro de JavaScript: " + errosJs[0]);
+            if (errosApi.Count > 0) throw new Exception("API respondeu " + errosApi[0]);
+            Linha(true, "convenios (B5b): recusa sem especie, conferir e marcar antes de ligar, ligar, historico, desligar, incluir e aviso de valor mudado na ficha");
+        }
+    }
+    catch (Exception erro)
+    {
+        await Foto("falha_convenios");
+        Linha(false, "convenios B5b (passo: " + passo49 + ")", erro.Message.Split('\n')[0]);
+        try { await pagina.GotoAsync("about:blank"); await pagina.GotoAsync(endereco + "/"); await Limpar49(); } catch { }
     }
 }
 
