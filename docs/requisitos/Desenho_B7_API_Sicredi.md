@@ -1,6 +1,8 @@
-# B7 – Boleto pela API do Sicredi (desenho proposto)
+# B7 – Boleto pela API do Sicredi (desenho aprovado)
 
-23/12/2026. Situação: **ESPERANDO O OK DO CELSO** (nada programado).
+23/12/2026. Situação: **APROVADO pelo Celso em 23/12/2026, 20h05** (a divisão e as sete regras). **B7a FEITO no LOCAL** (23/12/2026, 20h30).
+
+**Decidido pelo Celso (23/12/2026, 20h07)**: a API é o canal principal; o CNAB 240 fica de reserva. A solicitação já foi enviada ao Sicredi, e a equipe técnica do banco vai passar os detalhes de testes: ajustar o que for preciso quando chegarem.
 
 Fonte: documentação oficial em https://developers.sicredi.com.br (guias da API Cobrança e referência dos endereços), lida em 23/12/2026 por resumo automático de cada página. O manual em PDF v4.0 não foi localizado. Conferir cada campo na página original antes de programar.
 
@@ -17,14 +19,14 @@ Só o caminho até o banco. O boleto, as telas, o PDF, o e-mail e a baixa são o
 ## Divisão
 | Módulo | O que entrega |
 |---|---|
-| **B7a** | Banco: fila de pedidos ao Sicredi, regras de envio e de repetição, parâmetros (a partir do nº 209), testes |
+| **B7a** (feito) | Banco: fila de pedidos ao Sicredi, regras de envio e de repetição, parâmetros (a partir do nº 209), testes |
 | **B7b** | Conexão: login, guarda das credenciais, simulador do Sicredi para testar sem o banco, botão "Testar conexão" |
 | **B7c** | Registrar o boleto, com linha digitável e QR Code; resposta incerta é consultada antes de repetir |
 | **B7d** | Pedir a baixa e confirmar com o banco |
 | **B7e** | Consulta dos pagamentos e baixa no contas a receber, pelo mesmo caminho do retorno |
 | **B7f** | Telas, avisos, ajudas e testes finais |
 
-## Regras propostas (para o Celso aprovar)
+## Regras aprovadas
 1. **Emitir já registra**: na empresa que usa a API, a confirmação da emissão manda o boleto ao Sicredi. Recusa mostra o motivo e libera a parcela.
 2. **Sem resposta certa, não repete às cegas**: o boleto fica "Aguardando o banco"; o sistema consulta pelo nosso número e só manda de novo se ele não existir lá.
 3. **Pagamentos baixam sozinhos**: consulta de hora em hora em horário comercial (parâmetro), repetindo os últimos dias. Baixa sozinho só o que fecha certo, na data do crédito; o resto vai para a lista de pendentes que a Renata já terá na tela Boletos.

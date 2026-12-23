@@ -6,10 +6,11 @@
                 (docs/requisitos/Regras_Venda_Cobranca.md, seção 3), pela conta
                 corrente do Sicredi. Rodar também na CMJ, na instalação da 3.6.
                 Idempotente: não mexe no que já existe.
+                Canal API: decisão do Celso (23/12/2026, B7), o CNAB 240 fica de reserva.
 *******************************************************************************/
 SET NOCOUNT ON;
-INSERT INTO COBR.Convenio (ID_CONTA, COOPERATIVA, POSTO, BENEFICIARIO, USUARIO_CRIACAO)
-SELECT x.ID_CONTA, '0217', '55', x.BENEFICIARIO, N'instalacao'
+INSERT INTO COBR.Convenio (ID_CONTA, COOPERATIVA, POSTO, BENEFICIARIO, CANAL, USUARIO_CRIACAO)
+SELECT x.ID_CONTA, '0217', '55', x.BENEFICIARIO, 'API', N'instalacao'
 FROM (SELECT c.ID_CONTA, v.BENEFICIARIO, COUNT(*) OVER (PARTITION BY v.BENEFICIARIO) AS QTD
       FROM (VALUES (CAST('73623' AS CHAR(5))), ('77315'), ('94652')) v (BENEFICIARIO)
       INNER JOIN BANCO.Conta c ON c.TIPO = 'CORRENTE' AND c.ATIVO = 1 AND c.DT_EXCLUSAO IS NULL

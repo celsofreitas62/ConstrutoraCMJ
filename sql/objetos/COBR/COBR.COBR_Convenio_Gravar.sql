@@ -19,6 +19,8 @@
     v1.0 (22/12/2026) - Criação (B1a).
     v1.1 (22/12/2026) - B3a: @ChavePix (chave aleatória; NULL = não muda).
     v1.2 (23/12/2026) - B5b: @QtdSemBoleto, conferência com o site antes de ligar (regra 4).
+    v1.3 (23/12/2026) - B7a: canal só muda sem boleto a caminho do banco; canal API só liga com
+                        COBR_API_LIGADA = S.
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -114,6 +116,15 @@ BEGIN
                                        AND (v.ID_CONTA <> @IdConta OR v.COOPERATIVA <> @Cooperativa OR v.POSTO <> @Posto OR v.BENEFICIARIO <> @Beneficiario)
                                        AND EXISTS (SELECT 1 FROM COBR.Nosso_Numero n WHERE n.ID_CONVENIO = v.ID_CONVENIO AND n.ULTIMO_NUMERO > 0))
             SET @Recusa = N'Este convênio já numerou boletos: a conta e os códigos do Sicredi não podem mudar.';
+
+        IF @Recusa = N'' AND @Canal = 'API' AND @Situacao <> 'DESLIGADO' AND SIS.fn_SIS_Parametro_SN('COBR_API_LIGADA') = 0
+           AND NOT EXISTS (SELECT 1 FROM COBR.Convenio v WHERE v.ID_CONVENIO = @IdConvenio AND v.CANAL = 'API' AND v.SITUACAO <> 'DESLIGADO')
+            SET @Recusa = SIS.fn_SIS_Parametro_Numerar(N'A API do Sicredi está desligada neste sistema (parâmetro COBR_API_LIGADA). Ligue a API antes ou use o canal CNAB 240.');
+        -- regra 4 do B7: o boleto termina no canal em que nasceu. Baixa pedida pela API segue sozinha; a do CNAB depende da próxima remessa
+        IF @Recusa = N'' AND EXISTS (SELECT 1 FROM COBR.Convenio v INNER JOIN COBR.Boleto b ON b.ID_CONVENIO = v.ID_CONVENIO AND b.CANAL = v.CANAL
+                                     WHERE v.ID_CONVENIO = @IdConvenio AND v.CANAL <> @Canal
+                                       AND (b.SITUACAO IN ('EMITIDO', 'ENVIADO') OR (b.SITUACAO = 'BAIXA_PEDIDA' AND b.CANAL = 'CNAB240')))
+            SET @Recusa = N'O canal não pode mudar agora: há boleto a caminho do banco. Espere a resposta do Sicredi ou cancele esses boletos na tela Boletos.';
 
         -- regra 4 do B5: antes de ligar, conferir com o site as parcelas sem boleto e sem marca
         IF @Recusa = N'' AND @Situacao <> 'DESLIGADO' AND NOT EXISTS (SELECT 1 FROM COBR.Convenio v WHERE v.ID_CONVENIO = @IdConvenio AND v.SITUACAO IN (@Situacao, 'PRODUCAO'))

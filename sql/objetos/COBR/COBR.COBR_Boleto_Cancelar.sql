@@ -12,6 +12,7 @@
     v1.0 (22/12/2026) - Criação (B1b).
     v1.1 (23/12/2026) - B5c2: recusa o boleto que o banco já informou como pago e que
                         ainda não foi baixado (não há o que cancelar no banco).
+    v1.2 (23/12/2026) - B7a: mensagem do canal API (o pedido vai sozinho, sem remessa).
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -33,12 +34,13 @@ BEGIN
     DECLARE @Situacao   VARCHAR(12);
     DECLARE @Nova       VARCHAR(12)   = '';
     DECLARE @Homologa   BIT;
+    DECLARE @Canal      VARCHAR(10);
 
     BEGIN TRY
         SET @Motivo = LTRIM(RTRIM(ISNULL(@Motivo, N'')));
         BEGIN TRANSACTION;
 
-        SELECT @Situacao = b.SITUACAO, @Homologa = b.HOMOLOGACAO FROM COBR.Boleto b WITH (UPDLOCK, HOLDLOCK) WHERE b.ID_BOLETO = @IdBoleto;
+        SELECT @Situacao = b.SITUACAO, @Homologa = b.HOMOLOGACAO, @Canal = b.CANAL FROM COBR.Boleto b WITH (UPDLOCK, HOLDLOCK) WHERE b.ID_BOLETO = @IdBoleto;
 
         IF SIS.fn_SIS_Tem_Permissao(@IdUsuario, 'COBR_BOLETO', 'CANCELAR') = 0
             SET @Recusa = N'Você não tem permissão para cancelar boletos.';
@@ -65,6 +67,7 @@ BEGIN
 
         SELECT CAST(CASE WHEN @Recusa = N'' THEN 1 ELSE 0 END AS BIT) AS SUCESSO,
                CAST(CASE WHEN @Recusa <> N'' THEN @Recusa WHEN @Nova = 'CANCELADO' THEN N'Boleto cancelado.'
+                         WHEN @Canal = 'API' THEN N'Pedido de baixa registrado: o sistema envia ao Sicredi e espera a confirmação.'
                          ELSE N'Pedido de baixa registrado: vai ao banco na próxima remessa.' END AS NVARCHAR(400)) AS MENSAGEM,
                @IdBoleto AS ID, CAST(ISNULL(NULLIF(@Nova, ''), ISNULL(@Situacao, '')) AS VARCHAR(12)) AS SITUACAO;
     END TRY
