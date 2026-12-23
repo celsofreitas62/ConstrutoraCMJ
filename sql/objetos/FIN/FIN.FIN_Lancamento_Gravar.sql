@@ -48,6 +48,11 @@
     v1.5 (22/12/2026) - B1c (P16): parcela com boleto ativo não muda de valor
                         nem de vencimento e não sai; o lançamento não muda de
                         cliente nem de empresa.
+    v1.6 (23/12/2026) - R27a: os dados de reajuste acompanham a parcela. Parcela
+                        retirada leva os dados junto (a chave estrangeira
+                        recusava); a que já foi reajustada pelo SisCMJ não sai,
+                        guarda o histórico. Nº, total e valor mudados na ficha
+                        seguem para os dados de quem ainda não foi reajustado.
 
   Homologação (LOCAL):
     -- EXEC FIN.FIN_Lancamento_Gravar @IdUsuario = 2, @Tipo = 'P', @IdCentroCusto = 1, @IdPessoa = 1, @IdPlanoConta = 1,
@@ -277,6 +282,12 @@ BEGIN
                               AND EXISTS (SELECT 1 FROM FIN.Baixa b WHERE b.ID_PARCELA = p.ID_PARCELA)
                               AND NOT EXISTS (SELECT 1 FROM #P x WHERE x.ID_PARCELA = p.ID_PARCELA))
                 SET @Recusa = N'Parcela com baixa estornada não pode ser retirada (guarda o histórico); mude o vencimento ou o valor dela.';
+            -- R27a: parcela que entrou num reajuste do mês também não sai (guarda o histórico)
+            ELSE IF EXISTS (SELECT 1 FROM FIN.Parcela p
+                            WHERE p.ID_LANCAMENTO = @IdLancamento
+                              AND EXISTS (SELECT 1 FROM FIN.Reajuste_Item i WHERE i.ID_PARCELA = p.ID_PARCELA)
+                              AND NOT EXISTS (SELECT 1 FROM #P x WHERE x.ID_PARCELA = p.ID_PARCELA))
+                SET @Recusa = N'Parcela que já foi reajustada não pode ser retirada (guarda o histórico); mude o vencimento ou o valor dela.';
         END;
 
         -- P16: boleto ativo trava cliente, empresa, valor, vencimento e retirada da parcela
@@ -534,6 +545,28 @@ BEGIN
                    l.DT_ALTERACAO = SYSDATETIME(), l.USUARIO_ALTERACAO = @Usuario
             FROM FIN.Lancamento l
             WHERE l.ID_LANCAMENTO = @IdLancamento;
+
+        -- R27a: dados de reajuste. A parcela que sai leva os dela; na que fica, nº, total e valor do
+        -- contrato que eram os da parcela acompanham a mudança, enquanto não houve reajuste
+        DELETE r
+        FROM FIN.Parcela_Reajuste r
+        INNER JOIN FIN.Parcela p ON p.ID_PARCELA = r.ID_PARCELA
+        WHERE p.ID_LANCAMENTO = @IdLancamento
+          AND NOT EXISTS (SELECT 1 FROM #P x WHERE x.ID_PARCELA = p.ID_PARCELA)
+          AND NOT EXISTS (SELECT 1 FROM FIN.Baixa b WHERE b.ID_PARCELA = p.ID_PARCELA);
+
+        UPDATE r
+           SET r.NUMERO_PARCELA = CASE WHEN c.MESMO_NUMERO = 1 THEN x.NUMERO ELSE r.NUMERO_PARCELA END,
+               r.QTD_PARCELAS   = CASE WHEN c.MESMO_NUMERO = 1 THEN @N ELSE r.QTD_PARCELAS END,
+               r.VALOR_BASE     = CASE WHEN c.MESMO_VALOR = 1 THEN x.VALOR ELSE r.VALOR_BASE END,
+               r.DT_ALTERACAO = SYSDATETIME(), r.USUARIO_ALTERACAO = @Usuario
+        FROM FIN.Parcela_Reajuste r
+        INNER JOIN FIN.Parcela p ON p.ID_PARCELA = r.ID_PARCELA
+        INNER JOIN #P x ON x.ID_PARCELA = p.ID_PARCELA
+        CROSS APPLY (SELECT CASE WHEN r.NUMERO_PARCELA = p.NUMERO AND r.QTD_PARCELAS = p.QTD_PARCELAS THEN 1 ELSE 0 END AS MESMO_NUMERO,
+                            CASE WHEN r.VALOR_BASE = p.VALOR THEN 1 ELSE 0 END AS MESMO_VALOR) c
+        WHERE r.ULTIMO_MES_INDICE IS NULL
+          AND ((c.MESMO_NUMERO = 1 AND (p.NUMERO <> x.NUMERO OR p.QTD_PARCELAS <> @N)) OR (c.MESMO_VALOR = 1 AND p.VALOR <> x.VALOR));
 
         -- parcelas: retira as que saíram (sem baixa), acerta as que ficaram, inclui as novas
         DELETE p
