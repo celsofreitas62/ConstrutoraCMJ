@@ -1,6 +1,6 @@
-# B6 – Boleto por e-mail e segunda via atualizada (desenho proposto)
+# B6 – Boleto por e-mail e segunda via atualizada (desenho aprovado)
 
-23/12/2026. Situação: **PROPOSTO, esperando o OK do Celso** nas regras e na divisão. Nada programado.
+23/12/2026. Situação: **APROVADO pelo Celso em 23/12/2026, 17h28** (as seis regras, a divisão e os textos). Nada programado ainda.
 
 **Já decidido pelo Celso (23/12/2026, 17h25)**:
 - incluir a segunda via atualizada, com juros e multa do dia (pedido P14);
@@ -14,7 +14,7 @@
 | **B6c** | Segunda via atualizada: na janela do boleto, no PDF e no e-mail do vencido |
 | **B6d** | Enviar para vários clientes de uma vez, com prévia; ajudas e testes finais |
 
-## Regras a aprovar
+## Regras aprovadas
 1. **Só sai o que o cliente pode pagar**: boleto registrado no banco, de produção e ainda não pago.
 2. **Um e-mail por cliente e empresa**: se ele tem três boletos marcados, recebe um e-mail só, com os três num PDF.
 3. **Para quem vai**: contatos marcados "Recebe cobrança"; sem eles, o principal (igual ao recibo). Cliente sem e-mail fica de fora, com aviso.
