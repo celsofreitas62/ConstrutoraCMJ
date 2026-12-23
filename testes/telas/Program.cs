@@ -4298,6 +4298,154 @@ foreach (var (rota, oque) in new[] { ("/api/cad/consulta/cep/37701000", "consult
     }
 }
 
+// ---------------------------------------------------------------- 51) Emitir, imprimir e cancelar boletos, e lembrete do boleto do site (B5c2, 23/12/2026)
+// Cobrança desligada: a API recusa. Ligada: usa a empresa em homologação e as parcelas inventadas do sql/local/B5c2_Emissao_Das_Telas_LOCAL.sql
+// (rodar antes de cada teste completo), os boletos do B2c e a conta de teste da seção 45. Os dois boletos emitidos são cancelados no fim.
+{
+    errosJs.Clear();
+    errosApi.Clear();
+    var passo51 = "ler as parcelas";
+    long id51 = 0, par51 = 0;
+    async Task<JsonElement> Post51(string url, object corpo) => await pagina.EvaluateAsync<JsonElement>("async ([c, b]) => (await fetch(c, { method: 'POST', headers: { 'X-CMJ': '1', 'Content-Type': 'application/json' }, credentials: 'same-origin', body: b })).json()", new object[] { url, JsonSerializer.Serialize(corpo) });
+    async Task Janela51(string titulo, string botao)
+    {
+        await pagina.WaitForFunctionAsync("(t) => { const d = [...document.querySelectorAll('dialog.janela[open]')].pop(); const h = d && d.querySelector('h2'); return h && h.textContent === t; }", titulo, new() { Timeout = 15000 });
+        await pagina.Locator("dialog.janela[open]").Last.Locator(".janela-botoes .botao-principal", new() { HasText = botao }).ClickAsync();
+    }
+    async Task SemRolagem51(string id) { if (await pagina.EvaluateAsync<bool>("(i) => { const d = document.getElementById(i); return d.scrollWidth > d.clientWidth + 1; }", id)) throw new Exception(id + " rola para o lado"); }
+    try
+    {
+        await pagina.GotoAsync(endereco + "/", new() { WaitUntil = WaitUntilState.NetworkIdle, Timeout = 30000 });
+        var lista51 = await Api("/api/cob/boletos/a-emitir");
+        if (!lista51.GetProperty("sucesso").GetBoolean())
+        {
+            foreach (var r in new[] { lista51, await Post51("/api/cob/boletos/emitir", new { parcelas = new[] { 1 } }), await Post51("/api/cob/boletos/1/cancelar", new { motivo = "teste das telas" }) })
+                if (r.GetProperty("sucesso").GetBoolean() || !r.GetProperty("mensagem").GetString()!.Contains("não tem permissão")) throw new Exception(r.GetProperty("mensagem").GetString());
+            Linha(true, "emitir boletos (B5c2): Cobranca desligada, a API recusa");
+        }
+        else
+        {
+            const string emp51 = "Empresa das telas B5c2";
+            var ide51 = lista51.GetProperty("dados").GetProperty("empresas").EnumerateArray().Where(x => x.GetProperty("nome").GetString() == emp51).Select(x => x.GetProperty("id").GetInt32()).FirstOrDefault();
+            if (ide51 == 0) throw new Exception("falta a empresa das telas (sql/local/B5c2_Emissao_Das_Telas_LOCAL.sql)");
+            passo51 = "gravar sem previa";
+            var sem51 = await Post51("/api/cob/boletos/emitir", new { parcelas = new[] { 1 }, somenteConferir = false });
+            if (sem51.GetProperty("sucesso").GetBoolean() || !sem51.GetProperty("mensagem").GetString()!.Contains("Confira os boletos")) throw new Exception("aceitou emitir sem a previa");
+
+            passo51 = "escolher as parcelas";
+            await pagina.GotoAsync(endereco + "/cob/boletos.html", new() { WaitUntil = WaitUntilState.NetworkIdle, Timeout = 30000 });
+            await pagina.Locator("#botao-emitir").ClickAsync();
+            var j51 = pagina.Locator("#janela-emitir[open]");
+            await j51.WaitForAsync(new() { Timeout = 10000 });
+            await j51.Locator("#em-empresa").SelectOptionAsync(ide51.ToString());
+            await j51.Locator("#em-ate").FillAsync("2036-12-31");
+            await j51.Locator("#em-ate").DispatchEventAsync("change");
+            await pagina.WaitForFunctionAsync("() => document.querySelectorAll('#em-linhas input[type=checkbox]').length === 3", null, new() { Timeout = 10000 });
+            if (!await j51.Locator("#em-conferir").IsDisabledAsync()) throw new Exception("Conferir liberado sem escolher nada");
+            await j51.Locator("#em-todas").CheckAsync();
+            if (!(await j51.Locator("#em-totais").InnerTextAsync()).Contains("3 escolhidas · R$ 7,00")) throw new Exception("total errado: " + await j51.Locator("#em-totais").InnerTextAsync());
+            await Foto("visual_boleto_emitir");
+            await SemRolagem51("janela-emitir");
+            passo51 = "previa";
+            await j51.Locator("#em-conferir").ClickAsync();
+            await j51.Locator("#em-previa tr").First.WaitForAsync(new() { Timeout = 10000 });
+            var previa51 = await j51.InnerTextAsync();
+            if (!previa51.Contains("Cadastro do cliente irregular") || !previa51.Contains("2 boletos · R$ 3,00") || !previa51.Contains("1 de fora") || !previa51.Contains("homologação")) throw new Exception("previa errada");
+            await Foto("visual_boleto_previa");
+            await SemRolagem51("janela-emitir");
+            passo51 = "voltar guarda a escolha";
+            await pagina.Keyboard.PressAsync("Escape");
+            await pagina.WaitForFunctionAsync("() => document.querySelectorAll('#em-linhas input:checked').length === 3", null, new() { Timeout = 10000 });
+            await j51.Locator("#em-conferir").ClickAsync();
+            passo51 = "emitir";
+            await j51.Locator("#em-emitir").ClickAsync();
+            await Janela51("Gravar?", "Emitir");
+            await Janela51("Concluído", "OK");
+            await j51.WaitForAsync(new() { State = WaitForSelectorState.Detached, Timeout = 10000 });
+            var novos51 = (await Api("/api/cob/boletos?empresa=" + ide51 + "&situacao=EMITIDO")).GetProperty("dados").EnumerateArray().Select(x => x.GetProperty("ID_BOLETO").GetInt64()).ToList();
+            if (novos51.Count != 2) throw new Exception("esperava 2 boletos emitidos, achei " + novos51.Count);
+
+            passo51 = "imprimir os marcados: aviso e via de conferencia";
+            await pagina.Locator("#busca").FillAsync("Cliente das telas B2c");
+            await pagina.Locator("#botao-mostrar").ClickAsync();
+            await pagina.WaitForFunctionAsync("() => { const l = [...document.querySelectorAll('#linhas tr[data-id]')]; return l.length === 6 && l.every((x) => x.textContent.includes('Cliente das telas B2c')); }", null, new() { Timeout = 10000 });
+            var ids51 = (await Api("/api/cob/boletos?situacao=ATIVOS&busca=" + Uri.EscapeDataString("Cliente das telas B2c"))).GetProperty("dados").EnumerateArray().ToList();
+            if (await pagina.Locator("#linhas .col-marcar input").CountAsync() != ids51.Count(x => x.GetProperty("SITUACAO").GetString() != "BAIXA_PEDIDA")) throw new Exception("caixa de marcar em boleto que nao sai, ou faltando");
+            // vencido (aviso), emitido (só conferência)
+            foreach (var x in ids51.Where(x => x.GetProperty("VENCIDO").GetBoolean() || x.GetProperty("SITUACAO").GetString() == "EMITIDO")) await pagina.Locator("#linhas .col-marcar input[data-id='" + x.GetProperty("ID_BOLETO").GetInt64() + "']").CheckAsync();
+            if (await pagina.Locator("#janela-boleto").CountAsync() != 0) throw new Exception("marcar abriu o boleto");
+            await Foto("visual_boletos_marcados");
+            await pagina.Locator("#marcadas-baixar").ClickAsync();
+            var p51 = pagina.Locator("#janela-boleto-pdf[open]");
+            await p51.WaitForAsync(new() { Timeout = 10000 });
+            if (await p51.Locator("#bp-sair").InnerTextAsync() != "Baixar 1 boleto") throw new Exception("botao: " + await p51.Locator("#bp-sair").InnerTextAsync());
+            await p51.Locator("#bp-via").CheckAsync();
+            await Foto("visual_boleto_pdf_conferir");
+            await SemRolagem51("janela-boleto-pdf");
+            var pdf51 = await pagina.RunAndWaitForDownloadAsync(async () => await p51.Locator("#bp-sair", new() { HasText = "Baixar 2 boletos" }).ClickAsync(), new() { Timeout = 30000 });
+            if (!pdf51.SuggestedFilename.StartsWith("Boletos_2_")) throw new Exception("arquivo: " + pdf51.SuggestedFilename);
+            await pagina.WaitForFunctionAsync("() => document.getElementById('barra-marcadas').hidden", null, new() { Timeout = 10000 });
+
+            passo51 = "janela: baixar entra na linha do tempo, cancelar";
+            foreach (var (n, boleto) in novos51.Select((b, i) => (i, b)))
+            {
+                await pagina.GotoAsync("about:blank");
+                await pagina.GotoAsync(endereco + "/cob/boletos.html?id=" + boleto, new() { WaitUntil = WaitUntilState.NetworkIdle, Timeout = 30000 });
+                var b51 = pagina.Locator("#janela-boleto[open]");
+                await b51.WaitForAsync(new() { Timeout = 10000 });
+                if (n == 0)
+                {
+                    await Foto("visual_boleto_janela_botoes");
+                    await SemRolagem51("janela-boleto");
+                    await b51.Locator("#bo-exportar").ClickAsync();
+                    await p51.WaitForAsync(new() { Timeout = 10000 });
+                    await p51.Locator("#bp-via").CheckAsync();
+                    await pagina.RunAndWaitForDownloadAsync(async () => await p51.Locator("#bp-sair").ClickAsync(), new() { Timeout = 30000 });
+                    await b51.Locator("#bo-tempo li", new() { HasText = "Baixado em PDF (via de conferência)" }).WaitForAsync(new() { Timeout = 10000 });
+                }
+                await b51.Locator("#bo-cancelar").ClickAsync();
+                var m51 = pagina.Locator("dialog.janela[open]").Last;
+                await m51.Locator("textarea").FillAsync("teste das telas B5c2");
+                await m51.Locator(".botao-principal").ClickAsync();
+                await Janela51("Concluído", "OK");
+                await b51.WaitForAsync(new() { State = WaitForSelectorState.Detached, Timeout = 10000 });
+                if ((await Api("/api/cob/boletos/" + boleto)).GetProperty("dados").GetProperty("SITUACAO").GetString() != "CANCELADO") throw new Exception("nao cancelou");
+            }
+
+            passo51 = "lembrete do boleto do site ao cancelar e excluir";
+            id51 = (await Api("/api/fin/lancamentos?tipo=R&texto=" + Uri.EscapeDataString("Mensal - Teste das telas R27b"))).GetProperty("dados").EnumerateArray().Select(x => x.GetProperty("ID_LANCAMENTO").GetInt64()).FirstOrDefault();
+            if (id51 == 0) throw new Exception("a conta de teste da secao 45 nao existe");
+            par51 = (await Api("/api/cob/lancamentos/" + id51 + "/boletos-site")).GetProperty("dados").GetProperty("parcelas").EnumerateArray().First().GetProperty("ID_PARCELA").GetInt64();
+            foreach (var marcado in new[] { true, false })
+            {
+                var r51 = await Post51("/api/cob/lancamentos/" + id51 + "/boletos-site", new { itens = new[] { new { id = par51, marcado, nossoNumero = "" } } });
+                if (!r51.GetProperty("sucesso").GetBoolean()) throw new Exception(r51.GetProperty("mensagem").GetString());
+                await pagina.GotoAsync("about:blank");
+                await pagina.GotoAsync(endereco + "/fin/lancamento.html?tipo=R&id=" + id51, new() { WaitUntil = WaitUntilState.NetworkIdle, Timeout = 30000 });
+                foreach (var botao in new[] { "#botao-cancelar-lanc", "#botao-excluir" })
+                {
+                    await pagina.Locator(botao).ClickAsync();
+                    var c51 = pagina.Locator("dialog.janela[open]").Last;
+                    await c51.Locator("textarea").WaitForAsync(new() { Timeout = 10000 });
+                    if ((await c51.InnerTextAsync()).Contains("tem boleto feito no site do Sicredi, que continua valendo. Cancele também no site do banco.") != marcado) throw new Exception(botao + ": lembrete " + (marcado ? "faltou" : "sobrou"));
+                    if (marcado && botao == "#botao-cancelar-lanc") await Foto("visual_cancelar_boleto_site");
+                    await pagina.Keyboard.PressAsync("Escape");
+                }
+            }
+            par51 = 0;
+            if (errosJs.Count > 0) throw new Exception("erro de JavaScript: " + errosJs[0]);
+            if (errosApi.Count > 0) throw new Exception("API respondeu " + errosApi[0]);
+            Linha(true, "emitir boletos (B5c2): escolher, previa, voltar, emitir 2, marcados com aviso e via de conferencia, linha do tempo, cancelar e lembrete do boleto do site");
+        }
+    }
+    catch (Exception erro)
+    {
+        await Foto("falha_boleto_emitir");
+        Linha(false, "emitir boletos B5c2 (passo: " + passo51 + ")", erro.Message.Split('\n')[0]);
+        try { await pagina.GotoAsync("about:blank"); await pagina.GotoAsync(endereco + "/"); if (par51 > 0) await Post51("/api/cob/lancamentos/" + id51 + "/boletos-site", new { itens = new[] { new { id = par51, marcado = false, nossoNumero = "" } } }); } catch { }
+    }
+}
+
 // ---------------------------------------------------------------- Fim
 try { await pagina.EvaluateAsync("() => fetch('/api/logout', { method: 'POST', headers: { 'X-CMJ': '1' } })"); } catch { }
 Console.WriteLine(new string('=', 70));

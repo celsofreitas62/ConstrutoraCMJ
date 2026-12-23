@@ -15,6 +15,8 @@
 
   Changelog:
     v1.0 (05/12/2026) - Criação (P02b).
+    v1.1 (23/12/2026) - B5c2 (regra 7): na prévia e no fim, avisa quantos dos
+                        lançamentos têm boleto feito no site do Sicredi.
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -33,7 +35,7 @@ BEGIN
     DECLARE @NomeProc   NVARCHAR(128) = N'[FIN].[FIN_Ocorrencia_Lote_Desfazer]';
     DECLARE @EtapaAtual VARCHAR(100)  = 'Validação';
     DECLARE @Recusa     NVARCHAR(400) = N'';
-    DECLARE @QtdSai INT = 0, @QtdFica INT = 0, @i INT = 1, @IdLanc BIGINT, @Falha NVARCHAR(400);
+    DECLARE @QtdSai INT = 0, @QtdFica INT = 0, @i INT = 1, @IdLanc BIGINT, @Falha NVARCHAR(400), @QtdSite INT = 0, @AvisoSite NVARCHAR(200) = N'';
     DECLARE @Sai TABLE (ORDEM INT IDENTITY(1,1), ID_OCORRENCIA_GERACAO BIGINT, ID_LANCAMENTO BIGINT, CANCELADO BIT);
     DECLARE @R TABLE (SUCESSO BIT, MENSAGEM NVARCHAR(400), ID BIGINT);
 
@@ -65,13 +67,16 @@ BEGIN
         SET @QtdSai = @@ROWCOUNT;
         SELECT @QtdFica = COUNT(*) FROM FIN.Ocorrencia_Geracao g WHERE g.ID_LOTE = @IdLote AND g.SITUACAO = 'ATIVA';
         SET @QtdFica = @QtdFica - @QtdSai;
+        SELECT @QtdSite = COUNT(*) FROM @Sai s CROSS APPLY COBR.fn_COBR_Lancamento_Boletos_Site(s.ID_LANCAMENTO) b WHERE s.CANCELADO = 0 AND b.QTD > 0;
+        IF @QtdSite > 0
+            SET @AvisoSite = N' Atenção: ' + CAST(@QtdSite AS NVARCHAR(10)) + N' com boleto feito no site do Sicredi, que continua valendo. Cancele também no site do banco.';
 
         IF @SomenteConferir = 1 OR @QtdSai = 0
         BEGIN
             SELECT CAST(CASE WHEN @QtdSai > 0 THEN 1 ELSE 0 END AS BIT) AS SUCESSO,
                    CAST(CASE WHEN @QtdSai = 0 THEN N'Nada a desfazer: todos os lançamentos deste lote já têm pagamento ou recebimento.'
                              ELSE CAST(@QtdSai AS NVARCHAR(10)) + N' lançamento(s) serão cancelados'
-                                + CASE WHEN @QtdFica > 0 THEN N'; ' + CAST(@QtdFica AS NVARCHAR(10)) + N' já têm pagamento ou recebimento e ficam.' ELSE N'.' END END
+                                + CASE WHEN @QtdFica > 0 THEN N'; ' + CAST(@QtdFica AS NVARCHAR(10)) + N' já têm pagamento ou recebimento e ficam.' ELSE N'.' END + @AvisoSite END
                         AS NVARCHAR(400)) AS MENSAGEM,
                    @QtdSai AS QTD_DESFAZER, @QtdFica AS QTD_FICAM;
             RETURN;
@@ -120,7 +125,7 @@ BEGIN
 
         SELECT CAST(1 AS BIT) AS SUCESSO,
                CAST(CAST(@QtdSai AS NVARCHAR(10)) + N' lançamento(s) cancelado(s); os meses podem ser gerados de novo.'
-                    + CASE WHEN @QtdFica > 0 THEN N' ' + CAST(@QtdFica AS NVARCHAR(10)) + N' com pagamento ou recebimento ficaram.' ELSE N'' END AS NVARCHAR(400)) AS MENSAGEM,
+                    + CASE WHEN @QtdFica > 0 THEN N' ' + CAST(@QtdFica AS NVARCHAR(10)) + N' com pagamento ou recebimento ficaram.' ELSE N'' END + @AvisoSite AS NVARCHAR(400)) AS MENSAGEM,
                @QtdSai AS QTD_DESFAZER, @QtdFica AS QTD_FICAM;
     END TRY
     BEGIN CATCH

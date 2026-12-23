@@ -15,6 +15,8 @@
                 VIA_CONFERENCIA = a página leva tarja. Pedido recusado: uma linha só.
   Changelog:
     v1.0 (22/12/2026) - Criação (B2c).
+    v1.1 (23/12/2026) - B5c2: AVISO também no boleto que o banco já informou como pago e
+                        que ainda não foi baixado.
 
   Homologação (LOCAL):
     -- EXEC COBR.COBR_Boleto_Impressao_Listar @IdUsuario = 2, @Boletos = N'[1]', @Conferencia = 1;
@@ -92,6 +94,7 @@ BEGIN
                     END AS NVARCHAR(400)) AS MENSAGEM_GERAL,
                i.ID_BOLETO, i.CODIGO, i.MENSAGEM,
                CAST(CASE WHEN i.CODIGO <> '' THEN N''
+                         WHEN pg.TEXTO IS NOT NULL THEN LEFT(N'Já foi pago: não mande ao cliente. ' + pg.TEXTO, 400)
                          ELSE CASE WHEN b.DT_VENCIMENTO < @Hoje THEN N'Vencido em ' + CONVERT(NVARCHAR(10), b.DT_VENCIMENTO, 103) + N'. ' ELSE N'' END
                               + CASE WHEN b.REGISTRADO = 1 AND b.HOMOLOGACAO = 0 AND b.HIBRIDO = 1 AND b.PIX_COPIA_COLA = N'' THEN N'Sai sem o QR Code PIX: o banco não devolveu o código.' ELSE N'' END
                     END AS NVARCHAR(400)) AS AVISO,
@@ -104,6 +107,7 @@ BEGIN
         FROM (SELECT 1 AS X) u
         LEFT JOIN #I i ON @Msg = N''
         LEFT JOIN COBR.vw_COBR_Boleto_Documento b ON b.ID_BOLETO = i.ID_BOLETO
+        OUTER APPLY COBR.fn_COBR_Boleto_Pago_Pendente(i.ID_BOLETO) pg
         ORDER BY i.ORDEM, i.ID_BOLETO;
         DROP TABLE IF EXISTS #I;
     END TRY

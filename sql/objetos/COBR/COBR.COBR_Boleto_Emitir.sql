@@ -25,6 +25,8 @@
     v1.0 (22/12/2026) - Criação (B1b).
     v1.1 (23/12/2026) - B5a: RECUSA BOLETO_NO_SITE (parcela com a marca "Boleto feito no
                         site do Sicredi"), para o cliente não receber dois boletos.
+    v1.2 (23/12/2026) - B5c2: @QtdPrevia e @TotalPrevia (o que a pessoa viu na prévia): se
+                        mudou, recusa tudo. NULL não compara; a API sempre manda.
 
   Homologação (LOCAL):
     -- EXEC COBR.COBR_Boleto_Emitir @IdUsuario = 2, @Parcelas = N'[1]';
@@ -37,7 +39,9 @@ CREATE OR ALTER PROCEDURE [COBR].[COBR_Boleto_Emitir]
     @IdUsuario         INT,
     @Parcelas          NVARCHAR(MAX),
     @AvisosConfirmados NVARCHAR(1000) = NULL,
-    @SomenteConferir   BIT            = 1
+    @SomenteConferir   BIT            = 1,
+    @QtdPrevia         INT            = NULL,
+    @TotalPrevia       DECIMAL(18,2)  = NULL
 AS
 BEGIN
     SET NOCOUNT ON;
@@ -157,7 +161,11 @@ BEGIN
 
             SET @Qtd = (SELECT COUNT(*) FROM #B WHERE SITUACAO = 'OK');
 
-            IF @SomenteConferir = 0 AND @Qtd > 0
+            IF @SomenteConferir = 0
+               AND (@QtdPrevia <> @Qtd OR @TotalPrevia <> (SELECT ISNULL(SUM(b.VALOR), 0) FROM #B b WHERE b.SITUACAO = 'OK'))
+                SET @Msg = N'As parcelas mudaram depois da conferência. Nada foi emitido: confira de novo.';
+
+            IF @SomenteConferir = 0 AND @Qtd > 0 AND @Msg = N''
             BEGIN
                 SET @EtapaAtual = 'Nosso número';
                 INSERT INTO #N (ID_CONVENIO, BYTE_GERACAO, QTD)

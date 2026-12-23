@@ -892,7 +892,13 @@ dialog.janela-sem-boleto { width: min(980px, calc(100vw - 32px)); max-width: non
 .janela-sem-boleto .tabela th.numero, .janela-sem-boleto .tabela td.numero { text-align: right; white-space: nowrap; }
 .janela-sem-boleto .tabela input[type="checkbox"] { width: 18px; height: 18px; min-height: 0; margin: 0; }
 /* B5c1: boletos (js/cob/boletos.js) */
-dialog.janela-boleto { width: min(760px, calc(100vw - 32px)); max-width: none; }
+dialog.janela-boleto-lista { width: min(980px, calc(100vw - 32px)); max-width: none; }
+.janela-boleto-lista .rolagem { max-height: calc(46vh / var(--zoom, 1)); overflow: auto; margin-bottom: 8px; }
+.janela-boleto-lista .tabela th, .janela-boleto-lista .tabela td { padding: 6px 8px; }
+.janela-boleto-lista .tabela th.numero, .janela-boleto-lista .tabela td.numero { text-align: right; white-space: nowrap; }
+.janela-boleto-lista .tabela input[type="checkbox"], #tabela-boletos .col-marcar input { width: 18px; height: 18px; min-height: 0; margin: 0; }
+.janela-boleto-lista .situacao { white-space: nowrap; }
+dialog.janela-boleto { width: min(820px, calc(100vw - 32px)); max-width: none; }
 .janela-boleto .rolagem { max-height: calc(58vh / var(--zoom, 1)); overflow: auto; margin: 10px 0 12px; }
 .janela-boleto .tabela th { width: 130px; text-align: left; }
 .janela-boleto h3 { margin: 16px 0 8px; font-size: 15px; }

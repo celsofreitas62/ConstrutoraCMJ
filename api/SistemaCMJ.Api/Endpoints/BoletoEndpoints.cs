@@ -7,6 +7,13 @@
 //                GET  /api/cob/boletos               uma página da lista; tudo=true (menu Saídas) traz todas
 //                GET  /api/cob/boletos/resumo        quadros do alto e as empresas do filtro
 //                GET  /api/cob/boletos/{id}          um boleto, com a linha do tempo (HISTORICO e SAIDAS em JSON)
+//              Emitir e cancelar (B5c2):
+//                GET  /api/cob/boletos/a-emitir      parcelas que podem ser escolhidas e as empresas ligadas
+//                POST /api/cob/boletos/emitir        { parcelas: [1,2], avisos, somenteConferir, qtdPrevia, totalPrevia }
+//                     prévia por padrão, uma linha por parcela com o motivo; para gravar, a
+//                     quantidade e o total da prévia são obrigatórios (mudou = nada é emitido)
+//                POST /api/cob/boletos/{id}/cancelar { motivo }: cancela o que não foi ao banco ou
+//                     pede a baixa do que já foi
 //              PDF, um por página, vários num arquivo só:
 //                POST /api/cob/boletos/pdf/conferir  { boletos: [1,2], acao, conferencia }
 //                     o que pode sair, com o motivo dos outros e os avisos; nada gravado
@@ -30,6 +37,9 @@ namespace SistemaCMJ.Api.Endpoints;
 
 public sealed record BoletoPdfPedido(long[]? Boletos, string? Acao, bool? Conferencia);
 
+public sealed record BoletoEmitirPedido(long[]? Parcelas, string? Avisos, bool? SomenteConferir, int? QtdPrevia, decimal? TotalPrevia);
+public sealed record BoletoCancelarPedido(string? Motivo);
+
 public static class BoletoEndpoints
 {
     private const string Tela = "cob/boletos.html";
@@ -39,6 +49,9 @@ public static class BoletoEndpoints
         app.MapGet("/api/cob/boletos", Listar);
         app.MapGet("/api/cob/boletos/resumo", Resumo);
         app.MapGet("/api/cob/boletos/{id:long}", Obter);
+        app.MapGet("/api/cob/boletos/a-emitir", AEmitir);
+        app.MapPost("/api/cob/boletos/emitir", Emitir);
+        app.MapPost("/api/cob/boletos/{id:long}/cancelar", Cancelar);
         app.MapPost("/api/cob/boletos/pdf/conferir", Conferir);
         app.MapPost("/api/cob/boletos/pdf", Pdf);
     }
@@ -87,6 +100,71 @@ public static class BoletoEndpoints
             var usuario = http.Usuario();
             var linhas = await banco.ExecutarAsync("COBR.COBR_Boleto_Obter", new Dictionary<string, object?> { ["IdUsuario"] = usuario.IdUsuario, ["IdBoleto"] = id }, usuario, http.RequestAborted);
             return linhas.Count == 0 ? Resposta.Atencao("Boleto não encontrado, ou você não tem permissão para ver os boletos.") : Resposta.Ok(linhas[0]);
+        });
+
+    private static Task<IResult> AEmitir(int? empresa, DateOnly? de, DateOnly? ate, string? busca, HttpContext http, Banco banco, ILogger<Program> logger) =>
+        Resposta.Rodar(http, banco, logger, async () =>
+        {
+            var usuario = http.Usuario();
+            var linhas = await banco.ExecutarAsync("COBR.COBR_Boleto_A_Emitir_Listar", new Dictionary<string, object?>
+            {
+                ["IdUsuario"] = usuario.IdUsuario,
+                ["IdEmpresa"] = empresa,
+                ["De"] = de,
+                ["Ate"] = ate,
+                ["Busca"] = Banco.Cortar(busca, 100)
+            }, usuario, http.RequestAborted);
+            // sem parcela, a procedure devolve uma linha só com as empresas
+            var parcelas = linhas.Where(l => l.Long("ID_PARCELA") is not null).Select(l => new
+            {
+                id = l.Long("ID_PARCELA"), idLancamento = l.Long("ID_LANCAMENTO"), empresa = l.Texto("EMPRESA"), producao = l.Bool("PRODUCAO"), parcela = l.Int("NUMERO"), qtdParcelas = l.Int("QTD_PARCELAS"),
+                vencimento = Dia(l["DT_VENCIMENTO"]), saldo = l["SALDO"], historico = l.Texto("HISTORICO"), documento = l.Texto("DOCUMENTO"), cliente = l.Texto("CLIENTE")
+            }).ToList();
+            var empresas = linhas.Count == 0 ? "[]" : linhas[0].Texto("EMPRESAS");
+            return Resposta.Ok(new { empresas = JsonSerializer.Deserialize<JsonElement>(empresas == "" ? "[]" : empresas), total = linhas.Count == 0 ? 0 : linhas[0].Int("TOTAL_LINHAS") ?? 0, parcelas });
+        });
+
+    private static string Dia(object? valor) => valor is null ? "" : Convert.ToDateTime(valor, CultureInfo.InvariantCulture).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+
+    private static Task<IResult> Emitir(BoletoEmitirPedido p, HttpContext http, Banco banco, ILogger<Program> logger) =>
+        Resposta.Rodar(http, banco, logger, async () =>
+        {
+            var usuario = http.Usuario();
+            var conferir = p.SomenteConferir ?? true;
+            if (!conferir && (p.QtdPrevia is null || p.TotalPrevia is null)) return Resposta.Atencao("Confira os boletos antes de emitir.");
+            var linhas = await banco.ExecutarAsync("COBR.COBR_Boleto_Emitir", new Dictionary<string, object?>
+            {
+                ["IdUsuario"] = usuario.IdUsuario,
+                ["Parcelas"] = JsonSerializer.Serialize(p.Parcelas ?? Array.Empty<long>()),
+                ["AvisosConfirmados"] = Banco.Cortar(p.Avisos, 1000),
+                ["SomenteConferir"] = conferir,
+                ["QtdPrevia"] = conferir ? null : p.QtdPrevia,
+                ["TotalPrevia"] = conferir ? null : p.TotalPrevia
+            }, usuario, http.RequestAborted);
+            if (linhas.Count == 0) return Resposta.Atencao("Escolha pelo menos uma parcela.");
+            var mensagem = linhas[0].Texto("MENSAGEM_GERAL");
+            // pedido recusado inteiro (permissão, lista vazia, erro) ou gravação que não emitiu nada
+            if (linhas[0].Long("ID_PARCELA") is null || (!conferir && !linhas[0].Bool("SUCESSO_GERAL"))) return Resposta.Atencao(mensagem);
+            return Resposta.Ok(new
+            {
+                boletos = linhas.Select(l => new
+                {
+                    idParcela = l.Long("ID_PARCELA"), idBoleto = l.Long("ID_BOLETO"), situacao = l.Texto("SITUACAO"), codigo = l.Texto("CODIGO"), mensagem = l.Texto("MENSAGEM"), cliente = l.Texto("CLIENTE"),
+                    parcela = l.Int("PARCELA"), qtdParcelas = l.Int("QTD_PARCELAS"), vencimento = Dia(l["DT_VENCIMENTO"]), valor = l["VALOR"], nossoNumero = l.Texto("NOSSO_NUMERO")
+                }).ToList()
+            }, mensagem);
+        });
+
+    private static Task<IResult> Cancelar(long id, BoletoCancelarPedido p, HttpContext http, Banco banco, ILogger<Program> logger) =>
+        Resposta.Rodar(http, banco, logger, async () =>
+        {
+            var usuario = http.Usuario();
+            return Resposta.DeGravacao(await banco.ExecutarUmaLinhaAsync("COBR.COBR_Boleto_Cancelar", new Dictionary<string, object?>
+            {
+                ["IdUsuario"] = usuario.IdUsuario,
+                ["IdBoleto"] = id,
+                ["Motivo"] = Banco.Cortar(p.Motivo, 400)
+            }, usuario, http.RequestAborted));
         });
 
     private static string Acao(BoletoPdfPedido p) => (p.Acao ?? "IMPRIMIR").Trim().ToUpperInvariant();

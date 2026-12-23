@@ -10,6 +10,8 @@
                 Devolve 1 linha: SUCESSO, MENSAGEM, ID, SITUACAO.
   Changelog:
     v1.0 (22/12/2026) - Criação (B1b).
+    v1.1 (23/12/2026) - B5c2: recusa o boleto que o banco já informou como pago e que
+                        ainda não foi baixado (não há o que cancelar no banco).
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -46,6 +48,8 @@ BEGIN
             SET @Recusa = N'A baixa deste boleto já foi pedida: falta o banco confirmar.';
         IF @Recusa = N'' AND @Situacao NOT IN ('EMITIDO', 'ENVIADO', 'REGISTRADO')
             SET @Recusa = N'Este boleto já está encerrado.';
+        IF @Recusa = N''
+            SELECT @Recusa = N'Este boleto já foi pago e não pode ser cancelado. ' + LEFT(pg.TEXTO, 300) FROM COBR.fn_COBR_Boleto_Pago_Pendente(@IdBoleto) pg;
         IF @Recusa = N'' AND LEN(@Motivo) < 5
             SET @Recusa = N'Informe o motivo (pelo menos 5 letras).';
 

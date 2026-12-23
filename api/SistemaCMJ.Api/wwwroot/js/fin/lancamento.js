@@ -719,10 +719,22 @@ document.addEventListener('DOMContentLoaded', async () => {
   async function semAlteracaoPendente(acao) {
     return !sujo || !podeEditar || Mensagens.confirmar('Há alterações não gravadas', acao + ' não grava as outras alterações da ficha, que serão perdidas. Continuar?', 'Continuar');
   }
+  /** B5c2 (regra 7): lembrete, sem bloquear, do boleto feito no site que continua valendo; null = não deu para ler a ficha. */
+  async function avisoBoletoSite() {
+    if (pagar) return '';
+    const r = await Api.get('/api/fin/lancamentos/' + idLancamento);
+    if (!(await Mensagens.tratar(r))) return null;
+    const com = (Array.isArray(r.dados.PARCELAS) ? r.dados.PARCELAS : []).map((p, i) => ({ numero: p.numero || i + 1, site: p.boletoSite })).filter((p) => p.site);
+    if (!com.length) return '';
+    return '\n\nAtenção: ' + (com.length === 1 ? 'a parcela ' + com[0].numero + ' tem boleto feito no site do Sicredi, que continua valendo.' : com.length + ' parcelas têm boleto feito no site do Sicredi, e eles continuam valendo.')
+      + ' Cancele também no site do banco.';
+  }
   $('botao-cancelar-lanc').addEventListener('click', async () => {
     if (!(await semAlteracaoPendente('Cancelar o lançamento'))) return;
+    const lembrete = await avisoBoletoSite();
+    if (lembrete === null) return;
     const motivo = await Mensagens.pedirTexto('Cancelar lançamento?',
-      'A ' + nomeTipo + ' nº ' + idLancamento + ' será cancelada: sai das contas em aberto e continua na lista (em "Todas"), riscada, com o motivo. Não dá para cancelar lançamento com baixa.',
+      'A ' + nomeTipo + ' nº ' + idLancamento + ' será cancelada: sai das contas em aberto e continua na lista (em "Todas"), riscada, com o motivo. Não dá para cancelar lançamento com baixa.' + lembrete,
       { rotulo: 'Motivo', obrigatorio: true, minimo: 5, botao: 'Cancelar lançamento', tipo: 'textarea', dica: 'Por que está cancelando. Obrigatório (pelo menos 5 letras). Fica registrado no lançamento.' });
     if (motivo === null) return;
     const r = await Api.post('/api/fin/lancamentos/' + idLancamento + '/cancelar', { motivo });
@@ -746,8 +758,10 @@ document.addEventListener('DOMContentLoaded', async () => {
   $('botao-aviso-reajuste').addEventListener('click', () => { abrirAba($('aba-parcelas')); $('botao-reajuste-dados').click(); });
   $('botao-excluir').addEventListener('click', async () => {
     if (!(await semAlteracaoPendente('Excluir'))) return;
+    const lembrete = await avisoBoletoSite();
+    if (lembrete === null) return;
     const motivo = await Mensagens.pedirTexto('Excluir lançamento?',
-      'A ' + nomeTipo + ' nº ' + idLancamento + ' vai para a lixeira com as parcelas: some de todas as telas e pode ser recuperada na Lixeira até o prazo acabar; depois é apagada de vez.',
+      'A ' + nomeTipo + ' nº ' + idLancamento + ' vai para a lixeira com as parcelas: some de todas as telas e pode ser recuperada na Lixeira até o prazo acabar; depois é apagada de vez.' + lembrete,
       { rotulo: 'Motivo (opcional)', botao: 'Excluir', tipo: 'textarea', dica: 'Por que está excluindo. Opcional. Aparece na Lixeira e no histórico.' });
     if (motivo === null) return;
     const r = await Api.post('/api/sis/lixeira/excluir', { item, tabela: 'FIN.Lancamento', idRegistro: idLancamento, motivo });

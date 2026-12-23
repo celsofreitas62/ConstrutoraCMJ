@@ -8,7 +8,9 @@
                Filtros, somas e situação vêm do banco (COBR_Boleto_Listar e
                COBR_Boleto_Resumo, com a mesma regra). cob/boletos.html?id=N abre
                direto a janela do boleto N.
-               Emitir, cancelar e imprimir: B5c2. Remessa: B5d. Retorno: B5e.
+               B5c2: Emitir boletos (js/cob/boleto-emitir.js), imprimir ou baixar em PDF os
+               marcados na lista ou o da janela (js/cob/boleto-pdf.js) e, na janela, cancelar
+               o boleto ou pedir a baixa. Remessa: B5d. Retorno: B5e.
    ========================================================================== */
 'use strict';
 
@@ -35,6 +37,10 @@ document.addEventListener('DOMContentLoaded', async () => {
   let total = 0;
   let pagina = 1;
   let pedidoAtual = 0;
+  let marcados = new Set();   // boletos da página marcados para imprimir
+  const podeImprimir = acoes.has('IMPRIMIR');
+  const podeBaixar = acoes.has('EXPORTAR');
+  const AINDA_VALE = ['EMITIDO', 'ENVIADO', 'REGISTRADO'];   // os que podem ser impressos ou cancelados
   const situacaoDe = (l) => SITUACAO[l.SITUACAO] || [l.SITUACAO, ''];
   const juntar = (...partes) => partes.filter(Boolean).join(' · ');
 
@@ -44,10 +50,12 @@ document.addEventListener('DOMContentLoaded', async () => {
     ambiente: $('ambiente').value, ordem: $('ordem').value, busca: $('busca').value.trim()
   });
 
-  async function carregar(paginaPedida) {
+  /** repetir = true: mesma busca de antes, com os quadros de novo (depois de emitir ou cancelar). */
+  async function carregar(paginaPedida, repetir) {
     const pedido = ++pedidoAtual;
-    const f = paginaPedida ? usado : lerFiltros();
-    const texto = paginaPedida ? descricao : Saidas.filtrosDoForm($('filtros'));
+    const mesmos = usado && (paginaPedida || repetir);
+    const f = mesmos ? usado : lerFiltros();
+    const texto = mesmos ? descricao : Saidas.filtrosDoForm($('filtros'));
     const [r, q] = await Promise.all([Api.get('/api/cob/boletos', { ...f, pagina: paginaPedida || 1 }), paginaPedida ? null : Api.get('/api/cob/boletos/resumo', f)]);
     if (pedido !== pedidoAtual) return;
     if (!(await Mensagens.tratar(r, { foco: $('de') }))) return;
@@ -104,6 +112,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     const paginas = Math.max(1, Math.ceil(total / Number(t.POR_PAGINA)));
     const corpo = $('linhas');
     corpo.replaceChildren();
+    marcados = new Set();
     for (const l of linhas) {
       const tr = Util.el('tr', 'clicavel' + (l.VENCIDO ? ' linha-vencida' : ''));
       tr.tabIndex = 0;
@@ -111,7 +120,17 @@ document.addEventListener('DOMContentLoaded', async () => {
       tr.dataset.dica = 'Abre o boleto, com a linha do tempo.';
       const sit = Util.el('td');
       sit.append(etiquetas(l));
-      tr.append(celula('col-vencimento', Util.data(Util.dataIso(l.DT_VENCIMENTO))), celula(null, l.CLIENTE, l.EMPRESA), celula(null, l.NOSSO_NUMERO_TEXTO),
+      const tdMarca = Util.el('td', 'col-marcar');
+      if (AINDA_VALE.includes(l.SITUACAO)) {
+        const m = document.createElement('input');
+        m.type = 'checkbox';
+        m.dataset.id = l.ID_BOLETO;
+        m.setAttribute('aria-label', 'Marcar para imprimir o boleto ' + l.NOSSO_NUMERO_TEXTO + ', ' + l.CLIENTE);
+        m.addEventListener('change', () => { if (m.checked) marcados.add(l.ID_BOLETO); else marcados.delete(l.ID_BOLETO); tr.classList.toggle('linha-marcada', m.checked); contarMarcados(); });
+        tdMarca.append(m);
+      }
+      tdMarca.addEventListener('click', (e) => e.stopPropagation());   // marcar não abre o boleto
+      tr.append(tdMarca, celula('col-vencimento', Util.data(Util.dataIso(l.DT_VENCIMENTO))), celula(null, l.CLIENTE, l.EMPRESA), celula(null, l.NOSSO_NUMERO_TEXTO),
         celula(null, l.REFERENTE, juntar(l.DOCUMENTO && 'doc. ' + l.DOCUMENTO, 'parcela ' + l.PARCELA + '/' + l.QTD_PARCELAS)), celula('numero', Util.moeda(l.VALOR)), sit);
       tr.addEventListener('click', () => abrir(l.ID_BOLETO));
       tr.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target === tr) { e.preventDefault(); abrir(l.ID_BOLETO); } });
@@ -120,7 +139,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (!linhas.length) {
       const tr = Util.el('tr');
       const td = celula('vazio', 'Nenhum boleto com esses filtros.');
-      td.colSpan = 6;
+      td.colSpan = 7;
       tr.append(td);
       corpo.append(tr);
     }
@@ -131,6 +150,26 @@ document.addEventListener('DOMContentLoaded', async () => {
     $('pagina-texto').textContent = 'Página ' + pagina.toLocaleString('pt-BR') + ' de ' + paginas.toLocaleString('pt-BR');
     $('pagina-anterior').disabled = pagina <= 1;
     $('pagina-proxima').disabled = pagina >= paginas;
+    contarMarcados();
+  }
+
+  // ------------------------------------------------------------- marcados para imprimir
+  const caixas = () => [...$('linhas').querySelectorAll('.col-marcar input')];
+  function contarMarcados() {
+    const n = marcados.size;
+    const t = $('marcar-todos');
+    const todos = caixas().length;
+    t.disabled = !todos;
+    t.checked = n > 0 && n === todos;
+    t.indeterminate = n > 0 && n < todos;
+    $('barra-marcadas').hidden = !n;
+    $('marcadas-texto').textContent = n === 1 ? '1 boleto marcado' : n + ' boletos marcados';
+  }
+  function marcarTodos(sim) {
+    for (const m of caixas()) if (m.checked !== sim) { m.checked = sim; m.dispatchEvent(new Event('change')); }
+  }
+  async function tirarMarcados(acao) {
+    if (await BoletoPdf.sair([...marcados], acao)) marcarTodos(false);
   }
 
   // ------------------------------------------------------------- janela do boleto e linha do tempo
@@ -199,12 +238,15 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     const tempo = Util.el('ol', 'linha-tempo');
     tempo.id = 'bo-tempo';
-    for (const a of acontecimentos(b)) {
-      const li = Util.el('li', a.situacao ? null : 'linha-tempo-saida');
-      li.append(Util.el('strong', null, a.titulo), Util.el('span', 'sub', Util.dataHora(a.data) + ' · ' + a.usuario));
-      if (a.texto) li.append(Util.el('div', null, a.texto));
-      tempo.append(li);
+    function desenharTempo(dados) {
+      tempo.replaceChildren(...acontecimentos(dados).map((a) => {
+        const li = Util.el('li', a.situacao ? null : 'linha-tempo-saida');
+        li.append(Util.el('strong', null, a.titulo), Util.el('span', 'sub', Util.dataHora(a.data) + ' · ' + a.usuario));
+        if (a.texto) li.append(Util.el('div', null, a.texto));
+        return li;
+      }));
     }
+    desenharTempo(b);
     const rolagem = Util.el('div', 'rolagem');
     rolagem.append(tabela, Util.el('h3', null, 'Linha do tempo'), tempo);
 
@@ -218,7 +260,46 @@ document.addEventListener('DOMContentLoaded', async () => {
     fechar.type = 'button';
     fechar.dataset.dica = 'Fecha a janela (Esc).';
     fechar.addEventListener('click', () => janela.close());
-    barra.append(conta, fechar);
+    barra.append(conta);
+    const vale = AINDA_VALE.includes(b.SITUACAO);
+    if (vale && acoes.has('CANCELAR') && !b.PAGO_PENDENTE) {
+      const naHora = b.SITUACAO === 'EMITIDO' || b.HOMOLOGACAO;   // a mesma regra da COBR_Boleto_Cancelar
+      const cancelar = Util.el('button', 'botao botao-perigo', naHora ? 'Cancelar boleto' : 'Pedir a baixa');
+      cancelar.type = 'button';
+      cancelar.id = 'bo-cancelar';
+      cancelar.dataset.dica = naHora ? 'Cancela o boleto e libera a parcela para outro. Pede o motivo.' : 'O boleto já foi ao banco: registra o pedido de baixa, que vai na próxima remessa. Pede o motivo.';
+      cancelar.addEventListener('click', async () => {
+        const motivo = await Mensagens.pedirTexto(naHora ? 'Cancelar o boleto?' : 'Pedir a baixa do boleto?', 'Boleto ' + b.NOSSO_NUMERO_TEXTO + ', de ' + b.PAGADOR_NOME + ', R$ ' + Util.moeda(b.VALOR) + '. '
+          + (naHora ? (b.HOMOLOGACAO ? 'É de homologação' : 'Ainda não foi ao banco') + ': é cancelado na hora, e a parcela fica livre para outro boleto.'
+            : 'Já foi ao banco: o pedido de baixa vai na próxima remessa, e a parcela só fica livre quando o banco confirmar. Até lá, avise o cliente para não pagar.'),
+          { rotulo: 'Motivo', obrigatorio: true, minimo: 5, botao: naHora ? 'Cancelar boleto' : 'Pedir a baixa', tipo: 'textarea', dica: 'Por que está cancelando. Obrigatório (pelo menos 5 letras). Fica na linha do tempo do boleto.' });
+        if (motivo === null) return;
+        cancelar.disabled = true;
+        const c = await Api.post('/api/cob/boletos/' + id + '/cancelar', { motivo });
+        cancelar.disabled = false;
+        if (!(await Mensagens.tratar(c))) return;
+        await Mensagens.concluido(c.mensagem);
+        janela.close();
+        await carregar(null, true);
+      });
+      barra.append(cancelar);
+    }
+    if (vale) {
+      for (const [acao, pode, texto, dica] of [['EXPORTAR', podeBaixar, 'Baixar PDF', 'Baixa este boleto em PDF.'], ['IMPRIMIR', podeImprimir, 'Imprimir', 'Imprime este boleto. Na janela da impressora, use Tamanho real.']]) {
+        if (!pode) continue;
+        const s = Util.el('button', 'botao', texto);
+        s.type = 'button';
+        s.id = 'bo-' + acao.toLowerCase();
+        s.dataset.dica = dica;
+        s.addEventListener('click', async () => {
+          if (!(await BoletoPdf.sair([b.ID_BOLETO], acao, { onde: janela }))) return;
+          const novo = await Api.get('/api/cob/boletos/' + encodeURIComponent(id));
+          if (novo.sucesso && janela.isConnected) desenharTempo(novo.dados);   // a saída aparece na linha do tempo
+        });
+        barra.append(s);
+      }
+    }
+    barra.append(fechar);
     janela.append(rolagem, barra);
     janela.addEventListener('close', () => { janela.remove(); document.querySelector('#linhas tr[data-id="' + id + '"]')?.focus(); });
     document.body.append(janela);
@@ -258,6 +339,15 @@ document.addEventListener('DOMContentLoaded', async () => {
   // ------------------------------------------------------------- eventos
   $('filtros').addEventListener('submit', (e) => { e.preventDefault(); carregar(); });
   $('botao-limpar').addEventListener('click', () => { $('filtros').reset(); carregar(); });
+  $('botao-emitir').hidden = !acoes.has('INCLUIR');
+  $('botao-emitir').addEventListener('click', async () => { if (await BoletoEmitir.abrir()) await carregar(null, true); });
+  $('tabela-boletos').classList.toggle('sem-marcar', !podeImprimir && !podeBaixar);
+  $('marcadas-imprimir').hidden = !podeImprimir;
+  $('marcadas-baixar').hidden = !podeBaixar;
+  $('marcadas-imprimir').addEventListener('click', () => tirarMarcados('IMPRIMIR'));
+  $('marcadas-baixar').addEventListener('click', () => tirarMarcados('EXPORTAR'));
+  $('marcadas-limpar').addEventListener('click', () => marcarTodos(false));
+  $('marcar-todos').addEventListener('change', (e) => marcarTodos(e.target.checked));
   $('pagina-anterior').addEventListener('click', () => { if (pagina > 1) carregar(pagina - 1); });
   $('pagina-proxima').addEventListener('click', () => carregar(pagina + 1));
   await carregar();

@@ -12,6 +12,10 @@
                 Devolve 1 linha: SUCESSO, MENSAGEM, ID_LIXEIRA, DT_APAGAR.
   Changelog:
     v1.0 (22/11/2026) - Criação (etapa 04b).
+    v1.1 (23/12/2026) - B5c2 (regra 7, decisão do Celso): lançamento com boleto
+                        feito no site do Sicredi vai para a lixeira normalmente,
+                        mas a MENSAGEM avisa e o aviso fica registrado
+                        (BOLETO_SITE_EXCLUIDO).
   Homologação (LOCAL):
     -- EXEC SIS.SIS_Lixeira_Excluir @IdUsuario = 2, @Item = 'CAD_PESSOA', @Tabela = N'CAD.Pessoa', @IdRegistro = 1, @Motivo = N'cadastro em dobro';
 *******************************************************************************/
@@ -34,7 +38,7 @@ BEGIN
     DECLARE @NomeProc   NVARCHAR(128) = N'[SIS].[SIS_Lixeira_Excluir]';
     DECLARE @EtapaAtual VARCHAR(100)  = 'Validação';
     DECLARE @TranCountEntrada INT = @@TRANCOUNT;
-    DECLARE @Recusa NVARCHAR(400) = N'', @IdLixeira BIGINT, @DtApagar DATE;
+    DECLARE @Recusa NVARCHAR(400) = N'', @IdLixeira BIGINT, @DtApagar DATE, @AvisoSite NVARCHAR(400) = N'';
 
     BEGIN TRY
         SET @Tabela = LTRIM(RTRIM(ISNULL(@Tabela, N'')));
@@ -57,6 +61,11 @@ BEGIN
         IF @TranCountEntrada = 0 BEGIN TRANSACTION;
             EXEC SIS.SIS_Lixeira_Marcar @IdUsuario = @IdUsuario, @Tabela = @Tabela, @IdRegistro = @IdRegistro, @Item = @Item,
                  @Motivo = @Motivo, @IdLixeira = @IdLixeira OUTPUT, @Mensagem = @Recusa OUTPUT;
+            IF ISNULL(@Recusa, N'') = N'' AND @Tabela = N'FIN.Lancamento'
+                SELECT @AvisoSite = s.MENSAGEM FROM COBR.fn_COBR_Lancamento_Boletos_Site(@IdRegistro) s;
+            IF @AvisoSite <> N''
+                INSERT INTO SIS.Aviso_Confirmado (TABELA, ID_REGISTRO, CODIGO_REGRA, NIVEL, MENSAGEM, MOTIVO, ID_USUARIO, USUARIO_CRIACAO)
+                VALUES (N'FIN.Lancamento', @IdRegistro, 'BOLETO_SITE_EXCLUIDO', 'AVISO', @AvisoSite, @Motivo, @IdUsuario, ISNULL(SIS.fn_SIS_Usuario_Login(@IdUsuario), N'sistema'));
         IF @TranCountEntrada = 0 COMMIT TRANSACTION;
 
         IF ISNULL(@Recusa, N'') <> N''
@@ -68,7 +77,7 @@ BEGIN
         SELECT @DtApagar = l.DT_APAGAR FROM SIS.Lixeira l WHERE l.ID_LIXEIRA = @IdLixeira;
 
         SELECT CAST(1 AS BIT) AS SUCESSO,
-               CAST(N'Registro enviado para a lixeira. Pode ser recuperado até ' + ISNULL(SIS.fn_SIS_Formatar_Data(@DtApagar), N'') + N' (Sistema › Lixeira).' AS NVARCHAR(400)) AS MENSAGEM,
+               CAST(N'Registro enviado para a lixeira. Pode ser recuperado até ' + ISNULL(SIS.fn_SIS_Formatar_Data(@DtApagar), N'') + N' (Sistema › Lixeira).' + CASE WHEN @AvisoSite <> N'' THEN N' Atenção: ' + @AvisoSite ELSE N'' END AS NVARCHAR(400)) AS MENSAGEM,
                @IdLixeira AS ID_LIXEIRA, @DtApagar AS DT_APAGAR;
     END TRY
     BEGIN CATCH

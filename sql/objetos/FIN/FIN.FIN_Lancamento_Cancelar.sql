@@ -21,6 +21,9 @@
                         continua contado como gerado; desfazer o lote usa esta
                         procedure).
     v1.3 (22/12/2026) - B1c (P16): recusa com boleto ativo.
+    v1.4 (23/12/2026) - B5c2 (regra 7, decisão do Celso): cancela normalmente, mas a
+                        MENSAGEM avisa quando há boleto feito no site do Sicredi, e
+                        o aviso fica registrado (BOLETO_SITE_CANCELADO).
 
   Homologação (LOCAL):
     -- EXEC FIN.FIN_Lancamento_Cancelar @IdUsuario = 2, @IdLancamento = 1, @Motivo = N'Lançado em dobro';
@@ -46,6 +49,7 @@ BEGIN
     DECLARE @Situacao   VARCHAR(10);
     DECLARE @Origem     VARCHAR(15);
     DECLARE @Linhas     INT;
+    DECLARE @AvisoSite  NVARCHAR(400) = N'';
 
     BEGIN TRY
         SET @Motivo = LTRIM(RTRIM(ISNULL(@Motivo, N'')));
@@ -98,10 +102,16 @@ BEGIN
         FROM FIN.Parcela p
         WHERE p.ID_LANCAMENTO = @IdLancamento AND p.SITUACAO = 'ABERTA';
 
+        IF @Linhas = 1
+            SELECT @AvisoSite = s.MENSAGEM FROM COBR.fn_COBR_Lancamento_Boletos_Site(@IdLancamento) s;
+        IF @AvisoSite <> N''
+            INSERT INTO SIS.Aviso_Confirmado (TABELA, ID_REGISTRO, CODIGO_REGRA, NIVEL, MENSAGEM, MOTIVO, ID_USUARIO, USUARIO_CRIACAO)
+            VALUES (N'FIN.Lancamento', @IdLancamento, 'BOLETO_SITE_CANCELADO', 'AVISO', @AvisoSite, @Motivo, @IdUsuario, ISNULL(@Usuario, N'sistema'));
+
         COMMIT TRANSACTION;
 
         SELECT CAST(CASE WHEN @Linhas = 1 THEN 1 ELSE 0 END AS BIT) AS SUCESSO,
-               CAST(CASE WHEN @Linhas = 1 THEN N'Lançamento cancelado.' ELSE N'O lançamento foi alterado por outra pessoa. Abra a ficha de novo.' END AS NVARCHAR(400)) AS MENSAGEM,
+               CAST(CASE WHEN @Linhas = 1 THEN N'Lançamento cancelado.' + CASE WHEN @AvisoSite <> N'' THEN N' Atenção: ' + @AvisoSite ELSE N'' END ELSE N'O lançamento foi alterado por outra pessoa. Abra a ficha de novo.' END AS NVARCHAR(400)) AS MENSAGEM,
                @IdLancamento AS ID;
     END TRY
     BEGIN CATCH

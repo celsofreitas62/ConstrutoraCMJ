@@ -10,6 +10,8 @@
   <script src="/js/dicas.js" defer></script>
   <script src="/js/layout.js" defer></script>
   <script src="/js/saidas.js" defer></script>
+  <script src="/js/cob/boleto-pdf.js" defer></script>
+  <script src="/js/cob/boleto-emitir.js" defer></script>
   <script src="/js/cob/boletos.js" defer></script>
 </head>
 <body data-tela="cob/boletos.html" data-ajuda="cob-boletos" data-exige-tela>
@@ -22,6 +24,7 @@
           <div class="caminho">Cobrança › Boletos</div>
           <h1>Boletos</h1>
         </div>
+        <button type="button" class="botao botao-principal" id="botao-emitir" data-dica="Escolhe as parcelas a receber e emite os boletos, com conferência antes." hidden>Emitir boletos</button>
         <button type="button" class="botao" id="botao-saidas" data-parametro="SAIDA_PDF_MAX_LINHAS" data-dica="Imprimir, baixar em PDF ou Excel, ou enviar por e-mail a relação dos boletos com os filtros da última busca. É a lista, não os boletos." hidden>Saídas ▾</button>
         <button type="button" class="botao botao-ajuda" id="botao-ajuda" aria-label="Ajuda desta tela">?</button>
       </div>
@@ -73,10 +76,17 @@
 
       <div class="area-lista">
         <div class="cartao">
+          <div class="barra-marcadas" id="barra-marcadas" role="status" hidden>
+            <span id="marcadas-texto"></span>
+            <button type="button" class="botao" id="marcadas-limpar" data-dica="Tira a marca de todos.">Limpar</button>
+            <button type="button" class="botao" id="marcadas-baixar" data-parametro="COBR_BOLETO_PDF_MAX" data-dica="Baixa os boletos marcados num PDF só, um por página." hidden>Baixar PDF</button>
+            <button type="button" class="botao botao-principal" id="marcadas-imprimir" data-dica="Imprime os boletos marcados, um por página. Na janela da impressora, use Tamanho real." hidden>Imprimir boletos</button>
+          </div>
           <div class="rolagem">
-            <table class="tabela tabela-larga tabela-lancamentos" id="tabela-boletos">
+            <table class="tabela tabela-larga tabela-lancamentos sem-marcar" id="tabela-boletos">
               <thead>
                 <tr>
+                  <th scope="col" class="col-marcar"><input type="checkbox" id="marcar-todos" aria-label="Marcar todos os boletos da página que podem ser impressos" data-dica="Marca ou desmarca os boletos desta página que podem ser impressos."></th>
                   <th scope="col">Vencimento</th>
                   <th scope="col">Cliente</th>
                   <th scope="col">Nosso número</th>
