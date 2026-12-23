@@ -19,6 +19,9 @@
     v1.0 (30/11/2026) - Criação (etapa 04i2c).
     v1.1 (22/12/2026) - R24: cheque em trânsito entra nos movimentos sem conciliar,
                         mas não deixa a conta atrasada (esperar é normal).
+    v1.2 (23/12/2026) - B4d2a (boleto): a linha que é a soma de vários recebimentos
+                        (fn_BANCO_Conciliacao_Conjuntos) conta em QTD_SUGESTAO, não em
+                        QTD_SEM_PAR; QTD_CONJUNTO diz quantas são.
 
   Homologação (LOCAL): ver sql/testes/BANCO/04i2_Homologacao_Conciliacao.sql.
     -- EXEC BANCO.BANCO_Conciliacao_Resumo @IdUsuario = 2, @IdConta = 1;
@@ -67,6 +70,10 @@ BEGIN
         INSERT INTO #RC (ID_EXTRATO_LINHA, ID_MOVIMENTO, CONFIANCA)
         SELECT c.ID_EXTRATO_LINHA, c.ID_MOVIMENTO, c.CONFIANCA FROM BANCO.fn_BANCO_Conciliacao_Candidatos(@IdConta, @Tolerancia) c;
 
+        CREATE TABLE #RJ (ID_EXTRATO_LINHA BIGINT NOT NULL PRIMARY KEY);
+        INSERT INTO #RJ (ID_EXTRATO_LINHA)
+        SELECT DISTINCT j.ID_EXTRATO_LINHA FROM BANCO.fn_BANCO_Conciliacao_Conjuntos(@IdConta, @De, @Ate, @Tolerancia) j;
+
         SELECT c.ID_CONTA, c.DESCRICAO, c.CONCILIA, ISNULL(b.NOME, N'') AS BANCO, c.AGENCIA, c.NUMERO, c.NUMERO_DV,
                ISNULL(CONVERT(VARCHAR(10), c.DT_SALDO_INICIAL, 23), '') AS DT_SALDO_INICIAL,
                CONVERT(VARCHAR(10), @De, 23) AS DE, CONVERT(VARCHAR(10), @Ate, 23) AS ATE,
@@ -88,7 +95,8 @@ BEGIN
                SIS.fn_SIS_Tem_Permissao(@IdUsuario, 'BANCO_CONCILIACAO', 'IMPORTAR') AS PODE_IMPORTAR,
                SIS.fn_SIS_Tem_Permissao(@IdUsuario, 'BANCO_CONCILIACAO', 'ALTERAR')  AS PODE_ALTERAR,
                SIS.fn_SIS_Tem_Permissao(@IdUsuario, 'BANCO_CONCILIACAO', 'INCLUIR')  AS PODE_INCLUIR,
-               SIS.fn_SIS_Tem_Permissao(@IdUsuario, 'BANCO_CONCILIACAO', 'EXPORTAR') AS PODE_EXPORTAR
+               SIS.fn_SIS_Tem_Permissao(@IdUsuario, 'BANCO_CONCILIACAO', 'EXPORTAR') AS PODE_EXPORTAR,
+               (SELECT COUNT(*) FROM #RJ) AS QTD_CONJUNTO
         FROM BANCO.Conta c WITH (NOLOCK)
         LEFT JOIN BANCO.Banco b WITH (NOLOCK) ON b.ID_BANCO = c.ID_BANCO
         OUTER APPLY (SELECT SUM(CASE WHEN l.SITUACAO = 'PENDENTE' THEN 1 ELSE 0 END) AS QTD_PENDENTES,
@@ -98,7 +106,7 @@ BEGIN
                             SUM(CASE WHEN l.SITUACAO = 'IGNORADA' THEN 1 ELSE 0 END) AS QTD_IGNORADAS,
                             CAST(SUM(CASE WHEN l.SITUACAO = 'PENDENTE' THEN l.VALOR ELSE 0 END) AS DECIMAL(18,2)) AS TOTAL_PENDENTE
                      FROM BANCO.Extrato_Linha l WITH (NOLOCK)
-                     LEFT JOIN (SELECT DISTINCT x.ID_EXTRATO_LINHA FROM #RC x) r ON r.ID_EXTRATO_LINHA = l.ID_EXTRATO_LINHA
+                     LEFT JOIN (SELECT x.ID_EXTRATO_LINHA FROM #RC x UNION SELECT y.ID_EXTRATO_LINHA FROM #RJ y) r ON r.ID_EXTRATO_LINHA = l.ID_EXTRATO_LINHA
                      WHERE l.ID_CONTA = c.ID_CONTA AND l.DT_LANCAMENTO BETWEEN @De AND @Ate) q
         OUTER APPLY (SELECT COUNT(*) AS QTD
                      FROM (SELECT a.ID_EXTRATO_LINHA, a.ID_MOVIMENTO FROM #RC a WHERE a.CONFIANCA = 'ALTA') a
@@ -122,7 +130,7 @@ BEGIN
                              AND (c.DT_SALDO_INICIAL IS NULL OR m.DT_MOVIMENTO >= c.DT_SALDO_INICIAL)) x) ps
         WHERE c.ID_CONTA = @IdConta;
 
-        DROP TABLE IF EXISTS #RC;
+        DROP TABLE IF EXISTS #RC; DROP TABLE IF EXISTS #RJ;
     END TRY
     BEGIN CATCH
         IF ERROR_NUMBER() = 50001 THROW;

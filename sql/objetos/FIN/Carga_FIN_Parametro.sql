@@ -117,6 +117,7 @@
     v4.5 (22/12/2026) - P29a (recibo): FIN_RECIBO_RESSALVA, FIN_RECIBO_CHEQUE_TEXTO
                         e FIN_RECIBO_ASSINANTE (vazio).
     v4.6 (22/12/2026) - P29d: FIN_RECIBO_EMAIL_ASSUNTO e FIN_RECIBO_EMAIL_TEXTO.
+    v4.7 (23/12/2026) - B4d2a (boleto): BANCO_CONCILIA_SOMA_MAX (15).
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -240,6 +241,8 @@ FROM (VALUES
          N'Conciliação, baixa automática: diferença máxima de dias entre a data da linha do extrato e o vencimento da conta em aberto.', 1, N''),
         ('BANCO_CONCILIA_BAIXA_AUTO_TIPOS', N'R', 'TEXTO',
          N'Conciliação, baixa automática: tipos de conta que entram, separados por vírgula (R = a receber; P = a pagar).', 1, N''),
+        ('BANCO_CONCILIA_SOMA_MAX', N'15', 'INTEIRO',
+         N'Conciliação, linha que soma vários recebimentos (ex.: vários boletos num crédito só): até quantos recebimentos do dia o sistema procura a combinação que dá o valor da linha (no máximo 20). 0 = não sugere. Só sugere quando a combinação é única; quem confirma é a pessoa.', 1, N''),
         ('BANCO_OFX_PREFERE_CORRENTE', N'S', 'SN',
          N'Importação do OFX: S = quando mais de uma conta tem o número do arquivo (aplicação com o mesmo número da corrente), usar a que tem "Concilia pelo extrato" e, entre elas, a conta corrente; N = pedir para escolher a conta.', 1, N''),
         ('BANCO_OFX_TAMANHO_MAX_KB', N'5120', 'INTEIRO',
