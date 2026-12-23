@@ -31,6 +31,9 @@
                R1 (21/12/2026, dúvida da Renata): botão Corrigir parceiro
                (js/fin/corrigir-parceiro.js) no lançamento com baixa, e o
                Voltar devolve à aba Movimentação do parceiro (?voltar=).
+               R27b (23/12/2026): botão Dados de reajuste na aba Parcelas da conta a
+               receber (js/fin/reajuste-dados.js), para quem aplica o reajuste
+               (ação GERAR em FIN_REAJUSTE).
                P02g (12/12/2026, teste da Renata): campo Contabilidade
                (Integra / Só contábil / Não integra) e aviso de vencimento em
                sábado, domingo ou feriado bancário (GET /api/fin/lancamentos/
@@ -571,6 +574,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       $('botao-excluir').hidden = !l.PODE_EXCLUIR;
       $('botao-cancelar-lanc').hidden = !l.PODE_CANCELAR;
       $('botao-corrigir-parceiro').hidden = !l.PODE_CORRIGIR_PARCEIRO;
+      $('botao-reajuste-dados').hidden = pagar || l.NA_LIXEIRA || l.SITUACAO !== 'ATIVO' || !Layout.acoesDe('fin/reajuste.html').has('GERAR');
       iniciarPendencias();
     }
   } else {
@@ -706,6 +710,10 @@ document.addEventListener('DOMContentLoaded', async () => {
   $('botao-corrigir-parceiro').addEventListener('click', async () => {
     if (sujo && podeEditar) { await Mensagens.alerta('Há alterações na ficha que ainda não foram gravadas. Grave (ou descarte) antes de corrigir o parceiro.', 'ATENCAO'); return; }
     if (await CorrigirParceiro.abrir({ idLancamento, atual: lanc.PESSOA_NOME, rotulo: rotuloParceiro })) Util.recarregar(fichaUrl(idLancamento));
+  });
+  $('botao-reajuste-dados').addEventListener('click', async () => {
+    if (sujo && podeEditar) { await Mensagens.alerta('Há alterações na ficha que ainda não foram gravadas. Grave (ou descarte) antes de informar os dados de reajuste.', 'ATENCAO'); return; }
+    if (await ReajusteDados.abrir({ idLancamento, parcelas, marcadas: [...marcadas], acoes: Layout.acoesDe('fin/reajuste.html') })) Util.recarregar(fichaUrl(idLancamento) + '#parcelas');
   });
   $('botao-excluir').addEventListener('click', async () => {
     if (!(await semAlteracaoPendente('Excluir'))) return;

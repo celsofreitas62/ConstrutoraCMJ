@@ -17,6 +17,7 @@
   <script src="/js/fin/recibo.js" defer></script>
   <script src="/js/fin/baixa.js" defer></script>
   <script src="/js/fin/corrigir-parceiro.js" defer></script>
+  <script src="/js/fin/reajuste-dados.js" defer></script>
   <script src="/js/fin/lancamento.js" defer></script>
 </head>
 <body data-tela="fin/lancamentos.html?tipo=P" data-menu="fin/lancamentos.html?tipo=P" data-ajuda="fin-lancamento" data-exige-tela>
@@ -124,6 +125,7 @@
               <span class="suave" id="parcelas-explica">Vencimento e valor de cada parcela. A numeração segue a ordem de vencimento ao gravar. Parcela com baixa não muda.</span>
               <span class="faixa-venc" id="faixa-venc" hidden><span id="faixa-venc-texto"></span> <button type="button" class="botao botao-pequeno" id="botao-ajustar-venc" data-dica="Troca o vencimento das parcelas sem baixa que caem em sábado, domingo ou feriado bancário pela data sugerida (regra do parâmetro).">Ajustar todas</button></span>
               <button data-dica="Abre a janela de baixa com as parcelas marcadas na primeira coluna (Ctrl+S grava a baixa)." type="button" class="botao botao-principal" id="botao-baixar-marcadas" hidden>Baixar marcadas</button>
+              <button data-dica="Venda de imóvel: informa o índice, a data-base e o valor do contrato das parcelas, para elas entrarem no reajuste do mês. Mostra a prévia antes de gravar." type="button" class="botao" id="botao-reajuste-dados" hidden>Dados de reajuste</button>
               <button data-dica="Acrescenta uma parcela em branco no fim (preencha o vencimento e o valor)." type="button" class="botao botao-contorno" id="botao-mais-parcela">+ Parcela</button>
             </div>
             <div class="rolagem">

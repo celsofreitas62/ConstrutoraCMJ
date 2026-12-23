@@ -3470,6 +3470,168 @@ foreach (var (rota, oque) in new[] { ("/api/cad/consulta/cep/37701000", "consult
     catch (Exception erro) { await Foto("falha_semestral"); Linha(false, "intervalo Semestral (R28)", erro.Message.Split('\n')[0]); }
 }
 
+// ---------------------------------------------------------------- 45) Dados de reajuste na venda nova (R27b, 23/12/2026)
+// Conta a receber de teste (3 parcelas de 333,33, vencimentos em 2035; criada uma vez, só no LOCAL): a janela pede a data-base,
+// refaz a prévia, desmarca uma parcela, grava de verdade, abre de novo com os dados e desfaz. A oferta de atualizar pelo último
+// índice e o motivo são conferidos com a resposta da prévia trocada no caminho (nenhum reajuste é aplicado no LOCAL).
+{
+    errosJs.Clear();
+    errosApi.Clear();
+    var passo45 = "conta de teste";
+    const string hist45 = "Mensal - Teste das telas R27b";
+    long id45 = 0;
+    async Task<JsonElement> Post45(string caminho, object corpo) => await pagina.EvaluateAsync<JsonElement>("async ([c, b]) => (await fetch(c, { method: 'POST', headers: { 'X-CMJ': '1', 'Content-Type': 'application/json' }, credentials: 'same-origin', body: b })).json()", new object[] { caminho, JsonSerializer.Serialize(corpo) });
+    async Task<List<JsonElement>> Gravados45() => (await Api("/api/fin/lancamentos/" + id45 + "/reajuste-dados")).GetProperty("dados").EnumerateArray().Where(x => x.GetProperty("SITUACAO").GetString() == "GRAVADO").ToList();
+    async Task Desfazer45() { foreach (var g in await Gravados45()) await Post45("/api/fin/reajuste-dados/" + g.GetProperty("ID_REAJUSTE_DADOS").GetInt32() + "/desfazer", new { motivo = "teste das telas R27b" }); }
+    try
+    {
+        await pagina.GotoAsync(endereco + "/fin/lancamentos.html?tipo=R", new() { WaitUntil = WaitUntilState.NetworkIdle, Timeout = 30000 });
+        async Task<long> Achar45() => (await Api("/api/fin/lancamentos?tipo=R&texto=" + Uri.EscapeDataString(hist45))).GetProperty("dados").EnumerateArray().Select(x => x.GetProperty("ID_LANCAMENTO").GetInt64()).FirstOrDefault();
+        id45 = await Achar45();
+        if (id45 == 0)
+        {
+            var modelo45 = (await Api("/api/fin/lancamentos?tipo=R&situacao=ABERTA&porPagina=30")).GetProperty("dados").EnumerateArray().First(x => x.GetProperty("ID_PESSOA").ValueKind == JsonValueKind.Number).GetProperty("ID_LANCAMENTO").GetInt64();
+            var m45 = (await Api("/api/fin/lancamentos/" + modelo45)).GetProperty("dados");
+            var hoje45 = DateTime.Today.ToString("yyyy-MM-dd");
+            object Corpo45(string[] avisos) => new
+            {
+                tipo = "R", idPessoa = m45.GetProperty("ID_PESSOA").GetInt32(), idCentroCusto = m45.GetProperty("ID_CENTRO_CUSTO").GetInt32(), idPlanoConta = m45.GetProperty("ID_PLANO_CONTA").GetInt32(),
+                historico = hist45, observacao = "Conta usada pelos testes automaticos das telas (so no LOCAL).", dtEmissao = hoje45, valorTotal = 999.99m, previsao = false, integracao = "COMPLETA",
+                parcelas = new[] { "2035-01-10", "2035-02-12", "2035-03-12" }.Select(v => new { vencimento = v, valor = 333.33m }).ToArray(), avisosConfirmados = avisos
+            };
+            var g45 = await Post45("/api/fin/lancamentos", Corpo45(Array.Empty<string>()));
+            if (!g45.GetProperty("sucesso").GetBoolean() && g45.GetProperty("dados").ValueKind == JsonValueKind.Object && g45.GetProperty("dados").TryGetProperty("avisos", out var av45))
+                g45 = await Post45("/api/fin/lancamentos", Corpo45(av45.EnumerateArray().Select(a => a.GetProperty("codigo").GetString()!).ToArray()));
+            if (!g45.GetProperty("sucesso").GetBoolean()) throw new Exception("criar: " + g45.GetProperty("mensagem").GetString());
+            id45 = await Achar45();
+            if (id45 == 0) throw new Exception("a conta criada nao apareceu na lista");
+        }
+        await Desfazer45();
+        var antes45 = (await Api("/api/fin/lancamentos/" + id45)).GetProperty("dados").GetProperty("PARCELAS").GetRawText();
+
+        passo45 = "abrir a janela";
+        var ficha45 = endereco + "/fin/lancamento.html?tipo=R&id=" + id45 + "#parcelas";
+        async Task<ILocator> Abrir45()
+        {
+            await pagina.GotoAsync("about:blank");
+            await pagina.GotoAsync(ficha45, new() { WaitUntil = WaitUntilState.NetworkIdle, Timeout = 30000 });
+            await pagina.Locator("#botao-reajuste-dados").ClickAsync();
+            var j = pagina.Locator("#janela-reajuste-dados[open]");
+            await j.WaitForAsync(new() { Timeout = 15000 });
+            await pagina.WaitForLoadStateAsync(LoadState.NetworkIdle);
+            await pagina.WaitForFunctionAsync("() => { const c = document.querySelector('#rd-linhas input[data-campo=valorContrato]'); return c && c.value; }", null, new() { Timeout = 15000 });
+            return j;
+        }
+        async Task Aviso45(string texto)
+        {
+            try { await pagina.Locator("#rd-aviso", new() { HasText = texto }).WaitForAsync(new() { Timeout = 10000 }); }
+            catch (TimeoutException) { throw new Exception("esperava \"" + texto + "\", veio \"" + await pagina.Locator("#rd-aviso").InnerTextAsync() + "\""); }
+        }
+        async Task Confirmar45(string titulo, string botao)
+        {
+            await pagina.WaitForFunctionAsync("(t) => { const d = [...document.querySelectorAll('dialog.janela[open]')].pop(); const h = d && d.querySelector('h2'); return h && h.textContent === t; }", titulo, new() { Timeout = 15000 });
+            await pagina.Locator("dialog.janela[open]").Last.Locator(".janela-botoes .botao-principal", new() { HasText = botao }).ClickAsync();
+        }
+        var j45 = await Abrir45();
+        await Aviso45("Informe o mês da data-base.");
+        if (await j45.Locator("#rd-linhas tr").CountAsync() != 3) throw new Exception("a janela nao trouxe as 3 parcelas");
+        if (await j45.Locator("#rd-linhas input[data-campo=tipo]").First.InputValueAsync() != "Mensal") throw new Exception("tipo nao veio do historico");
+        await j45.Locator("#janela-reajuste-dados .janela-botoes .botao-principal, .janela-botoes .botao-principal").First.ClickAsync();
+        await Confirmar45("Atenção", "OK");
+
+        passo45 = "previa";
+        var base45 = DateTime.Today.AddMonths(-3).ToString("yyyy-MM");
+        await j45.Locator("#rd-mes").FillAsync(base45);
+        await j45.Locator("#rd-mes").DispatchEventAsync("change");
+        await Aviso45("3 parcela(s) vão receber os dados.");
+        var valor45 = j45.Locator("#rd-linhas input[data-campo=valorContrato]").First;
+        await valor45.FillAsync("abc");
+        await valor45.DispatchEventAsync("change");
+        await Aviso45("Parcela 1: número inválido");
+        await valor45.FillAsync("300,00");
+        await valor45.DispatchEventAsync("change");
+        await Aviso45("3 parcela(s) vão receber os dados.");
+        await j45.Locator("#rd-linhas input[type=checkbox]").Nth(2).UncheckAsync();
+        await Aviso45("2 parcela(s) vão receber os dados.");
+        await j45.Locator("#rd-sofre").SelectOptionAsync("N");
+        if (await j45.Locator("#rd-mes").IsVisibleAsync()) throw new Exception("valor fixo ainda pede a data-base");
+        await j45.Locator("#rd-sofre").SelectOptionAsync("S");
+        await Aviso45("2 parcela(s) vão receber os dados.");
+        if (await valor45.InputValueAsync() != "300,00") throw new Exception("a previa apagou o valor digitado");
+        await Foto("visual_reajuste_dados");
+        if (await pagina.EvaluateAsync<bool>("() => { const d = document.getElementById('janela-reajuste-dados'); return d.scrollWidth > d.clientWidth + 1; }")) throw new Exception("a janela rola para o lado");
+
+        passo45 = "gravar";
+        await j45.Locator(".janela-botoes .botao-principal").ClickAsync();
+        await Confirmar45("Gravar?", "Gravar");
+        await Confirmar45("Concluído", "OK");
+        await pagina.WaitForLoadStateAsync(LoadState.NetworkIdle);
+        var feitos45 = await Gravados45();
+        if (feitos45.Count != 1 || feitos45[0].GetProperty("QTD_PARCELAS").GetInt32() != 2 || feitos45[0].GetProperty("INDICE").GetString() != "INCC-M") throw new Exception("gravacao: " + feitos45.Count);
+        if ((await Api("/api/fin/lancamentos/" + id45)).GetProperty("dados").GetProperty("PARCELAS").GetRawText() != antes45) throw new Exception("as parcelas mudaram de valor");
+
+        passo45 = "abrir com os dados";
+        j45 = await Abrir45();
+        await Aviso45("1 parcela(s) vão receber os dados.");   // só a que ficou de fora
+        if (await j45.Locator("#rd-mes").InputValueAsync() != base45) throw new Exception("a data-base gravada nao voltou");
+        if (await j45.Locator("#rd-linhas input[data-campo=valorContrato]").First.InputValueAsync() != "300,00") throw new Exception("o valor do contrato gravado nao voltou");
+
+        passo45 = "oferta e motivo (resposta trocada)";
+        await pagina.RouteAsync("**/reajuste-dados", async rota =>
+        {
+            if (rota.Request.Method != "POST") { await rota.ContinueAsync(); return; }
+            var resposta = await rota.FetchAsync();
+            var texto = (await resposta.TextAsync()).Replace("\"OFERECE_ATUALIZAR\":false", "\"OFERECE_ATUALIZAR\":true").Replace("\"PEDE_MOTIVO\":false", "\"PEDE_MOTIVO\":true").Replace("\"MES_ULTIMO_INDICE\":null", "\"MES_ULTIMO_INDICE\":\"2026-11-01\"");
+            await rota.FulfillAsync(new() { Response = resposta, Body = texto });
+        });
+        await j45.Locator("#rd-linhas input[type=checkbox]").Nth(2).UncheckAsync();
+        await j45.Locator("#rd-linhas input[type=checkbox]").Nth(2).CheckAsync();
+        await j45.Locator("#rd-oferta", new() { HasText = "O índice de 11/2026 já foi aplicado" }).WaitForAsync(new() { Timeout = 10000 });
+        var pedido45 = await pagina.RunAndWaitForRequestAsync(() => j45.Locator("#rd-aplicar").CheckAsync(), r => r.Url.EndsWith("/reajuste-dados") && r.Method == "POST");
+        if (!(pedido45.PostData ?? "").Contains("\"aplicarUltimo\":true")) throw new Exception("a marca de atualizar nao foi enviada");
+        await pagina.WaitForLoadStateAsync(LoadState.NetworkIdle);
+        await j45.Locator(".janela-botoes .botao-principal").ClickAsync();
+        await pagina.Locator("dialog.janela[open]", new() { HasText = "informe o motivo da correção" }).Last.WaitForAsync(new() { Timeout = 10000 });
+        await Confirmar45("Atenção", "OK");
+        await Foto("visual_reajuste_dados_oferta");
+        await pagina.UnrouteAsync("**/reajuste-dados");
+
+        passo45 = "desfazer pela janela";
+        await j45.Locator("#rd-historico summary").ClickAsync();
+        await j45.Locator("#rd-historico button", new() { HasText = "Desfazer" }).First.ClickAsync();
+        var motivo45j = pagina.Locator("dialog.janela[open]", new() { HasText = "Desfazer os dados de reajuste?" }).Last;
+        await motivo45j.Locator("textarea").FillAsync("teste das telas R27b");
+        await motivo45j.Locator(".botao-principal").ClickAsync();
+        await Confirmar45("Concluído", "OK");
+        await pagina.WaitForLoadStateAsync(LoadState.NetworkIdle);
+        if ((await Gravados45()).Count != 0) throw new Exception("nao desfez");
+
+        passo45 = "API e descarte";
+        var sem45 = await Post45("/api/fin/lancamentos/" + id45 + "/reajuste-dados", new { mesBase = base45, somenteConferir = false });
+        if (sem45.GetProperty("sucesso").GetBoolean() || !sem45.GetProperty("mensagem").GetString()!.Contains("prévia")) throw new Exception("gravou sem o total da previa");
+        var tot45 = await Post45("/api/fin/lancamentos/" + id45 + "/reajuste-dados", new { mesBase = base45, somenteConferir = false, totalPrevia = 1m });
+        if (tot45.GetProperty("sucesso").GetBoolean() || (await Gravados45()).Count != 0) throw new Exception("gravou com o total da previa diferente");
+        j45 = await Abrir45();
+        await j45.Locator("#rd-mes").FillAsync(base45);
+        await j45.Locator("#rd-mes").DispatchEventAsync("change");
+        await Aviso45("3 parcela(s) vão receber os dados.");
+        await pagina.Keyboard.PressAsync("Escape");
+        await Confirmar45("Descartar alterações?", "Descartar");
+        await j45.WaitForAsync(new() { State = WaitForSelectorState.Detached, Timeout = 10000 });
+        await pagina.GotoAsync(endereco + "/fin/lancamento.html?tipo=P", new() { WaitUntil = WaitUntilState.NetworkIdle, Timeout = 30000 });
+        if (!await pagina.Locator("#botao-reajuste-dados").EvaluateAsync<bool>("(b) => b.hidden")) throw new Exception("o botao aparece na conta a pagar");
+        if (errosJs.Count > 0) throw new Exception("erro de JavaScript: " + errosJs[0]);
+        if (errosApi.Count > 0) throw new Exception("API respondeu " + errosApi[0]);
+        Linha(true, "dados de reajuste (R27b): previa, gravar 2 de 3 parcelas, abrir com os dados, oferta e motivo, desfazer e descarte (conta nº " + id45 + ")");
+    }
+    catch (Exception erro)
+    {
+        await Foto("falha_reajuste_dados");
+        Linha(false, "dados de reajuste R27b (passo: " + passo45 + ")", erro.Message.Split('\n')[0]);
+        try { await pagina.UnrouteAsync("**/reajuste-dados"); if (id45 > 0) await Desfazer45(); } catch { }
+    }
+}
+
 // ---------------------------------------------------------------- Fim
 try { await pagina.EvaluateAsync("() => fetch('/api/logout', { method: 'POST', headers: { 'X-CMJ': '1' } })"); } catch { }
 Console.WriteLine(new string('=', 70));

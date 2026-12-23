@@ -862,6 +862,23 @@ button.cal-quadro:hover, button.cal-quadro:focus-visible { border-color: var(--c
 /* P02d: Ocorrências mensais (só disposição, sem cor) */
 .resumo-ocorrencias { padding: 10px 14px; display: flex; flex-wrap: wrap; gap: 6px 24px; }
 .linha-meses { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; margin-bottom: 12px; }
+/* R27b: dados de reajuste das parcelas (js/fin/reajuste-dados.js) */
+dialog.janela-reajuste-dados { width: min(1100px, calc(100vw - 32px)); max-width: none; }
+.janela-reajuste-dados .grade { margin-bottom: 12px; }
+.janela-reajuste-dados .rolagem { max-height: calc(34vh / var(--zoom, 1)); overflow: auto; margin-bottom: 8px; }
+.janela-reajuste-dados .tabela th, .janela-reajuste-dados .tabela td { padding: 6px 8px; }
+.janela-reajuste-dados .tabela th.numero, .janela-reajuste-dados .tabela td.numero { text-align: right; white-space: nowrap; }
+.janela-reajuste-dados .rd-num { width: 5.5em; }
+.janela-reajuste-dados .situacao { white-space: nowrap; }
+.janela-reajuste-dados #rd-motivo { min-height: 48px; }
+.janela-reajuste-dados .janela-campo { margin: 0 0 10px; }
+.janela-reajuste-dados #rd-oferta { padding: 6px 14px; }
+.janela-reajuste-dados .tabela input:not([type="checkbox"]) { width: 100%; min-width: 4.5em; box-sizing: border-box; }
+.janela-reajuste-dados .rd-tipo { min-width: 9em; }
+.janela-reajuste-dados .rd-valor { min-width: 8em; }
+.janela-reajuste-dados .rd-valor input, .janela-reajuste-dados .rd-num input { text-align: right; }
+.janela-reajuste-dados details { margin-bottom: 8px; }
+.janela-reajuste-dados summary { cursor: pointer; font-weight: 600; margin-bottom: 8px; }
 .janela-ocorrencias { width: min(1100px, calc(100vw - 32px)); }
 .janela-ocorrencias .rolagem { max-height: calc(60vh / var(--zoom, 1)); }
 

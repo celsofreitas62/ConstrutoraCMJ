@@ -9,11 +9,15 @@
 //                  ou pelo número publicado);
 //                - reajuste: prévia e gravação, histórico e desfazer;
 //                - planilha Excel (.xlsx) das parcelas de venda de um mês
-//                  (uma aba com todas e, se pedido, uma aba por empresa).
+//                  (uma aba com todas e, se pedido, uma aba por empresa);
+//                - R27b (23/12/2026): dados de reajuste da venda nova, na ficha
+//                  do lançamento a receber (prévia, gravação, histórico e
+//                  desfazer).
 //              A API só repassa: permissão e regras estão nas procedures
 //              CAD_Indice_* e FIN_Reajuste_*.
 // =============================================================================
 using System.Globalization;
+using System.Text.Json;
 using SistemaCMJ.Api.Infra;
 
 namespace SistemaCMJ.Api.Endpoints;
@@ -24,6 +28,10 @@ public sealed record IndiceValorPedido(int? IdIndice, string? Mes, decimal? Vari
 public sealed record ReajustePedido(string? MesIndice, int? IdIndice, int? IdEmpresa, bool SomenteConferir = true);
 
 public sealed record ReajusteDesfazerPedido(string? Motivo, bool SomenteConferir = false);
+
+public sealed record ReajusteDadosParcela(long Id, string? Tipo, decimal? ValorContrato, int? Numero, int? Total);
+public sealed record ReajusteDadosPedido(bool SofreReajuste = true, int? IdIndice = null, string? MesBase = null, string? TipoParcela = null, ReajusteDadosParcela[]? Parcelas = null,
+                                         bool AplicarUltimo = false, string? Motivo = null, decimal? TotalPrevia = null, bool SomenteConferir = true);
 
 public static class ReajusteEndpoints
 {
@@ -37,6 +45,9 @@ public static class ReajusteEndpoints
         app.MapGet("/api/fin/reajuste", Listar);
         app.MapPost("/api/fin/reajuste/{id:int}/desfazer", Desfazer);
         app.MapGet("/api/fin/reajuste/planilha", Planilha);
+        app.MapGet("/api/fin/lancamentos/{id:long}/reajuste-dados", DadosListar);
+        app.MapPost("/api/fin/lancamentos/{id:long}/reajuste-dados", DadosGravar);
+        app.MapPost("/api/fin/reajuste-dados/{id:int}/desfazer", DadosDesfazer);
     }
 
     /// <summary>"aaaa-mm" ou "aaaa-mm-dd" = 1º dia do mês; vazio = nulo; inválido = false.</summary>
@@ -148,6 +159,68 @@ public static class ReajusteEndpoints
             {
                 ["IdUsuario"] = usuario.IdUsuario,
                 ["IdReajuste"] = id,
+                ["Motivo"] = Banco.Cortar(p.Motivo?.Trim(), 400) ?? "",
+                ["SomenteConferir"] = p.SomenteConferir
+            }, usuario, http.RequestAborted);
+            if (!linha.Bool("SUCESSO")) return Resposta.Atencao(linha.Texto("MENSAGEM"));
+            return Resposta.Ok(linha, linha.Texto("MENSAGEM"));
+        });
+
+    /// <summary>R27b: gravações dos dados de reajuste de um lançamento, da mais nova para a mais antiga.</summary>
+    private static Task<IResult> DadosListar(long id, HttpContext http, Banco banco, ILogger<Program> logger) =>
+        Resposta.Rodar(http, banco, logger, async () =>
+        {
+            var usuario = http.Usuario();
+            var linhas = await banco.ExecutarAsync("FIN.FIN_Reajuste_Dados_Listar", new Dictionary<string, object?>
+            {
+                ["IdUsuario"] = usuario.IdUsuario,
+                ["IdLancamento"] = id
+            }, usuario, http.RequestAborted);
+            return Resposta.Ok(linhas);
+        });
+
+    /// <summary>R27b: prévia (somenteConferir, o padrão) ou gravação. Na prévia, o que falta preencher vem com a lista
+    /// (SUCESSO_GERAL = 0 e MENSAGEM_GERAL). Para gravar, o total da prévia é obrigatório: se alguma parcela mudou, o banco recusa.</summary>
+    private static Task<IResult> DadosGravar(long id, ReajusteDadosPedido p, HttpContext http, Banco banco, ILogger<Program> logger) =>
+        Resposta.Rodar(http, banco, logger, async () =>
+        {
+            var usuario = http.Usuario();
+            if (!LerMes(p.MesBase, out var mes)) return Resposta.Atencao("Mês da data-base inválido.");
+            if (!p.SomenteConferir && p.TotalPrevia is null) return Resposta.Atencao("Confira a prévia antes de gravar.");
+            if (p.Parcelas?.Any(x => x is null || x.ValorContrato is > 999_999_999_999m or < 0m) == true) return Resposta.Atencao("Confira o valor do contrato das parcelas.");
+            var linhas = await banco.ExecutarAsync("FIN.FIN_Reajuste_Dados_Gravar", new Dictionary<string, object?>
+            {
+                ["IdUsuario"] = usuario.IdUsuario,
+                ["IdLancamento"] = id,
+                ["SofreReajuste"] = p.SofreReajuste,
+                ["IdIndice"] = p.IdIndice is > 0 ? p.IdIndice : null,
+                ["MesBase"] = mes,
+                ["TipoParcela"] = Banco.Cortar(p.TipoParcela?.Trim(), 30),
+                ["Parcelas"] = p.Parcelas is null ? null : JsonSerializer.Serialize(p.Parcelas.Select(x => new
+                {
+                    id = x.Id, tipo = Banco.Cortar(x.Tipo?.Trim(), 30), valorContrato = x.ValorContrato, numero = x.Numero, total = x.Total
+                })),
+                ["AplicarUltimo"] = p.AplicarUltimo,
+                ["Motivo"] = Banco.Cortar(p.Motivo?.Trim(), 400) ?? "",
+                ["TotalPrevia"] = p.TotalPrevia,
+                ["SomenteConferir"] = p.SomenteConferir
+            }, usuario, http.RequestAborted);
+            var geral = linhas.Count > 0 ? linhas[0] : null;
+            if (geral is null) return Resposta.Atencao("Não foi possível ler as parcelas. Abra a ficha de novo.");
+            // sem parcela na linha não há prévia para mostrar; na gravação, qualquer recusa é recusa
+            if (!geral.Bool("SUCESSO_GERAL") && (!p.SomenteConferir || geral.GetValueOrDefault("ID_PARCELA") is null))
+                return Resposta.Atencao(geral.Texto("MENSAGEM_GERAL"));
+            return Resposta.Ok(linhas, geral.Texto("MENSAGEM_GERAL"));
+        });
+
+    private static Task<IResult> DadosDesfazer(int id, ReajusteDesfazerPedido p, HttpContext http, Banco banco, ILogger<Program> logger) =>
+        Resposta.Rodar(http, banco, logger, async () =>
+        {
+            var usuario = http.Usuario();
+            var linha = await banco.ExecutarUmaLinhaAsync("FIN.FIN_Reajuste_Dados_Desfazer", new Dictionary<string, object?>
+            {
+                ["IdUsuario"] = usuario.IdUsuario,
+                ["IdReajusteDados"] = id,
                 ["Motivo"] = Banco.Cortar(p.Motivo?.Trim(), 400) ?? "",
                 ["SomenteConferir"] = p.SomenteConferir
             }, usuario, http.RequestAborted);
