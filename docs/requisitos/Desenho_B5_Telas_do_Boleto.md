@@ -1,0 +1,25 @@
+# B5 – Telas do boleto Sicredi (desenho proposto)
+
+23/12/2026. Situação: **PROPOSTO, esperando o OK do Celso**. Nada foi programado.
+
+## O que mudou
+A Renata informou em 23/12/2026 que os boletos de hoje são feitos **dentro do site do Sicredi**. Então não existe arquivo de retorno para conferir (item 8h). Consequências:
+
+- O B4 (retorno) fica pronto, conferido só com o manual e com arquivo inventado. A conferência com arquivo de verdade passa para a **homologação** e para o **primeiro retorno em produção**, com `testes/retorno/retorno_sicredi.py`. Isso não atrasa o B5.
+- **Risco novo**: o SisCMJ não sabe quais parcelas já têm boleto feito no site. A `COBR_Boleto_Emitir` só recusa quando o boleto foi emitido pelo próprio SisCMJ (JA_TEM_BOLETO). Sem uma marca, o cliente poderia receber **dois boletos da mesma parcela**.
+
+## Divisão proposta
+| Módulo | O que entrega |
+|---|---|
+| **B5a** | Marca "Boleto feito no site do Sicredi" na parcela: banco, trava na emissão e botão na ficha do lançamento (uma ou várias parcelas) |
+| **B5b** | Tela Convênios de cobrança (COB-0002): dados do banco por empresa, ligar e desligar |
+| **B5c** | Tela Boletos (COB-0001): lista com filtros, emitir com prévia, cancelar, imprimir, linha do tempo |
+| **B5d** | Remessa na tela Boletos: gerar, baixar, "Já enviei", desfazer e lembrete |
+| **B5e** | Retorno na tela Boletos: prévia, gravar, pendentes, boletos de fora, "dar por resolvido", histórico |
+| **B5f** | Boleto na movimentação (P14): ícone com a cor da situação, que abre o boleto; ajudas e testes finais |
+
+## Regras a aprovar
+1. **Marca do site**: parcela marcada não gera boleto no SisCMJ até alguém tirar a marca. Nosso número do site é opcional.
+2. **Quem marca**: quem pode emitir boleto. Marcar e desmarcar ficam no histórico.
+3. **Pagamento dos boletos do site**: continua como hoje, pelo extrato (OFX) e pela conciliação. A marca não muda valor, saldo nem baixa.
+4. **Antes de ligar a Cobrança de uma empresa**: o sistema mostra as parcelas em aberto sem boleto e sem marca, para a Renata conferir com o site.

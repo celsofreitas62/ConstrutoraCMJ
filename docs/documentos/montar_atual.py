@@ -81,8 +81,9 @@ PAINEL_RENATA = [
     ("8l", "Boleto: cooperativa", "Chave PIX aleatória da conta Sicredi de cada empresa (36 letras e números, com traços; não serve CNPJ, telefone nem "
      "e-mail). Sem ela o boleto não sai com QR Code. Ela só serve para receber: não é senha e pode escrever aqui.", "—"),
     ("8m", "Boleto: cooperativa", "Número do último arquivo de remessa de cobrança CNAB 240 já enviado por cada empresa. Se nunca enviou nenhum, escreva \"nenhum\".", "—"),
-    ("8h", "Boleto: arquivos", "Um boleto real em PDF e um arquivo de retorno real de cada empresa. Salve nesta mesma pasta, com o nome "
-     "começando por RENATA_05_ (ex.: RENATA_05_Boleto_Orion.pdf).", "Internet banking do Sicredi"),
+    ("8h", "Boleto: arquivos", "O arquivo de retorno NÃO é mais pedido: você avisou que os boletos são feitos dentro do site do Sicredi. "
+     "Se puder, salve só um boleto já emitido no site, em PDF, de cada empresa. Salve nesta mesma pasta, com o nome "
+     "começando por RENATA_05_ (ex.: RENATA_05_Boleto_Orion.pdf).", "Site do Sicredi: Cobrança, imprimir boletos"),
     ("8i", "Boleto: contador", "Espécie do documento que sai no boleto das parcelas de venda: duplicata mercantil (DMI), duplicata de serviço (DSI), "
      "recibo (RC) ou outros (OS)?", "—"),
     ("8j", "Boleto: CMJ confirma", "Regras já informadas por vocês, só confirmar: multa 2%, juros 1% ao mês a partir do dia seguinte ao vencimento, "
@@ -126,7 +127,7 @@ PAINEL_CELSO = [
      "programa. Sugestão do Claude para aprovar: restaurar uma vez o backup oficial num banco separado (o Claude prepara).", "—"),
     ("3", "Com a CMJ", "Servidor: senha do Windows, nobreak e tela 1280×720 (emulador de HDMI).", "—"),
     ("4", "Versão 3.6", "Pronto no notebook: P49 (Renata corrige o saldo inicial da conta) e P50 (número único nos "
-     "parâmetros, nos campos, na ajuda e nos e-mails), correção do botão \"?\" em 5 telas e Arquivo morto completo (consulta, Excel, PDF, e-mail e \"Retornar ao movimento\"), Corrigir parceiro e o Voltar da movimentação (dúvidas da Renata) e contatos da empresa no fim dos e-mails (P11), aviso de falta de nota fiscal e de anexos que vencem (P37 e P38), recibo de recebimento com impressão, PDF e e-mail ao cliente (P29), cheque em trânsito (R24). Boleto Sicredi: os módulos B1 (banco de dados e travas), B2 (PDF) e B3a (prévia da remessa) estão prontos; faltam B3b a B8 e os dados do banco, que a Renata está pedindo (itens 8a a 8m do painel dela). Ícone da CMJ já embutido no preparar_computador_usuario e no _externo (o _externo passa a criar atalho .lnk, não .url). Você ainda vai passar "
+     "parâmetros, nos campos, na ajuda e nos e-mails), correção do botão \"?\" em 5 telas e Arquivo morto completo (consulta, Excel, PDF, e-mail e \"Retornar ao movimento\"), Corrigir parceiro e o Voltar da movimentação (dúvidas da Renata) e contatos da empresa no fim dos e-mails (P11), aviso de falta de nota fiscal e de anexos que vencem (P37 e P38), recibo de recebimento com impressão, PDF e e-mail ao cliente (P29), cheque em trânsito (R24). Boleto Sicredi: os módulos B1 (banco de dados e travas), B2 (PDF), B3 (remessa) e B4 (retorno) estão prontos; faltam B5 (telas) a B8 e os dados do banco, que a Renata está pedindo (itens 8a a 8m do painel dela). Ícone da CMJ já embutido no preparar_computador_usuario e no _externo (o _externo passa a criar atalho .lnk, não .url). Você ainda vai passar "
      "mais instruções.", "—"),
     ("5", "Depois (a decidir)", "Pedidos guardados: P35 pagamentos sem nota e caixa em dinheiro; "
      "P40 renegociação de parcela; P43 envio programado "
@@ -196,6 +197,8 @@ MENSAGEM_SICREDI = (
     "6. As tarifas de registro, liquidação e baixa, e se o boleto vencido é baixado automaticamente (e em quantos dias).",
     "7. Como gerar a chave PIX aleatória da conta de cada empresa, para o QR Code do boleto.",
     "8. O número do último arquivo de remessa CNAB 240 enviado por cada empresa (ou se nunca foi enviado nenhum).",
+    "9. Hoje os boletos são feitos dentro do site do Sicredi. Quando passarmos a trocar arquivos, os pagamentos dos boletos já feitos no site "
+    "também virão no arquivo de retorno? E o arquivo de retorno precisa ser liberado para cada empresa?",
     "Não conseguimos emitir o primeiro boleto antes da homologação, por isso o item 4 é o mais urgente. Obrigada!",
 )
 
