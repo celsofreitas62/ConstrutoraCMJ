@@ -60,6 +60,9 @@
     v1.8 (23/12/2026) - B5b (regra 5, decisão do Celso): aviso BOLETO_SITE_VALOR
                         quando muda o valor de parcela com boleto feito no site
                         do Sicredi (o boleto de lá fica com o valor antigo).
+    v1.9 (23/12/2026) - B5c1 (regra 6, decisão do Celso): avisos
+                        BOLETO_SITE_VENCIMENTO (muda o vencimento) e
+                        BOLETO_SITE_RETIRADA (a parcela sai da ficha).
 
   Homologação (LOCAL):
     -- EXEC FIN.FIN_Lancamento_Gravar @IdUsuario = 2, @Tipo = 'P', @IdCentroCusto = 1, @IdPessoa = 1, @IdPlanoConta = 1,
@@ -461,6 +464,33 @@ BEGIN
                   INNER JOIN COBR.Boleto_Site s ON s.ID_PARCELA = p.ID_PARCELA AND s.ATIVO = 1
                   WHERE p.VALOR <> x.VALOR AND x.VALOR - p.VALOR_BAIXADO <> s.VALOR) r
             WHERE r.QTD > 0;
+
+        -- B5c1 (regra 6): vencimento mudado, ou parcela retirada, com boleto feito no site (só avisa)
+        IF @Novo = 0
+        BEGIN
+            INSERT INTO #Regra (CODIGO, NIVEL, MENSAGEM, CAMPO)
+            SELECT 'BOLETO_SITE_VENCIMENTO', 'AVISO',
+                   CASE WHEN r.QTD = 1 THEN N'A parcela ' + CONVERT(NVARCHAR(5), r.NUMERO) + N' tem boleto feito no site do Sicredi, e o boleto fica com o vencimento antigo.'
+                        ELSE CONVERT(NVARCHAR(5), r.QTD) + N' parcelas têm boleto feito no site do Sicredi, e os boletos ficam com o vencimento antigo.' END
+                   + N' Acerte também no site do banco.', 'parcelas'
+            FROM (SELECT COUNT(*) AS QTD, MIN(x.NUMERO) AS NUMERO
+                  FROM #P x
+                  INNER JOIN FIN.Parcela p      ON p.ID_PARCELA = x.ID_PARCELA
+                  INNER JOIN COBR.Boleto_Site s ON s.ID_PARCELA = p.ID_PARCELA AND s.ATIVO = 1
+                  WHERE p.DT_VENCIMENTO <> x.DT_VENCIMENTO AND x.DT_VENCIMENTO <> s.DT_VENCIMENTO) r
+            WHERE r.QTD > 0;
+
+            INSERT INTO #Regra (CODIGO, NIVEL, MENSAGEM, CAMPO)
+            SELECT 'BOLETO_SITE_RETIRADA', 'AVISO',
+                   CASE WHEN r.QTD = 1 THEN N'A parcela que vence em ' + CONVERT(NVARCHAR(10), r.VENCIMENTO, 103) + N' vai sair da ficha, mas tem boleto feito no site do Sicredi, que continua valendo.'
+                        ELSE CONVERT(NVARCHAR(5), r.QTD) + N' parcelas vão sair da ficha, mas têm boleto feito no site do Sicredi, que continua valendo.' END
+                   + N' Cancele também no site do banco.', 'parcelas'
+            FROM (SELECT COUNT(*) AS QTD, MIN(p.DT_VENCIMENTO) AS VENCIMENTO
+                  FROM FIN.Parcela p
+                  INNER JOIN COBR.Boleto_Site s ON s.ID_PARCELA = p.ID_PARCELA AND s.ATIVO = 1
+                  WHERE p.ID_LANCAMENTO = @IdLancamento AND NOT EXISTS (SELECT 1 FROM #P x WHERE x.ID_PARCELA = p.ID_PARCELA)) r
+            WHERE r.QTD > 0;
+        END;
 
         -- valor fora do padrão (média do mesmo parceiro e conta do plano)
         SET @Nivel = FIN.fn_FIN_Regra_Nivel('FIN_REGRA_VALOR_FORA_PADRAO');

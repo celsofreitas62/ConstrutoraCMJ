@@ -3,7 +3,11 @@
 //  Autor     : Celso de Freitas
 //  Refatorado: Claude
 //  Criação   : 22/12/2026 (B2c)
-//  Descrição : PDF dos boletos Sicredi, um por página, vários num arquivo só.
+//  Descrição : Boletos Sicredi (tela COB-0001). Lista e ficha (B5c1):
+//                GET  /api/cob/boletos               uma página da lista; tudo=true (menu Saídas) traz todas
+//                GET  /api/cob/boletos/resumo        quadros do alto e as empresas do filtro
+//                GET  /api/cob/boletos/{id}          um boleto, com a linha do tempo (HISTORICO e SAIDAS em JSON)
+//              PDF, um por página, vários num arquivo só:
 //                POST /api/cob/boletos/pdf/conferir  { boletos: [1,2], acao, conferencia }
 //                     o que pode sair, com o motivo dos outros e os avisos; nada gravado
 //                POST /api/cob/boletos/pdf           o mesmo pedido, acao IMPRIMIR ou EXPORTAR
@@ -32,9 +36,58 @@ public static class BoletoEndpoints
 
     public static void Mapear(WebApplication app)
     {
+        app.MapGet("/api/cob/boletos", Listar);
+        app.MapGet("/api/cob/boletos/resumo", Resumo);
+        app.MapGet("/api/cob/boletos/{id:long}", Obter);
         app.MapPost("/api/cob/boletos/pdf/conferir", Conferir);
         app.MapPost("/api/cob/boletos/pdf", Pdf);
     }
+
+    private static Task<IResult> Listar(string? situacao, int? empresa, string? campoData, DateOnly? de, DateOnly? ate, string? ambiente, string? busca, string? ordem, int? pagina, bool? tudo, string? formato,
+                                        HttpContext http, Banco banco, ILogger<Program> logger) =>
+        Resposta.Rodar(http, banco, logger, async () =>
+        {
+            var usuario = http.Usuario();
+            return Resposta.Ok(await banco.ExecutarAsync("COBR.COBR_Boleto_Listar", new Dictionary<string, object?>
+            {
+                ["IdUsuario"] = usuario.IdUsuario,
+                ["Situacao"] = Banco.Cortar(situacao, 15),
+                ["IdEmpresa"] = empresa,
+                ["CampoData"] = Banco.Cortar(campoData, 12),
+                ["De"] = de,
+                ["Ate"] = ate,
+                ["Ambiente"] = Banco.Cortar(ambiente, 12),
+                ["Busca"] = Banco.Cortar(busca, 100),
+                ["Ordem"] = Banco.Cortar(ordem, 12),
+                ["Pagina"] = pagina ?? 1,
+                ["Tudo"] = tudo ?? false,
+                ["Formato"] = Banco.Cortar(formato, 4)
+            }, usuario, http.RequestAborted));
+        });
+
+    private static Task<IResult> Resumo(int? empresa, string? campoData, DateOnly? de, DateOnly? ate, string? ambiente, string? busca, HttpContext http, Banco banco, ILogger<Program> logger) =>
+        Resposta.Rodar(http, banco, logger, async () =>
+        {
+            var usuario = http.Usuario();
+            return Resposta.Ok(await banco.ExecutarUmaLinhaAsync("COBR.COBR_Boleto_Resumo", new Dictionary<string, object?>
+            {
+                ["IdUsuario"] = usuario.IdUsuario,
+                ["IdEmpresa"] = empresa,
+                ["CampoData"] = Banco.Cortar(campoData, 12),
+                ["De"] = de,
+                ["Ate"] = ate,
+                ["Ambiente"] = Banco.Cortar(ambiente, 12),
+                ["Busca"] = Banco.Cortar(busca, 100)
+            }, usuario, http.RequestAborted));
+        });
+
+    private static Task<IResult> Obter(long id, HttpContext http, Banco banco, ILogger<Program> logger) =>
+        Resposta.Rodar(http, banco, logger, async () =>
+        {
+            var usuario = http.Usuario();
+            var linhas = await banco.ExecutarAsync("COBR.COBR_Boleto_Obter", new Dictionary<string, object?> { ["IdUsuario"] = usuario.IdUsuario, ["IdBoleto"] = id }, usuario, http.RequestAborted);
+            return linhas.Count == 0 ? Resposta.Atencao("Boleto não encontrado, ou você não tem permissão para ver os boletos.") : Resposta.Ok(linhas[0]);
+        });
 
     private static string Acao(BoletoPdfPedido p) => (p.Acao ?? "IMPRIMIR").Trim().ToUpperInvariant();
 

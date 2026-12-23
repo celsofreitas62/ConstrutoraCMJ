@@ -4154,6 +4154,150 @@ foreach (var (rota, oque) in new[] { ("/api/cad/consulta/cep/37701000", "consult
     }
 }
 
+// ---------------------------------------------------------------- 50) Tela Boletos e aviso de vencimento mudado ou parcela retirada (B5c1, 23/12/2026)
+// Cobrança desligada: fora do menu e a API recusa. Ligada: usa os boletos inventados do sql/local/B2c_Boletos_Das_Telas_LOCAL.sql e a conta de teste da
+// seção 45. Nada é gravado, só a marca do site na conta de teste, que sai no fim.
+{
+    errosJs.Clear();
+    errosApi.Clear();
+    var passo50 = "ler o resumo";
+    long id50 = 0, par50 = 0;
+    async Task<JsonElement> Marcar50(bool marcado) => await pagina.EvaluateAsync<JsonElement>("async ([c, b]) => (await fetch(c, { method: 'POST', headers: { 'X-CMJ': '1', 'Content-Type': 'application/json' }, credentials: 'same-origin', body: b })).json()",
+        new object[] { "/api/cob/lancamentos/" + id50 + "/boletos-site", JsonSerializer.Serialize(new { itens = new[] { new { id = par50, marcado, nossoNumero = "" } } }) });
+    async Task Esperar50(int n) => await pagina.WaitForFunctionAsync("(n) => document.querySelectorAll('#linhas tr[data-id]').length === n", n, new() { Timeout = 10000 });
+    try
+    {
+        await pagina.GotoAsync(endereco + "/", new() { WaitUntil = WaitUntilState.NetworkIdle, Timeout = 30000 });
+        var res50 = await Api("/api/cob/boletos/resumo");
+        if (!res50.GetProperty("sucesso").GetBoolean())
+        {
+            foreach (var url in new[] { "/api/cob/boletos/resumo", "/api/cob/boletos", "/api/cob/boletos/1" })
+            {
+                var r = await Api(url);
+                if (r.GetProperty("sucesso").GetBoolean() || !r.GetProperty("mensagem").GetString()!.Contains("não tem permissão")) throw new Exception(url + ": " + r.GetProperty("mensagem").GetString());
+            }
+            if (telas.Contains("cob/boletos.html")) throw new Exception("a tela aparece no menu com a Cobranca desligada");
+            Linha(true, "boletos (B5c1): Cobranca desligada, fora do menu e a API recusa");
+        }
+        else
+        {
+            if (!telas.Contains("cob/boletos.html")) throw new Exception("a tela nao esta no menu");
+            passo50 = "lista e quadros";
+            const string cli50 = "Cliente das telas B2c";
+            var todos50 = (await Api("/api/cob/boletos?situacao=TODOS&busca=" + Uri.EscapeDataString(cli50))).GetProperty("dados").EnumerateArray().ToList();
+            if (todos50.Count != 9) throw new Exception("esperava 9 boletos, achei " + todos50.Count + ": rodar sql/local/B2c_Boletos_Das_Telas_LOCAL.sql");
+            await pagina.GotoAsync(endereco + "/cob/boletos.html", new() { WaitUntil = WaitUntilState.NetworkIdle, Timeout = 30000 });
+            await pagina.Locator("#quadros .contador").First.WaitForAsync(new() { Timeout = 10000 });
+            await Foto("visual_boletos");
+            await pagina.Locator("#busca").FillAsync(cli50);
+            await pagina.Locator("#botao-mostrar").ClickAsync();
+            var ativos50 = todos50.Count(x => x.GetProperty("SITUACAO").GetString() is "EMITIDO" or "ENVIADO" or "REGISTRADO" or "BAIXA_PEDIDA");
+            await Esperar50(ativos50);
+            passo50 = "quadro igual a lista";
+            foreach (var s in new[] { "EMITIDO", "ENVIADO", "REGISTRADO", "VENCIDOS", "BAIXA_PEDIDA", "RECUSADO" })
+            {
+                var quadro = pagina.Locator("#quadros [data-situacao='" + s + "']");
+                var qtd = int.Parse(await quadro.Locator(".contador-valor").InnerTextAsync());
+                var certo = todos50.Count(x => s == "VENCIDOS" ? x.GetProperty("VENCIDO").GetBoolean() : x.GetProperty("SITUACAO").GetString() == s);
+                if (qtd != certo || qtd == 0) throw new Exception(s + ": quadro " + qtd + ", esperado " + certo);
+                await quadro.ClickAsync();
+                await pagina.WaitForFunctionAsync("(s) => document.querySelector('#quadros [data-situacao=\"' + s + '\"]')?.getAttribute('aria-pressed') === 'true'", s, new() { Timeout = 10000 });
+                await Esperar50(certo);
+            }
+            await pagina.Locator("#quadros [data-situacao='RECUSADO']").ClickAsync();
+            await Esperar50(ativos50);
+            passo50 = "janela e linha do tempo";
+            var reg50 = todos50.First(x => x.GetProperty("SITUACAO").GetString() == "REGISTRADO" && !x.GetProperty("VENCIDO").GetBoolean()).GetProperty("ID_BOLETO").GetInt64();
+            var emi50 = todos50.First(x => x.GetProperty("SITUACAO").GetString() == "EMITIDO").GetProperty("ID_BOLETO").GetInt64();
+            var jan50 = pagina.Locator("#janela-boleto[open]");
+            await pagina.Locator("#linhas tr[data-id='" + reg50 + "']").ClickAsync();
+            await jan50.WaitForAsync(new() { Timeout = 10000 });
+            if (await jan50.Locator("#bo-tempo li").CountAsync() < 1 || await jan50.Locator("#bo-copiar").CountAsync() != 1) throw new Exception("faltou a linha do tempo ou a linha digitavel");
+            await Foto("visual_boleto_janela");
+            if (await pagina.EvaluateAsync<bool>("() => { const d = document.getElementById('janela-boleto'); return d.scrollWidth > d.clientWidth + 1; }")) throw new Exception("a janela rola para o lado");
+            await pagina.Keyboard.PressAsync("Escape");
+            await jan50.WaitForAsync(new() { State = WaitForSelectorState.Detached, Timeout = 10000 });
+            passo50 = "abrir pelo endereco, sem linha digitavel antes do registro";
+            await pagina.GotoAsync(endereco + "/cob/boletos.html?id=" + emi50, new() { WaitUntil = WaitUntilState.NetworkIdle, Timeout = 30000 });
+            await jan50.WaitForAsync(new() { Timeout = 10000 });
+            if (await jan50.Locator("#bo-copiar").CountAsync() != 0) throw new Exception("mostrou a linha digitavel de boleto nao registrado");
+            await pagina.Keyboard.PressAsync("Escape");
+            await jan50.WaitForAsync(new() { State = WaitForSelectorState.Detached, Timeout = 10000 });
+            passo50 = "periodo invertido e sem resultado";
+            await pagina.Locator("#de").FillAsync("2030-02-01");
+            await pagina.Locator("#ate").FillAsync("2030-01-01");
+            await pagina.Locator("#botao-mostrar").ClickAsync();
+            await pagina.Locator("dialog.janela[open]", new() { HasText = "depois da final" }).Last.WaitForAsync(new() { Timeout = 10000 });
+            await pagina.Locator("dialog.janela[open]").Last.Locator(".janela-botoes .botao-principal").ClickAsync();
+            await pagina.Locator("#botao-limpar").ClickAsync();
+            await pagina.Locator("#busca").FillAsync("zzzz nada");
+            await pagina.Locator("#botao-mostrar").ClickAsync();
+            await pagina.Locator("#linhas .vazio").WaitForAsync(new() { Timeout = 10000 });
+            passo50 = "saidas da relacao";
+            await pagina.Locator("#busca").FillAsync(cli50);
+            await pagina.Locator("#situacao").SelectOptionAsync("TODOS");
+            await pagina.Locator("#botao-mostrar").ClickAsync();
+            await Esperar50(9);
+            foreach (var (texto, fim) in new[] { ("Baixar Excel", ".xlsx"), ("Baixar PDF", ".pdf") })
+            {
+                await pagina.Locator("#botao-saidas").ClickAsync();
+                var baixa50 = await pagina.RunAndWaitForDownloadAsync(async () => await pagina.Locator(".menu-saidas-item", new() { HasText = texto }).ClickAsync(), new() { Timeout = 30000 });
+                if (!baixa50.SuggestedFilename.EndsWith(fim)) throw new Exception(texto + ": veio " + baixa50.SuggestedFilename);
+            }
+
+            passo50 = "vencimento mudado e parcela retirada na ficha";
+            id50 = (await Api("/api/fin/lancamentos?tipo=R&texto=" + Uri.EscapeDataString("Mensal - Teste das telas R27b"))).GetProperty("dados").EnumerateArray().Select(x => x.GetProperty("ID_LANCAMENTO").GetInt64()).FirstOrDefault();
+            if (id50 == 0) throw new Exception("a conta de teste da secao 45 nao existe");
+            par50 = (await Api("/api/cob/lancamentos/" + id50 + "/boletos-site")).GetProperty("dados").GetProperty("parcelas").EnumerateArray().First().GetProperty("ID_PARCELA").GetInt64();
+            var m50 = await Marcar50(true);
+            if (!m50.GetProperty("sucesso").GetBoolean()) throw new Exception(m50.GetProperty("mensagem").GetString());
+            var antes50 = (await Api("/api/fin/lancamentos/" + id50)).GetProperty("dados").GetProperty("PARCELAS").ToString();
+            foreach (var retirar in new[] { false, true })
+            {
+                await pagina.GotoAsync("about:blank");
+                await pagina.GotoAsync(endereco + "/fin/lancamento.html?tipo=R&id=" + id50 + "#parcelas", new() { WaitUntil = WaitUntilState.NetworkIdle, Timeout = 30000 });
+                var linhas50 = pagina.Locator("#linhas-parcelas tr");
+                if (retirar)
+                {
+                    // o valor da que sai passa para a seguinte, para a soma continuar certa
+                    var br50 = System.Globalization.CultureInfo.GetCultureInfo("pt-BR");
+                    var valores50 = pagina.Locator("#linhas-parcelas input[inputmode=decimal]");
+                    var soma50 = decimal.Parse(await valores50.Nth(0).InputValueAsync(), br50) + decimal.Parse(await valores50.Nth(1).InputValueAsync(), br50);
+                    await valores50.Nth(1).FillAsync(soma50.ToString("N2", br50));
+                    await valores50.Nth(1).DispatchEventAsync("change");
+                    await linhas50.Nth(0).Locator(".col-acao button").ClickAsync();
+                }
+                else
+                {
+                    var data50 = linhas50.Nth(0).Locator("input[type=date]");
+                    await data50.FillAsync(DateTime.Parse(await data50.InputValueAsync()).AddDays(1).ToString("yyyy-MM-dd"));
+                    await data50.DispatchEventAsync("change");
+                }
+                await pagina.Locator("#botao-gravar").ClickAsync();
+                await pagina.WaitForFunctionAsync("() => { const d = [...document.querySelectorAll('dialog.janela[open]')].pop(); const h = d && d.querySelector('h2'); return h && h.textContent === 'Gravar?'; }", null, new() { Timeout = 15000 });
+                await pagina.Locator("dialog.janela[open]").Last.Locator(".janela-botoes .botao-principal").ClickAsync();
+                await pagina.Locator("dialog.janela-avisos[open]", new() { HasText = retirar ? "vai sair da ficha, mas tem boleto feito no site" : "fica com o vencimento antigo" }).WaitForAsync(new() { Timeout = 15000 });
+                await Foto(retirar ? "visual_retirada_boleto_site" : "visual_vencimento_boleto_site");
+                await pagina.Locator("dialog.janela-avisos[open] button", new() { HasText = "Voltar e corrigir" }).ClickAsync();
+            }
+            if ((await Api("/api/fin/lancamentos/" + id50)).GetProperty("dados").GetProperty("PARCELAS").ToString() != antes50) throw new Exception("gravou sem confirmar");
+            await pagina.GotoAsync("about:blank");
+            await pagina.GotoAsync(endereco + "/", new() { WaitUntil = WaitUntilState.NetworkIdle, Timeout = 30000 });
+            await Marcar50(false);
+            par50 = 0;
+            if (errosJs.Count > 0) throw new Exception("erro de JavaScript: " + errosJs[0]);
+            if (errosApi.Count > 0) throw new Exception("API respondeu " + errosApi[0]);
+            Linha(true, "boletos (B5c1): quadros iguais a lista, filtros, janela com a linha do tempo, Excel e PDF da relacao, aviso de vencimento mudado e de parcela retirada");
+        }
+    }
+    catch (Exception erro)
+    {
+        await Foto("falha_boletos");
+        Linha(false, "boletos B5c1 (passo: " + passo50 + ")", erro.Message.Split('\n')[0]);
+        try { await pagina.GotoAsync("about:blank"); await pagina.GotoAsync(endereco + "/"); if (par50 > 0) await Marcar50(false); } catch { }
+    }
+}
+
 // ---------------------------------------------------------------- Fim
 try { await pagina.EvaluateAsync("() => fetch('/api/logout', { method: 'POST', headers: { 'X-CMJ': '1' } })"); } catch { }
 Console.WriteLine(new string('=', 70));

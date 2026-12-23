@@ -891,6 +891,17 @@ dialog.janela-sem-boleto { width: min(980px, calc(100vw - 32px)); max-width: non
 .janela-sem-boleto .tabela th, .janela-sem-boleto .tabela td { padding: 6px 8px; }
 .janela-sem-boleto .tabela th.numero, .janela-sem-boleto .tabela td.numero { text-align: right; white-space: nowrap; }
 .janela-sem-boleto .tabela input[type="checkbox"] { width: 18px; height: 18px; min-height: 0; margin: 0; }
+/* B5c1: boletos (js/cob/boletos.js) */
+dialog.janela-boleto { width: min(760px, calc(100vw - 32px)); max-width: none; }
+.janela-boleto .rolagem { max-height: calc(58vh / var(--zoom, 1)); overflow: auto; margin: 10px 0 12px; }
+.janela-boleto .tabela th { width: 130px; text-align: left; }
+.janela-boleto h3 { margin: 16px 0 8px; font-size: 15px; }
+.boleto-linha { font-variant-numeric: tabular-nums; margin-right: 10px; }
+.linha-tempo { list-style: none; margin: 0 0 4px 6px; padding: 0; border-left: 2px solid var(--borda); }
+.linha-tempo li { position: relative; padding: 0 0 12px 18px; font-size: 13px; overflow-wrap: anywhere; }
+.linha-tempo li::before { content: ''; position: absolute; left: -6px; top: 4px; width: 10px; height: 10px; border-radius: 50%; background: var(--cor-principal); }
+.linha-tempo li.linha-tempo-saida::before { background: var(--texto-cinza); }
+.linha-tempo .sub { display: block; font-size: 12px; color: var(--texto-suave); margin: 1px 0 2px; }
 dialog.janela-reajuste-dados { width: min(1100px, calc(100vw - 32px)); max-width: none; }
 .janela-reajuste-dados .grade { margin-bottom: 12px; }
 .janela-reajuste-dados .rolagem { max-height: calc(34vh / var(--zoom, 1)); overflow: auto; margin-bottom: 8px; }

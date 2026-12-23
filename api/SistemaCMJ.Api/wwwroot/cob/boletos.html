@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SistemaCMJ – Boletos</title>
+  <link rel="stylesheet" href="/css/app.css">
+  <script src="/js/api.js" defer></script>
+  <script src="/js/mensagens.js" defer></script>
+  <script src="/js/dicas.js" defer></script>
+  <script src="/js/layout.js" defer></script>
+  <script src="/js/saidas.js" defer></script>
+  <script src="/js/cob/boletos.js" defer></script>
+</head>
+<body data-tela="cob/boletos.html" data-ajuda="cob-boletos" data-exige-tela>
+  <header class="topo" id="topo"></header>
+  <div class="corpo">
+    <nav class="menu" id="menu"></nav>
+    <main class="conteudo">
+      <div class="cabecalho">
+        <div class="cabecalho-titulo">
+          <div class="caminho">Cobrança › Boletos</div>
+          <h1>Boletos</h1>
+        </div>
+        <button type="button" class="botao" id="botao-saidas" data-parametro="SAIDA_PDF_MAX_LINHAS" data-dica="Imprimir, baixar em PDF ou Excel, ou enviar por e-mail a relação dos boletos com os filtros da última busca. É a lista, não os boletos." hidden>Saídas ▾</button>
+        <button type="button" class="botao botao-ajuda" id="botao-ajuda" aria-label="Ajuda desta tela">?</button>
+      </div>
+
+      <div class="contadores" id="quadros" aria-live="polite"></div>
+
+      <form class="cartao filtros" id="filtros" role="search">
+        <label data-dica="Quais boletos mostrar. Os que valem são os que ainda podem ser pagos ou esperam o banco. Opcional." class="campo f-1">Situação
+          <select id="situacao">
+            <option value="ATIVOS">Os que ainda valem</option>
+            <option value="EMITIDO">A enviar ao banco</option>
+            <option value="ENVIADO">Enviados, sem resposta</option>
+            <option value="REGISTRADO">Registrados no banco</option>
+            <option value="VENCIDOS">Vencidos</option>
+            <option value="PAGO_PENDENTE">Pagos, falta baixar</option>
+            <option value="BAIXA_PEDIDA">Com baixa pedida</option>
+            <option value="ENCERRADOS">Encerrados (todos)</option>
+            <option value="LIQUIDADO">Pagos</option>
+            <option value="RECUSADO">Recusados pelo banco</option>
+            <option value="BAIXADO">Baixados no banco</option>
+            <option value="CANCELADO">Cancelados</option>
+            <option value="TODOS">Todos</option>
+          </select>
+        </label>
+        <label data-dica="Empresa que emitiu o boleto. Opcional." class="campo f-1">Empresa
+          <select id="empresa"><option value="">Todas</option></select>
+        </label>
+        <label data-dica="Qual data o período usa: a do vencimento ou a da emissão do boleto." class="campo">Período pela data
+          <select id="campo-data"><option value="VENCIMENTO">Do vencimento</option><option value="EMISSAO">Da emissão</option></select>
+        </label>
+        <label data-dica="Primeiro dia do período. Opcional." class="campo">De
+          <input type="date" id="de">
+        </label>
+        <label data-dica="Último dia do período. Opcional." class="campo">Até
+          <input type="date" id="ate">
+        </label>
+        <label data-dica="Boleto de homologação é só para o Sicredi conferir: não vale como cobrança e nunca entra nas somas." class="campo">Ambiente
+          <select id="ambiente"><option value="TODOS">Todos</option><option value="PRODUCAO">Só os de verdade</option><option value="HOMOLOGACAO">Só homologação</option></select>
+        </label>
+        <label data-dica="Ordem das linhas na tela e nas saídas." class="campo">Ordem
+          <select id="ordem"><option value="VENCIMENTO">Vencimento</option><option value="RECENTES">Mais recentes primeiro</option><option value="CLIENTE">Cliente</option><option value="VALOR">Maior valor</option></select>
+        </label>
+        <label data-dica="Parte do cliente, do documento ou do referente; nosso número; nº do lançamento; CPF ou CNPJ; linha digitável inteira; ou o valor exato (ex.: 1.500,00). Opcional." class="campo f-3">Procurar
+          <input type="search" id="busca" maxlength="100" autocomplete="off">
+        </label>
+        <button data-dica="Busca os boletos com os filtros escolhidos." type="submit" class="botao botao-principal" id="botao-mostrar">Mostrar</button>
+        <button data-dica="Volta todos os filtros ao começo." type="button" class="botao" id="botao-limpar">Limpar</button>
+      </form>
+
+      <div class="area-lista">
+        <div class="cartao">
+          <div class="rolagem">
+            <table class="tabela tabela-larga tabela-lancamentos" id="tabela-boletos">
+              <thead>
+                <tr>
+                  <th scope="col">Vencimento</th>
+                  <th scope="col">Cliente</th>
+                  <th scope="col">Nosso número</th>
+                  <th scope="col">Referente</th>
+                  <th scope="col" class="numero">Valor</th>
+                  <th scope="col">Situação</th>
+                </tr>
+              </thead>
+              <tbody id="linhas"></tbody>
+            </table>
+          </div>
+          <div class="rodape-lista"><span id="contagem" aria-live="polite"></span>
+            <span class="paginacao" data-parametro="FIN_LISTA_POR_PAGINA" id="paginacao" hidden>
+              <button type="button" class="botao" id="pagina-anterior" data-dica="Página anterior.">‹ Anterior</button>
+              <span id="pagina-texto"></span>
+              <button type="button" class="botao" id="pagina-proxima" data-dica="Próxima página.">Próxima ›</button>
+            </span>
+          </div>
+        </div>
+        <aside class="cartao ajuda nao-imprimir" id="ajuda" hidden></aside>
+      </div>
+    </main>
+  </div>
+</body>
+</html>

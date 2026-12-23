@@ -3,8 +3,7 @@
                 das telas, seção 41
   Autor       : Celso de Freitas / Refatorado: Claude
   Criação     : 22/12/2026. SÓ NO LOCAL. B5b (23/12/2026): liga também a tela
-                Convênios. A página da tela Boletos só nasce no B5c:
-                depois do teste, rodar de novo com @Ligar = 0.
+                Convênios. Depois do teste, rodar de novo com @Ligar = 0.
 *******************************************************************************/
 IF DB_NAME() <> N'SISTEMACMJ_LOCAL'
     THROW 50001, N'Este script só roda no SISTEMACMJ_LOCAL.', 1;

@@ -1,6 +1,6 @@
 # B5 – Telas do boleto Sicredi (desenho aprovado)
 
-23/12/2026. Situação: **APROVADO pelo Celso em 23/12/2026, 11h27** (as quatro regras e a divisão). **B5a feito no LOCAL em 23/12, 12h20; B5b em 23/12, 13h50.**
+23/12/2026. Situação: **APROVADO pelo Celso em 23/12/2026, 11h27** (as quatro regras e a divisão). **B5a feito no LOCAL em 23/12, 12h20; B5b em 23/12, 13h50; B5c1 em 23/12, 14h45.**
 
 ## O que mudou
 A Renata informou em 23/12/2026 que os boletos de hoje são feitos **dentro do site do Sicredi**. Então não existe arquivo de retorno para conferir (item 8h). Consequências:
