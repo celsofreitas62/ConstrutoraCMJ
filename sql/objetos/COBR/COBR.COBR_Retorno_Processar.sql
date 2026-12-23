@@ -13,7 +13,10 @@
                 - QRCODE         guarda o código PIX;
                 - remessa GERADA que o banco já respondeu é marcada como enviada.
                 PAGAR, CONFERIR e pagamento de boleto de fora ficam gravados como PENDENTE em
-                COBR.Retorno_Item, sem mexer no financeiro (a baixa é do B4c).
+                COBR.Retorno_Item, sem mexer no financeiro: quem baixa é a COBR_Retorno_Baixar, chamada
+                logo depois. Boleto pago cuja parcela já tinha sido recebida vira LIQUIDADO aqui.
+                @QtdPagos e @ValorPagos = totais de pagamentos da prévia que a pessoa viu: mudou =
+                recusa (alguém recebeu a parcela no meio). Vazio não compara; a API sempre manda.
                 Arquivo sem nenhum título também é gravado, para não faltar na sequência.
                 @Hash = HASH_SHA256 da prévia: garante que é o mesmo arquivo. @Arquivo = nome do
                 arquivo, só informa.
@@ -22,6 +25,7 @@
                 QTD_RECUSADOS, QTD_BAIXADOS, QTD_PIX, QTD_PAGOS, VALOR_PAGOS, QTD_CONFERIR, QTD_DE_FORA.
   Changelog:
     v1.0 (23/12/2026) - Criação (B4b).
+    v1.1 (23/12/2026) - B4c: totais da prévia; boleto pago de parcela já recebida vira LIQUIDADO.
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -31,7 +35,9 @@ CREATE OR ALTER PROCEDURE [COBR].[COBR_Retorno_Processar]
     @IdUsuario  INT,
     @Conteudo   VARCHAR(MAX),
     @Hash       CHAR(64),
-    @Arquivo    NVARCHAR(260) = N''
+    @Arquivo    NVARCHAR(260) = N'',
+    @QtdPagos   INT           = NULL,
+    @ValorPagos DECIMAL(18,2) = NULL
 AS
 BEGIN
     SET NOCOUNT ON;
@@ -54,7 +60,7 @@ BEGIN
     DECLARE @IdRetorno   BIGINT;
     DECLARE @Numero      INT = 0, @Linhas INT = 0, @Esperado INT;
     DECLARE @Titulos     INT = 0, @Registros INT = 0, @Recusados INT = 0, @Baixados INT = 0, @Pix INT = 0, @Pagos INT = 0, @Conferir INT = 0, @DeFora INT = 0;
-    DECLARE @ValorPagos  DECIMAL(18,2) = 0;
+    DECLARE @TotalPagos  DECIMAL(18,2) = 0;
     DECLARE @R TABLE (ID_REMESSA BIGINT NOT NULL PRIMARY KEY, NUMERO INT NOT NULL);
     DECLARE @Q TABLE (ID_BOLETO BIGINT NOT NULL PRIMARY KEY, PIX VARCHAR(500) NOT NULL);
 
@@ -93,11 +99,17 @@ BEGIN
                    @Recusados  = COUNT(DISTINCT CASE WHEN t.ACAO = 'RECUSAR' THEN t.ID_BOLETO END),
                    @Baixados   = COUNT(DISTINCT CASE WHEN t.ACAO = 'BAIXAR' THEN t.ID_BOLETO END),
                    @Pagos      = ISNULL(SUM(CASE WHEN t.ACAO = 'PAGAR' THEN 1 ELSE 0 END), 0),
-                   @ValorPagos = ISNULL(SUM(CASE WHEN t.ACAO = 'PAGAR' THEN t.VALOR_PAGO ELSE 0 END), 0),
+                   @TotalPagos = ISNULL(SUM(CASE WHEN t.ACAO = 'PAGAR' THEN t.VALOR_PAGO ELSE 0 END), 0),
                    @Conferir   = ISNULL(SUM(CASE WHEN t.ACAO = 'CONFERIR' THEN 1 ELSE 0 END), 0),
                    @DeFora     = ISNULL(SUM(CASE WHEN t.ACAO = 'DE_FORA' THEN 1 ELSE 0 END), 0)
             FROM #T t;
+            IF @Pagos <> ISNULL(@QtdPagos, @Pagos) OR @TotalPagos <> ISNULL(@ValorPagos, @TotalPagos)
+                SELECT @Recusa = N'Os pagamentos a baixar mudaram depois da prévia: confira de novo antes de gravar.',
+                       @Titulos = 0, @Registros = 0, @Recusados = 0, @Baixados = 0, @Pagos = 0, @TotalPagos = 0, @Conferir = 0, @DeFora = 0;
+        END;
 
+        IF @Recusa = N''
+        BEGIN
             SET @EtapaAtual = 'Guardar o arquivo';
             INSERT INTO COBR.Retorno (ID_CONVENIO, HOMOLOGACAO, NUMERO, ARQUIVO, DT_GERACAO, QTD_TITULOS, VALOR_PAGO, HASH_SHA256, DT_CRIACAO, USUARIO_CRIACAO)
             SELECT @IdConvenio, @Homologa, @Numero, LEFT(LTRIM(RTRIM(ISNULL(@Arquivo, N''))), 260), @Geracao, @Titulos, ISNULL((SELECT SUM(t.VALOR_PAGO) FROM #T t), 0), @HashArquivo, @Agora, @Usuario;
@@ -156,6 +168,14 @@ BEGIN
             WHERE b.ID_CONVENIO = @IdConvenio AND b.SITUACAO IN ('EMITIDO', 'ENVIADO', 'REGISTRADO', 'BAIXA_PEDIDA');
             IF @@ROWCOUNT <> @Baixados THROW 50001, N'Quantidade de boletos baixados diferente da conferida.', 1;
 
+            -- pago no banco, com a parcela já recebida: o boleto acabou, e não precisa mais de pedido de baixa
+            SET @EtapaAtual = 'Pagos de parcela já recebida';
+            UPDATE b SET b.SITUACAO = 'LIQUIDADO', b.MOTIVO_SITUACAO = LEFT(@Prefixo + x.MENSAGEM, 400), b.DT_ALTERACAO = @Agora, b.USUARIO_ALTERACAO = @Usuario
+            FROM COBR.Boleto b
+            CROSS APPLY (SELECT TOP (1) t.MENSAGEM FROM #T t WHERE t.ID_BOLETO = b.ID_BOLETO AND t.CODIGO IN ('JA_BAIXADA', 'PAGO_DUAS_VEZES') ORDER BY t.LINHA) x
+            INNER JOIN FIN.Parcela p ON p.ID_PARCELA = b.ID_PARCELA
+            WHERE b.ID_CONVENIO = @IdConvenio AND b.SITUACAO <> 'LIQUIDADO' AND p.SALDO <= 0;
+
             -- o que o banco recusou deixa de valer na remessa: pedido de baixa pode ir de novo
             SET @EtapaAtual = 'Pedidos recusados';
             SELECT @Esperado = COUNT(DISTINCT t.ID_BOLETO) FROM #T t WHERE t.ACAO = 'RECUSA_PEDIDO';
@@ -175,11 +195,11 @@ BEGIN
                          ELSE N'Retorno nº ' + CONVERT(NVARCHAR(10), @Numero) + N' gravado: ' + CONVERT(NVARCHAR(10), @Registros) + CASE @Registros WHEN 1 THEN N' registrado' ELSE N' registrados' END
                             + CASE WHEN @Recusados > 0 THEN N', ' + CONVERT(NVARCHAR(10), @Recusados) + CASE @Recusados WHEN 1 THEN N' recusado' ELSE N' recusados' END ELSE N'' END
                             + CASE WHEN @Baixados > 0 THEN N', ' + CONVERT(NVARCHAR(10), @Baixados) + CASE @Baixados WHEN 1 THEN N' baixado' ELSE N' baixados' END ELSE N'' END + N'.'
-                            + CASE WHEN @Pagos > 0 THEN N' Pagamentos a baixar: ' + CONVERT(NVARCHAR(10), @Pagos) + N' (R$ ' + FORMAT(@ValorPagos, 'N2', 'pt-BR') + N').' ELSE N'' END
+                            + CASE WHEN @Pagos > 0 THEN N' Pagamentos a baixar: ' + CONVERT(NVARCHAR(10), @Pagos) + N' (R$ ' + FORMAT(@TotalPagos, 'N2', 'pt-BR') + N').' ELSE N'' END
                             + CASE WHEN @DeFora > 0 THEN N' De fora do SisCMJ: ' + CONVERT(NVARCHAR(10), @DeFora) + N'.' ELSE N'' END
                             + CASE WHEN @Conferir > 0 THEN N' Para conferir: ' + CONVERT(NVARCHAR(10), @Conferir) + N'.' ELSE N'' END END AS NVARCHAR(400)) AS MENSAGEM,
                CAST(CASE WHEN @Recusa = N'' THEN @Aviso ELSE N'' END AS NVARCHAR(400)) AS AVISO, @IdRetorno AS ID, CASE WHEN @Recusa = N'' THEN @Numero END AS NUMERO, @Titulos AS QTD_TITULOS, @Registros AS QTD_REGISTRADOS,
-               @Recusados AS QTD_RECUSADOS, @Baixados AS QTD_BAIXADOS, @Pix AS QTD_PIX, @Pagos AS QTD_PAGOS, @ValorPagos AS VALOR_PAGOS, @Conferir AS QTD_CONFERIR, @DeFora AS QTD_DE_FORA;
+               @Recusados AS QTD_RECUSADOS, @Baixados AS QTD_BAIXADOS, @Pix AS QTD_PIX, @Pagos AS QTD_PAGOS, @TotalPagos AS VALOR_PAGOS, @Conferir AS QTD_CONFERIR, @DeFora AS QTD_DE_FORA;
     END TRY
     BEGIN CATCH
         IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;

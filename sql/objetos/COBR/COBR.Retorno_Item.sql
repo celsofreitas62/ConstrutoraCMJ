@@ -9,9 +9,13 @@
                 do SisCMJ. LINHA = linha do segmento T no arquivo.
                 SITUACAO: APLICADO (já valeu no SisCMJ), PENDENTE (falta baixar ou alguém resolver),
                 INFORMATIVO (nada a fazer).
+                Pagamento (ACAO PAGAR) que ainda não baixou: CODIGO e MENSAGEM dizem por quê (vazio =
+                falta só baixar ou esperar a data do crédito). ID_BAIXA = a baixa que ele gerou; sem FK
+                de propósito, como em FIN.Recibo_Item.
   Changelog:
     v1.0 (23/12/2026) - Criação (B4a).
     v1.1 (23/12/2026) - B4b: SITUACAO.
+    v1.2 (23/12/2026) - B4c: ID_BAIXA.
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -73,4 +77,8 @@ GO
 
 IF NOT EXISTS (SELECT 1 FROM sys.indexes i WHERE i.object_id = OBJECT_ID(N'[COBR].[Retorno_Item]') AND i.name = N'IX_Retorno_Item_PENDENTE')
     CREATE INDEX IX_Retorno_Item_PENDENTE ON [COBR].[Retorno_Item] (ACAO, ID_RETORNO) WHERE SITUACAO = 'PENDENTE';
+GO
+
+IF COL_LENGTH(N'COBR.Retorno_Item', N'ID_BAIXA') IS NULL
+    ALTER TABLE [COBR].[Retorno_Item] ADD ID_BAIXA BIGINT NULL;
 GO

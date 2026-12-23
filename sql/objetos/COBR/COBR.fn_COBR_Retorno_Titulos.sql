@@ -25,6 +25,7 @@
     v1.1 (23/12/2026) - B4b: o ID do boleto é conferido em todas as ações que gravam; recusa junto com
                         registro ou baixa no mesmo arquivo vai para conferir; código PIX fora do
                         padrão avisa; registro de boleto com a baixa já pedida diz isso.
+    v1.2 (23/12/2026) - B4c: as regras da parcela saíram para a fn_COBR_Retorno_Parcela (mesmo resultado).
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -153,17 +154,7 @@ BEGIN
     UPDATE t SET t.ACAO = r.ACAO, t.CODIGO = r.CODIGO, t.MENSAGEM = LEFT(t.MENSAGEM + r.TEXTO, 400), t.AVISO = LEFT(r.AVISO, 400)
     FROM P t
     INNER JOIN COBR.Boleto b     ON b.ID_BOLETO = t.ID_BOLETO
-    LEFT JOIN FIN.Parcela p      ON p.ID_PARCELA = b.ID_PARCELA
-    LEFT JOIN FIN.Lancamento l   ON l.ID_LANCAMENTO = p.ID_LANCAMENTO
-    OUTER APPLY
-    (
-        -- o recebimento que já existe na parcela: primeiro o que parece ser este mesmo dinheiro
-        SELECT TOP (1) x.DT_PAGAMENTO, x.VALOR_LIQUIDO, x.FORMA, i.IGUAL
-        FROM FIN.fn_FIN_Parcela_Baixa_Viva(b.ID_PARCELA) v
-        INNER JOIN FIN.Baixa x ON x.ID_BAIXA = v.ID_BAIXA
-        CROSS APPLY (SELECT CASE WHEN x.ID_CONTA = @IdConta AND x.VALOR_LIQUIDO = t.VALOR_PAGO AND ABS(DATEDIFF(DAY, x.DT_PAGAMENTO, t.DT_CREDITO)) <= @Dias THEN 1 ELSE 0 END AS IGUAL) i
-        ORDER BY i.IGUAL DESC, CASE x.FORMA WHEN 'BOLETO' THEN 0 ELSE 1 END, x.ID_BAIXA DESC
-    ) f
+    CROSS APPLY COBR.fn_COBR_Retorno_Parcela(b.ID_PARCELA, @IdConta, b.VALOR, t.VALOR_PAGO, t.DT_CREDITO, @Dias) g
     CROSS APPLY (SELECT CASE WHEN EXISTS (SELECT 1 FROM COBR.Retorno_Item i WHERE i.ID_BOLETO = b.ID_BOLETO AND i.ACAO = 'PAGAR') THEN 1 ELSE 0 END AS JA_VEIO,
                         CASE WHEN EXISTS (SELECT 1 FROM COBR.Boleto o WHERE o.ID_PARCELA = b.ID_PARCELA AND o.ID_BOLETO <> b.ID_BOLETO
                                                                        AND o.SITUACAO IN ('EMITIDO', 'ENVIADO', 'REGISTRADO', 'BAIXA_PEDIDA')) THEN 1 ELSE 0 END AS OUTRO_ATIVO) h
@@ -178,13 +169,7 @@ BEGIN
             (3, CASE WHEN t.DT_CREDITO IS NULL OR t.DT_OCORRENCIA IS NULL THEN 1 ELSE 0 END, 'CONFERIR', 'SEM_DATA', N' O banco não informou a data do pagamento ou do crédito.', N''),
             (4, CASE WHEN t.ACRESCIMO > 0 AND t.DT_OCORRENCIA <= b.DT_VENCIMENTO THEN 1 ELSE 0 END, 'CONFERIR', 'ACRESCIMO_SEM_ATRASO', N' O banco cobrou juros ou multa de boleto pago em dia.', N''),
             (5, CASE WHEN t.VEZ > 1 OR h.JA_VEIO = 1 THEN 1 ELSE 0 END, 'CONFERIR', 'PAGO_DUAS_VEZES', N' O banco já tinha informado um pagamento deste boleto: o cliente pode ter pago duas vezes.', N''),
-            (6, CASE WHEN p.ID_PARCELA IS NULL OR p.SITUACAO = 'CANCELADA' OR l.SITUACAO <> 'ATIVO' OR l.ATIVO = 0 OR l.DT_EXCLUSAO IS NOT NULL THEN 1 ELSE 0 END, 'CONFERIR', 'PARCELA_INVALIDA',
-                N' A parcela deste boleto não existe mais ou está cancelada.', N''),
-            (7, CASE WHEN p.SALDO <= 0 AND f.DT_PAGAMENTO IS NOT NULL AND (f.IGUAL = 1 OR f.FORMA = 'BOLETO') THEN 1 ELSE 0 END, 'INFORMAR', 'JA_BAIXADA',
-                N' A parcela já está baixada em ' + CONVERT(NVARCHAR(10), f.DT_PAGAMENTO, 103) + N': não baixa de novo.',
-                CASE WHEN f.IGUAL = 0 THEN N'A baixa que existe tem conta, data ou valor diferente (R$ ' + FORMAT(f.VALOR_LIQUIDO, 'N2', 'pt-BR') + N'): confira.' ELSE N'' END),
-            (8, CASE WHEN p.SALDO <= 0 THEN 1 ELSE 0 END, 'CONFERIR', 'PAGO_DUAS_VEZES', N' A parcela já tinha sido recebida de outra forma: o cliente pode ter pago duas vezes.', N''),
-            (9, CASE WHEN p.SALDO <> b.VALOR THEN 1 ELSE 0 END, 'CONFERIR', 'SALDO_DIFERENTE', N' O saldo da parcela (R$ ' + FORMAT(ISNULL(p.SALDO, 0), 'N2', 'pt-BR') + N') é diferente do valor do boleto.', N''),
+            (6, CASE WHEN g.CODIGO <> '' THEN 1 ELSE 0 END, g.ACAO, g.CODIGO, g.TEXTO, g.AVISO),
             (10, 1, 'PAGAR', '', N'',
                 CASE WHEN t.DT_CREDITO > @Hoje THEN N'O crédito só cai em ' + CONVERT(NVARCHAR(10), t.DT_CREDITO, 103) + N'. ' ELSE N'' END
                 + CASE WHEN t.ACRESCIMO = 0 AND DATEDIFF(DAY, b.DT_VENCIMENTO, t.DT_OCORRENCIA) > 5 AND b.MULTA_PERC + b.JUROS_MES_PERC > 0 THEN N'Pago com atraso e o banco não cobrou juros nem multa. ' ELSE N'' END
