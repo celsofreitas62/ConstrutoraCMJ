@@ -6,7 +6,8 @@
    Descrição : Tela Financeiro › Aplicações financeiras (FIN_APLICACOES,
                FIN-0015): contas de aplicação com o saldo (o principal), botão
                "+ Resgate" (rendimento, IR retido e transferência do líquido
-               numa só gravação, FIN_Aplicacao_Resgate_Gravar) e o
+               numa só gravação, FIN_Aplicacao_Resgate_Gravar; pede o valor
+               creditado, como no extrato, e calcula o principal, R31) e o
                demonstrativo do trimestre para o IR e a CSLL (por empresa e
                mês, com Saídas). Regras e permissão nas procedures.
    ========================================================================== */
@@ -141,7 +142,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     const janela = document.createElement('dialog');
     janela.className = 'janela janela-baixa';
     const topo = Util.el('div', 'janela-topo'); topo.append(Util.el('h2', null, 'Resgate de aplicação'));
-    const explica = Util.el('p', 'janela-texto', 'Use o extrato do investimento daquele resgate. O sistema lança o rendimento (a receber) e o IR retido (a pagar), os dois já baixados na conta da aplicação e sem integração contábil (fora do livro caixa), e transfere o líquido para a conta corrente. Tudo na data do resgate.');
+    const explica = Util.el('p', 'janela-texto', 'Digite o valor que entrou na conta corrente, como está no extrato, e o rendimento e o IR daquele resgate. O principal é calculado. O sistema lança o rendimento (a receber) e o IR retido (a pagar), os dois já baixados na conta da aplicação e sem integração contábil (fora do livro caixa), e transfere o valor creditado para a conta corrente. Tudo na data do resgate.');
     const grade = Util.el('div', 'grade');
     const selApl = document.createElement('select');
     for (const c of contas) selApl.append(new Option(c.DESCRICAO + ' – ' + c.EMPRESA, c.ID_CONTA));
@@ -149,15 +150,19 @@ document.addEventListener('DOMContentLoaded', async () => {
     const dvCen = Util.el('div'); const cen = Seletor.criar(dvCen, { tipo: 'CENTRO', rotulo: 'Centro de custo', idEmpresa: () => Number(contaAtual().ID_EMPRESA) });
     const dvPes = Util.el('div'); const pes = Seletor.criar(dvPes, { tipo: 'PESSOA', rotulo: 'Parceiro' });
     const data = document.createElement('input'); data.type = 'date'; data.value = new Date().toISOString().substring(0, 10);
-    const principal = caixaValor(), rendimento = caixaValor(), ir = caixaValor();
+    const creditado = caixaValor(), rendimento = caixaValor(), ir = caixaValor();
     const doc = document.createElement('input'); doc.maxLength = 40;
-    const liquido = Util.el('div', 'contador-valor numero', 'R$ 0,00');
+    creditado.id = 'rg-creditado'; rendimento.id = 'rg-rendimento'; ir.id = 'rg-ir';
+    const principal = Util.el('div', 'contador-valor numero', 'R$ 0,00');
+    principal.id = 'rg-principal';
+    // em centavos inteiros: a conta com decimais do navegador erra na última casa
+    const contaPrincipal = (v) => (Math.round(v[0] * 100) - Math.round(v[1] * 100) + Math.round(v[2] * 100)) / 100;
     const contaAtual = () => contas.find((c) => String(c.ID_CONTA) === selApl.value) || contas[0];
     const calcular = () => {
-      const v = [principal, rendimento, ir].map((x) => Util.lerMoeda(x.value));
-      liquido.textContent = v.some((n) => Number.isNaN(n)) ? 'valor inválido' : 'R$ ' + Util.moeda(v[0] + v[1] - v[2]);
+      const v = [creditado, rendimento, ir].map((x) => Util.lerMoeda(x.value));
+      principal.textContent = v.some((n) => Number.isNaN(n)) ? 'valor inválido' : 'R$ ' + Util.moeda(contaPrincipal(v));
     };
-    [principal, rendimento, ir].forEach((x) => x.addEventListener('input', calcular));
+    [creditado, rendimento, ir].forEach((x) => x.addEventListener('input', calcular));
     const sugerir = async () => {
       const c = contaAtual();
       await Promise.all([corr.definir(c.ID_CONTA_CORRENTE || null), cen.definir(c.ID_CENTRO_CUSTO || null), pes.definir(c.ID_PESSOA || null)]);
@@ -165,13 +170,13 @@ document.addEventListener('DOMContentLoaded', async () => {
     selApl.addEventListener('change', sugerir);
     grade.append(
       campo('Conta da aplicação *', 'De onde sai o resgate (conta do tipo Aplicação).', selApl, 's-2'),
-      campo('Conta corrente *', 'Para onde vai o líquido (a conta em que o banco creditou o resgate).', dvCorr, 's-2'),
+      campo('Conta corrente *', 'Para onde vai o dinheiro (a conta em que o banco creditou o resgate).', dvCorr, 's-2'),
       campo('Data do resgate *', 'A data do resgate, que vale para tudo (e para o IR/CSLL do mês).', data),
       campo('Documento', 'Número do documento do banco (opcional).', doc),
-      campo('Principal resgatado *', 'O valor aplicado que saiu da aplicação neste resgate (sem o rendimento).', principal),
+      campo('Valor creditado na conta corrente *', 'O valor do resgate que aparece no extrato da conta corrente, já sem o IR. Obrigatório.', creditado),
       campo('Rendimento bruto *', 'O rendimento deste resgate, antes do IR. Pode ser zero.', rendimento),
       campo('IR retido *', 'O IR que o banco reteve neste resgate. Pode ser zero.', ir),
-      campo('Líquido (calculado)', 'Principal + rendimento − IR: é o valor que entra na conta corrente.', liquido),
+      campo('Principal (calculado)', 'Creditado − rendimento + IR: é o valor aplicado que saiu da aplicação. Confira com o extrato do investimento.', principal),
       campo('Centro de custo *', 'O centro de custo das aplicações desta empresa (administrativo, fora da contabilidade).', dvCen, 's-2'),
       campo('Parceiro *', 'Normalmente o banco.', dvPes, 's-2'));
     const barra = Util.el('div', 'janela-botoes');
@@ -185,16 +190,16 @@ document.addEventListener('DOMContentLoaded', async () => {
     janela.addEventListener('cancel', (e) => { e.preventDefault(); fechar(); });
     janela.showModal();
     await sugerir();
-    principal.focus();
+    creditado.focus();
 
     ok.addEventListener('click', async () => {
-      const v = [principal, rendimento, ir].map((x) => Util.lerMoeda(x.value));
-      const falta = !data.value ? ['Informe a data do resgate.', data] : v.some((n) => Number.isNaN(n)) ? ['Confira os valores (use vírgula nos centavos).', principal]
+      const v = [creditado, rendimento, ir].map((x) => Util.lerMoeda(x.value));
+      const falta = !data.value ? ['Informe a data do resgate.', data] : v.some((n) => Number.isNaN(n)) ? ['Confira os valores (use vírgula nos centavos).', creditado] : !(v[0] > 0) ? ['Informe o valor creditado na conta corrente.', creditado]
         : !corr.valor() ? ['Escolha a conta corrente.', corr.campo] : (v[1] > 0 && !cen.valor()) ? ['Escolha o centro de custo.', cen.campo]
         : (v[1] > 0 && !pes.valor()) ? ['Escolha o parceiro.', pes.campo] : null;
       if (falta) { await Mensagens.alerta(falta[0], 'ATENCAO', { foco: falta[1] }); return; }
       const corpo = {
-        idContaAplicacao: Number(selApl.value), idContaCorrente: corr.valor(), dtResgate: data.value, principal: v[0], rendimento: v[1], irRetido: v[2],
+        idContaAplicacao: Number(selApl.value), idContaCorrente: corr.valor(), dtResgate: data.value, creditado: v[0], rendimento: v[1], irRetido: v[2],
         idCentroCusto: cen.valor(), idPessoa: pes.valor(), documento: doc.value.trim(), avisosConfirmados: [], motivo: null
       };
       ok.disabled = true;
@@ -213,8 +218,8 @@ document.addEventListener('DOMContentLoaded', async () => {
             continue;
           }
           if (previa) {
-            if (!(await Mensagens.confirmar('Gravar o resgate?', 'Rendimento ' + Util.moeda(v[1]) + ', IR retido ' + Util.moeda(v[2]) + ' e transferência de '
-              + Util.moeda(v[0] + v[1] - v[2]) + ' para a conta corrente, em ' + Util.data(data.value) + '.', 'Gravar'))) return;
+            if (!(await Mensagens.confirmar('Gravar o resgate?', 'Creditado na conta corrente: R$ ' + Util.moeda(v[0]) + '. Rendimento: R$ ' + Util.moeda(v[1]) + '. IR retido: R$ ' + Util.moeda(v[2])
+              + '. Principal: R$ ' + Util.moeda(g.dados.principal) + '. Data: ' + Util.data(data.value) + '.', 'Gravar'))) return;
             previa = false;
             continue;
           }

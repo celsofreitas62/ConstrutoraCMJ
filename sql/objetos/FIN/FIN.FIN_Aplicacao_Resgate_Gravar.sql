@@ -23,6 +23,10 @@
                 @AvisosConfirmados e @Motivo); avisos de baixa e de lançamento
                 só aparecem na gravação: se pedirem confirmação, nada fica
                 gravado e a resposta volta PENDENTE com os avisos.
+                @Creditado (R31): o valor que entrou na conta corrente, como vem no
+                extrato (líquido). Informado, o principal é calculado aqui
+                (creditado − rendimento + IR); se vier também @Principal, os dois
+                têm de fechar. Sem ele, vale o @Principal, como antes.
                 Regras desta procedure (BLOQUEIO): conta da aplicação (tipo
                 APLICACAO) e corrente válidas e diferentes; valores negativos;
                 IR maior que o rendimento; líquido zero; centro de custo e
@@ -33,9 +37,10 @@
                 conferidas pelas procedures chamadas).
                 Devolve 1 linha: SUCESSO, MENSAGEM, ID_TRANSFERENCIA,
                 ID_LANCAMENTO_RENDIMENTO, ID_LANCAMENTO_IR, LIQUIDO, PENDENTE,
-                AVISOS (JSON).
+                AVISOS (JSON), PRINCIPAL.
   Changelog:
     v1.0 (19/12/2026) - Criação (R10, M9a).
+    v1.1 (23/12/2026) - R31: @Creditado (o valor do extrato), com o principal calculado.
   Homologação (LOCAL): ver sql/testes/FIN/R10_Homologacao_Aplicacoes.sql.
 *******************************************************************************/
 SET ANSI_NULLS ON;
@@ -61,7 +66,8 @@ CREATE OR ALTER PROCEDURE [FIN].[FIN_Aplicacao_Resgate_Gravar]
     @SucessoSaida        BIT             = NULL OUTPUT,
     @PendenteSaida       BIT             = NULL OUTPUT,
     @MensagemSaida       NVARCHAR(400)   = NULL OUTPUT,
-    @IdTransferenciaSaida BIGINT         = NULL OUTPUT
+    @IdTransferenciaSaida BIGINT         = NULL OUTPUT,
+    @Creditado           DECIMAL(18,2)   = NULL
 AS
 BEGIN
     SET NOCOUNT ON;
@@ -108,9 +114,11 @@ BEGIN
         SET @AvisosConfirmados = ISNULL(@AvisosConfirmados, N'');
         SET @Motivo     = LTRIM(RTRIM(ISNULL(@Motivo, N'')));
         SET @Documento  = LTRIM(RTRIM(ISNULL(@Documento, N'')));
-        SET @Principal  = ISNULL(@Principal, 0);
         SET @Rendimento = ISNULL(@Rendimento, 0);
         SET @IrRetido   = ISNULL(@IrRetido, 0);
+        IF @Creditado IS NOT NULL AND @Principal IS NOT NULL AND @Principal <> @Creditado - @Rendimento + @IrRetido
+            INSERT INTO #RgRegra (CODIGO, NIVEL, MENSAGEM, CAMPO) VALUES ('NAO_FECHA', 'BLOQUEIO', N'Os valores não fecham: o principal tem que ser o creditado menos o rendimento mais o IR.', 'creditado');
+        SET @Principal  = CASE WHEN @Creditado IS NOT NULL THEN @Creditado - @Rendimento + @IrRetido ELSE ISNULL(@Principal, 0) END;
         SET @Liquido    = @Principal + @Rendimento - @IrRetido;
         SET @DtResgate  = ISNULL(@DtResgate, CONVERT(DATE, SYSDATETIME()));
 
@@ -124,12 +132,14 @@ BEGIN
         IF NOT EXISTS (SELECT 1 FROM BANCO.Conta c WHERE c.ID_CONTA = @IdContaCorrente AND c.ATIVO = 1 AND c.DT_EXCLUSAO IS NULL AND c.TIPO <> 'APLICACAO')
            OR @IdContaCorrente = @IdContaAplicacao
             INSERT INTO #RgRegra (CODIGO, NIVEL, MENSAGEM, CAMPO) VALUES ('CONTA_CORRENTE', 'BLOQUEIO', N'Escolha a conta que recebeu o resgate (ativa e diferente da aplicação).', 'idContaCorrente');
-        IF @Principal < 0 OR @Rendimento < 0 OR @IrRetido < 0
+        IF @Creditado > 0 AND @Rendimento >= 0 AND @IrRetido >= 0 AND @Principal < 0
+            INSERT INTO #RgRegra (CODIGO, NIVEL, MENSAGEM, CAMPO) VALUES ('CREDITADO_MENOR', 'BLOQUEIO', N'O valor creditado é menor que o rendimento menos o IR. Confira os três valores no extrato.', 'creditado');
+        ELSE IF @Principal < 0 OR @Rendimento < 0 OR @IrRetido < 0 OR @Creditado < 0
             INSERT INTO #RgRegra (CODIGO, NIVEL, MENSAGEM) VALUES ('VALOR_NEGATIVO', 'BLOQUEIO', N'Os valores não podem ser negativos.');
         IF @IrRetido > @Rendimento
             INSERT INTO #RgRegra (CODIGO, NIVEL, MENSAGEM, CAMPO) VALUES ('IR_MAIOR', 'BLOQUEIO', N'O IR retido não pode ser maior que o rendimento.', 'irRetido');
         IF @Liquido <= 0
-            INSERT INTO #RgRegra (CODIGO, NIVEL, MENSAGEM, CAMPO) VALUES ('LIQUIDO_ZERO', 'BLOQUEIO', N'O valor líquido do resgate (principal + rendimento − IR) tem que ser maior que zero.', 'principal');
+            INSERT INTO #RgRegra (CODIGO, NIVEL, MENSAGEM, CAMPO) VALUES ('LIQUIDO_ZERO', 'BLOQUEIO', N'O valor creditado na conta corrente (principal + rendimento − IR) tem que ser maior que zero.', 'creditado');
         IF @Rendimento > 0 AND NOT EXISTS (SELECT 1 FROM CAD.Centro_Custo x WHERE x.ID_CENTRO_CUSTO = @IdCentroCusto AND x.ATIVO = 1)
             INSERT INTO #RgRegra (CODIGO, NIVEL, MENSAGEM, CAMPO) VALUES ('CENTRO', 'BLOQUEIO', N'Escolha o centro de custo das aplicações.', 'idCentroCusto');
         IF @Rendimento > 0 AND @IdPessoa IS NULL
@@ -303,7 +313,8 @@ Avisos:
         IF @SemResultado = 0
         SELECT @Sucesso AS SUCESSO, CAST(@Mensagem AS NVARCHAR(400)) AS MENSAGEM, CAST(@IdTransf AS BIGINT) AS ID_TRANSFERENCIA,
                CAST(@IdLancRend AS BIGINT) AS ID_LANCAMENTO_RENDIMENTO, CAST(@IdLancIr AS BIGINT) AS ID_LANCAMENTO_IR,
-               CAST(@Liquido AS DECIMAL(18,2)) AS LIQUIDO, @Pendente AS PENDENTE, CAST(@Avisos AS NVARCHAR(MAX)) AS AVISOS;
+               CAST(@Liquido AS DECIMAL(18,2)) AS LIQUIDO, @Pendente AS PENDENTE, CAST(@Avisos AS NVARCHAR(MAX)) AS AVISOS,
+               CAST(@Principal AS DECIMAL(18,2)) AS PRINCIPAL;
 
         DROP TABLE IF EXISTS #RgRegra; DROP TABLE IF EXISTS #RgLanc; DROP TABLE IF EXISTS #RgBaixa; DROP TABLE IF EXISTS #RgTransf;
     END TRY
@@ -323,7 +334,8 @@ Avisos:
         IF @SemResultado = 0
         SELECT CAST(0 AS BIT) AS SUCESSO, CAST(N'Não foi possível gravar o resgate. O erro foi registrado para análise.' AS NVARCHAR(400)) AS MENSAGEM,
                CAST(NULL AS BIGINT) AS ID_TRANSFERENCIA, CAST(NULL AS BIGINT) AS ID_LANCAMENTO_RENDIMENTO, CAST(NULL AS BIGINT) AS ID_LANCAMENTO_IR,
-               CAST(NULL AS DECIMAL(18,2)) AS LIQUIDO, CAST(0 AS BIT) AS PENDENTE, CAST(N'[]' AS NVARCHAR(MAX)) AS AVISOS;
+               CAST(NULL AS DECIMAL(18,2)) AS LIQUIDO, CAST(0 AS BIT) AS PENDENTE, CAST(N'[]' AS NVARCHAR(MAX)) AS AVISOS,
+               CAST(NULL AS DECIMAL(18,2)) AS PRINCIPAL;
     END CATCH;
 END;
 GO

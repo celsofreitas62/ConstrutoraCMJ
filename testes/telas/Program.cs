@@ -2618,6 +2618,12 @@ foreach (var (rota, oque) in new[] { ("/api/cad/consulta/cep/37701000", "consult
             passo34 = "janela do resgate";
             await pagina.Locator("#botao-resgate").ClickAsync();
             await pagina.Locator("dialog[open] h2", new() { HasText = "Resgate de aplicação" }).WaitForAsync(new() { Timeout = 10000 });
+            // R31: digita o creditado; o principal é calculado (caso da R30); nada é gravado
+            await pagina.Locator("#rg-creditado").FillAsync("3.200,00");
+            await pagina.Locator("#rg-rendimento").FillAsync("273,61");
+            await pagina.Locator("#rg-ir").FillAsync("54,72");
+            if (await pagina.Locator("#rg-principal").InnerTextAsync() != "R$ 2.981,11") throw new Exception("principal calculado: " + await pagina.Locator("#rg-principal").InnerTextAsync());
+            await Foto("visual_resgate_creditado");
             await pagina.Keyboard.PressAsync("Escape");
         }
         var motivo34 = errosJs.Count > 0 ? "erro de JavaScript: " + errosJs[0] : (errosApi.Count > 0 ? "API respondeu " + errosApi[0] : "");

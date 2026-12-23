@@ -4,7 +4,7 @@
                 Listar) e demonstrativo do trimestre (FIN_Aplicacao_
                 Rendimentos_Listar).
   Autor       : Celso de Freitas / Refatorado: Claude
-  Criação     : 19/12/2026 (v1.0). Roda no LOCAL ou no ensaio, depois do
+  Criação     : 19/12/2026 (v1.0); 23/12/2026 (v1.1, R31: valor creditado). Roda no LOCAL ou no ensaio, depois do
                 sql/local/R10_Plano_IRRF.sql. Não muda nada (ROLLBACK no fim).
 *******************************************************************************/
 SET NOCOUNT ON;
@@ -81,6 +81,25 @@ BEGIN
            (SELECT STRING_AGG(CONCAT(l.TIPO, ':', l.VALOR_TOTAL, ':', p.SITUACAO, ':', l.INTEGRACAO), '|') WITHIN GROUP (ORDER BY l.TIPO DESC)
             FROM FIN.Lancamento l JOIN FIN.Parcela p ON p.ID_LANCAMENTO = l.ID_LANCAMENTO WHERE l.ID_CENTRO_CUSTO = @Centro);
     INSERT @r SELECT N'saldo da aplicação = principal que sobrou', N'40000.00', CAST((SELECT SALDO FROM BANCO.fn_BANCO_Conta_Saldo(@Apl, @Hoje)) AS NVARCHAR(30));
+
+    -- 3b) R31: pelo valor creditado (caso da Renata, R30)
+    EXEC FIN.FIN_Aplicacao_Resgate_Gravar @IdUsuario = @Geral, @IdContaAplicacao = @Apl, @IdContaCorrente = @Corr, @DtResgate = @Hoje,
+         @Creditado = 100, @Rendimento = 200, @IrRetido = 40, @IdCentroCusto = @Centro, @IdPessoa = @Banco, @SomenteConferir = 1,
+         @SemResultado = 1, @SucessoSaida = @Ok OUTPUT, @PendenteSaida = @Pend OUTPUT, @MensagemSaida = @Msg OUTPUT;
+    INSERT @r SELECT N'creditado menor que o rendimento sem o IR: bloqueia', N'0/S', CONCAT(CAST(@Ok AS INT), '/', CASE WHEN @Msg LIKE N'O valor creditado é menor%' THEN 'S' ELSE @Msg END);
+    EXEC FIN.FIN_Aplicacao_Resgate_Gravar @IdUsuario = @Geral, @IdContaAplicacao = @Apl, @IdContaCorrente = @Corr, @DtResgate = @Hoje,
+         @Creditado = 3200, @Principal = 3200, @Rendimento = 273.61, @IrRetido = 54.72, @IdCentroCusto = @Centro, @IdPessoa = @Banco, @SomenteConferir = 1,
+         @SemResultado = 1, @SucessoSaida = @Ok OUTPUT, @PendenteSaida = @Pend OUTPUT, @MensagemSaida = @Msg OUTPUT;
+    INSERT @r SELECT N'creditado e principal que não fecham: bloqueia', N'0/S', CONCAT(CAST(@Ok AS INT), '/', CASE WHEN @Msg LIKE N'Os valores não fecham%' THEN 'S' ELSE @Msg END);
+    EXEC FIN.FIN_Aplicacao_Resgate_Gravar @IdUsuario = @Geral, @IdContaAplicacao = @Apl, @IdContaCorrente = @Corr, @DtResgate = @Hoje,
+         @Creditado = 0, @SomenteConferir = 1, @SemResultado = 1, @SucessoSaida = @Ok OUTPUT, @PendenteSaida = @Pend OUTPUT, @MensagemSaida = @Msg OUTPUT;
+    INSERT @r SELECT N'creditado zero: bloqueia', N'0/S', CONCAT(CAST(@Ok AS INT), '/', CASE WHEN @Msg LIKE N'O valor creditado na conta corrente%' THEN 'S' ELSE @Msg END);
+    SET @Tr = NULL;
+    EXEC FIN.FIN_Aplicacao_Resgate_Gravar @IdUsuario = @Geral, @IdContaAplicacao = @Apl, @IdContaCorrente = @Corr, @DtResgate = @Hoje,
+         @Creditado = 3200, @Rendimento = 273.61, @IrRetido = 54.72, @IdCentroCusto = @Centro, @IdPessoa = @Banco, @AvisosConfirmados = @Conf,
+         @SemResultado = 1, @SucessoSaida = @Ok OUTPUT, @PendenteSaida = @Pend OUTPUT, @MensagemSaida = @Msg OUTPUT, @IdTransferenciaSaida = @Tr OUTPUT;
+    INSERT @r SELECT N'caso da R30: transfere 3.200,00', N'1|3200.00', CONCAT(CAST(@Ok AS INT), '|', ISNULL((SELECT CONVERT(NVARCHAR(30), t.VALOR) FROM FIN.Transferencia t WHERE t.ID_TRANSFERENCIA = @Tr), @Msg));
+    INSERT @r SELECT N'caso da R30: a aplicação baixa só o principal (2.981,11)', N'37018.89', CAST((SELECT SALDO FROM BANCO.fn_BANCO_Conta_Saldo(@Apl, @Hoje)) AS NVARCHAR(30));
 
     -- 4) demonstrativo do trimestre
     INSERT @t EXEC FIN.FIN_Aplicacao_Rendimentos_Listar @IdUsuario = @Geral, @IdEmpresa = @Empresa, @Ano = NULL, @Trimestre = NULL;
