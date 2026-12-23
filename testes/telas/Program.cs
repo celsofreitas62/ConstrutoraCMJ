@@ -3729,6 +3729,165 @@ foreach (var (rota, oque) in new[] { ("/api/cad/consulta/cep/37701000", "consult
     }
 }
 
+// ---------------------------------------------------------------- 47) Retorno dos boletos pela API (B4e, 23/12/2026)
+// Convênio, parcelas e boletos inventados: sql/local/B4e_Retorno_Das_Telas_LOCAL.sql, rodado antes de cada teste completo (com a
+// Cobrança ligada). O arquivo é montado aqui; duas parcelas são baixadas de verdade e estornadas no fim.
+// Cobrança desligada: confere só a recusa.
+{
+    var passo47 = "recusas";
+    var baixas47 = new List<long>();
+    async Task<JsonElement> Post47(string caminho, object corpo) => await pagina.EvaluateAsync<JsonElement>("async ([c, b]) => (await fetch(c, { method: 'POST', headers: { 'X-CMJ': '1', 'Content-Type': 'application/json' }, credentials: 'same-origin', body: b })).json()", new object[] { caminho, JsonSerializer.Serialize(corpo) });
+    async Task Estornar47(long id)
+    {
+        var r = await Post47("/api/fin/baixas/" + id + "/estornar", new { motivo = "teste das telas B4e" });
+        if (!r.GetProperty("sucesso").GetBoolean()) throw new Exception("estorno da baixa " + id + ": " + r.GetRawText());
+        baixas47.Remove(id);
+    }
+    try
+    {
+        // cada letra vira um byte: é assim que o banco grava o arquivo (Latin-1)
+        async Task<JsonElement> Enviar47(string caminho, string texto, object? campos = null) =>
+            await pagina.EvaluateAsync<JsonElement>(@"async ([u, t, c]) => {
+                const f = new FormData();
+                if (t) f.append('arquivo', new Blob([Uint8Array.from(t, x => x.charCodeAt(0))]), 'teste.CRT');
+                for (const [k, v] of Object.entries(JSON.parse(c))) f.append(k, v);
+                return (await fetch(u, { method: 'POST', credentials: 'same-origin', headers: { 'X-CMJ': '1' }, body: f })).json(); }", new object[] { caminho, texto, JsonSerializer.Serialize(campos ?? new { }) });
+        static string Msg47(JsonElement r) => r.GetProperty("mensagem").GetString() ?? "";
+        static JsonElement Dados47(JsonElement r) => r.GetProperty("sucesso").GetBoolean() ? r.GetProperty("dados") : throw new Exception(Msg47(r));
+        static void Recusa47(string nome, JsonElement r, string frase)
+        {
+            if (r.GetProperty("sucesso").GetBoolean() || !Msg47(r).Contains(frase)) throw new Exception(nome + ": " + Msg47(r));
+        }
+        const string url47 = "/api/cob/retornos";
+
+        var primeira47 = await Enviar47(url47 + "/previa", "isto nao e um retorno");
+        if (Msg47(primeira47).Contains("não tem permissão"))
+        {
+            Recusa47("gravar", await Enviar47(url47, "x", new { hash = new string('A', 64), qtdPagos = "0", valorPagos = "0" }), "não tem permissão");
+            Recusa47("baixar", await Post47(url47 + "/baixar", new { somenteConferir = true }), "não tem permissão");
+            Recusa47("baixar de fora", await Post47(url47 + "/de-fora/1/baixar", new { idParcela = 1, somenteConferir = true }), "não tem permissão");
+            if (Dados47(await Api(url47 + "/de-fora")).GetArrayLength() != 0) throw new Exception("a lista de fora veio sem permissao");
+            Linha(true, "Retorno (B4e): Cobranca desligada, a API recusa tudo");
+        }
+        else
+        {
+            Recusa47("texto qualquer", primeira47, "não é um arquivo de retorno");
+            Recusa47("sem arquivo", await Enviar47(url47 + "/previa", ""), "Escolha o arquivo");
+            Recusa47("sem formulario", await Post47(url47 + "/previa", new { }), "Escolha o arquivo");
+
+            passo47 = "montar o arquivo";
+            var hoje47 = DateTime.Today;
+            static string Reg47(params (int Pos, string Texto)[] campos)
+            {
+                var l = new string(' ', 240).ToCharArray();
+                foreach (var (pos, t) in campos) t.CopyTo(0, l, pos - 1, t.Length);
+                return new string(l);
+            }
+            static string Valor47(decimal v) => ((long)(v * 100)).ToString("D15");
+            static string Dia47(DateTime? d) => d is null ? "00000000" : d.Value.ToString("ddMMyyyy");
+            static string Nosso47(int tipo, int seq)
+            {
+                var b = "26" + tipo + seq.ToString("D5"); var t = "09971399997" + b; var soma = 0;
+                for (var i = 0; i < t.Length; i++) soma += (t[t.Length - 1 - i] - '0') * (2 + i % 8);
+                var dv = 11 - soma % 11;
+                return b + (dv > 9 ? 0 : dv);
+            }
+            string Arquivo47(string cnpj)
+            {
+                var ls = new List<string>
+                {
+                    Reg47((1, "74800000"), (18, "2" + cnpj), (53, "00997"), (59, "000000099997" + "5"), (73, "EMPRESA DAS TELAS B4E"), (103, "SICREDI"), (143, "2" + Dia47(hoje47) + "063000" + "000001" + "081" + "01600")),
+                    Reg47((1, "74800011T01"), (14, "040"), (18, "2" + cnpj.PadLeft(15, '0')), (54, "00997"), (60, "000000099997" + "5"), (184, "00000001" + Dia47(hoje47)))
+                };
+                var seq = 0;
+                void Titulo(string mov, string motivo, string nosso, DateTime venc, decimal valor, decimal acrescimo, bool pago, string pix)
+                {
+                    string Det(string seg) => "74800013" + (++seq).ToString("D5") + seg + " " + mov;
+                    ls.Add(Reg47((1, Det("T")), (18, "00997"), (24, "000000099997" + "5"), (38, nosso), (58, "1"), (74, Dia47(venc)), (82, Valor47(valor)), (131, "09" + "1" + "39053344705".PadLeft(15, '0')), (149, "JOSÉ DAS TELAS B4E"), (199, Valor47(0)), (214, motivo)));
+                    var total = pago ? valor + acrescimo : 0m;
+                    ls.Add(Reg47((1, Det("U")), (18, Valor47(acrescimo) + Valor47(0) + Valor47(0) + Valor47(0) + Valor47(total) + Valor47(total) + Valor47(0) + Valor47(0)), (138, Dia47(hoje47) + Dia47(pago ? hoje47 : null))));
+                    if (pix.Length > 0) ls.Add(Reg47((1, Det("Y")), (18, "04"), (82, pix), (159, "TXIDB4E")));
+                }
+                Titulo("02", "00", Nosso47(2, 1), hoje47.AddDays(30), 503m, 0m, false, "pix-qrcode.sicredi.com.br/qr/v2/cobv/00000000000000000000000000000b4e");
+                Titulo("06", "00", Nosso47(2, 2), hoje47.AddDays(-10), 502m, 10.04m, true, "");
+                Titulo("06", "00", Nosso47(1, 1), hoje47, 503m, 0m, true, "");
+                ls.Add(Reg47((1, "74800015"), (18, ls.Count.ToString("D6"))));
+                ls.Add(Reg47((1, "74899999"), (18, "000001" + (ls.Count + 1).ToString("D6"))));
+                return string.Join("\r\n", ls) + "\r\n";
+            }
+
+            passo47 = "previa";
+            string arq47 = ""; JsonElement previa47 = default; var ultima47 = "";
+            foreach (var cnpj in Dados47(await Api("/api/cad/empresas")).EnumerateArray().Select(e => new string((e.GetProperty("CNPJ").GetString() ?? "").Where(char.IsDigit).ToArray())).Where(c => c.Length == 14).Distinct())
+            {
+                var r = await Enviar47(url47 + "/previa", Arquivo47(cnpj));
+                if (r.GetProperty("sucesso").GetBoolean()) { arq47 = Arquivo47(cnpj); previa47 = r.GetProperty("dados"); break; }
+                ultima47 = Msg47(r);
+                if (!ultima47.Contains("sem convênio")) break;
+            }
+            if (arq47 == "") throw new Exception(ultima47 + " (rodar sql/local/B4e_Retorno_Das_Telas_LOCAL.sql)");
+            var hash47 = previa47.GetProperty("hash").GetString()!;
+            var resumo47 = string.Join("|", new[] { "qtdTitulos", "qtdRegistrados", "qtdPagos", "valorPagos", "qtdDeFora", "qtdConferir", "homologacao" }.Select(k => previa47.GetProperty(k).ToString()));
+            if (!resumo47.Replace(",", ".").StartsWith("3|1|1|512.04|1|0|") || previa47.GetProperty("homologacao").GetBoolean() || hash47.Length != 64) throw new Exception("previa: " + resumo47 + " " + previa47.GetProperty("titulos").GetRawText());
+            var t47 = previa47.GetProperty("titulos").EnumerateArray().ToDictionary(t => t.GetProperty("acao").GetString()!);
+            if (t47["DE_FORA"].GetProperty("cliente").GetString() != "JOSÉ DAS TELAS B4E") throw new Exception("acento: " + t47["DE_FORA"].GetProperty("cliente").GetString());
+            if (t47["PAGAR"].GetProperty("multa").GetDecimal() != 10.04m || t47["PAGAR"].GetProperty("credito").GetString() != hoje47.ToString("yyyy-MM-dd")) throw new Exception("pago: " + t47["PAGAR"].GetRawText());
+
+            passo47 = "gravar sem a previa";
+            Recusa47("sem os totais", await Enviar47(url47, arq47, new { hash = hash47 }), "Confira a prévia");
+            Recusa47("total diferente", await Enviar47(url47, arq47, new { hash = hash47, qtdPagos = "1", valorPagos = "512.05" }), "mudaram depois da prévia");
+            Recusa47("outro arquivo", await Enviar47(url47, arq47.Replace("063000", "063001"), new { hash = hash47, qtdPagos = "1", valorPagos = "512.04" }), "não é o mesmo da prévia");
+
+            passo47 = "gravar e baixar";
+            var gr47 = await Enviar47(url47, arq47, new { hash = hash47, qtdPagos = "1", valorPagos = "512.04" });
+            var g47 = Dados47(gr47); var idRet47 = g47.GetProperty("id").GetInt64(); var bx47 = g47.GetProperty("baixa");
+            foreach (var i in bx47.GetProperty("itens").EnumerateArray().Where(i => i.GetProperty("idBaixa").ValueKind == JsonValueKind.Number)) baixas47.Add(i.GetProperty("idBaixa").GetInt64());
+            var meu47 = bx47.GetProperty("itens").EnumerateArray().Where(i => i.GetProperty("idBoleto").GetInt64() == t47["PAGAR"].GetProperty("idBoleto").GetInt64()).ToList();
+            if (meu47.Count != 1 || meu47[0].GetProperty("resultado").GetString() != "BAIXADO" || g47.GetProperty("qtdPix").GetInt32() != 1) throw new Exception("gravar: " + gr47.GetRawText());
+            if (!Msg47(gr47).Contains("gravado") || !Msg47(gr47).Contains("baixado")) throw new Exception("mensagem: " + Msg47(gr47));
+            var lanc47 = t47["PAGAR"].GetProperty("idLancamento").GetInt64();
+            async Task<Dictionary<int, (long Id, decimal Saldo)>> Parcelas47()
+            {
+                var ps = Dados47(await Api("/api/fin/lancamentos/" + lanc47)).GetProperty("PARCELAS");
+                return (ps.ValueKind == JsonValueKind.String ? JsonDocument.Parse(ps.GetString()!).RootElement : ps).EnumerateArray().ToDictionary(p => p.GetProperty("numero").GetInt32(), p => (p.GetProperty("id").GetInt64(), p.GetProperty("saldo").GetDecimal()));
+            }
+            var par47 = await Parcelas47();
+            if (par47[2].Saldo != 0m || par47[1].Saldo != 503m || par47[3].Saldo != 503m) throw new Exception("saldos depois da baixa: " + string.Join(", ", par47));
+
+            passo47 = "nao grava nem baixa duas vezes";
+            Recusa47("previa de novo", await Enviar47(url47 + "/previa", arq47), "já foi processado");
+            Recusa47("gravar de novo", await Enviar47(url47, arq47, new { hash = hash47, qtdPagos = "1", valorPagos = "512.04" }), "já foi processado");
+            var dn47 = await Post47(url47 + "/baixar", new { idRetorno = idRet47 });
+            if (!Msg47(dn47).Contains("Nenhum pagamento")) throw new Exception("baixar de novo: " + Msg47(dn47));
+
+            passo47 = "boleto de fora";
+            var df47 = Dados47(await Api(url47 + "/de-fora?idRetorno=" + idRet47));
+            if (df47.GetArrayLength() != 1 || df47[0].GetProperty("idParcelaSugerida").ToString() != par47[3].Id.ToString() || df47[0].GetProperty("parcelas").GetArrayLength() < 2) throw new Exception("lista: " + df47.GetRawText());
+            var item47 = url47 + "/de-fora/" + df47[0].GetProperty("id").GetInt64() + "/baixar";
+            Recusa47("sem parcela", await Post47(item47, new { }), "Escolha a parcela");
+            var av47 = await Post47(item47, new { idParcela = par47[1].Id });
+            if (!Dados47(av47).GetProperty("pendente").GetBoolean() || !Dados47(av47).GetProperty("aviso").GetString()!.Contains("boleto do SisCMJ valendo")) throw new Exception("aviso: " + av47.GetRawText());
+            if (Dados47(await Post47(item47, new { idParcela = par47[3].Id, somenteConferir = true })).GetProperty("pendente").GetBoolean()) throw new Exception("a sugerida pediu confirmacao");
+            if ((await Parcelas47()).Values.Sum(p => p.Saldo) != 1006m) throw new Exception("o aviso ou a conferencia gravou");
+            var ok47 = Dados47(await Post47(item47, new { idParcela = par47[3].Id }));
+            var bf47 = ok47.GetProperty("idBaixa").GetInt64(); baixas47.Add(bf47);
+            if ((await Parcelas47())[3].Saldo != 0m || Dados47(await Api(url47 + "/de-fora?idRetorno=" + idRet47)).GetArrayLength() != 0) throw new Exception("a baixa do boleto de fora nao valeu");
+
+            passo47 = "estornar";
+            await Estornar47(bf47);
+            if (Dados47(await Api(url47 + "/de-fora?idRetorno=" + idRet47)).GetArrayLength() != 1) throw new Exception("o estorno nao devolveu o pagamento para a lista");
+            foreach (var id in baixas47.ToArray()) await Estornar47(id);
+            if ((await Parcelas47()).Values.Sum(p => p.Saldo) != 1508m) throw new Exception("as parcelas nao voltaram a ficar em aberto");
+            Linha(true, "Retorno (B4e): previa, recusas, gravar com baixa, nao repete, boleto de fora com aviso e estorno");
+        }
+    }
+    catch (Exception erro)
+    {
+        Linha(false, "Retorno B4e (passo: " + passo47 + ")", erro.Message.Split('\n')[0]);
+        foreach (var id in baixas47.ToArray()) try { await Estornar47(id); } catch { }
+    }
+}
+
 // ---------------------------------------------------------------- Fim
 try { await pagina.EvaluateAsync("() => fetch('/api/logout', { method: 'POST', headers: { 'X-CMJ': '1' } })"); } catch { }
 Console.WriteLine(new string('=', 70));
