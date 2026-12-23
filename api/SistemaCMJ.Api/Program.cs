@@ -150,6 +150,7 @@ ValorAtualizadoEndpoints.Mapear(app);
 BaixaEndpoints.Mapear(app);
 ReciboEndpoints.Mapear(app);
 BoletoEndpoints.Mapear(app);
+RemessaEndpoints.Mapear(app);
 CaixaEndpoints.Mapear(app);
 ConciliacaoEndpoints.Mapear(app);
 PendenciaEndpoints.Mapear(app);

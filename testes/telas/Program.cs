@@ -3284,6 +3284,93 @@ foreach (var (rota, oque) in new[] { ("/api/cad/consulta/cep/37701000", "consult
     catch (Exception erro) { Linha(false, "PDF dos boletos B2c (passo: " + passo41 + ")", erro.Message.Split('\n')[0]); }
 }
 
+// ---------------------------------------------------------------- 42) Remessa dos boletos pela API (B3c, 23/12/2026)
+// Convênio de homologação inventado: sql/local/B3c_Remessa_Das_Telas_LOCAL.sql, rodado antes de cada teste completo (com a Cobrança ligada).
+// Cobrança desligada: confere só a recusa.
+{
+    var passo42 = "previa";
+    try
+    {
+        async Task<JsonElement> Api42(string metodo, string caminho, object? pedido = null) =>
+            await pagina.EvaluateAsync<JsonElement>(@"async ([m, u, p]) => {
+                const r = await fetch(u, { method: m, credentials: 'same-origin', headers: { 'X-CMJ': '1', 'Content-Type': 'application/json' }, body: m === 'GET' ? undefined : p });
+                if ((r.headers.get('content-type') || '').includes('json')) return { arquivo: false, corpo: await r.json() };
+                const b = new Uint8Array(await r.arrayBuffer()); let s = ''; for (const x of b) s += String.fromCharCode(x);
+                return { arquivo: true, nome: r.headers.get('content-disposition') || '', texto: s }; }", new object[] { metodo, caminho, JsonSerializer.Serialize(pedido ?? new { }) });
+        static string Msg42(JsonElement r) => r.GetProperty("arquivo").GetBoolean() ? "(veio arquivo)" : r.GetProperty("corpo").GetProperty("mensagem").GetString() ?? "";
+        static bool Ok42(JsonElement r) => !r.GetProperty("arquivo").GetBoolean() && r.GetProperty("corpo").GetProperty("sucesso").GetBoolean();
+        static JsonElement Dados42(JsonElement r) => Ok42(r) ? r.GetProperty("corpo").GetProperty("dados") : throw new Exception(Msg42(r));
+        async Task Recusa42(string nome, Task<JsonElement> chamada, string frase)
+        {
+            var r = await chamada;
+            if (Ok42(r) || !Msg42(r).Contains(frase)) throw new Exception(nome + ": " + Msg42(r));
+        }
+
+        if (Msg42(await Api42("GET", "/api/cob/remessas/previa?idConvenio=1")).Contains("não tem permissão"))
+        {
+            await Recusa42("lista", Api42("GET", "/api/cob/remessas"), "não tem permissão");
+            await Recusa42("gerar", Api42("POST", "/api/cob/remessas", new { idConvenio = 1, qtdEntradas = 1, qtdBaixas = 0, valorEntradas = 1 }), "não tem permissão");
+            await Recusa42("arquivo", Api42("POST", "/api/cob/remessas/1/arquivo"), "não tem permissão");
+            await Recusa42("enviada", Api42("POST", "/api/cob/remessas/1/enviada"), "não tem permissão");
+            await Recusa42("desfazer", Api42("POST", "/api/cob/remessas/1/desfazer", new { motivo = "teste das telas" }), "não tem permissão");
+            Linha(true, "Remessa (B3c): Cobranca desligada, a API recusa tudo");
+        }
+        else
+        {
+            var convenio42 = 0; JsonElement previa42 = default;
+            for (var i = 1; i <= 60 && convenio42 == 0; i++)
+            {
+                var r = await Api42("GET", "/api/cob/remessas/previa?idConvenio=" + i);
+                if (Ok42(r) && Dados42(r).GetProperty("boletos").EnumerateArray().Any(b => b.GetProperty("cliente").GetString() == "Cliente das telas B3c")) { convenio42 = i; previa42 = Dados42(r); }
+            }
+            if (convenio42 == 0) throw new Exception("nao achei os boletos: rodar sql/local/B3c_Remessa_Das_Telas_LOCAL.sql");
+            var q42 = previa42.GetProperty("qtdEntradas").GetInt32(); var v42 = previa42.GetProperty("valorEntradas").GetDecimal();
+            if (q42 != 2 || v42 != 403m || !previa42.GetProperty("homologacao").GetBoolean()) throw new Exception("previa: " + previa42.GetRawText());
+            var pedido42 = new { idConvenio = convenio42, qtdEntradas = q42, qtdBaixas = 0, valorEntradas = v42 };
+
+            passo42 = "gerar";
+            await Recusa42("sem os totais", Api42("POST", "/api/cob/remessas", new { idConvenio = convenio42 }), "Confira a prévia");
+            await Recusa42("total errado", Api42("POST", "/api/cob/remessas", new { idConvenio = convenio42, qtdEntradas = 1, qtdBaixas = 0, valorEntradas = v42 }), "A lista mudou");
+            var g42 = Dados42(await Api42("POST", "/api/cob/remessas", pedido42));
+            long id42 = g42.GetProperty("id").GetInt64(); var numero42 = g42.GetProperty("numero").GetInt32(); var arq42 = g42.GetProperty("arquivo").GetString()!;
+            await Recusa42("previa vazia", Api42("GET", "/api/cob/remessas/previa?idConvenio=" + convenio42), "Não há nada para enviar");
+            await Recusa42("marcar sem baixar", Api42("POST", $"/api/cob/remessas/{id42}/enviada"), "ainda não foi baixado");
+
+            passo42 = "baixar";
+            var a42 = await Api42("POST", $"/api/cob/remessas/{id42}/arquivo"); var b42 = await Api42("POST", $"/api/cob/remessas/{id42}/arquivo");
+            if (!a42.GetProperty("arquivo").GetBoolean()) throw new Exception(Msg42(a42));
+            var texto42 = a42.GetProperty("texto").GetString()!;
+            if (texto42 != b42.GetProperty("texto").GetString()) throw new Exception("baixar de novo trouxe outro arquivo");
+            if (texto42.Length % 242 != 0 || !texto42.StartsWith("748") || texto42.Split("\r\n").Any(l => l.Length is not (0 or 240))) throw new Exception("arquivo fora do formato: " + texto42.Length);
+            if (!a42.GetProperty("nome").GetString()!.Contains(arq42)) throw new Exception("nome: " + a42.GetProperty("nome").GetString());
+            await File.WriteAllTextAsync(Path.Combine(config.TryGetProperty("pastaSaida", out var ps42) ? ps42.GetString()! : pastaFotos, "Remessa_api_teste.txt"), texto42, System.Text.Encoding.ASCII);
+
+            passo42 = "lembrete";
+            var pend42 = Dados42(await Api42("GET", "/api/cob/remessas/pendentes")).EnumerateArray().Where(x => x.GetProperty("ID_REMESSA").GetInt64() == id42).ToList();
+            if (pend42.Count != 1 || !pend42[0].GetProperty("LEMBRETE").GetString()!.Contains("homologação") || !pend42[0].GetProperty("PODE_MARCAR").GetBoolean() || !pend42[0].GetProperty("PODE_DESFAZER").GetBoolean()) throw new Exception("pendentes: " + pend42.Count);
+
+            passo42 = "desfazer";
+            await Recusa42("sem motivo", Api42("POST", $"/api/cob/remessas/{id42}/desfazer", new { motivo = "" }), "Informe o motivo");
+            var d42 = await Api42("POST", $"/api/cob/remessas/{id42}/desfazer", new { motivo = "teste das telas" });
+            if (!Ok42(d42) || !Msg42(d42).Contains("Apague o arquivo " + arq42)) throw new Exception(Msg42(d42));
+            await Recusa42("arquivo desfeito", Api42("POST", $"/api/cob/remessas/{id42}/arquivo"), "foi desfeita");
+
+            passo42 = "gerar de novo e marcar";
+            var g2 = Dados42(await Api42("POST", "/api/cob/remessas", pedido42)); id42 = g2.GetProperty("id").GetInt64();
+            if (g2.GetProperty("numero").GetInt32() != numero42 || g2.GetProperty("arquivo").GetString() == arq42) throw new Exception("numero ou nome: " + g2.GetRawText());
+            if (!(await Api42("POST", $"/api/cob/remessas/{id42}/arquivo")).GetProperty("arquivo").GetBoolean()) throw new Exception("nao baixou a segunda");
+            var m42 = await Api42("POST", $"/api/cob/remessas/{id42}/enviada");
+            if (!Ok42(m42)) throw new Exception(Msg42(m42));
+            await Recusa42("marcar de novo", Api42("POST", $"/api/cob/remessas/{id42}/enviada"), "já foi marcada");
+            await Recusa42("desfazer enviada", Api42("POST", $"/api/cob/remessas/{id42}/desfazer", new { motivo = "teste das telas" }), "já foi marcada");
+            var lista42 = Dados42(await Api42("GET", "/api/cob/remessas?idConvenio=" + convenio42)).EnumerateArray().Select(x => x.GetProperty("SITUACAO").GetString()).ToList();
+            if (string.Join(",", lista42) != "ENVIADA,DESFEITA") throw new Exception("lista: " + string.Join(",", lista42));
+            Linha(true, "Remessa (B3c): previa, gerar, baixar duas vezes, lembrete, desfazer, gerar de novo e Ja enviei");
+        }
+    }
+    catch (Exception erro) { Linha(false, "Remessa B3c (passo: " + passo42 + ")", erro.Message.Split('\n')[0]); }
+}
+
 // ---------------------------------------------------------------- Fim
 try { await pagina.EvaluateAsync("() => fetch('/api/logout', { method: 'POST', headers: { 'X-CMJ': '1' } })"); } catch { }
 Console.WriteLine(new string('=', 70));

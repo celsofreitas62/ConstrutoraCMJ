@@ -11,6 +11,7 @@
   Changelog:
     v1.0 (22/12/2026) - Criação (B2b): COBR_BOLETO_AVISO_GOLPE.
     v1.1 (22/12/2026) - B2c: COBR_BOLETO_PDF_MAX.
+    v1.2 (23/12/2026) - B3c: COBR_REMESSA_HORA_LIMITE.
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -25,7 +26,10 @@ FROM (VALUES
          CAST('TEXTO' AS VARCHAR(10)),
          CAST(N'Boleto: aviso contra golpe impresso no recibo do pagador. A barra | muda de linha. Trocados sozinhos: {BENEFICIARIO} e {CNPJ}. Vazio = sem aviso.' AS NVARCHAR(400)), 1, CAST(N'' AS NVARCHAR(400))),
         ('COBR_BOLETO_PDF_MAX', N'100', 'INTEIRO',
-         N'Boleto: máximo de boletos num PDF só (imprimir, baixar ou enviar). 0 = sem limite.', 1, N'')
+         N'Boleto: máximo de boletos num PDF só (imprimir, baixar ou enviar). 0 = sem limite.', 1, N''),
+        ('COBR_REMESSA_HORA_LIMITE', N'19:30', 'TEXTO',
+         N'Remessa de boletos: até que horas o arquivo enviado pelo Sicredi Internet é processado no mesmo dia. Usado no lembrete da remessa gerada e ainda não enviada.', 1,
+         N'16:00;16:30;17:00;17:30;18:00;18:30;19:00;19:30;20:00;20:30;21:00')
      ) v (CHAVE, VALOR, TIPO, DESCRICAO, NIVEL, OPCOES);
 
 INSERT INTO SIS.Parametro (CHAVE, VALOR, VALOR_PADRAO, TIPO, DESCRICAO, ID_MODULO, EDITAVEL_ADMIN, NIVEL_MINIMO, OPCOES)
