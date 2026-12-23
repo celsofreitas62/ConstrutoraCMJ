@@ -68,7 +68,7 @@ static class BoletoAmostras
         var id = new SaidaIdentidade("Construtora Amostra Ltda", "11.222.333/0001-81", "teste", "Boletos", "COB-0001", "SisCMJ", "#D43414", logo, false);
         if (CampoLivre("072000031")[^1] != '8') throw new Exception("conta do exemplo do manual (item 10.4) nao bate");
 
-        var simples = Boleto(1, 1234.56m, new DateTime(2027, 1, 22));
+        var simples = Boleto(1, 1234.56m, new DateTime(2027, 1, 22), instrucao: "Pague em qualquer banco ou aplicativo.|Depois do vencimento, use este mesmo boleto: o banco calcula a multa e os juros."); // texto do parâmetro nº 208 (B6a)
         var amostras = new Dictionary<string, BoletoDados[]>
         {
             ["simples"] = new[] { simples },

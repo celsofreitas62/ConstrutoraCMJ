@@ -29,6 +29,8 @@
     v1.1 (22/12/2026) - P29d: com @Acao = ENVIAR devolve também EMAIL_PARA (contatos
                         "Recebe cobrança" do cliente; sem eles, o principal; sem
                         ele, o primeiro), EMAIL_ASSUNTO e EMAIL_TEXTO (parâmetros).
+    v1.2 (23/12/2026) - B6a: EMAIL_PARA pela fn_CAD_Pessoa_Emails_Cobranca, a mesma
+                        do boleto (resultado igual).
 
   Homologação (LOCAL):
     -- EXEC FIN.FIN_Recibo_Emitir @IdUsuario = 2, @IdBaixa = 1, @Acao = 'IMPRIMIR', @SomenteConferir = 1;
@@ -261,15 +263,7 @@ BEGIN
             IF @Acao = 'ENVIAR'
             BEGIN
                 SET @EtapaAtual = 'E-mail do cliente';
-                ;WITH c AS
-                (
-                    SELECT pc.ID_PESSOA_CONTATO, LTRIM(RTRIM(pc.VALOR)) AS EMAIL,
-                           DENSE_RANK() OVER (ORDER BY CASE WHEN pc.RECEBE_COBRANCA = 1 THEN 0 WHEN pc.PRINCIPAL = 1 THEN 1 ELSE 2 + pc.ID_PESSOA_CONTATO END) AS GRUPO
-                    FROM CAD.Pessoa_Contato pc
-                    WHERE pc.ID_PESSOA = @IdPessoa AND pc.ATIVO = 1 AND pc.TIPO = 'EMAIL' AND SIS.fn_SIS_Email_Valido(pc.VALOR) = 1
-                )
-                SELECT @MailPara = LEFT(ISNULL(STRING_AGG(CONVERT(NVARCHAR(MAX), c.EMAIL), N'; ') WITHIN GROUP (ORDER BY c.ID_PESSOA_CONTATO), N''), 2000)
-                FROM c WHERE c.GRUPO = 1;
+                SELECT @MailPara = m.EMAILS FROM CAD.fn_CAD_Pessoa_Emails_Cobranca(@IdPessoa) m;
 
                 SET @MailAssunto = LEFT(LTRIM(RTRIM(ISNULL(SIS.fn_SIS_Parametro('FIN_RECIBO_EMAIL_ASSUNTO'), N''))), 400);
                 IF @MailAssunto = N'' SET @MailAssunto = N'Recibo - {EMPRESA}';

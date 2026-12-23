@@ -10,6 +10,7 @@
                 Devolve 1 linha: SUCESSO, MENSAGEM, QTD.
   Changelog:
     v1.0 (22/12/2026) - Criação (B2c).
+    v1.1 (23/12/2026) - B6a: no e-mail, recusa também o já pago no banco (fn_COBR_Boleto_Saida_Regra).
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -58,13 +59,13 @@ BEGIN
             SELECT b.ID_BOLETO, @IdSaida, CASE WHEN b.HOMOLOGACAO = 1 OR b.SITUACAO <> 'REGISTRADO' THEN 1 ELSE 0 END, b.SITUACAO, @Usuario
             FROM @Pedido p
             INNER JOIN COBR.Boleto b WITH (UPDLOCK, HOLDLOCK) ON b.ID_BOLETO = p.ID_BOLETO
-            CROSS APPLY COBR.fn_COBR_Boleto_Impressao(b.SITUACAO, b.HOMOLOGACAO, @Conferencia, @Acao) r
+            CROSS APPLY COBR.fn_COBR_Boleto_Saida_Regra(b.ID_BOLETO, b.SITUACAO, b.HOMOLOGACAO, @Conferencia, @Acao) r
             WHERE r.CODIGO = '';
             SET @Linhas = @@ROWCOUNT;
 
             IF @Linhas <> @Qtd
             BEGIN
-                SET @Recusa = N'A situação de um dos boletos mudou agora mesmo: confira de novo antes de imprimir.';
+                SET @Recusa = N'A situação de um dos boletos mudou agora mesmo: confira de novo antes de ' + CASE WHEN @Acao = 'ENVIAR' THEN N'enviar.' ELSE N'imprimir.' END;
                 DELETE FROM COBR.Boleto_Saida WHERE ID_SAIDA = @IdSaida AND ID_BOLETO IN (SELECT p.ID_BOLETO FROM @Pedido p);
             END;
             COMMIT TRANSACTION;

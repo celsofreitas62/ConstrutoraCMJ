@@ -31,6 +31,9 @@
                         quem enviou; @Severidade (cor do título do e-mail);
                         @SomenteConferir = 1 valida permissão e destinatários
                         sem gravar nada (antes de emitir o documento).
+    v1.3 (23/12/2026) - B6a: @Mensagem sem o limite de 4000 (vários boletos num e-mail);
+                        mudança de linha com <br> (o Outlook ignora pre-line) e quebra
+                        do código PIX comprido.
 
   Homologação (LOCAL):
     -- EXEC SIS.SIS_Saida_Gravar @IdUsuario = 2, @Tela = 'fin/livro-caixa.html', @Acao = 'EXPORTAR', @Formato = 'XLSX',
@@ -55,7 +58,7 @@ CREATE OR ALTER PROCEDURE [SIS].[SIS_Saida_Gravar]
     @Cc            NVARCHAR(2000) = N'',
     @CopiaParaMim  BIT            = 0,
     @Assunto       NVARCHAR(400)  = N'',
-    @Mensagem      NVARCHAR(4000) = N'',
+    @Mensagem      NVARCHAR(MAX)  = N'',
     @Caminho       NVARCHAR(400)  = N'',
     @IdEmpresa     INT            = NULL,
     @AoCliente     BIT            = 0,
@@ -194,7 +197,7 @@ BEGIN
             IF @Assunto = N'' SET @Assunto = @TelaNome;
             SET @Conteudo =
                   CASE WHEN @Mensagem <> N''
-                       THEN N'<p style="white-space:pre-line">' + SIS.fn_SIS_Texto_HTML(@Mensagem) + N'</p>'
+                       THEN N'<p style="word-break:break-word;overflow-wrap:anywhere">' + REPLACE(REPLACE(SIS.fn_SIS_Texto_HTML(@Mensagem), NCHAR(13), N''), NCHAR(10), N'<br>') + N'</p>'
                        ELSE N'' END
                 + N'<p>Segue em anexo: <b>' + SIS.fn_SIS_Texto_HTML(@Arquivo) + N'</b>'
                 + CASE WHEN @QtdLinhas > 0 AND @AoCliente = 0 THEN N' (' + CONVERT(NVARCHAR(10), @QtdLinhas) + N' linha' + CASE WHEN @QtdLinhas = 1 THEN N'' ELSE N's' END + N')' ELSE N'' END

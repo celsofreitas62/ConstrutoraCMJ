@@ -288,7 +288,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     instrucao.rows = 2;
     instrucao.maxLength = 400;
     instrucao.value = c?.INSTRUCAO ?? '';
-    campo('instrucao', 'Instruções no boleto', 'Texto que sai no boleto depois da multa e dos juros, que já saem sozinhos. Use | para mudar de linha. Opcional.', instrucao, { classe: 's-4' });
+    campo('instrucao', 'Instruções no boleto', 'Texto que sai no boleto depois da multa e dos juros, que já saem sozinhos. Use | para mudar de linha. Em branco: vale o parâmetro COBR_BOLETO_INSTRUCAO.', instrucao, { classe: 's-4', parametro: 'COBR_BOLETO_INSTRUCAO' });
     const marcas = Util.el('div', 'campo s-4 marcacoes');
     const marca = (id, rotulo, dica, valor) => {
       const l = Util.el('label', 'marcacao');

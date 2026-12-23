@@ -8,7 +8,7 @@
                 lista é a das páginas; repetido conta uma vez.
                 @Acao: IMPRIMIR, EXPORTAR (baixar o PDF) ou ENVIAR (e-mail ao cliente).
                 @Conferencia = 1: aceita também o que o banco ainda não confirmou e o de
-                homologação, que saem com tarja. Regra: fn_COBR_Boleto_Impressao.
+                homologação, que saem com tarja. Regra: fn_COBR_Boleto_Saida_Regra.
                 Permissão: VER e a ação em COBR_BOLETO. Limite por PDF: COBR_BOLETO_PDF_MAX.
                 Devolve uma linha por boleto, com SUCESSO_GERAL e MENSAGEM_GERAL; CODIGO vazio =
                 sai; AVISO = sai, mas convém olhar (vencido, híbrido sem o código PIX);
@@ -17,6 +17,7 @@
     v1.0 (22/12/2026) - Criação (B2c).
     v1.1 (23/12/2026) - B5c2: AVISO também no boleto que o banco já informou como pago e
                         que ainda não foi baixado.
+    v1.2 (23/12/2026) - B6a: com ENVIAR, o já pago no banco não sai (fn_COBR_Boleto_Saida_Regra).
 
   Homologação (LOCAL):
     -- EXEC COBR.COBR_Boleto_Impressao_Listar @IdUsuario = 2, @Boletos = N'[1]', @Conferencia = 1;
@@ -80,7 +81,7 @@ BEGIN
             UPDATE i SET i.CODIGO = r.CODIGO, i.MENSAGEM = r.MENSAGEM
             FROM #I i
             LEFT JOIN COBR.Boleto b ON b.ID_BOLETO = i.ID_BOLETO
-            CROSS APPLY COBR.fn_COBR_Boleto_Impressao(b.SITUACAO, b.HOMOLOGACAO, @Conferencia, @Acao) r;
+            CROSS APPLY COBR.fn_COBR_Boleto_Saida_Regra(b.ID_BOLETO, b.SITUACAO, b.HOMOLOGACAO, @Conferencia, @Acao) r;
             SELECT @Pode = COUNT(*) FROM #I WHERE CODIGO = '';
         END;
 
