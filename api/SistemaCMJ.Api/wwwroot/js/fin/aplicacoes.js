@@ -171,12 +171,12 @@ document.addEventListener('DOMContentLoaded', async () => {
     grade.append(
       campo('Conta da aplicação *', 'De onde sai o resgate (conta do tipo Aplicação).', selApl, 's-2'),
       campo('Conta corrente *', 'Para onde vai o dinheiro (a conta em que o banco creditou o resgate).', dvCorr, 's-2'),
-      campo('Data do resgate *', 'A data do resgate, que vale para tudo (e para o IR/CSLL do mês).', data),
-      campo('Documento', 'Número do documento do banco (opcional).', doc),
-      campo('Valor creditado na conta corrente *', 'O valor do resgate que aparece no extrato da conta corrente, já sem o IR. Obrigatório.', creditado),
+      campo('Data do resgate *', 'A data do resgate, que vale para tudo (e para o IR/CSLL do mês).', data, 's-2'),
+      campo('Documento', 'Número do documento do banco (opcional).', doc, 's-2'),
+      campo('Valor creditado na conta corrente *', 'O valor do resgate que aparece no extrato da conta corrente, já sem o IR. Obrigatório.', creditado, 's-2'),
       campo('Rendimento bruto *', 'O rendimento deste resgate, antes do IR. Pode ser zero.', rendimento),
       campo('IR retido *', 'O IR que o banco reteve neste resgate. Pode ser zero.', ir),
-      campo('Principal (calculado)', 'Creditado − rendimento + IR: é o valor aplicado que saiu da aplicação. Confira com o extrato do investimento.', principal),
+      campo('Principal (calculado)', 'Creditado − rendimento + IR: é o valor aplicado que saiu da aplicação. Confira com o extrato do investimento.', principal, 's-2'),
       campo('Centro de custo *', 'O centro de custo das aplicações desta empresa (administrativo, fora da contabilidade).', dvCen, 's-2'),
       campo('Parceiro *', 'Normalmente o banco.', dvPes, 's-2'));
     const barra = Util.el('div', 'janela-botoes');

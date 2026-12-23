@@ -26,7 +26,14 @@
 //              Regras, permissão e limite ficam na COBR_Boleto_Impressao_Listar; o
 //              desenho, no Infra/BoletoPdf.cs. Toda saída é registrada em SIS.Saida
 //              (tela Boletos) e, boleto a boleto, em COBR.Boleto_Saida; sem registro o
-//              arquivo não sai. E-mail ao cliente: módulo B6 (usa o MontarAsync).
+//              arquivo não sai.
+//              E-mail ao cliente (B6b), um por cliente e empresa:
+//                POST /api/cob/boletos/email/conferir { boletos: [1,2] }
+//                     os e-mails como sairiam (destinatários, assunto e texto prontos), com
+//                     o que vai e o que fica de fora; nada gravado
+//                POST /api/cob/boletos/email { boletos, para, cc, copiaParaMim, assunto, mensagem }
+//                     um e-mail, com os boletos num PDF. Fila de e-mail e registro de cada
+//                     boleto na mesma transação (COBR_Boleto_Email_Enviar)
 // =============================================================================
 using System.Globalization;
 using System.Security.Cryptography;
@@ -39,10 +46,13 @@ public sealed record BoletoPdfPedido(long[]? Boletos, string? Acao, bool? Confer
 
 public sealed record BoletoEmitirPedido(long[]? Parcelas, string? Avisos, bool? SomenteConferir, int? QtdPrevia, decimal? TotalPrevia);
 public sealed record BoletoCancelarPedido(string? Motivo);
+public sealed record BoletoEmailPedido(long[]? Boletos, string? Para, string? Cc, bool? CopiaParaMim, string? Assunto, string? Mensagem);
 
 public static class BoletoEndpoints
 {
     private const string Tela = "cob/boletos.html";
+    /// <summary>Limite técnico do texto do e-mail: cabe o máximo de boletos por PDF, cada um com o código PIX. Acima, recusa em vez de cortar.</summary>
+    private const int MensagemMax = 100_000;
 
     public static void Mapear(WebApplication app)
     {
@@ -54,6 +64,8 @@ public static class BoletoEndpoints
         app.MapPost("/api/cob/boletos/{id:long}/cancelar", Cancelar);
         app.MapPost("/api/cob/boletos/pdf/conferir", Conferir);
         app.MapPost("/api/cob/boletos/pdf", Pdf);
+        app.MapPost("/api/cob/boletos/email/conferir", EmailConferir);
+        app.MapPost("/api/cob/boletos/email", Email);
     }
 
     private static Task<IResult> Listar(string? situacao, int? empresa, string? campoData, DateOnly? de, DateOnly? ate, string? ambiente, string? busca, string? ordem, int? pagina, bool? tudo, string? formato,
@@ -230,7 +242,7 @@ public static class BoletoEndpoints
             return Resposta.Ok(new { boletos, saem, fora = linhas.Count - saem, viasConferencia = tarja }, mensagem);
         });
 
-    private sealed record Montado(byte[] Conteudo, string Nome, string Titulo, string Filtros, List<Linha> Boletos);
+    private sealed record Montado(byte[] Conteudo, string Nome, string Titulo, string Filtros, List<Linha> Boletos, string PastaAnexos);
 
     /// <summary>Confere permissão e regras e desenha; devolve a recusa em texto quando um boleto que seja não pode sair.</summary>
     private static async Task<(Montado? Pdf, string Recusa)> MontarAsync(BoletoPdfPedido p, string acao, Banco banco, Contexto usuario, IConfiguration configuracao, HttpContext http)
@@ -242,6 +254,8 @@ public static class BoletoEndpoints
             ["Acao"] = acao
         }, usuario, http.RequestAborted);
         if (!tela.Bool("SUCESSO")) return (null, tela.Texto("MENSAGEM"));
+        var pasta = tela.Texto("PASTA_ANEXOS").Trim();
+        if (acao == "ENVIAR" && pasta.Length == 0) return (null, SaidaEndpoints.SemPastaAnexos);
 
         var linhas = await ListarAsync(p, acao, banco, usuario, http);
         if (linhas.Count == 0 || !linhas[0].Bool("SUCESSO_GERAL")) return (null, linhas.Count == 0 ? "Escolha pelo menos um boleto." : linhas[0].Texto("MENSAGEM_GERAL"));
@@ -257,11 +271,11 @@ public static class BoletoEndpoints
         var um = linhas.Count == 1;
         var prefixo = tarja == linhas.Count ? "Conferencia_" : "";
         var nome = RelatorioSaida.NomeSeguro(prefixo + (um ? "Boleto_" + linhas[0].Texto("NOSSO_NUMERO_TEXTO") + "_" + linhas[0].Texto("PAGADOR_NOME")
-                                                           : "Boletos_" + linhas.Count + "_" + DateTime.Now.ToString("yyyy-MM-dd_HHmm", CultureInfo.InvariantCulture)), "Boleto") + ".pdf";
+                                                           : "Boletos_" + linhas.Count + "_" + (acao == "ENVIAR" ? linhas[0].Texto("PAGADOR_NOME") : DateTime.Now.ToString("yyyy-MM-dd_HHmm", CultureInfo.InvariantCulture))), "Boleto") + ".pdf";
         var titulo = (um ? "Boleto " + linhas[0].Texto("NOSSO_NUMERO_TEXTO") : linhas.Count + " boletos") + (tarja == 0 ? "" : um ? " (via de conferência)" : " (" + tarja + " em via de conferência)");
         var filtros = um ? "Empresa: " + linhas[0].Texto("BENEFICIARIO_NOME") + " · Cliente: " + linhas[0].Texto("PAGADOR_NOME")
                          : "Boletos: " + string.Join(", ", linhas.Select(l => l.Texto("NOSSO_NUMERO_TEXTO")));
-        return (new Montado(conteudo, nome, titulo, filtros, linhas), "");
+        return (new Montado(conteudo, nome, titulo, filtros, linhas, pasta), "");
     }
 
     private static Task<IResult> Pdf(BoletoPdfPedido p, HttpContext http, Banco banco, IConfiguration configuracao, ILogger<Program> logger) =>
@@ -298,5 +312,80 @@ public static class BoletoEndpoints
             }, usuario, http.RequestAborted);
             if (!ligado.Bool("SUCESSO")) return Resposta.Atencao(ligado.Texto("MENSAGEM"));
             return Results.File(m.Conteudo, "application/pdf", m.Nome);
+        });
+
+    private static JsonElement Lista(string json) => JsonSerializer.Deserialize<JsonElement>(json == "" ? "[]" : json);
+
+    private static Task<IResult> EmailConferir(BoletoPdfPedido p, HttpContext http, Banco banco, ILogger<Program> logger) =>
+        Resposta.Rodar(http, banco, logger, async () =>
+        {
+            var usuario = http.Usuario();
+            var linhas = await banco.ExecutarAsync("COBR.COBR_Boleto_Email_Listar", new Dictionary<string, object?>
+            {
+                ["IdUsuario"] = usuario.IdUsuario,
+                ["Boletos"] = JsonSerializer.Serialize(p.Boletos ?? Array.Empty<long>())
+            }, usuario, http.RequestAborted);
+            // pedido recusado inteiro (permissão, lista vazia): uma linha sem cliente
+            if (linhas.Count == 0 || linhas[0].Int("ID_PESSOA") is null) return Resposta.Atencao(linhas.Count == 0 ? "Escolha pelo menos um boleto." : linhas[0].Texto("MENSAGEM_GERAL"));
+            return Resposta.Ok(new
+            {
+                emails = linhas.Select(l => new
+                {
+                    idEmpresa = l.Int("ID_EMPRESA"), empresa = l.Texto("EMPRESA"), idPessoa = l.Int("ID_PESSOA"), cliente = l.Texto("CLIENTE"), codigo = l.Texto("CODIGO"), mensagem = l.Texto("MENSAGEM"),
+                    qtd = l.Int("QTD"), vencidos = l.Int("QTD_VENCIDOS"), total = l["TOTAL"], boletos = Lista(l.Texto("BOLETOS")), fora = Lista(l.Texto("FORA")),
+                    para = l.Texto("EMAIL_PARA"), assunto = l.Texto("EMAIL_ASSUNTO"), texto = l.Texto("EMAIL_TEXTO")
+                }).ToList()
+            }, linhas[0].Texto("MENSAGEM_GERAL"));
+        });
+
+    private static Task<IResult> Email(BoletoEmailPedido p, HttpContext http, Banco banco, IConfiguration configuracao, ILogger<Program> logger) =>
+        Resposta.Rodar(http, banco, logger, async () =>
+        {
+            var usuario = http.Usuario();
+            var mensagem = p.Mensagem?.Trim() ?? "";
+            if (mensagem.Length > MensagemMax) return Resposta.Atencao("A mensagem está comprida demais. Envie menos boletos de cada vez.");
+            var ids = p.Boletos ?? Array.Empty<long>();
+            Dictionary<string, object?> Pedido(bool conferir) => new()
+            {
+                ["IdUsuario"] = usuario.IdUsuario,
+                ["Boletos"] = JsonSerializer.Serialize(ids),
+                ["Para"] = Banco.Cortar(p.Para?.Trim(), 2000),
+                ["Cc"] = Banco.Cortar(p.Cc?.Trim(), 2000),
+                ["CopiaParaMim"] = p.CopiaParaMim == true,
+                ["Assunto"] = Banco.Cortar(p.Assunto?.Trim(), 200),
+                ["Mensagem"] = mensagem,
+                ["SomenteConferir"] = conferir
+            };
+
+            // boletos, permissão e destinatários antes de montar o PDF
+            var conferido = await banco.ExecutarUmaLinhaAsync("COBR.COBR_Boleto_Email_Enviar", Pedido(true), usuario, http.RequestAborted);
+            if (!conferido.Bool("SUCESSO")) return Resposta.Atencao(conferido.Texto("MENSAGEM"));
+            var (m, recusa) = await MontarAsync(new BoletoPdfPedido(ids, "ENVIAR", false), "ENVIAR", banco, usuario, configuracao, http);
+            if (m is null) return Resposta.Atencao(recusa);
+
+            var caminho = await SaidaEndpoints.GuardarAnexoAsync(m.PastaAnexos, m.Nome, m.Conteudo, http.RequestAborted);
+            try
+            {
+                var parametros = Pedido(false);
+                parametros["Titulo"] = Banco.Cortar(m.Titulo, 200);
+                parametros["Filtros"] = Banco.Cortar(m.Filtros, 1000);
+                parametros["Arquivo"] = Banco.Cortar(m.Nome, 200);
+                parametros["Caminho"] = caminho;
+                parametros["Tamanho"] = (long)m.Conteudo.Length;
+                parametros["Hash"] = Convert.ToHexString(SHA256.HashData(m.Conteudo));
+                // sem o cancelamento do navegador: daqui em diante, ou grava tudo, ou nada
+                var reg = await banco.ExecutarUmaLinhaAsync("COBR.COBR_Boleto_Email_Enviar", parametros, usuario, CancellationToken.None);
+                if (!reg.Bool("SUCESSO"))
+                {
+                    SaidaEndpoints.ApagarSemErro(caminho);
+                    return Resposta.Atencao(reg.Texto("MENSAGEM"));
+                }
+                return Resposta.Ok(new { idEmail = reg.Long("ID_EMAIL"), arquivo = m.Nome, qtd = reg.Int("QTD") }, reg.Texto("MENSAGEM"));
+            }
+            catch
+            {
+                SaidaEndpoints.ApagarSemErro(caminho);
+                throw;
+            }
         });
 }

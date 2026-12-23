@@ -22,6 +22,9 @@
                     teste (SIS_Email_Enfileirar), como todo e-mail.
                 Tudo numa transação: sem e-mail na fila, nada é registrado.
                 Devolve 1 linha: SUCESSO, MENSAGEM, ID_SAIDA, ID_EMAIL.
+                Chamada por outra procedure: @SemResultado = 1 e as saídas (...Saida).
+                Dentro da transação de quem chama, a recusa desfaz só o que esta
+                fez, e o erro técnico é repassado (quem chamou desfaz e registra).
   Changelog:
     v1.0 (13/12/2026) - Criação (P39a).
     v1.1 (22/12/2026) - P11: @IdEmpresa (filtro da tela) para os contatos no
@@ -34,6 +37,9 @@
     v1.3 (23/12/2026) - B6a: @Mensagem sem o limite de 4000 (vários boletos num e-mail);
                         mudança de linha com <br> (o Outlook ignora pre-line) e quebra
                         do código PIX comprido.
+    v1.4 (23/12/2026) - B6b: @SemResultado e saídas, e respeita a transação de quem
+                        chama (o e-mail do boleto é gravado junto com o registro
+                        de cada boleto, COBR_Boleto_Email_Enviar).
 
   Homologação (LOCAL):
     -- EXEC SIS.SIS_Saida_Gravar @IdUsuario = 2, @Tela = 'fin/livro-caixa.html', @Acao = 'EXPORTAR', @Formato = 'XLSX',
@@ -63,7 +69,12 @@ CREATE OR ALTER PROCEDURE [SIS].[SIS_Saida_Gravar]
     @IdEmpresa     INT            = NULL,
     @AoCliente     BIT            = 0,
     @Severidade    VARCHAR(10)    = 'INFO',
-    @SomenteConferir BIT          = 0
+    @SomenteConferir BIT          = 0,
+    @SemResultado  BIT            = 0,
+    @SucessoSaida  BIT            = NULL OUTPUT,
+    @MensagemSaida NVARCHAR(400)  = NULL OUTPUT,
+    @IdSaidaSaida  BIGINT         = NULL OUTPUT,
+    @IdEmailSaida  BIGINT         = NULL OUTPUT
 AS
 BEGIN
     SET NOCOUNT ON;
@@ -90,6 +101,9 @@ BEGIN
     DECLARE @Conta        VARCHAR(10);
     DECLARE @Destinos     NVARCHAR(2000) = N'';
     DECLARE @Origem       NVARCHAR(256);
+    DECLARE @TranEntrada  INT           = @@TRANCOUNT;
+
+    SELECT @SemResultado = ISNULL(@SemResultado, 0), @SucessoSaida = 0, @MensagemSaida = N'', @IdSaidaSaida = NULL, @IdEmailSaida = NULL;
 
     BEGIN TRY
         SET @Tela         = LOWER(LTRIM(RTRIM(ISNULL(@Tela, ''))));
@@ -134,7 +148,8 @@ BEGIN
 
         IF @Msg <> N''
         BEGIN
-            SELECT CAST(0 AS BIT) AS SUCESSO, CAST(@Msg AS NVARCHAR(400)) AS MENSAGEM, CAST(NULL AS BIGINT) AS ID_SAIDA, CAST(NULL AS BIGINT) AS ID_EMAIL;
+            SET @MensagemSaida = @Msg;
+            IF @SemResultado = 0 SELECT CAST(0 AS BIT) AS SUCESSO, CAST(@Msg AS NVARCHAR(400)) AS MENSAGEM, CAST(NULL AS BIGINT) AS ID_SAIDA, CAST(NULL AS BIGINT) AS ID_EMAIL;
             RETURN;
         END;
 
@@ -177,7 +192,8 @@ BEGIN
             IF @Msg <> N''
             BEGIN
                 DROP TABLE IF EXISTS #Destino;
-                SELECT CAST(0 AS BIT) AS SUCESSO, CAST(@Msg AS NVARCHAR(400)) AS MENSAGEM, CAST(NULL AS BIGINT) AS ID_SAIDA, CAST(NULL AS BIGINT) AS ID_EMAIL;
+                SET @MensagemSaida = @Msg;
+            IF @SemResultado = 0 SELECT CAST(0 AS BIT) AS SUCESSO, CAST(@Msg AS NVARCHAR(400)) AS MENSAGEM, CAST(NULL AS BIGINT) AS ID_SAIDA, CAST(NULL AS BIGINT) AS ID_EMAIL;
                 RETURN;
             END;
 
@@ -188,7 +204,8 @@ BEGIN
 
             IF @SomenteConferir = 1
             BEGIN
-                SELECT CAST(1 AS BIT) AS SUCESSO, CAST(N'Conferido.' AS NVARCHAR(400)) AS MENSAGEM, CAST(NULL AS BIGINT) AS ID_SAIDA, CAST(NULL AS BIGINT) AS ID_EMAIL;
+                SELECT @SucessoSaida = 1, @MensagemSaida = N'Conferido.';
+            IF @SemResultado = 0 SELECT CAST(1 AS BIT) AS SUCESSO, CAST(N'Conferido.' AS NVARCHAR(400)) AS MENSAGEM, CAST(NULL AS BIGINT) AS ID_SAIDA, CAST(NULL AS BIGINT) AS ID_EMAIL;
                 RETURN;
             END;
 
@@ -215,13 +232,14 @@ BEGIN
 
         IF @SomenteConferir = 1
         BEGIN
-            SELECT CAST(1 AS BIT) AS SUCESSO, CAST(N'Conferido.' AS NVARCHAR(400)) AS MENSAGEM, CAST(NULL AS BIGINT) AS ID_SAIDA, CAST(NULL AS BIGINT) AS ID_EMAIL;
+            SELECT @SucessoSaida = 1, @MensagemSaida = N'Conferido.';
+            IF @SemResultado = 0 SELECT CAST(1 AS BIT) AS SUCESSO, CAST(N'Conferido.' AS NVARCHAR(400)) AS MENSAGEM, CAST(NULL AS BIGINT) AS ID_SAIDA, CAST(NULL AS BIGINT) AS ID_EMAIL;
             RETURN;
         END;
 
         SET @EtapaAtual = 'Gravação';
         SET @Login = SIS.fn_SIS_Usuario_Login(@IdUsuario);
-        BEGIN TRANSACTION;
+        IF @TranEntrada = 0 BEGIN TRANSACTION; ELSE SAVE TRANSACTION SisSaida;
 
             IF @Acao = 'ENVIAR'
             BEGIN
@@ -229,9 +247,10 @@ BEGIN
                      @Origem = @Origem, @Cc = @Cc, @Conta = @Conta, @Anexos = @Anexos, @IdEmpresa = @IdEmpresa, @IdEmail = @IdEmail OUTPUT;
                 IF @IdEmail IS NULL
                 BEGIN
-                    ROLLBACK TRANSACTION;
-                    SELECT CAST(0 AS BIT) AS SUCESSO,
-                           CAST(N'Não foi possível colocar o e-mail na fila de envio. O erro foi registrado para análise.' AS NVARCHAR(400)) AS MENSAGEM,
+                    IF @TranEntrada = 0 ROLLBACK TRANSACTION; ELSE ROLLBACK TRANSACTION SisSaida;
+                    SET @MensagemSaida = N'Não foi possível colocar o e-mail na fila de envio. O erro foi registrado para análise.';
+                    IF @SemResultado = 0
+                    SELECT CAST(0 AS BIT) AS SUCESSO, @MensagemSaida AS MENSAGEM,
                            CAST(NULL AS BIGINT) AS ID_SAIDA, CAST(NULL AS BIGINT) AS ID_EMAIL;
                     RETURN;
                 END;
@@ -244,13 +263,16 @@ BEGIN
                     ISNULL(@Login, N''));
             SET @IdSaida = SCOPE_IDENTITY();
 
-        COMMIT TRANSACTION;
+        IF @TranEntrada = 0 COMMIT TRANSACTION;
 
-        SELECT CAST(1 AS BIT) AS SUCESSO,
-               CAST(CASE WHEN @Acao = 'ENVIAR' THEN N'E-mail colocado na fila de envio.' ELSE N'Saída registrada.' END AS NVARCHAR(400)) AS MENSAGEM,
+        SELECT @SucessoSaida = 1, @MensagemSaida = CASE WHEN @Acao = 'ENVIAR' THEN N'E-mail colocado na fila de envio.' ELSE N'Saída registrada.' END,
+               @IdSaidaSaida = @IdSaida, @IdEmailSaida = @IdEmail;
+        IF @SemResultado = 0
+        SELECT CAST(1 AS BIT) AS SUCESSO, @MensagemSaida AS MENSAGEM,
                @IdSaida AS ID_SAIDA, @IdEmail AS ID_EMAIL;
     END TRY
     BEGIN CATCH
+        IF @TranEntrada > 0 THROW;   -- a transação é de quem chamou: ele desfaz e registra o erro
         IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;
 
         IF XACT_STATE() <> -1
@@ -260,6 +282,8 @@ BEGIN
             VALUES (@NomeProc, @EtapaAtual, ERROR_NUMBER(), ERROR_MESSAGE(), ERROR_LINE(), SYSDATETIME());
         END;
 
+        SELECT @SucessoSaida = 0, @MensagemSaida = N'Não foi possível concluir a saída. O erro foi registrado para análise.', @IdSaidaSaida = NULL, @IdEmailSaida = NULL;
+        IF @SemResultado = 0
         SELECT CAST(0 AS BIT) AS SUCESSO,
                CAST(N'Não foi possível concluir a saída. O erro foi registrado para análise.' AS NVARCHAR(400)) AS MENSAGEM,
                CAST(NULL AS BIGINT) AS ID_SAIDA, CAST(NULL AS BIGINT) AS ID_EMAIL;

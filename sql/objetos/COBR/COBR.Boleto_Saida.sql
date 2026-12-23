@@ -6,7 +6,8 @@
   Descrição   : Quais boletos saíram em cada arquivo registrado em SIS.Saida (B2c): um PDF pode
                 levar vários. Mostra na ficha do boleto cada impressão, download e e-mail.
                 CONFERENCIA = 1: saiu a via com tarja, que não se paga. SITUACAO = a do momento.
-                Só a COBR_Boleto_Saida_Gravar escreve aqui; nada é alterado nem apagado.
+                Só a COBR_Boleto_Saida_Gravar (impressão e PDF) e a COBR_Boleto_Email_Enviar
+                (e-mail, B6b) escrevem aqui; nada é alterado nem apagado.
   Changelog:
     v1.0 (22/12/2026) - Criação (B2c).
 *******************************************************************************/

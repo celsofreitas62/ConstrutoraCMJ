@@ -7,5 +7,6 @@
   "loginGravacao": "teste.automatico",
   "livroTestarEmail": false,
   "reciboTestarEmail": false,
+  "boletoTestarEmail": false,
   "pastaSaida": "C:\\SistemaCMJ\\testes\\telas\\saida"
 }

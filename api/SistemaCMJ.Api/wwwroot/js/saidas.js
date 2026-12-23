@@ -38,8 +38,9 @@
                impressão abrir; onde = a janela aberta (dialog), se houver.
                Saidas.emailDocumento({ titulo, tela, idPessoa, para, assunto, mensagem,
                nota, enviar }) abre a mesma janela de e-mail para um documento com
-               arquivo próprio (P29d, recibo; depois, boleto): sem escolha de formato,
+               arquivo próprio (P29d, recibo; B6b, boleto): sem escolha de formato,
                já preenchida; enviar(dados) faz o POST e devolve a resposta da API.
+               mensagemMax = tamanho da mensagem, quando 4000 letras não bastam.
                Devolve o texto do "Para" se enviou, ou false.
    ========================================================================== */
 'use strict';
@@ -270,7 +271,7 @@ const Saidas = (() => {
     });
 
     const mensagem = document.createElement('textarea');
-    mensagem.rows = doc ? 7 : 4; mensagem.maxLength = 4000;
+    mensagem.rows = doc ? 7 : 4; mensagem.maxLength = (doc && doc.mensagemMax) || 4000;
     if (doc) mensagem.value = doc.mensagem || '';
     campo('Mensagem', mensagem, 's-4', 'Opcional. Texto que vai no corpo do e-mail, antes do aviso do anexo.');
     const copia = document.createElement('input');

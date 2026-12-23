@@ -1,6 +1,6 @@
 # B6 – Boleto por e-mail e segunda via atualizada (desenho aprovado)
 
-23/12/2026. Situação: **APROVADO pelo Celso em 23/12/2026, 17h28** (as seis regras, a divisão e os textos). **B6a FEITO no LOCAL** (23/12/2026, 18h00); o próximo é o B6b.
+23/12/2026. Situação: **APROVADO pelo Celso em 23/12/2026, 17h28** (as seis regras, a divisão e os textos). **B6a FEITO no LOCAL** (23/12/2026, 18h00); **B6b FEITO no LOCAL** (23/12/2026, 18h50); o próximo é o B6c.
 
 **Já decidido pelo Celso (23/12/2026, 17h25)**:
 - incluir a segunda via atualizada, com juros e multa do dia (pedido P14);
@@ -10,7 +10,7 @@
 | Módulo | O que entrega |
 |---|---|
 | **B6a** (feito) | Banco: parâmetros dos textos, montagem do e-mail, cálculo da multa e dos juros do dia; item 8k sai do painel da Renata |
-| **B6b** | Enviar por e-mail pela janela do boleto e pelos marcados na lista: API, tela e registro na linha do tempo |
+| **B6b** (feito) | Enviar por e-mail pela janela do boleto e pelos marcados na lista: API, tela e registro na linha do tempo |
 | **B6c** | Segunda via atualizada: na janela do boleto, no PDF e no e-mail do vencido |
 | **B6d** | Enviar para vários clientes de uma vez, com prévia; ajudas e testes finais |
 

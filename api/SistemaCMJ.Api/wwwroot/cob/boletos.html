@@ -12,6 +12,7 @@
   <script src="/js/saidas.js" defer></script>
   <script src="/js/cob/boleto-icone.js" defer></script>
   <script src="/js/cob/boleto-pdf.js" defer></script>
+  <script src="/js/cob/boleto-email.js" defer></script>
   <script src="/js/cob/boleto-emitir.js" defer></script>
   <script src="/js/cob/remessa.js" defer></script>
   <script src="/js/cob/retorno.js" defer></script>
@@ -87,6 +88,7 @@
           <div class="barra-marcadas" id="barra-marcadas" role="status" hidden>
             <span id="marcadas-texto"></span>
             <button type="button" class="botao" id="marcadas-limpar" data-dica="Tira a marca de todos.">Limpar</button>
+            <button type="button" class="botao" id="marcadas-email" data-parametro="COBR_EMAIL_TEXTO" data-dica="Envia os boletos marcados por e-mail, um e-mail por cliente, com conferência antes. Só vão os registrados no banco e ainda não pagos." hidden>Enviar por e-mail…</button>
             <button type="button" class="botao" id="marcadas-baixar" data-parametro="COBR_BOLETO_PDF_MAX" data-dica="Baixa os boletos marcados num PDF só, um por página." hidden>Baixar PDF</button>
             <button type="button" class="botao botao-principal" id="marcadas-imprimir" data-dica="Imprime os boletos marcados, um por página. Na janela da impressora, use Tamanho real." hidden>Imprimir boletos</button>
           </div>
@@ -94,7 +96,7 @@
             <table class="tabela tabela-larga tabela-lancamentos sem-marcar" id="tabela-boletos">
               <thead>
                 <tr>
-                  <th scope="col" class="col-marcar"><input type="checkbox" id="marcar-todos" aria-label="Marcar todos os boletos da página que podem ser impressos" data-dica="Marca ou desmarca os boletos desta página que podem ser impressos."></th>
+                  <th scope="col" class="col-marcar"><input type="checkbox" id="marcar-todos" aria-label="Marcar todos os boletos da página que ainda valem" data-dica="Marca ou desmarca os boletos desta página que ainda valem, para imprimir, baixar ou enviar por e-mail."></th>
                   <th scope="col">Vencimento</th>
                   <th scope="col">Cliente</th>
                   <th scope="col">Nosso número</th>

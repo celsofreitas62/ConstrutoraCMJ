@@ -4832,6 +4832,153 @@ static string ArquivoRetorno(string cnpj, int numero, params (string Mov, string
     try { await pagina.SetViewportSizeAsync(1366, 900); await pagina.GotoAsync("about:blank"); await pagina.GotoAsync(endereco + "/"); foreach (var b in bol54) await Post54("/api/cob/boletos/" + b + "/cancelar", new { motivo = "teste das telas B5f" }); } catch { }
 }
 
+// ---------------------------------------------------------------- 55) Boleto por e-mail (B6b, 23/12/2026)
+// Cobrança desligada: a API recusa. Ligada: boletos inventados do sql/local/B2c_Boletos_Das_Telas_LOCAL.sql (dois registrados e um emitido, do mesmo
+// cliente). O envio é interceptado, salvo "boletoTestarEmail": true no config.json (no LOCAL vai ao EMAIL_TESTE). A lista de vários clientes usa a
+// resposta da conferência com um segundo cliente inventado.
+{
+    errosJs.Clear();
+    errosApi.Clear();
+    var passo55 = "ler os boletos";
+    async Task<JsonElement> Post55(string url, object corpo) => await pagina.EvaluateAsync<JsonElement>("async ([c, b]) => (await fetch(c, { method: 'POST', headers: { 'X-CMJ': '1', 'Content-Type': 'application/json' }, credentials: 'same-origin', body: b })).json()", new object[] { url, JsonSerializer.Serialize(corpo) });
+    var pasta55 = config.TryGetProperty("pastaSaida", out var ps55) ? ps55.GetString()! : pastaFotos;
+    async Task Tirar55(string nome) => await pagina.ScreenshotAsync(new() { Path = Path.Combine(pasta55, "B6b_" + nome + ".png") });
+    async Task SemRolagem55(string seletor) { if (await pagina.EvaluateAsync<bool>("(s) => { const d = document.querySelector(s); return d.scrollWidth > d.clientWidth + 1; }", seletor)) throw new Exception(seletor + " rola para o lado"); }
+    try
+    {
+        await pagina.GotoAsync(endereco + "/", new() { WaitUntil = WaitUntilState.NetworkIdle, Timeout = 30000 });
+        var l55 = await Api("/api/cob/boletos?situacao=ATIVOS&busca=" + Uri.EscapeDataString("CT B2c"));
+        var ligada55 = (await Api("/api/cob/boletos/resumo")).GetProperty("sucesso").GetBoolean();
+        if (!ligada55)
+        {
+            foreach (var r in new[] { await Post55("/api/cob/boletos/email/conferir", new { boletos = new[] { 1 } }), await Post55("/api/cob/boletos/email", new { boletos = new[] { 1 }, para = "teste@exemplo.com.br" }) })
+                if (r.GetProperty("sucesso").GetBoolean() || !r.GetProperty("mensagem").GetString()!.Contains("não tem permissão")) throw new Exception(r.GetProperty("mensagem").GetString());
+            Linha(true, "boleto por e-mail (B6b): Cobranca desligada, a API recusa");
+        }
+        else
+        {
+            var bol55 = l55.GetProperty("dados").EnumerateArray().ToList();
+            long Id55(int parcela) => bol55.First(x => x.GetProperty("PARCELA").GetInt32() == parcela).GetProperty("ID_BOLETO").GetInt64();
+            long bom55 = Id55(1), vencido55 = Id55(2), emitido55 = Id55(3);
+
+            passo55 = "recusas da API";
+            var naoReg55 = await Post55("/api/cob/boletos/email", new { boletos = new[] { emitido55 }, para = "teste@exemplo.com.br", assunto = "x", mensagem = "x" });
+            if (naoReg55.GetProperty("sucesso").GetBoolean() || !naoReg55.GetProperty("mensagem").GetString()!.Contains("ainda não confirmou")) throw new Exception("aceitou boleto nao registrado");
+            var errado55 = await Post55("/api/cob/boletos/email", new { boletos = new[] { bom55 }, para = "isso-nao", assunto = "x", mensagem = "x" });
+            if (errado55.GetProperty("sucesso").GetBoolean() || !errado55.GetProperty("mensagem").GetString()!.Contains("isso-nao")) throw new Exception("aceitou endereco errado");
+            var estragado55 = await Post55("/api/cob/boletos/email", new { boletos = new[] { Id55(9) }, para = "teste@exemplo.com.br", assunto = "x", mensagem = "x" });
+            if (estragado55.GetProperty("sucesso").GetBoolean()) throw new Exception("enviou boleto com o codigo de barras estragado");
+            var conf55 = (await Post55("/api/cob/boletos/email/conferir", new { boletos = new[] { bom55, vencido55, emitido55 } })).GetProperty("dados").GetProperty("emails");
+            if (conf55.GetArrayLength() != 1 || conf55[0].GetProperty("qtd").GetInt32() != 2 || conf55[0].GetProperty("fora").GetArrayLength() != 1) throw new Exception("conferencia: " + conf55);
+
+            var real55 = config.TryGetProperty("boletoTestarEmail", out var br55) && br55.ValueKind == JsonValueKind.True;
+            var corpo55 = "";
+            if (!real55) await pagina.RouteAsync("**/api/cob/boletos/email", async rota =>
+            {
+                corpo55 = rota.Request.PostData ?? "";
+                await rota.FulfillAsync(new() { Status = 200, ContentType = "application/json", Body = "{\"sucesso\":true,\"mensagem\":\"\",\"dados\":{\"qtd\":1}}" });
+            });
+            var je55 = pagina.Locator("dialog.janela-email-saida[open]");
+            async Task Concluido55(string trecho)
+            {
+                var c = pagina.Locator("dialog[open]", new() { HasText = trecho }).Last;
+                await c.WaitForAsync(new() { Timeout = 60000 });
+                await c.Locator("button").Last.ClickAsync();
+            }
+
+            passo55 = "janela do boleto: cancelar e enviar";
+            await pagina.GotoAsync(endereco + "/cob/boletos.html?id=" + bom55, new() { WaitUntil = WaitUntilState.NetworkIdle, Timeout = 30000 });
+            await pagina.Locator("#janela-boleto[open]").WaitForAsync(new() { Timeout = 15000 });
+            await SemRolagem55("#janela-boleto");
+            await Tirar55("janela_boleto");
+            await pagina.Locator("#bo-email").ClickAsync();
+            await je55.WaitForAsync(new() { Timeout = 15000 });
+            var texto55 = await je55.Locator("textarea").InputValueAsync();
+            var assunto55 = await je55.Locator("label.campo", new() { HasText = "Assunto" }).Locator("input").InputValueAsync();
+            if (!texto55.Contains("Linha digitável: ") || !texto55.Contains("PIX copia e cola: ") || texto55.Contains('{') || texto55.Contains('|') || !assunto55.StartsWith("Boleto ")) throw new Exception("texto: " + assunto55 + " / " + texto55);
+            await je55.Locator(".janela-botoes .botao", new() { HasText = "Cancelar" }).ClickAsync();
+            await je55.WaitForAsync(new() { State = WaitForSelectorState.Detached, Timeout = 5000 });
+            if (corpo55 != "") throw new Exception("cancelar enviou");
+            var antes55 = await pagina.Locator("#bo-tempo li", new() { HasText = "Enviado por e-mail" }).CountAsync();
+            await pagina.Locator("#bo-email").ClickAsync();
+            await je55.WaitForAsync(new() { Timeout = 15000 });
+            await je55.Locator("label.campo", new() { HasText = "Para *" }).Locator("input").FillAsync("teste@exemplo.com.br");
+            await Tirar55("janela_email");
+            await je55.Locator(".janela-botoes .botao-principal").ClickAsync();
+            await Concluido55("na fila de e-mail para teste@exemplo.com.br");
+            if (!real55 && (!corpo55.Contains("teste@exemplo.com.br") || !corpo55.Contains("\"boletos\":[" + bom55 + "]"))) throw new Exception("pedido errado: " + corpo55);
+            if (real55)
+            {
+                await pagina.WaitForFunctionAsync("(n) => [...document.querySelectorAll('#bo-tempo li')].filter((x) => x.textContent.includes('Enviado por e-mail')).length === n + 1", antes55, new() { Timeout = 10000 });
+                await Tirar55("linha_do_tempo");
+            }
+            await pagina.Locator("#janela-boleto .janela-botoes .botao-principal").ClickAsync();
+
+            passo55 = "marcados do mesmo cliente: um e-mail so, com o que fica de fora";
+            await pagina.Locator("#busca").FillAsync("CT B2c");
+            await pagina.RunAndWaitForResponseAsync(async () => await pagina.Locator("#botao-mostrar").ClickAsync(), r => r.Url.Contains("/api/cob/boletos/resumo"), new() { Timeout = 15000 });
+            await pagina.WaitForLoadStateAsync(LoadState.NetworkIdle, new() { Timeout = 15000 });
+            await pagina.WaitForTimeoutAsync(500);   // a lista é redesenhada depois da resposta, e as marcas somem
+            await pagina.Locator(".col-marcar input[data-id='" + emitido55 + "']").WaitForAsync(new() { Timeout = 15000 });
+            foreach (var id in new[] { bom55, vencido55, emitido55 }) await pagina.Locator(".col-marcar input[data-id='" + id + "']").CheckAsync();
+            await Tirar55("marcados");
+            await pagina.Locator("#marcadas-email").ClickAsync();
+            await je55.WaitForAsync(new() { Timeout = 15000 });
+            var nota55 = await je55.InnerTextAsync();
+            if (!nota55.Contains("um PDF com 2 boletos") || !nota55.Contains("Não vai:") || !(await je55.Locator("textarea").InputValueAsync()).Contains("(vencido)")) throw new Exception("nota: " + nota55);
+            await Tirar55("janela_email_dois");
+            await je55.Locator("label.campo", new() { HasText = "Para *" }).Locator("input").FillAsync("teste@exemplo.com.br");
+            await je55.Locator(".janela-botoes .botao-principal").ClickAsync();
+            await Concluido55("2 boletos colocados na fila de e-mail");
+            await pagina.WaitForFunctionAsync("() => document.querySelectorAll('.col-marcar input:checked').length === 0", null, new() { Timeout = 10000 });
+
+            passo55 = "varios clientes: lista";
+            if (real55) await pagina.RouteAsync("**/api/cob/boletos/email", async rota => await rota.FulfillAsync(new() { Status = 200, ContentType = "application/json", Body = "{\"sucesso\":true,\"mensagem\":\"\",\"dados\":{\"qtd\":1}}" }));
+            await pagina.RouteAsync("**/api/cob/boletos/email/conferir", async rota =>
+            {
+                var um = conf55[0].GetRawText();
+                var outro = System.Text.Json.Nodes.JsonNode.Parse(um)!;
+                outro["cliente"] = "Cliente sem e-mail das telas"; outro["para"] = ""; outro["codigo"] = "SEM_EMAIL";
+                var nenhum = System.Text.Json.Nodes.JsonNode.Parse(um)!;
+                nenhum["cliente"] = "Cliente sem boleto que possa ir"; nenhum["codigo"] = "NENHUM"; nenhum["qtd"] = 0; nenhum["total"] = 0;
+                await rota.FulfillAsync(new() { Status = 200, ContentType = "application/json", Body = "{\"sucesso\":true,\"mensagem\":\"\",\"dados\":{\"emails\":[" + nenhum.ToJsonString() + "," + outro.ToJsonString() + "," + um + "]}}" });
+            });
+            await pagina.Locator(".col-marcar input[data-id='" + bom55 + "']").CheckAsync();
+            await pagina.Locator("#marcadas-email").ClickAsync();
+            var jl55 = pagina.Locator("#janela-boleto-email[open]");
+            await jl55.WaitForAsync(new() { Timeout = 10000 });
+            if (await jl55.Locator("#be-linhas tr").CountAsync() != 3 || await jl55.Locator("#be-linhas button").CountAsync() != 2) throw new Exception("esperava 3 clientes e 2 botoes");
+            await jl55.Locator("#be-linhas button").First.ClickAsync();
+            await je55.WaitForAsync(new() { Timeout = 15000 });
+            if (!(await je55.InnerTextAsync()).Contains("não tem e-mail no cadastro")) throw new Exception("nao avisou que o cliente nao tem e-mail");
+            await je55.Locator("label.campo", new() { HasText = "Para *" }).Locator("input").FillAsync("teste@exemplo.com.br");
+            await je55.Locator(".janela-botoes .botao-principal").ClickAsync();
+            await jl55.Locator("#be-linhas", new() { HasText = "Na fila de envio" }).WaitForAsync(new() { Timeout = 15000 });
+            if (await jl55.Locator("#be-linhas button").CountAsync() != 1) throw new Exception("o enviado continuou com o botao");
+            await SemRolagem55("#janela-boleto-email");
+            await Tirar55("lista_claro");
+            await pagina.EvaluateAsync("() => { document.documentElement.dataset.tema = 'escuro'; }");
+            await Tirar55("lista_escuro");
+            await pagina.SetViewportSizeAsync(390, 844);
+            await SemRolagem55("#janela-boleto-email");
+            await Tirar55("lista_celular_escuro");
+            await pagina.EvaluateAsync("() => { document.documentElement.dataset.tema = 'claro'; }");
+            await pagina.SetViewportSizeAsync(1366, 900);
+            await pagina.Keyboard.PressAsync("Escape");
+            await jl55.WaitForAsync(new() { State = WaitForSelectorState.Detached, Timeout = 5000 });
+            if (errosJs.Count > 0) throw new Exception("erro de JavaScript: " + errosJs[0]);
+            if (errosApi.Count > 0) throw new Exception("API respondeu " + errosApi[0]);
+            Linha(true, "boleto por e-mail (B6b): recusas, janela do boleto, marcados do mesmo cliente, lista de varios clientes" + (real55 ? ", com envio de verdade ao EMAIL_TESTE" : ""));
+        }
+    }
+    catch (Exception erro)
+    {
+        await Foto("falha_boleto_email");
+        Linha(false, "boleto por e-mail B6b (passo: " + passo55 + ")", erro.Message.Split('\n')[0]);
+    }
+    try { await pagina.UnrouteAsync("**/api/cob/boletos/email"); await pagina.UnrouteAsync("**/api/cob/boletos/email/conferir"); await pagina.SetViewportSizeAsync(1366, 900); } catch { }
+}
+
 // ---------------------------------------------------------------- Fim
 try { await pagina.EvaluateAsync("() => fetch('/api/logout', { method: 'POST', headers: { 'X-CMJ': '1' } })"); } catch { }
 Console.WriteLine(new string('=', 70));

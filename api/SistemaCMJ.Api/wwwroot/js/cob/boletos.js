@@ -12,6 +12,7 @@
                marcados na lista ou o da janela (js/cob/boleto-pdf.js) e, na janela, cancelar
                o boleto ou pedir a baixa.
                B5d: janela Remessa e o lembrete da remessa que falta enviar (js/cob/remessa.js).
+               B6b: enviar por e-mail ao cliente os marcados ou o da janela (js/cob/boleto-email.js).
                B5e: janela Retorno e o aviso dos títulos que esperam alguém resolver (js/cob/retorno.js).
    ========================================================================== */
 'use strict';
@@ -35,9 +36,10 @@ document.addEventListener('DOMContentLoaded', async () => {
   let total = 0;
   let pagina = 1;
   let pedidoAtual = 0;
-  let marcados = new Set();   // boletos da página marcados para imprimir
+  let marcados = new Set();   // boletos da página marcados para imprimir ou enviar
   const podeImprimir = acoes.has('IMPRIMIR');
   const podeBaixar = acoes.has('EXPORTAR');
+  const podeEnviar = acoes.has('ENVIAR');
   const AINDA_VALE = ['EMITIDO', 'ENVIADO', 'REGISTRADO'];   // os que podem ser impressos ou cancelados
   const situacaoDe = (l) => SITUACAO[l.SITUACAO] || [l.SITUACAO, ''];
   const juntar = (...partes) => partes.filter(Boolean).join(' · ');
@@ -132,7 +134,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         const m = document.createElement('input');
         m.type = 'checkbox';
         m.dataset.id = l.ID_BOLETO;
-        m.setAttribute('aria-label', 'Marcar para imprimir o boleto ' + l.NOSSO_NUMERO_TEXTO + ', ' + l.CLIENTE);
+        m.setAttribute('aria-label', 'Marcar o boleto ' + l.NOSSO_NUMERO_TEXTO + ', ' + l.CLIENTE);
         m.addEventListener('change', () => { if (m.checked) marcados.add(l.ID_BOLETO); else marcados.delete(l.ID_BOLETO); tr.classList.toggle('linha-marcada', m.checked); contarMarcados(); });
         tdMarca.append(m);
       }
@@ -177,6 +179,9 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
   async function tirarMarcados(acao) {
     if (await BoletoPdf.sair([...marcados], acao)) marcarTodos(false);
+  }
+  async function enviarMarcados() {
+    if (await BoletoEmail.enviar([...marcados])) marcarTodos(false);
   }
 
   // ------------------------------------------------------------- janela do boleto e linha do tempo
@@ -291,6 +296,18 @@ document.addEventListener('DOMContentLoaded', async () => {
       });
       barra.append(cancelar);
     }
+    const atualizarTempo = async () => {   // a saída aparece na linha do tempo
+      const novo = await Api.get('/api/cob/boletos/' + encodeURIComponent(id));
+      if (novo.sucesso && janela.isConnected) desenharTempo(novo.dados);
+    };
+    if (pagavel && podeEnviar) {
+      const m = Util.el('button', 'botao', 'Enviar por e-mail…');
+      m.type = 'button';
+      m.id = 'bo-email';
+      m.dataset.dica = 'Abre o e-mail já preenchido para o cliente, com o boleto em PDF. Só sai ao clicar em Enviar.';
+      m.addEventListener('click', async () => { if (await BoletoEmail.enviar([b.ID_BOLETO])) await atualizarTempo(); });
+      barra.append(m);
+    }
     if (vale) {
       for (const [acao, pode, texto, dica] of [['EXPORTAR', podeBaixar, 'Baixar PDF', 'Baixa este boleto em PDF.'], ['IMPRIMIR', podeImprimir, 'Imprimir', 'Imprime este boleto. Na janela da impressora, use Tamanho real.']]) {
         if (!pode) continue;
@@ -299,9 +316,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         s.id = 'bo-' + acao.toLowerCase();
         s.dataset.dica = dica;
         s.addEventListener('click', async () => {
-          if (!(await BoletoPdf.sair([b.ID_BOLETO], acao, { onde: janela }))) return;
-          const novo = await Api.get('/api/cob/boletos/' + encodeURIComponent(id));
-          if (novo.sucesso && janela.isConnected) desenharTempo(novo.dados);   // a saída aparece na linha do tempo
+          if (await BoletoPdf.sair([b.ID_BOLETO], acao, { onde: janela })) await atualizarTempo();
         });
         barra.append(s);
       }
@@ -352,9 +367,11 @@ document.addEventListener('DOMContentLoaded', async () => {
   $('botao-remessa').addEventListener('click', abrirRemessa);
   $('botao-retorno').hidden = !acoes.has('IMPORTAR');
   $('botao-retorno').addEventListener('click', abrirRetorno);
-  $('tabela-boletos').classList.toggle('sem-marcar', !podeImprimir && !podeBaixar);
+  $('tabela-boletos').classList.toggle('sem-marcar', !podeImprimir && !podeBaixar && !podeEnviar);
   $('marcadas-imprimir').hidden = !podeImprimir;
   $('marcadas-baixar').hidden = !podeBaixar;
+  $('marcadas-email').hidden = !podeEnviar;
+  $('marcadas-email').addEventListener('click', enviarMarcados);
   $('marcadas-imprimir').addEventListener('click', () => tirarMarcados('IMPRIMIR'));
   $('marcadas-baixar').addEventListener('click', () => tirarMarcados('EXPORTAR'));
   $('marcadas-limpar').addEventListener('click', () => marcarTodos(false));
