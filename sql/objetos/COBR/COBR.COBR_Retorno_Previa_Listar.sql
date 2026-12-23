@@ -13,6 +13,7 @@
                 VALOR_TARIFAS só informa: a tarifa entra pelo extrato.
   Changelog:
     v1.0 (23/12/2026) - Criação (B4a).
+    v1.1 (23/12/2026) - B4b: a remessa respondida sai da fn_COBR_Retorno_Prova_Envio.
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -102,8 +103,8 @@ BEGIN
             SELECT @Remessas = STRING_AGG(N'nº ' + CONVERT(NVARCHAR(10), r.NUMERO), N', ') WITHIN GROUP (ORDER BY r.NUMERO)
             FROM COBR.Remessa r
             WHERE r.ID_CONVENIO = @IdConvenio AND r.SITUACAO = 'GERADA'
-              AND EXISTS (SELECT 1 FROM COBR.Remessa_Item i INNER JOIN #T t ON t.ID_BOLETO = i.ID_BOLETO WHERE i.ID_REMESSA = r.ID_REMESSA AND i.ATIVO = 1
-                                 AND ((i.MOVIMENTO = '01' AND t.ACAO IN ('REGISTRAR', 'RECUSAR', 'PAGAR')) OR (i.MOVIMENTO = '02' AND t.ACAO = 'RECUSA_PEDIDO')));
+              AND EXISTS (SELECT 1 FROM COBR.Remessa_Item i INNER JOIN #T t ON t.ID_BOLETO = i.ID_BOLETO
+                                 CROSS APPLY COBR.fn_COBR_Retorno_Prova_Envio(i.MOVIMENTO, t.MOVIMENTO, t.MOTIVOS, t.ACAO, t.CODIGO) e WHERE i.ID_REMESSA = r.ID_REMESSA AND i.ATIVO = 1 AND e.PROVA = 1);
             IF @Remessas IS NOT NULL
                 SET @Aviso = LEFT(@Aviso + CASE WHEN @Aviso <> N'' THEN N' ' ELSE N'' END + N'O banco já respondeu a remessa ' + @Remessas + N': ela será marcada como enviada.', 400);
 

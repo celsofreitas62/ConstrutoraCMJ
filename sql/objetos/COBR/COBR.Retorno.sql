@@ -6,6 +6,7 @@
   Descrição   : Arquivo de retorno do CNAB 240 já confirmado (B4a; gravado a partir do B4b). Um por
                 convênio, ambiente e NUMERO (a sequência que o Sicredi dá aos arquivos dele): é o que
                 impede processar o mesmo arquivo duas vezes e mostra se falta algum no meio.
+                VALOR_PAGO = soma do que o arquivo traz como pago, baixado aqui ou não.
                 ARQUIVO = nome como a pessoa escolheu (só informa). O texto fica em
                 COBR.Retorno_Arquivo e os títulos em COBR.Retorno_Item.
   Changelog:
