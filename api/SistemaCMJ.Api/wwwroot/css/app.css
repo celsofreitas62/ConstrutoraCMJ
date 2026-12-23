@@ -898,6 +898,15 @@ dialog.janela-boleto-lista { width: min(980px, calc(100vw - 32px)); max-width: n
 .janela-boleto-lista .tabela th.numero, .janela-boleto-lista .tabela td.numero { text-align: right; white-space: nowrap; }
 .janela-boleto-lista .tabela input[type="checkbox"], #tabela-boletos .col-marcar input { width: 18px; height: 18px; min-height: 0; margin: 0; }
 .janela-boleto-lista .situacao { white-space: nowrap; }
+/* B5d: remessa (js/cob/remessa.js) */
+.faixa-remessa { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+.faixa-remessa[hidden] { display: none; }
+.aviso-faixa.faixa-atrasada { background: var(--vermelho-fundo); color: var(--vermelho-texto); border-color: var(--vermelho-borda); }
+.janela-remessa h3 { margin: 4px 0 8px; font-size: 15px; }
+.janela-remessa .tabela + h3 { margin-top: 20px; }
+.janela-remessa .col-acoes { min-width: 150px; }
+.janela-remessa .re-rolagem { max-height: calc(62vh / var(--zoom, 1)); }
+.janela-remessa .tabela td:first-child { white-space: nowrap; }
 dialog.janela-boleto { width: min(820px, calc(100vw - 32px)); max-width: none; }
 .janela-boleto .rolagem { max-height: calc(58vh / var(--zoom, 1)); overflow: auto; margin: 10px 0 12px; }
 .janela-boleto .tabela th { width: 130px; text-align: left; }

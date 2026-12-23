@@ -4446,6 +4446,115 @@ foreach (var (rota, oque) in new[] { ("/api/cad/consulta/cep/37701000", "consult
     }
 }
 
+// ---------------------------------------------------------------- 52) Janela Remessa e lembrete na tela Boletos (B5d, 23/12/2026)
+// Cobrança desligada: a API recusa. Ligada: emite os dois boletos da empresa em homologação do sql/local/B5c2_Emissao_Das_Telas_LOCAL.sql
+// (rodar antes de cada teste completo), gera, desfaz, gera de novo, marca como enviada e, no fim, cancela os boletos.
+{
+    errosJs.Clear();
+    errosApi.Clear();
+    var passo52 = "ler os convenios";
+    var bol52 = new List<long>();
+    async Task<JsonElement> Post52(string url, object corpo) => await pagina.EvaluateAsync<JsonElement>("async ([c, b]) => (await fetch(c, { method: 'POST', headers: { 'X-CMJ': '1', 'Content-Type': 'application/json' }, credentials: 'same-origin', body: b })).json()", new object[] { url, JsonSerializer.Serialize(corpo) });
+    async Task Janela52(string titulo, string botao)
+    {
+        await pagina.WaitForFunctionAsync("(t) => { const d = [...document.querySelectorAll('dialog.janela[open]')].pop(); const h = d && d.querySelector('h2'); return h && h.textContent === t; }", titulo, new() { Timeout = 15000 });
+        await pagina.Locator("dialog.janela[open]").Last.Locator(".janela-botoes .botao-principal", new() { HasText = botao }).ClickAsync();
+    }
+    async Task SemRolagem52() { if (await pagina.EvaluateAsync<bool>("() => { const d = document.getElementById('janela-remessa'); return d.scrollWidth > d.clientWidth + 1; }")) throw new Exception("a janela rola para o lado"); }
+    try
+    {
+        await pagina.GotoAsync(endereco + "/", new() { WaitUntil = WaitUntilState.NetworkIdle, Timeout = 30000 });
+        var conv52 = await Api("/api/cob/remessas/convenios");
+        if (!conv52.GetProperty("sucesso").GetBoolean())
+        {
+            if (!conv52.GetProperty("mensagem").GetString()!.Contains("não tem permissão")) throw new Exception(conv52.GetProperty("mensagem").GetString());
+            Linha(true, "janela Remessa (B5d): Cobranca desligada, a API recusa");
+        }
+        else
+        {
+            const string emp52 = "Empresa das telas B5c2";
+            passo52 = "emitir os dois boletos";
+            var par52 = (await Api("/api/cob/boletos/a-emitir?ate=2036-12-31&busca=" + Uri.EscapeDataString("Maria das telas B5c2"))).GetProperty("dados").GetProperty("parcelas").EnumerateArray().Select(x => x.GetProperty("id").GetInt64()).ToArray();
+            if (par52.Length != 2) throw new Exception("esperava 2 parcelas (sql/local/B5c2_Emissao_Das_Telas_LOCAL.sql), achei " + par52.Length);
+            var em52 = await Post52("/api/cob/boletos/emitir", new { parcelas = par52, somenteConferir = false, qtdPrevia = 2, totalPrevia = 3 });
+            if (!em52.GetProperty("sucesso").GetBoolean()) throw new Exception(em52.GetProperty("mensagem").GetString());
+            bol52 = em52.GetProperty("dados").GetProperty("boletos").EnumerateArray().Select(x => x.GetProperty("idBoleto").GetInt64()).ToList();
+
+            passo52 = "abrir e conferir";
+            await pagina.GotoAsync(endereco + "/cob/boletos.html", new() { WaitUntil = WaitUntilState.NetworkIdle, Timeout = 30000 });
+            await pagina.Locator("#botao-remessa").ClickAsync();
+            var j52 = pagina.Locator("#janela-remessa[open]");
+            await j52.WaitForAsync(new() { Timeout = 10000 });
+            var c52 = j52.Locator("#re-convenios tr", new() { HasText = emp52 });
+            if (!(await c52.InnerTextAsync()).Contains("2 boletos novos") || !(await c52.InnerTextAsync()).Contains("3,00")) throw new Exception("convenio: " + await c52.InnerTextAsync());
+            await Foto("visual_remessa_janela");
+            await SemRolagem52();
+            await c52.Locator("button").ClickAsync();
+            await j52.Locator("#re-previa tr").First.WaitForAsync(new() { Timeout = 10000 });
+            var previa52 = await j52.InnerTextAsync();
+            if (!previa52.Contains("2 boletos novos · R$ 3,00") || !previa52.Contains("em homologação")) throw new Exception("previa: " + await j52.Locator("#re-totais").InnerTextAsync());
+            await Foto("visual_remessa_previa");
+            await SemRolagem52();
+            await pagina.Keyboard.PressAsync("Escape");
+            await c52.Locator("button").WaitForAsync(new() { Timeout = 10000 });
+
+            async Task<IDownload> Gerar52()
+            {
+                await c52.Locator("button").ClickAsync();
+                await j52.Locator("#re-gerar").ClickAsync();
+                var d = await pagina.RunAndWaitForDownloadAsync(async () => await Janela52("Gravar?", "Gerar"), new() { Timeout = 30000 });
+                await Janela52("Concluído", "OK");
+                await j52.Locator("#re-lista tr", new() { HasText = d.SuggestedFilename }).WaitForAsync(new() { Timeout = 10000 });
+                return d;
+            }
+            passo52 = "gerar e lembrete";
+            var arq52 = (await Gerar52()).SuggestedFilename;
+            var l52 = j52.Locator("#re-lista tr", new() { HasText = arq52 });
+            if (!(await l52.InnerTextAsync()).Contains("Falta enviar") || !(await c52.InnerTextAsync()).Contains("Nada para enviar")) throw new Exception("lista: " + await l52.InnerTextAsync());
+            await Foto("visual_remessa_gerada");
+            await SemRolagem52();
+            await j52.Locator(".janela-botoes .botao-principal", new() { HasText = "Fechar" }).ClickAsync();
+            var aviso52 = pagina.Locator("#lembrete-remessa", new() { HasText = arq52 });
+            await aviso52.WaitForAsync(new() { Timeout = 10000 });
+            if (!(await aviso52.InnerTextAsync()).Contains("Ainda não marcada como enviada")) throw new Exception("lembrete: " + await aviso52.InnerTextAsync());
+            await Foto("visual_remessa_lembrete");
+
+            passo52 = "desfazer";
+            await aviso52.Locator("button", new() { HasText = "Ver remessas" }).ClickAsync();
+            await l52.Locator("button", new() { HasText = "Desfazer" }).ClickAsync();
+            var m52 = pagina.Locator("dialog.janela[open]").Last;
+            await m52.Locator("textarea").FillAsync("teste das telas B5d");
+            await m52.Locator(".botao-principal").ClickAsync();
+            await Janela52("Concluído", "OK");
+            await pagina.WaitForFunctionAsync("(a) => [...document.querySelectorAll('#re-lista tr')].some((x) => x.textContent.includes(a) && x.textContent.includes('Desfeita') && !x.querySelector('button'))", arq52, new() { Timeout = 10000 });
+
+            passo52 = "gerar de novo, baixar e Ja enviei";
+            var novo52 = (await Gerar52()).SuggestedFilename;
+            if (novo52 == arq52) throw new Exception("o nome do arquivo desfeito se repetiu");
+            var n52 = j52.Locator("#re-lista tr", new() { HasText = novo52 });
+            var outra52 = await pagina.RunAndWaitForDownloadAsync(async () => await n52.Locator("button", new() { HasText = "Baixar arquivo" }).ClickAsync(), new() { Timeout = 30000 });
+            if (outra52.SuggestedFilename != novo52) throw new Exception("baixou outro arquivo: " + outra52.SuggestedFilename);
+            await n52.Locator("button:not(:disabled)", new() { HasText = "Já enviei" }).ClickAsync();
+            await Janela52("Já enviou ao banco?", "Já enviei");
+            await Janela52("Concluído", "OK");
+            await pagina.WaitForFunctionAsync("(a) => [...document.querySelectorAll('#re-lista tr')].some((x) => x.textContent.includes(a) && x.textContent.includes('Enviada') && x.querySelectorAll('button').length === 1)", novo52, new() { Timeout = 10000 });
+            await pagina.Keyboard.PressAsync("Escape");
+            await j52.WaitForAsync(new() { State = WaitForSelectorState.Detached, Timeout = 10000 });
+            await pagina.WaitForFunctionAsync("(a) => !document.getElementById('lembrete-remessa').textContent.includes(a)", novo52, new() { Timeout = 10000 });
+            foreach (var b in bol52) if ((await Api("/api/cob/boletos/" + b)).GetProperty("dados").GetProperty("SITUACAO").GetString() != "ENVIADO") throw new Exception("o boleto nao ficou como enviado");
+            if (errosJs.Count > 0) throw new Exception("erro de JavaScript: " + errosJs[0]);
+            if (errosApi.Count > 0) throw new Exception("API respondeu " + errosApi[0]);
+            Linha(true, "janela Remessa (B5d): conferir, voltar, gerar com o arquivo, lembrete, desfazer, gerar de novo, baixar e Ja enviei");
+        }
+    }
+    catch (Exception erro)
+    {
+        await Foto("falha_remessa_janela");
+        Linha(false, "janela Remessa B5d (passo: " + passo52 + ")", erro.Message.Split('\n')[0]);
+    }
+    try { foreach (var b in bol52) await Post52("/api/cob/boletos/" + b + "/cancelar", new { motivo = "teste das telas B5d" }); } catch { }
+}
+
 // ---------------------------------------------------------------- Fim
 try { await pagina.EvaluateAsync("() => fetch('/api/logout', { method: 'POST', headers: { 'X-CMJ': '1' } })"); } catch { }
 Console.WriteLine(new string('=', 70));

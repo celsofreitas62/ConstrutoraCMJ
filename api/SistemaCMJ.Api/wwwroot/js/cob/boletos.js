@@ -10,7 +10,9 @@
                direto a janela do boleto N.
                B5c2: Emitir boletos (js/cob/boleto-emitir.js), imprimir ou baixar em PDF os
                marcados na lista ou o da janela (js/cob/boleto-pdf.js) e, na janela, cancelar
-               o boleto ou pedir a baixa. Remessa: B5d. Retorno: B5e.
+               o boleto ou pedir a baixa.
+               B5d: janela Remessa e o lembrete da remessa que falta enviar (js/cob/remessa.js).
+               Retorno: B5e.
    ========================================================================== */
 'use strict';
 
@@ -64,7 +66,12 @@ document.addEventListener('DOMContentLoaded', async () => {
     pagina = paginaPedida || 1;
     if (q && q.sucesso) quadros(q.dados || {});
     desenhar(r.dados || []);
+    if (!paginaPedida) lembrarRemessa();
   }
+
+  // ------------------------------------------------------------- remessa (B5d)
+  const lembrarRemessa = () => Remessa.lembrar($('lembrete-remessa'), acoes.has('ENVIAR') ? abrirRemessa : null);
+  async function abrirRemessa() { if (await Remessa.abrir()) await carregar(null, true); }
 
   // ------------------------------------------------------------- quadros do alto
   function quadros(d) {
@@ -341,6 +348,8 @@ document.addEventListener('DOMContentLoaded', async () => {
   $('botao-limpar').addEventListener('click', () => { $('filtros').reset(); carregar(); });
   $('botao-emitir').hidden = !acoes.has('INCLUIR');
   $('botao-emitir').addEventListener('click', async () => { if (await BoletoEmitir.abrir()) await carregar(null, true); });
+  $('botao-remessa').hidden = !acoes.has('ENVIAR');
+  $('botao-remessa').addEventListener('click', abrirRemessa);
   $('tabela-boletos').classList.toggle('sem-marcar', !podeImprimir && !podeBaixar);
   $('marcadas-imprimir').hidden = !podeImprimir;
   $('marcadas-baixar').hidden = !podeBaixar;

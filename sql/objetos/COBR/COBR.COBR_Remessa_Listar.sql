@@ -11,6 +11,7 @@
                 Permissão: VER em COBR_BOLETO. PODE_* só com ENVIAR.
   Changelog:
     v1.0 (23/12/2026) - Criação (B3c).
+    v1.1 (23/12/2026) - B5d: EMPRESA com o nome fantasia, como no resto da tela Boletos.
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -40,7 +41,7 @@ BEGIN
         SET @PorPagina = CASE WHEN @PorPagina < 1 THEN 50 ELSE @PorPagina END;
         SET @Envia = SIS.fn_SIS_Tem_Permissao(@IdUsuario, 'COBR_BOLETO', 'ENVIAR');
 
-        SELECT r.ID_REMESSA, r.ID_CONVENIO, e.ID_EMPRESA, e.RAZAO_SOCIAL AS EMPRESA, r.HOMOLOGACAO, r.NUMERO, r.ARQUIVO, r.SITUACAO, r.MOTIVO_SITUACAO,
+        SELECT r.ID_REMESSA, r.ID_CONVENIO, e.ID_EMPRESA, ISNULL(NULLIF(e.NOME_FANTASIA, N''), e.RAZAO_SOCIAL) AS EMPRESA, r.HOMOLOGACAO, r.NUMERO, r.ARQUIVO, r.SITUACAO, r.MOTIVO_SITUACAO,
                r.QTD_ENTRADAS, r.QTD_BAIXAS, r.VALOR_ENTRADAS, r.DT_CRIACAO, r.USUARIO_CRIACAO, r.DT_ENVIO, ISNULL(r.USUARIO_ENVIO, N'') AS USUARIO_ENVIO,
                g.QTD_DOWNLOADS, g.DT_ULTIMO_DOWNLOAD, g.LEMBRETE, g.ATRASADA,
                CAST(CASE WHEN @Envia = 1 AND r.SITUACAO <> 'DESFEITA' THEN 1 ELSE 0 END AS BIT) AS PODE_BAIXAR_ARQUIVO,

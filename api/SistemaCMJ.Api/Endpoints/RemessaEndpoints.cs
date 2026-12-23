@@ -4,6 +4,7 @@
 //  Refatorado: Claude
 //  Criação   : 23/12/2026 (B3c)
 //  Descrição : Remessa de boletos do Sicredi (arquivo CNAB 240).
+//                GET  /api/cob/remessas/convenios                convênios que geram remessa e quanto há para enviar (B5d)
 //                GET  /api/cob/remessas/previa?idConvenio=1      o que vai, o que fica de fora e por quê
 //                GET  /api/cob/remessas?idConvenio=&pagina=      remessas geradas e o que dá para fazer em cada uma
 //                GET  /api/cob/remessas/pendentes                lembrete: geradas e ainda não enviadas
@@ -15,7 +16,7 @@
 //                POST /api/cob/remessas/{id}/desfazer            { motivo }
 //              Regras e permissões ficam nas procedures COBR_Remessa_*. O arquivo só sai
 //              se o código SHA-256 bater também aqui, depois de passar pela conexão.
-//              Os botões são do módulo B5.
+//              Botões: janela Remessa da tela Boletos (js/cob/remessa.js, B5d).
 // =============================================================================
 using System.Security.Cryptography;
 using System.Text;
@@ -30,6 +31,7 @@ public static class RemessaEndpoints
 {
     public static void Mapear(WebApplication app)
     {
+        app.MapGet("/api/cob/remessas/convenios", Convenios);
         app.MapGet("/api/cob/remessas/previa", Previa);
         app.MapGet("/api/cob/remessas/pendentes", Pendentes);
         app.MapGet("/api/cob/remessas", Listar);
@@ -38,6 +40,13 @@ public static class RemessaEndpoints
         app.MapPost("/api/cob/remessas/{id:long}/enviada", Enviada);
         app.MapPost("/api/cob/remessas/{id:long}/desfazer", Desfazer);
     }
+
+    private static Task<IResult> Convenios(HttpContext http, Banco banco, ILogger<Program> logger) =>
+        Resposta.Rodar(http, banco, logger, async () =>
+        {
+            var usuario = http.Usuario();
+            return Resposta.Ok(await banco.ExecutarAsync("COBR.COBR_Remessa_Convenio_Listar", new Dictionary<string, object?> { ["IdUsuario"] = usuario.IdUsuario }, usuario, http.RequestAborted));
+        });
 
     private static Task<IResult> Previa(int? idConvenio, HttpContext http, Banco banco, ILogger<Program> logger) =>
         Resposta.Rodar(http, banco, logger, async () =>

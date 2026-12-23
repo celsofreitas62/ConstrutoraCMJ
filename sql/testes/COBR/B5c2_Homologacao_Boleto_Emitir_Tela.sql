@@ -47,10 +47,10 @@ INSERT @r SELECT N'a emitir: busca sem acento', N'3', CONCAT(COUNT(*), '') FROM 
 INSERT @a EXEC COBR.COBR_Boleto_A_Emitir_Listar @IdUsuario = @Geral, @IdEmpresa = @E, @Busca = N'200,00';
 INSERT @r SELECT N'a emitir: busca pelo valor', N'1|' + CONVERT(NVARCHAR(20), @P2), CONCAT(COUNT(*), '|', MAX(ID_PARCELA)) FROM @a; DELETE @a;
 INSERT @a EXEC COBR.COBR_Boleto_A_Emitir_Listar @IdUsuario = @Geral, @IdEmpresa = @E, @Busca = N'1_0%';
-INSERT @r SELECT N'a emitir: curinga não vale; sem resultado volta uma linha vazia com as empresas', N'1|0|0|S', CONCAT(COUNT(*), '|', COUNT(ID_PARCELA), '|', MAX(LINHAS), '|', CASE WHEN MAX(EMPRESAS) LIKE N'%B5c2%' THEN 'S' ELSE 'N' END) FROM @a; DELETE @a;
+INSERT @r SELECT N'a emitir: curinga não vale; sem resultado volta uma linha vazia com as empresas', N'1|0|0|S', CONCAT(COUNT(*), '|', COUNT(ID_PARCELA), '|', MAX(LINHAS), '|', CASE WHEN MAX(EMPRESAS) LIKE N'%Empresa B5c2 Ltda%' THEN 'S' ELSE 'N' END) FROM @a; DELETE @a;
 UPDATE COBR.Convenio SET SITUACAO = 'DESLIGADO' WHERE ID_CONVENIO = @V;
 INSERT @a EXEC COBR.COBR_Boleto_A_Emitir_Listar @IdUsuario = @Geral, @IdEmpresa = @E;
-INSERT @r SELECT N'a emitir: convênio desligado não aparece', N'0|N', CONCAT(COUNT(ID_PARCELA), '|', CASE WHEN MAX(EMPRESAS) LIKE N'%B5c2%' THEN 'S' ELSE 'N' END) FROM @a; DELETE @a;
+INSERT @r SELECT N'a emitir: convênio desligado não aparece', N'0|N', CONCAT(COUNT(ID_PARCELA), '|', CASE WHEN MAX(EMPRESAS) LIKE N'%Empresa B5c2 Ltda%' THEN 'S' ELSE 'N' END) FROM @a; DELETE @a;
 UPDATE COBR.Convenio SET SITUACAO = 'PRODUCAO' WHERE ID_CONVENIO = @V;
 
 -- 2) trava da prévia
