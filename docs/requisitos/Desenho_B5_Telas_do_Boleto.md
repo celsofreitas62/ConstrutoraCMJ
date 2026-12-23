@@ -12,7 +12,7 @@ A Renata informou em 23/12/2026 que os boletos de hoje são feitos **dentro do s
 | Módulo | O que entrega |
 |---|---|
 | **B5a** | Marca "Boleto feito no site do Sicredi" na parcela: banco, trava na emissão e botão na ficha do lançamento (uma ou várias parcelas) |
-| **B5b** | Tela Convênios de cobrança (COB-0002): dados do banco por empresa, ligar e desligar |
+| **B5b** | Tela Convênios de cobrança (COB-0002): dados do banco por empresa, ligar e desligar; aviso de valor mudado em parcela com boleto do site (regra 5) |
 | **B5c** | Tela Boletos (COB-0001): lista com filtros, emitir com prévia, cancelar, imprimir, linha do tempo |
 | **B5d** | Remessa na tela Boletos: gerar, baixar, "Já enviei", desfazer e lembrete |
 | **B5e** | Retorno na tela Boletos: prévia, gravar, pendentes, boletos de fora, "dar por resolvido", histórico |
@@ -23,3 +23,4 @@ A Renata informou em 23/12/2026 que os boletos de hoje são feitos **dentro do s
 2. **Quem marca**: quem pode emitir boleto. Marcar e desmarcar ficam no histórico.
 3. **Pagamento dos boletos do site**: continua como hoje, pelo extrato (OFX) e pela conciliação. A marca não muda valor, saldo nem baixa.
 4. **Antes de ligar a Cobrança de uma empresa**: o sistema mostra as parcelas em aberto sem boleto e sem marca, para a Renata conferir com o site.
+5. **Valor mudado** (aprovada pelo Celso em 23/12/2026, 12h32): se o valor de uma parcela com boleto do site mudar, na ficha ou no reajuste do mês, o sistema avisa que o boleto do site ficou com o valor antigo. Só avisa, não bloqueia. Entra no B5b.
