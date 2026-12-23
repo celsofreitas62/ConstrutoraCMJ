@@ -831,6 +831,9 @@ button.cal-quadro:hover, button.cal-quadro:focus-visible { border-color: var(--c
 /* 04i3b: Bancos › Conciliação (detalhe da linha do extrato) */
 .linha-detalhe td { background: var(--superficie-funda); padding: 8px 14px; }
 .linha-detalhe ul { margin: 6px 0; padding-left: 20px; }
+.linha-detalhe .conjunto { margin-bottom: 10px; }
+.linha-detalhe .conjunto p { margin: 4px 0; }
+.linha-detalhe .conjunto-soma { font-weight: 600; }
 .linha-detalhe .texto-apagado { color: var(--texto-apagado); font-size: 12px; }
 .janela-escolha .lista-escolha { list-style: none; margin: 8px 0; padding: 0; max-height: 50vh; overflow: auto; border: 1px solid var(--borda, #ccc); border-radius: 4px; }
 .janela-escolha .lista-escolha li { padding: 4px 8px; border-bottom: 1px solid var(--superficie-funda); }

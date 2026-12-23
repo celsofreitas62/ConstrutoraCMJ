@@ -25,8 +25,15 @@
   <h2>Conferir as linhas</h2>
   <ul>
     <li>Escolha a <strong>conta</strong> e o <strong>período</strong>. Os quadros no alto mostram o saldo do banco, o do sistema e a diferença.</li>
-    <li>Os botões de situação filtram: <strong>Pendentes</strong>, <strong>Com sugestão</strong> (há movimento parecido no sistema), <strong>Sem par</strong>, <strong>Conciliadas</strong>, <strong>Ignoradas</strong>, <strong>Baixas automáticas</strong>.</li>
-    <li>Clique na linha para ver as sugestões. <strong>Confirmar esta sugestão</strong> liga a linha ao movimento; <strong>Procurar outros movimentos</strong> deixa marcar vários (a soma tem que bater). É assim que se resolve a <strong>liquidação de cobrança</strong>: o banco credita junto as parcelas recebidas no dia e você marca as baixas delas.</li>
+    <li>Os botões de situação filtram: <strong>Pendentes</strong>, <strong>Com sugestão</strong> (há movimento parecido no sistema, ou vários recebimentos que somam a linha), <strong>Sem par</strong>, <strong>Conciliadas</strong>, <strong>Ignoradas</strong>, <strong>Baixas automáticas</strong>.</li>
+    <li>Clique na linha para ver as sugestões. <strong>Confirmar esta sugestão</strong> liga a linha ao movimento; <strong>Procurar outros movimentos</strong> deixa marcar vários (a soma tem que bater). Serve também para a <strong>liquidação de cobrança</strong> quando o sistema não achou a soma sozinho.</li>
+    <li><strong>Soma de vários recebimentos</strong> (etiqueta "Soma de 3", por exemplo): o banco às vezes credita vários boletos numa linha só. O sistema procura os recebimentos que somam a linha e mostra quais são, com os nomes e a soma. Confira e clique em <strong>Conciliar com estes 3</strong>. Se algum não for, use <strong>Conferir ou trocar</strong>: a lista abre com eles já marcados. Nada é conciliado sem o seu clique.
+      <ul>
+        <li><strong>Boletos do retorno do banco</strong>: o próprio banco informou que creditou esses boletos nesse dia.</li>
+        <li><strong>Recebimentos do dia</strong>: o sistema achou pela soma; confira os nomes com mais atenção.</li>
+        <li>Se duas combinações diferentes dão o mesmo valor, o sistema não sugere nenhuma: use "Procurar outros movimentos".</li>
+        <li>O parâmetro BANCO_CONCILIA_SOMA_MAX diz até quantos recebimentos do dia entram na procura (0 desliga).</li>
+      </ul></li>
     <li><strong>Baixar conta a pagar / a receber</strong>: quando o banco mostra um pagamento ou recebimento de uma conta que já está no sistema, em aberto. Aparecem as contas com vencimento perto da data da linha (as de saldo igual primeiro, marcadas como "Alta"); a conta marcada fica paga ou recebida nesta conta e data, e a linha fica conciliada. A soma dos saldos tem que bater com a linha: com juros, multa ou desconto, baixe pela ficha do lançamento e depois concilie. Quantos dias olhar fica em Parâmetros de uso (BANCO_CONCILIA_BAIXA_DIAS).</li>
     <li><strong>Transferência</strong>: para resgate ou aplicação financeira e transferência entre contas do grupo. Escolha a outra conta (ex.: a conta de aplicação, mesmo com o número igual ao da corrente); o sistema lança a transferência na data e no valor da linha e concilia. Não entra como receita nem despesa. O aviso de saldo insuficiente na aplicação é normal quando os rendimentos não são lançados. Com "Lembrar" marcado, nasce uma regra de classificação do tipo transferência: as próximas linhas iguais já abrem a transferência com a outra conta e entram no "Lançar pelas regras". Nas Regras de classificação, escolha "A linha vira: Transferência entre contas" para criar uma à mão.</li>
     <li><strong>Juntar com outras linhas</strong>: quando várias linhas do extrato correspondem a um movimento só do sistema (ex.: pagamento em lote antigo, uma saída pelo total no sistema e um pagamento por linha no banco), marque as outras linhas e depois o movimento; a soma tem que bater. Desfazer a conciliação de uma delas desfaz o grupo todo. Os pagamentos em lote novos já saem com uma saída por parcela.</li>
@@ -44,9 +51,9 @@
   <h2>Regras de classificação</h2>
   <ul>
     <li>Ao lançar uma linha com <strong>Lembrar esta classificação</strong> marcado, o sistema guarda uma regra: o histórico do banco (sem os números, como datas e CPF) leva àquele parceiro, centro e conta do plano. Na próxima vez, a ficha já vem preenchida e a lista mostra "Regra: …" na coluna No sistema.</li>
-    <li><strong>Lançar pelas regras</strong> lança de uma vez as linhas pendentes da lista que têm regra (ex.: as tarifas do mês). Mostra a lista para desmarcar e uma prévia; linha com aviso a confirmar fica de fora e é lançada uma a uma.</li>
+    <li><strong>Lançar pelas regras</strong> lança de uma vez as linhas pendentes da lista que têm regra (ex.: as tarifas do mês). Mostra a lista para desmarcar e uma prévia; linha com aviso a confirmar fica de fora e é lançada uma a uma. Linha com recebimentos que somam o valor dela vem desmarcada, porque lançar duplicaria a receita.</li>
     <li>O botão <strong>Regras de classificação</strong> mostra as regras da conta e as gerais. Clique numa regra para alterar, desativar ou excluir; <strong>Nova regra</strong> cria uma à mão, por exemplo "o histórico contém IOF". Uma regra pode valer só para a conta ou para todas.</li>
-    <li><strong>Lançar sozinho nas próximas importações</strong>: para o que se repete sempre igual. Só funciona com o parâmetro BANCO_REGRA_LANCAR_AUTOMATICO = S, sem aviso e quando a linha não tem par no sistema.</li>
+    <li><strong>Lançar sozinho nas próximas importações</strong>: para o que se repete sempre igual. Só funciona com o parâmetro BANCO_REGRA_LANCAR_AUTOMATICO = S, sem aviso e quando a linha não tem par no sistema nem recebimentos que somem o valor dela.</li>
   </ul>
   <h2>Cuidados</h2>
   <ul>

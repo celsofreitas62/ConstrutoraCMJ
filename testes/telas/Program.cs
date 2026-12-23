@@ -3371,6 +3371,105 @@ foreach (var (rota, oque) in new[] { ("/api/cad/consulta/cep/37701000", "consult
     catch (Exception erro) { Linha(false, "Remessa B3c (passo: " + passo42 + ")", erro.Message.Split('\n')[0]); }
 }
 
+// ---------------------------------------------------------------- 43) Conciliação: linha que é a soma de vários recebimentos (B4d2b, 23/12/2026)
+// Conta "Sicredi Orion", ago a out/2026 (extrato real no LOCAL): etiqueta "Soma de N", detalhe com a soma, "Conferir ou
+// trocar" abre com os recebimentos já marcados (Cancelar) e "Conciliar com estes N" concilia de verdade; no fim, desfaz.
+{
+    errosJs.Clear();
+    errosApi.Clear();
+    var passo43 = "conta";
+    long idConta43 = 0, idLinha43 = 0;
+    async Task<JsonElement> Post43(string caminho, object corpo) => await pagina.EvaluateAsync<JsonElement>("async ([c, b]) => (await fetch(c, { method: 'POST', headers: { 'X-CMJ': '1', 'Content-Type': 'application/json' }, credentials: 'same-origin', body: b })).json()", new object[] { caminho, JsonSerializer.Serialize(corpo) });
+    async Task<JsonElement?> Linha43()
+    {
+        var r = await Api("/api/banco/conciliacao/linhas?idConta=" + idConta43 + "&de=2026-08-01&ate=2026-10-31&situacao=TODAS");
+        foreach (var l in r.GetProperty("dados").EnumerateArray())
+            if (idLinha43 == 0 ? l.GetProperty("QTD_CONJUNTO").GetInt32() > 0 : l.GetProperty("ID_EXTRATO_LINHA").GetInt64() == idLinha43) return l;
+        return null;
+    }
+    try
+    {
+        var saldos43 = await Api("/api/banco/saldos?todas=true&inativas=true");
+        foreach (var s in saldos43.GetProperty("dados").EnumerateArray())
+            if (s.GetProperty("DESCRICAO").GetString() == "Sicredi Orion") idConta43 = s.GetProperty("ID_CONTA").GetInt64();
+        if (idConta43 == 0) throw new Exception("conta Sicredi Orion nao encontrada");
+        var antes43 = await Linha43() ?? throw new Exception("nenhuma linha com conjunto na Orion (ago a out/2026)");
+        idLinha43 = antes43.GetProperty("ID_EXTRATO_LINHA").GetInt64();
+        var qtd43 = antes43.GetProperty("QTD_CONJUNTO").GetInt32();
+
+        passo43 = "etiqueta";
+        await pagina.GotoAsync(endereco + "/banco/conciliacao.html?conta=" + idConta43 + "&de=2026-08-01&ate=2026-10-31", new() { WaitUntil = WaitUntilState.NetworkIdle, Timeout = 30000 });
+        await pagina.Locator("#situacoes [data-situacao=SUGESTAO]").ClickAsync();
+        await pagina.WaitForLoadStateAsync(LoadState.NetworkIdle);
+        var linha43 = pagina.Locator("#linhas tr.clicavel", new() { HasText = "Soma de " }).First;
+        await linha43.WaitForAsync(new() { Timeout = 10000 });
+        if (!(await linha43.InnerTextAsync()).Contains("Soma de " + qtd43)) throw new Exception("etiqueta: " + await linha43.InnerTextAsync());
+
+        passo43 = "detalhe";
+        await linha43.ClickAsync();
+        var bloco43 = pagina.Locator("#linhas .conjunto");
+        await bloco43.WaitForAsync(new() { Timeout = 10000 });
+        if (await bloco43.Locator("li").CountAsync() != qtd43) throw new Exception("detalhe sem os " + qtd43 + " recebimentos");
+        var soma43 = (await bloco43.Locator(".conjunto-soma").InnerTextAsync()).Replace("Soma: ", "").Split(" · valor da linha: ");
+        if (soma43.Length != 2 || soma43[0].Trim() != soma43[1].Trim()) throw new Exception("soma: " + string.Join(" / ", soma43));
+        await Foto("visual_conciliacao_soma");
+
+        passo43 = "conferir ou trocar";
+        await bloco43.Locator("button", new() { HasText = "Conferir ou trocar" }).ClickAsync();
+        var janela43 = pagina.Locator("dialog.janela[open]");
+        await janela43.WaitForAsync(new() { Timeout = 10000 });
+        if (await janela43.Locator(".lista-escolha input:checked").CountAsync() != qtd43) throw new Exception("a janela nao abriu com os " + qtd43 + " marcados");
+        if (!(await janela43.Locator(".soma-escolha").InnerTextAsync()).Contains("confere")) throw new Exception("a soma da janela nao confere");
+        await janela43.Locator("button", new() { HasText = "Cancelar" }).ClickAsync();
+
+        passo43 = "conciliar com um clique";
+        await bloco43.Locator("button", new() { HasText = "Conciliar com estes " + qtd43 }).ClickAsync();
+        await pagina.WaitForFunctionAsync("() => document.querySelector('dialog.janela[open] h2')", null, new() { Timeout = 15000 });
+        if ((await JanelaAberta())?.Titulo != "Concluído") throw new Exception("esperava \"Concluído\": " + (await JanelaAberta())?.Texto);
+        await pagina.Locator("dialog.janela[open] button", new() { HasText = "OK" }).First.ClickAsync();
+        await pagina.WaitForLoadStateAsync(LoadState.NetworkIdle);
+        var feita43 = await Linha43();
+        if (feita43?.GetProperty("SITUACAO").GetString() != "CONCILIADA") throw new Exception("a linha nao ficou conciliada");
+        if (JsonDocument.Parse(feita43.Value.GetProperty("MOVIMENTOS").GetString()!).RootElement.GetArrayLength() != qtd43) throw new Exception("quantidade de movimentos ligados");
+
+        passo43 = "desfazer";
+        var d43 = await Post43("/api/banco/conciliacao/situacao", new { acao = "DESFAZER", linhas = new[] { idLinha43 }, motivo = "teste das telas B4d2b" });
+        if (!d43.GetProperty("sucesso").GetBoolean()) throw new Exception(d43.GetProperty("mensagem").GetString());
+        var volta43 = await Linha43();
+        if (volta43?.GetProperty("SITUACAO").GetString() != "PENDENTE" || volta43.Value.GetProperty("QTD_CONJUNTO").GetInt32() != qtd43) throw new Exception("a sugestao nao voltou depois de desfazer");
+        if (errosJs.Count > 0) throw new Exception("erro de JavaScript: " + errosJs[0]);
+        if (errosApi.Count > 0) throw new Exception("API respondeu " + errosApi[0]);
+        Linha(true, "conciliacao, soma de recebimentos (B4d2b): " + qtd43 + " recebimentos, janela ja marcada, um clique concilia, desfazer devolve a sugestao");
+    }
+    catch (Exception erro)
+    {
+        await Foto("falha_conciliacao_soma");
+        Linha(false, "conciliacao, soma de recebimentos B4d2b (passo: " + passo43 + ")", erro.Message.Split('\n')[0]);
+        try { if (idLinha43 > 0 && (await Linha43())?.GetProperty("SITUACAO").GetString() == "CONCILIADA") await Post43("/api/banco/conciliacao/situacao", new { acao = "DESFAZER", linhas = new[] { idLinha43 }, motivo = "teste das telas B4d2b" }); } catch { }
+    }
+}
+
+// ---------------------------------------------------------------- 44) Intervalo Semestral nas parcelas (R28, 23/12/2026; nada gravado)
+{
+    errosJs.Clear();
+    try
+    {
+        await pagina.GotoAsync(endereco + "/fin/lancamento.html?tipo=R", new() { WaitUntil = WaitUntilState.NetworkIdle, Timeout = 30000 });
+        await pagina.Locator("#valorTotal").FillAsync("100,00");
+        await pagina.Locator("#valorTotal").DispatchEventAsync("change");
+        await pagina.Locator("#qtdParcelas").FillAsync("3");
+        await pagina.Locator("#primeiroVencimento").FillAsync("2027-08-31");
+        await pagina.Locator("#intervalo").SelectOptionAsync(new SelectOptionValue { Label = "Semestral" });
+        await pagina.Locator("#botao-gerar").ClickAsync();
+        var datas44 = await pagina.EvaluateAsync<string>("() => [...document.querySelectorAll('#linhas-parcelas input[type=date]')].map((x) => x.value).join(',')");
+        if (datas44 != "2027-08-31,2028-02-29,2028-08-31") throw new Exception("vencimentos: " + datas44);
+        if ((await pagina.Locator("#soma-parcelas").InnerTextAsync()).Trim() != "100,00") throw new Exception("soma das parcelas");
+        if (errosJs.Count > 0) throw new Exception("erro de JavaScript: " + errosJs[0]);
+        Linha(true, "parcelas com intervalo Semestral (R28): 31/08/2027, 29/02/2028, 31/08/2028");
+    }
+    catch (Exception erro) { await Foto("falha_semestral"); Linha(false, "intervalo Semestral (R28)", erro.Message.Split('\n')[0]); }
+}
+
 // ---------------------------------------------------------------- Fim
 try { await pagina.EvaluateAsync("() => fetch('/api/logout', { method: 'POST', headers: { 'X-CMJ': '1' } })"); } catch { }
 Console.WriteLine(new string('=', 70));

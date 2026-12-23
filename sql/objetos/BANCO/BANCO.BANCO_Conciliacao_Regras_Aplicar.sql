@@ -14,7 +14,8 @@
                     (@SoAutomaticas = 1): só com o parâmetro
                     BANCO_REGRA_LANCAR_AUTOMATICO = S e só regras marcadas
                     "lançar sozinho"; ficam de fora as linhas com par possível
-                    no sistema e as que parecem liquidação de cobrança.
+                    no sistema (também vários recebimentos que somam a linha)
+                    e as que parecem liquidação de cobrança.
                 Linha com aviso ou motivo a confirmar não é lançada em lote
                 (fica PENDENTE para lançar uma a uma, com a confirmação).
                 @SomenteConferir = 1: prévia de cada linha, nada gravado.
@@ -35,6 +36,9 @@
     v1.2 (19/12/2026) - R09 (M8b): linha com regra do tipo transferência vai
                         pela BANCO_Conciliacao_Transferir (a outra conta é a
                         da regra; soma um uso na regra ao gravar).
+    v1.3 (23/12/2026) - B4d2b (boleto): o lançamento automático deixa de fora a
+                        linha que é a soma de vários recebimentos
+                        (fn_BANCO_Conciliacao_Conjuntos), para não duplicar a receita.
   Homologação (LOCAL): ver sql/testes/BANCO/04i4_Homologacao_Lancar_Regras.sql.
 *******************************************************************************/
 SET ANSI_NULLS ON;
@@ -65,6 +69,9 @@ BEGIN
     DECLARE @Suc BIT, @Pen BIT, @Msg NVARCHAR(400), @IdLanc BIGINT, @IdRg INT, @ContaTransf INT, @IdTr BIGINT;
     DECLARE @Qtd INT = 0, @QtdOk INT = 0, @QtdPen INT = 0, @QtdRec INT = 0;
 
+    DECLARE @De DATE, @Ate DATE;
+    DECLARE @Conj TABLE (ID_EXTRATO_LINHA BIGINT NOT NULL PRIMARY KEY);
+
     DROP TABLE IF EXISTS #RaLinha;
     CREATE TABLE #RaLinha (ORDEM INT IDENTITY(1,1) PRIMARY KEY, ID_EXTRATO_LINHA BIGINT NOT NULL, ID_REGRA INT NOT NULL,
                            RESULTADO VARCHAR(10) NOT NULL DEFAULT (''), MENSAGEM NVARCHAR(400) NOT NULL DEFAULT (N''), ID_LANCAMENTO BIGINT NULL);
@@ -83,6 +90,14 @@ BEGIN
         IF @Mensagem <> N''
             GOTO Fim;
 
+        IF @SoAutomaticas = 1
+        BEGIN
+            SELECT @De = MIN(l.DT_LANCAMENTO), @Ate = MAX(l.DT_LANCAMENTO) FROM BANCO.Extrato_Linha l WHERE l.ID_CONTA = @IdConta AND l.SITUACAO = 'PENDENTE';
+            IF @De IS NOT NULL
+                INSERT INTO @Conj (ID_EXTRATO_LINHA)
+                SELECT DISTINCT j.ID_EXTRATO_LINHA FROM BANCO.fn_BANCO_Conciliacao_Conjuntos(@IdConta, @De, @Ate, @Tolerancia) j;
+        END;
+
         INSERT INTO #RaLinha (ID_EXTRATO_LINHA, ID_REGRA)
         SELECT l.ID_EXTRATO_LINHA, g.ID_REGRA
         FROM BANCO.Extrato_Linha l
@@ -94,6 +109,7 @@ BEGIN
           AND (@Linhas IS NULL OR l.ID_EXTRATO_LINHA IN (SELECT TRY_CONVERT(BIGINT, LTRIM(RTRIM(x.value))) FROM STRING_SPLIT(@Linhas, N',') x))
           AND (@SoAutomaticas = 0
                OR (g.LANCAR_AUTOMATICO = 1 AND s.LIQUIDACAO = 0
+                   AND NOT EXISTS (SELECT 1 FROM @Conj j WHERE j.ID_EXTRATO_LINHA = l.ID_EXTRATO_LINHA)
                    AND NOT EXISTS (SELECT 1 FROM BANCO.fn_BANCO_Conciliacao_Candidatos(@IdConta, @Tolerancia) k WHERE k.ID_EXTRATO_LINHA = l.ID_EXTRATO_LINHA)))
         ORDER BY l.DT_LANCAMENTO, l.ID_EXTRATO_LINHA;
         SET @Qtd = @@ROWCOUNT;

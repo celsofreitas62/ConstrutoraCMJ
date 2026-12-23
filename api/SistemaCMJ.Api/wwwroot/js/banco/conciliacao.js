@@ -30,6 +30,11 @@
                pendentes da conta), aba "Baixas automáticas" (situação BAIXA_AUTO) e
                "Estornar a baixa automática" na linha (POST .../baixa-auto/estornar:
                desfaz a conciliação e estorna a baixa numa só gravação).
+               B4d2b (23/12/2026): linha que é a soma de vários recebimentos (ex.:
+               vários boletos num crédito só): etiqueta "Soma de N", os recebimentos
+               no detalhe com a soma, "Conciliar com estes N" (um clique, pela rotina
+               de confirmar de sempre) e "Conferir ou trocar" (janela já marcada).
+               No "Lançar pelas regras" essa linha vem desmarcada, com o aviso.
    ========================================================================== */
 'use strict';
 
@@ -123,6 +128,11 @@ document.addEventListener('DOMContentLoaded', async () => {
       if (l.MOTIVO) e.dataset.dica = 'Motivo: ' + l.MOTIVO + (l.USUARIO_SITUACAO ? ' (' + l.USUARIO_SITUACAO + ', ' + Util.dataHora(l.DT_SITUACAO) + ')' : '');
       return e;
     }
+    if (l.QTD_CONJUNTO > 0) {
+      const e = Util.el('span', 'etiqueta etiqueta-pendencia', 'Soma de ' + l.QTD_CONJUNTO);
+      e.dataset.dica = explicaConjunto(l);
+      return e;
+    }
     if (l.QTD_SUGESTOES > 0) return Util.el('span', 'etiqueta etiqueta-pendencia', l.QTD_SUGESTOES === 1 ? '1 sugestão' : l.QTD_SUGESTOES + ' sugestões');
     if (l.ID_DEVOLUCAO_PAR) return Util.el('span', 'etiqueta etiqueta-pendencia', 'Devolução');
     return Util.el('span', 'etiqueta etiqueta-apaga', 'Sem par');
@@ -131,12 +141,26 @@ document.addEventListener('DOMContentLoaded', async () => {
   const lista = (texto) => { try { return JSON.parse(texto || '[]'); } catch { return []; } };
   const descMov = (m) => Util.data(m.data) + ' · ' + Util.moeda(m.valor) + ' · ' + (m.pessoa || m.historico || '') + (m.documento ? ' · ' + m.documento : '');
 
+  // B4d2b: linha que é a soma de vários recebimentos (BANCO.fn_BANCO_Conciliacao_Conjuntos)
+  function explicaConjunto(l) {
+    const n = l.QTD_CONJUNTO;
+    if (l.CONJUNTO_ORIGEM === 'RETORNO')
+      return (l.CONJUNTO_TUDO ? 'Os ' + n + ' boletos que o retorno do banco creditou neste dia somam o valor desta linha.'
+        : 'Entre os boletos que o retorno do banco creditou neste dia, só estes ' + n + ' somam o valor desta linha.');
+    return (l.CONJUNTO_TUDO ? 'Os ' + n + ' recebimentos deste dia somam o valor desta linha.'
+      : 'Entre os recebimentos deste dia, só estes ' + n + ' somam o valor desta linha.') + ' Confira os nomes antes de conciliar.';
+  }
+
   function resumoSistema(l) {
     if (l.SITUACAO === 'CONCILIADA') {
       const ms = lista(l.MOVIMENTOS);
       return ms.length === 1 ? descMov(ms[0]) : ms.length + ' movimentos';
     }
     if (l.SITUACAO === 'PENDENTE') {
+      if (l.QTD_CONJUNTO > 0) {
+        const nomes = [...new Set(lista(l.CONJUNTO).map((m) => m.pessoa || m.historico || ''))].filter(Boolean);
+        return l.QTD_CONJUNTO + (l.CONJUNTO_ORIGEM === 'RETORNO' ? ' boletos: ' : ' recebimentos: ') + nomes.slice(0, 3).join(', ') + (nomes.length > 3 ? ' e mais ' + (nomes.length - 3) : '');
+      }
       const ss = lista(l.SUGESTOES);
       if (ss.length) return descMov(ss[0]);
       if (l.ID_REGRA) return 'Regra: ' + l.REGRA_RESUMO + (l.REGRA_AUTOMATICA ? ' (lança sozinha)' : '');
@@ -146,13 +170,52 @@ document.addEventListener('DOMContentLoaded', async () => {
     return '';
   }
 
+  function blocoConjunto(l, conjunto) {
+    const bloco = Util.el('div', 'conjunto');
+    const cab = Util.el('strong', null, (l.CONJUNTO_ORIGEM === 'RETORNO' ? 'Boletos do retorno do banco' : 'Recebimentos do dia') + ' que somam esta linha:');
+    cab.dataset.parametro = 'BANCO_CONCILIA_SOMA_MAX';
+    bloco.append(cab, Util.el('p', 'texto-apagado', explicaConjunto(l)));
+    const ul = Util.el('ul');
+    for (const m of conjunto) {
+      const li = Util.el('li', null, descMov(m));
+      if (m.idLancamento) {
+        const a = Util.el('a', null, ' abrir lançamento');
+        a.href = '/fin/lancamento.html?id=' + encodeURIComponent(m.idLancamento);
+        li.append(' ·', a);
+      }
+      ul.append(li);
+    }
+    const soma = conjunto.reduce((s, m) => s + Math.round(Number(m.valor) * 100), 0) / 100;
+    bloco.append(ul, Util.el('p', 'conjunto-soma', 'Soma: ' + Util.moeda(soma) + ' · valor da linha: ' + Util.moeda(l.VALOR)));
+    if (podeAlterar && !l.ANTES_SALDO_INICIAL) {
+      const barra = Util.el('div', 'grupo-botoes');
+      const ok = Util.el('button', 'botao botao-pequeno botao-principal', 'Conciliar com estes ' + conjunto.length);
+      ok.type = 'button';
+      ok.dataset.dica = 'Liga esta linha do extrato aos ' + conjunto.length + ' recebimentos acima, de uma vez. Dá para desfazer depois, pela linha.';
+      ok.addEventListener('click', async (e) => {
+        e.stopPropagation();
+        ok.disabled = true;
+        try { await confirmarLinha(l, conjunto.map((m) => m.idMovimento)); } finally { ok.disabled = false; }
+      });
+      const trocar = Util.el('button', 'botao botao-pequeno', 'Conferir ou trocar');
+      trocar.type = 'button';
+      trocar.dataset.dica = 'Abre a lista dos recebimentos sem conciliar perto desta data, com estes já marcados, para você desmarcar ou marcar outros. A soma tem que bater com a linha.';
+      trocar.addEventListener('click', (e) => { e.stopPropagation(); procurarMovimentos(l, undefined, undefined, conjunto.map((m) => m.idMovimento)); });
+      barra.append(ok, trocar);
+      bloco.append(barra);
+    }
+    return bloco;
+  }
+
   function detalhe(l) {
     const tr = Util.el('tr', 'linha-detalhe');
     const td = Util.el('td');
     td.colSpan = 7;
     const itens = l.SITUACAO === 'CONCILIADA' ? lista(l.MOVIMENTOS) : lista(l.SUGESTOES);
-    const titulo = l.SITUACAO === 'CONCILIADA' ? 'Movimentos ligados a esta linha' : 'Movimentos parecidos no sistema';
-    td.append(Util.el('strong', null, itens.length ? titulo + ':' : (l.SITUACAO === 'PENDENTE' ? 'Nenhum movimento parecido no sistema.' : 'Sem movimentos ligados.')));
+    const conjunto = l.SITUACAO === 'PENDENTE' && l.QTD_CONJUNTO > 0 ? lista(l.CONJUNTO) : [];
+    if (conjunto.length) td.append(blocoConjunto(l, conjunto));
+    const titulo = l.SITUACAO === 'CONCILIADA' ? 'Movimentos ligados a esta linha' : conjunto.length ? 'Outros movimentos parecidos (mesmo valor da linha)' : 'Movimentos parecidos no sistema';
+    if (itens.length || !conjunto.length) td.append(Util.el('strong', null, itens.length ? titulo + ':' : (l.SITUACAO === 'PENDENTE' ? 'Nenhum movimento parecido no sistema.' : 'Sem movimentos ligados.')));
     const ul = Util.el('ul');
     for (const m of itens) {
       const li = Util.el('li');
@@ -171,13 +234,13 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (l.SITUACAO === 'PENDENTE' && podeAlterar && !l.ANTES_SALDO_INICIAL) {
       const barra = Util.el('div', 'grupo-botoes');
       if (itens.length) {
-        const b1 = Util.el('button', 'botao botao-pequeno botao-principal', itens.length === 1 ? 'Confirmar esta sugestão' : 'Escolher entre as sugestões');
+        const b1 = Util.el('button', 'botao botao-pequeno' + (conjunto.length ? '' : ' botao-principal'), itens.length === 1 ? 'Confirmar esta sugestão' : 'Escolher entre as sugestões');
         b1.type = 'button';
         b1.dataset.dica = 'Liga esta linha do extrato ao movimento sugerido. Com várias sugestões, você marca quais.';
         b1.addEventListener('click', (e) => { e.stopPropagation(); escolherMovimentos(l, itens.map(paraMovimento)); });
         barra.append(b1);
       }
-      const b2 = Util.el('button', 'botao botao-pequeno' + (l.LIQUIDACAO ? ' botao-principal' : ''), 'Procurar outros movimentos');
+      const b2 = Util.el('button', 'botao botao-pequeno' + (l.LIQUIDACAO && !conjunto.length ? ' botao-principal' : ''), 'Procurar outros movimentos');
       b2.type = 'button';
       b2.dataset.dica = 'Lista os movimentos do sistema ainda sem conciliar perto desta data (30 dias antes e depois) para você marcar um ou mais. A soma tem que bater com o valor da linha.';
       b2.addEventListener('click', (e) => { e.stopPropagation(); procurarMovimentos(l); });
@@ -197,14 +260,14 @@ document.addEventListener('DOMContentLoaded', async () => {
       b2b.dataset.dica = 'Para quando várias linhas do extrato correspondem a um movimento só no sistema (ex.: pagamento em lote antigo, uma saída pelo total no sistema e um pagamento por linha no banco): marque as outras linhas e depois o movimento. A soma das linhas tem que bater com a dos movimentos.';
       b2b.addEventListener('click', (e) => { e.stopPropagation(); juntarLinhas(l); });
       barra.append(b2b);
-      const b3 = Util.el('button', 'botao botao-pequeno' + (!itens.length && !l.LIQUIDACAO ? ' botao-principal' : ''), 'Lançar');
+      const b3 = Util.el('button', 'botao botao-pequeno' + (!itens.length && !conjunto.length && !l.LIQUIDACAO ? ' botao-principal' : ''), 'Lançar');
       b3.type = 'button';
       b3.dataset.dica = 'Para linha que não existe no sistema (tarifa, IOF, PIX avulso, rendimento): cria o lançamento já pago ou recebido nesta conta e data e concilia. '
         + (l.ID_REGRA ? 'A ficha já vem preenchida pela regra de classificação.' : 'O sistema aprende a classificação para as próximas vezes.');
       b3.addEventListener('click', (e) => { e.stopPropagation(); lancarLinha(l); });
       barra.append(b3);
-      if (l.LIQUIDACAO) td.append(Util.el('p', 'aviso-faixa aviso-aviso', 'Esta linha parece liquidação de cobrança (o banco credita junto as parcelas recebidas no dia). O normal é "Procurar outros movimentos" e marcar as baixas das parcelas; lançar aqui pode duplicar a receita.'));
-      if (l.ID_REGRA && !itens.length) td.append(Util.el('p', 'texto-apagado', 'Regra de classificação: ' + l.REGRA_RESUMO + '.'));
+      if (l.LIQUIDACAO && !conjunto.length) td.append(Util.el('p', 'aviso-faixa aviso-aviso', 'Esta linha parece liquidação de cobrança (o banco credita junto as parcelas recebidas no dia). O normal é "Procurar outros movimentos" e marcar as baixas das parcelas; lançar aqui pode duplicar a receita.'));
+      if (l.ID_REGRA && !itens.length && !conjunto.length) td.append(Util.el('p', 'texto-apagado', 'Regra de classificação: ' + l.REGRA_RESUMO + '.'));
       td.append(barra);
     }
     if (podeAlterar && !l.ANTES_SALDO_INICIAL) {
@@ -525,7 +588,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     await procurarMovimentos(l, extras, total);
   }
 
-  async function procurarMovimentos(l, extras, total) {
+  async function procurarMovimentos(l, extras, total, marcados) {
     const alvo = total !== undefined ? total : Number(l.VALOR);
     const d = new Date(l.DT_LANCAMENTO + 'T12:00:00');
     const de = new Date(d); de.setDate(de.getDate() - 30);
@@ -533,9 +596,10 @@ document.addEventListener('DOMContentLoaded', async () => {
     const r = await Api.get('/api/banco/conciliacao/movimentos', { idConta: seletor.valor(), de: iso(de), ate: iso(ate) });
     if (!(await Mensagens.tratar(r))) return;
     const itens = (r.dados || []).map((m) => ({
-      id: m.ID_MOVIMENTO, data: m.DT_MOVIMENTO, valor: Number(m.VALOR),
+      id: m.ID_MOVIMENTO, data: m.DT_MOVIMENTO, valor: Number(m.VALOR), marcado: !!marcados && marcados.includes(m.ID_MOVIMENTO),
       texto: (m.PESSOA || m.HISTORICO || '') + (m.DOCUMENTO ? ' · ' + m.DOCUMENTO : '') + (m.PESSOA && m.HISTORICO ? ' · ' + m.HISTORICO : '') + (m.EM_TRANSITO ? ' · cheque em trânsito' : '')
     }));
+    if (marcados) itens.sort((a, b) => Number(b.marcado) - Number(a.marcado));   // os sugeridos no alto da lista
     const ids = await janelaEscolha({
       titulo: extras && extras.length
         ? 'Conciliar ' + (extras.length + 1) + ' linhas do extrato · ' + Util.moeda(alvo)
@@ -853,7 +917,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     const idConta = seletor.valor();
     const candidatas = linhas.filter((l) => l.SITUACAO === 'PENDENTE' && l.ID_REGRA && !l.ANTES_SALDO_INICIAL);
     if (!candidatas.length) { await Mensagens.alerta('Nenhuma linha pendente desta lista tem regra de classificação.', 'ATENCAO'); return; }
-    const itens = candidatas.map((l) => ({ id: l.ID_EXTRATO_LINHA, data: l.DT_LANCAMENTO, valor: Number(l.VALOR), marcado: true, texto: l.HISTORICO + ' → ' + l.REGRA_RESUMO }));
+    const itens = candidatas.map((l) => ({ id: l.ID_EXTRATO_LINHA, data: l.DT_LANCAMENTO, valor: Number(l.VALOR), marcado: !(l.QTD_CONJUNTO > 0),
+      texto: l.HISTORICO + ' → ' + l.REGRA_RESUMO + (l.QTD_CONJUNTO > 0 ? ' · ATENÇÃO: já há ' + l.QTD_CONJUNTO + ' recebimentos no sistema que somam esta linha; lançar duplica' : '') }));
     const marcados = await janelaEscolha({
       titulo: 'Lançar pelas regras de classificação',
       explicacao: 'Cada linha marcada vira um lançamento já pago ou recebido nesta conta e data, com a classificação da regra, e fica conciliada. Linha com aviso a confirmar fica de fora (lance pelo botão "Lançar" da linha).',

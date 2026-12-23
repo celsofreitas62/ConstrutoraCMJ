@@ -23,6 +23,9 @@
                 (quem chama confere).
   Changelog:
     v1.0 (30/11/2026) - Criação (etapa 04i2a).
+    v1.1 (23/12/2026) - B4d2b (boleto): a linha que é a soma de vários recebimentos
+                        (fn_BANCO_Conciliacao_Conjuntos) conta em @QtdSugestoes, não
+                        em @QtdSemPar, como na tela. O que concilia sozinho não mudou.
 
   Homologação (LOCAL): ver sql/testes/BANCO/04i2_Homologacao_Conciliacao.sql.
 *******************************************************************************/
@@ -110,13 +113,24 @@ BEGIN
     ELSE
         SET @QtdConciliadas = (SELECT COUNT(*) FROM #CA_Par);
 
+    -- linha que é a soma de vários recebimentos também tem sugestão (B4d2b)
+    DECLARE @De DATE, @Ate DATE;
+    SELECT @De = MIN(l.DT_LANCAMENTO), @Ate = MAX(l.DT_LANCAMENTO)
+    FROM BANCO.Extrato_Linha l INNER JOIN #CA_Lin x ON x.ID_EXTRATO_LINHA = l.ID_EXTRATO_LINHA;
+    CREATE TABLE #CA_Conj (ID_EXTRATO_LINHA BIGINT NOT NULL PRIMARY KEY);
+    IF @De IS NOT NULL
+        INSERT INTO #CA_Conj (ID_EXTRATO_LINHA)
+        SELECT DISTINCT j.ID_EXTRATO_LINHA FROM BANCO.fn_BANCO_Conciliacao_Conjuntos(@IdConta, @De, @Ate, @Tolerancia) j;
+
     -- o que sobrou nas linhas tratadas
     SET @QtdSugestoes = (SELECT COUNT(*) FROM #CA_Lin l
-                         WHERE EXISTS (SELECT 1 FROM #CA_Cand c WHERE c.ID_EXTRATO_LINHA = l.ID_EXTRATO_LINHA)
+                         WHERE (EXISTS (SELECT 1 FROM #CA_Cand c WHERE c.ID_EXTRATO_LINHA = l.ID_EXTRATO_LINHA)
+                                OR EXISTS (SELECT 1 FROM #CA_Conj j WHERE j.ID_EXTRATO_LINHA = l.ID_EXTRATO_LINHA))
                            AND NOT EXISTS (SELECT 1 FROM #CA_Par p WHERE p.ID_EXTRATO_LINHA = l.ID_EXTRATO_LINHA));
     SET @QtdSemPar    = (SELECT COUNT(*) FROM #CA_Lin l
-                         WHERE NOT EXISTS (SELECT 1 FROM #CA_Cand c WHERE c.ID_EXTRATO_LINHA = l.ID_EXTRATO_LINHA));
+                         WHERE NOT EXISTS (SELECT 1 FROM #CA_Cand c WHERE c.ID_EXTRATO_LINHA = l.ID_EXTRATO_LINHA)
+                           AND NOT EXISTS (SELECT 1 FROM #CA_Conj j WHERE j.ID_EXTRATO_LINHA = l.ID_EXTRATO_LINHA));
 
-    DROP TABLE IF EXISTS #CA_Lin; DROP TABLE IF EXISTS #CA_Cand; DROP TABLE IF EXISTS #CA_Par; DROP TABLE IF EXISTS #CA_Feito;
+    DROP TABLE IF EXISTS #CA_Lin; DROP TABLE IF EXISTS #CA_Cand; DROP TABLE IF EXISTS #CA_Par; DROP TABLE IF EXISTS #CA_Feito; DROP TABLE IF EXISTS #CA_Conj;
 END;
 GO
