@@ -12,10 +12,14 @@
                 Pagamento (ACAO PAGAR) que ainda não baixou: CODIGO e MENSAGEM dizem por quê (vazio =
                 falta só baixar ou esperar a data do crédito). ID_BAIXA = a baixa que ele gerou; sem FK
                 de propósito, como em FIN.Recibo_Item.
+                Pagamento de boleto de fora (ACAO DE_FORA): ID_PARCELA = a parcela que a pessoa escolheu;
+                ID_BAIXA = a baixa gerada ou, se o dinheiro já tinha entrado pelo extrato, a que já
+                existia (SITUACAO INFORMATIVO). Estornar a baixa devolve o item para PENDENTE.
   Changelog:
     v1.0 (23/12/2026) - Criação (B4a).
     v1.1 (23/12/2026) - B4b: SITUACAO.
     v1.2 (23/12/2026) - B4c: ID_BAIXA.
+    v1.3 (23/12/2026) - B4d1: ID_PARCELA (boleto de fora) e índice por ID_BAIXA.
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -81,4 +85,12 @@ GO
 
 IF COL_LENGTH(N'COBR.Retorno_Item', N'ID_BAIXA') IS NULL
     ALTER TABLE [COBR].[Retorno_Item] ADD ID_BAIXA BIGINT NULL;
+GO
+
+IF COL_LENGTH(N'COBR.Retorno_Item', N'ID_PARCELA') IS NULL
+    ALTER TABLE [COBR].[Retorno_Item] ADD ID_PARCELA BIGINT NULL;
+GO
+
+IF NOT EXISTS (SELECT 1 FROM sys.indexes i WHERE i.object_id = OBJECT_ID(N'[COBR].[Retorno_Item]') AND i.name = N'IX_Retorno_Item_BAIXA')
+    CREATE INDEX IX_Retorno_Item_BAIXA ON [COBR].[Retorno_Item] (ID_BAIXA) WHERE ID_BAIXA IS NOT NULL;
 GO
