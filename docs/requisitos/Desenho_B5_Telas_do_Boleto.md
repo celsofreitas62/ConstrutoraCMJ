@@ -13,7 +13,8 @@ A Renata informou em 23/12/2026 que os boletos de hoje são feitos **dentro do s
 |---|---|
 | **B5a** | Marca "Boleto feito no site do Sicredi" na parcela: banco, trava na emissão e botão na ficha do lançamento (uma ou várias parcelas) |
 | **B5b** | Tela Convênios de cobrança (COB-0002): dados do banco por empresa, ligar e desligar; aviso de valor mudado em parcela com boleto do site (regra 5) |
-| **B5c** | Tela Boletos (COB-0001): lista com filtros, emitir com prévia, cancelar, imprimir, linha do tempo |
+| **B5c1** | Aviso de vencimento mudado e de parcela retirada (regra 6); tela Boletos (COB-0001): lista com filtros e linha do tempo |
+| **B5c2** | Na tela Boletos: emitir com prévia, cancelar e imprimir |
 | **B5d** | Remessa na tela Boletos: gerar, baixar, "Já enviei", desfazer e lembrete |
 | **B5e** | Retorno na tela Boletos: prévia, gravar, pendentes, boletos de fora, "dar por resolvido", histórico |
 | **B5f** | Boleto na movimentação (P14): ícone com a cor da situação, que abre o boleto; ajudas e testes finais |
@@ -28,5 +29,5 @@ A Renata informou em 23/12/2026 que os boletos de hoje são feitos **dentro do s
 ## Acréscimo feito no B5b
 Na conferência da regra 4, dá para marcar **várias parcelas de uma vez** com "Boleto feito no site". As vendas vindas do Access têm um lançamento por parcela (443 só na Opera), e marcar uma a uma na ficha seria inviável.
 
-## A decidir
-Avisar também quando mudar só o **vencimento**, ou quando a parcela com boleto do site for retirada da ficha (hoje só o valor avisa).
+## Regra 6 (aprovada pelo Celso em 23/12/2026, 13h50)
+Avisar também, sem bloquear, quando mudar só o **vencimento** de parcela com boleto do site, ou quando ela for **retirada da ficha**. Entra no B5c1. O B5c foi dividido em duas partes, também com o OK dele.
