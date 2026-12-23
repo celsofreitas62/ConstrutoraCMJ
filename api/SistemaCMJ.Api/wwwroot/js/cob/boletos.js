@@ -183,7 +183,10 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (await BoletoPdf.sair([...marcados], acao)) marcarTodos(false);
   }
   async function enviarMarcados() {
-    if (await BoletoEmail.enviar([...marcados])) marcarTodos(false);
+    const feitos = await BoletoEmail.enviar([...marcados]);
+    if (!feitos) return;
+    const ids = new Set(feitos.map(Number));   // B6d: o que não saiu continua marcado
+    for (const m of caixas()) if (m.checked && ids.has(Number(m.dataset.id))) { m.checked = false; m.dispatchEvent(new Event('change')); }
   }
 
   // ------------------------------------------------------------- janela do boleto e linha do tempo
