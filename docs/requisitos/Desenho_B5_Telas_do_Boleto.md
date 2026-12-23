@@ -14,7 +14,7 @@ A Renata informou em 23/12/2026 que os boletos de hoje são feitos **dentro do s
 | **B5a** | Marca "Boleto feito no site do Sicredi" na parcela: banco, trava na emissão e botão na ficha do lançamento (uma ou várias parcelas) |
 | **B5b** | Tela Convênios de cobrança (COB-0002): dados do banco por empresa, ligar e desligar; aviso de valor mudado em parcela com boleto do site (regra 5) |
 | **B5c1** | Aviso de vencimento mudado e de parcela retirada (regra 6); tela Boletos (COB-0001): lista com filtros e linha do tempo |
-| **B5c2** | Na tela Boletos: emitir com prévia, cancelar e imprimir |
+| **B5c2** | Na tela Boletos: emitir com prévia, cancelar e imprimir; aviso ao cancelar ou excluir o lançamento (regra 7) |
 | **B5d** | Remessa na tela Boletos: gerar, baixar, "Já enviei", desfazer e lembrete |
 | **B5e** | Retorno na tela Boletos: prévia, gravar, pendentes, boletos de fora, "dar por resolvido", histórico |
 | **B5f** | Boleto na movimentação (P14): ícone com a cor da situação, que abre o boleto; ajudas e testes finais |
@@ -31,3 +31,6 @@ Na conferência da regra 4, dá para marcar **várias parcelas de uma vez** com 
 
 ## Regra 6 (aprovada pelo Celso em 23/12/2026, 13h50)
 Avisar também, sem bloquear, quando mudar só o **vencimento** de parcela com boleto do site, ou quando ela for **retirada da ficha**. Entra no B5c1. O B5c foi dividido em duas partes, também com o OK dele.
+
+## Regra 7 (aprovada pelo Celso em 23/12/2026, 14h45)
+Avisar também, sem bloquear, ao **cancelar ou excluir o lançamento inteiro** que tem parcela com boleto do site: o boleto continua valendo no banco e precisa ser cancelado lá. Entra no B5c2.
