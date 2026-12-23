@@ -7,6 +7,7 @@
   Changelog:
     v1.0 (22/12/2026) - Criação (B1a).
     v1.1 (22/12/2026) - B3a: remessa.
+    v1.2 (23/12/2026) - B4a: retorno.
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -20,4 +21,8 @@ IF OBJECT_ID(N'[COBR].[Remessa]', N'U') IS NOT NULL
     EXEC SIS.SIS_Auditoria_Trigger_Gerar @Tabela = N'COBR.Remessa', @Criar = 1;
 IF OBJECT_ID(N'[COBR].[Remessa_Numero]', N'U') IS NOT NULL
     EXEC SIS.SIS_Auditoria_Trigger_Gerar @Tabela = N'COBR.Remessa_Numero', @Criar = 1;
+IF OBJECT_ID(N'[COBR].[Retorno]', N'U') IS NOT NULL
+    EXEC SIS.SIS_Auditoria_Trigger_Gerar @Tabela = N'COBR.Retorno', @Criar = 1;
+IF OBJECT_ID(N'[COBR].[Retorno_Item]', N'U') IS NOT NULL
+    EXEC SIS.SIS_Auditoria_Trigger_Gerar @Tabela = N'COBR.Retorno_Item', @Criar = 1;
 GO

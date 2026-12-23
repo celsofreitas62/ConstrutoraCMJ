@@ -1,0 +1,64 @@
+﻿/*******************************************************************************
+  Objeto      : [COBR].[Retorno_Item]
+  Autor       : Celso de Freitas
+  Refatorado  : Claude
+  Criação     : 23/12/2026
+  Descrição   : Cada título de um retorno confirmado (B4a; gravado a partir do B4b): os campos como vieram
+                do banco (segmentos T, U e Y04) e o que o sistema decidiu (ACAO, CODIGO, MENSAGEM, AVISO;
+                regra única em COBR.fn_COBR_Retorno_Titulos). ID_BOLETO vazio = boleto emitido fora
+                do SisCMJ. LINHA = linha do segmento T no arquivo.
+  Changelog:
+    v1.0 (23/12/2026) - Criação (B4a).
+*******************************************************************************/
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
+IF OBJECT_ID(N'[COBR].[Retorno_Item]', N'U') IS NULL
+BEGIN
+    CREATE TABLE [COBR].[Retorno_Item]
+    (
+        ID_RETORNO_ITEM    BIGINT         IDENTITY(1,1) NOT NULL,
+        ID_RETORNO         BIGINT         NOT NULL,
+        LINHA              INT            NOT NULL,
+        MOVIMENTO          CHAR(2)        NOT NULL,
+        MOTIVOS            VARCHAR(10)    NOT NULL,
+        NOSSO_NUMERO       VARCHAR(20)    NOT NULL,
+        SEU_NUMERO         VARCHAR(15)    NOT NULL,
+        USO_EMPRESA        VARCHAR(25)    NOT NULL,
+        DT_VENCIMENTO      DATE           NULL,
+        VALOR              DECIMAL(18,2)  NOT NULL,
+        PAGADOR_CPF_CNPJ   VARCHAR(14)    NOT NULL,
+        PAGADOR_NOME       NVARCHAR(40)   NOT NULL,
+        TARIFA             DECIMAL(18,2)  NOT NULL,
+        ACRESCIMO          DECIMAL(18,2)  NOT NULL,
+        DESCONTO           DECIMAL(18,2)  NOT NULL,
+        ABATIMENTO         DECIMAL(18,2)  NOT NULL,
+        IOF                DECIMAL(18,2)  NOT NULL,
+        VALOR_PAGO         DECIMAL(18,2)  NOT NULL,
+        VALOR_LIQUIDO      DECIMAL(18,2)  NOT NULL,
+        OUTRAS_DESPESAS    DECIMAL(18,2)  NOT NULL,
+        OUTROS_CREDITOS    DECIMAL(18,2)  NOT NULL,
+        DT_OCORRENCIA      DATE           NULL,
+        DT_CREDITO         DATE           NULL,
+        PIX_URL            VARCHAR(77)    NOT NULL,
+        PIX_TXID           VARCHAR(35)    NOT NULL,
+        ID_BOLETO          BIGINT         NULL,
+        ACAO               VARCHAR(15)    NOT NULL,
+        CODIGO             VARCHAR(40)    NOT NULL,
+        MENSAGEM           NVARCHAR(400)  NOT NULL,
+        AVISO              NVARCHAR(400)  NOT NULL,
+        MULTA              DECIMAL(18,2)  NOT NULL,
+        JUROS              DECIMAL(18,2)  NOT NULL,
+        DT_CRIACAO         DATETIME2(0)   NOT NULL CONSTRAINT DF_Retorno_Item_DT_CRIACAO      DEFAULT (SYSDATETIME()),
+        USUARIO_CRIACAO    NVARCHAR(100)  NOT NULL CONSTRAINT DF_Retorno_Item_USUARIO_CRIACAO DEFAULT (ISNULL(CONVERT(NVARCHAR(100), SESSION_CONTEXT(N'USUARIO')), SUSER_SNAME())),
+        DT_ALTERACAO       DATETIME2(0)   NULL,
+        USUARIO_ALTERACAO  NVARCHAR(100)  NULL,
+        CONSTRAINT PK_Retorno_Item         PRIMARY KEY CLUSTERED (ID_RETORNO_ITEM),
+        CONSTRAINT UQ_Retorno_Item_LINHA   UNIQUE (ID_RETORNO, LINHA),
+        CONSTRAINT FK_Retorno_Item_Retorno FOREIGN KEY (ID_RETORNO) REFERENCES [COBR].[Retorno] (ID_RETORNO),
+        CONSTRAINT FK_Retorno_Item_Boleto  FOREIGN KEY (ID_BOLETO)  REFERENCES [COBR].[Boleto] (ID_BOLETO)
+    );
+    CREATE INDEX IX_Retorno_Item_BOLETO ON [COBR].[Retorno_Item] (ID_BOLETO, ACAO) WHERE ID_BOLETO IS NOT NULL;
+END;
+GO
