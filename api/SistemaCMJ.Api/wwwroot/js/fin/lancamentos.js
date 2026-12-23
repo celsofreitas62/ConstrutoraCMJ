@@ -23,6 +23,7 @@
                clica em "Baixar marcadas" (janela js/fin/baixa.js). As marcas
                valem entre as páginas e são limpas ao mudar o filtro.
    P02d (05/12/2026): ?lote=N filtra pelo lote (lotes do mês das ocorrências).
+               B5f (23/12/2026, P14): ícone do boleto na coluna Situação (js/cob/boleto-icone.js).
                P39d (13/12/2026): menu Saídas (imprimir, PDF, Excel, e-mail) no lugar do Exportar CSV.
    ========================================================================== */
 'use strict';
@@ -273,6 +274,8 @@ document.addEventListener('DOMContentLoaded', async () => {
       const sit = Util.el('td');
       const classe = l.VENCIDA ? 'vencida' : String(l.SITUACAO || '').toLowerCase();
       sit.append(Util.el('span', 'situacao situacao-' + classe, textoSituacao(l)));
+      const boleto = BoletoIcone.criar(l.BOLETO);   // B5f (P14)
+      if (boleto) sit.append(boleto);
       if (l.PREVISAO) sit.append(Util.el('span', 'sub', 'previsão'));
       if (l.INTEGRACAO === 'SO_CONTABIL') sit.append(Util.el('span', 'sub', 'só contábil'));  // P44: achado 01 da Renata
       const etiqueta = etiquetaPendencias(l);

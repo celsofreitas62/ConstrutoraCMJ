@@ -44,6 +44,9 @@
     v1.4 (14/12/2026) - P44 (achado 01 da Renata): "só contábil" fora da lista
                         por padrão (@Integracao, FIN_LISTA_OCULTA_SO_CONTABIL)
                         e coluna INTEGRACAO.
+    v1.5 (23/12/2026) - B5f (P14): coluna BOLETO (JSON da COBR.fn_COBR_Parcela_Boleto,
+                        '' = sem boleto), só para quem pode ver boletos; na visão por
+                        lançamento, só quando há uma parcela.
 
   Homologação (LOCAL):
     -- EXEC FIN.FIN_Lancamento_Listar @IdUsuario = 2, @Tipo = 'R', @Situacao = 'EM_ABERTO';
@@ -98,6 +101,7 @@ BEGIN
     DECLARE @DiasAVencer INT;
     DECLARE @OcultaCanc  BIT;
     DECLARE @OcultaSoCont BIT;
+    DECLARE @VeBoleto   BIT;
 
     DROP TABLE IF EXISTS #F;
     DROP TABLE IF EXISTS #G;
@@ -109,6 +113,7 @@ BEGIN
         SET @Tipo = NULLIF(UPPER(LTRIM(RTRIM(ISNULL(@Tipo, '')))), '');
         SET @VeP  = SIS.fn_SIS_Tem_Permissao(@IdUsuario, 'FIN_PAGAR', 'VER');
         SET @VeR  = SIS.fn_SIS_Tem_Permissao(@IdUsuario, 'FIN_RECEBER', 'VER');
+        SET @VeBoleto = SIS.fn_SIS_Tem_Permissao(@IdUsuario, 'COBR_BOLETO', 'VER');
         IF (@Tipo = 'P' AND @VeP = 0) OR (@Tipo = 'R' AND @VeR = 0) OR (@Tipo IS NULL AND @VeP = 0 AND @VeR = 0)
             THROW 50001, N'Você não tem permissão para ver estes lançamentos.', 1;
         IF @Tipo IS NOT NULL AND @Tipo NOT IN ('P', 'R')
@@ -282,7 +287,8 @@ BEGIN
                @Linhas AS TOTAL_LINHAS, @TotValor AS TOTAL_VALOR, @TotBaixado AS TOTAL_BAIXADO, @TotSaldo AS TOTAL_SALDO,
                ISNULL(pd.QTD, 0) AS QTD_PENDENCIAS, CAST(ISNULL(pd.TEXTO, N'') AS NVARCHAR(1000)) AS PENDENCIAS,
                CAST(ISNULL(pd.BLOQUEIA, 0) AS BIT) AS PENDENCIA_BLOQUEIA, CAST(ISNULL(pd.ATRASADA, 0) AS BIT) AS PENDENCIA_ATRASADA,
-               CAST(l.INTEGRACAO AS VARCHAR(12)) AS INTEGRACAO
+               CAST(l.INTEGRACAO AS VARCHAR(12)) AS INTEGRACAO,
+               ISNULL(bo.BOLETO, N'') AS BOLETO
         FROM #Pg pg
         INNER JOIN FIN.Lancamento l         WITH (NOLOCK) ON l.ID_LANCAMENTO = pg.ID_LANCAMENTO
         INNER JOIN CAD.Empresa e            WITH (NOLOCK) ON e.ID_EMPRESA = l.ID_EMPRESA
@@ -294,6 +300,10 @@ BEGIN
                             STRING_AGG(CONVERT(NVARCHAR(MAX), f.DESCRICAO), N'; ') AS TEXTO,
                             MAX(CAST(f.BLOQUEIA_BAIXA AS INT)) AS BLOQUEIA, MAX(CAST(f.ATRASADA AS INT)) AS ATRASADA
                      FROM FIN.fn_FIN_Lancamento_Pendencias(l.ID_LANCAMENTO) f) pd
+        OUTER APPLY (SELECT MIN(u.ID_PARCELA) AS ID_PARCELA FROM FIN.Parcela u WITH (NOLOCK)
+                     WHERE @VeBoleto = 1 AND l.TIPO = 'R' AND u.ID_LANCAMENTO = pg.ID_LANCAMENTO
+                       AND (u.ID_PARCELA = pg.ID_PARCELA OR (pg.ID_PARCELA IS NULL AND pg.QTD = 1))) alvo
+        OUTER APPLY COBR.fn_COBR_Parcela_Boleto(alvo.ID_PARCELA, @Hoje) bo
         ORDER BY pg.ORDEM;
 
         DROP TABLE IF EXISTS #F;

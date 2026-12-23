@@ -19,11 +19,7 @@
 document.addEventListener('DOMContentLoaded', async () => {
   const { acoes } = await Layout.iniciar();
   const $ = (id) => document.getElementById(id);
-  const SITUACAO = {
-    EMITIDO: ['A enviar ao banco', 'situacao-aberta'], ENVIADO: ['Enviado, sem resposta', 'situacao-pendente'], REGISTRADO: ['Registrado', 'situacao-ativo'],
-    BAIXA_PEDIDA: ['Baixa pedida', 'situacao-parcial'], RECUSADO: ['Recusado pelo banco', 'situacao-vencida'], LIQUIDADO: ['Pago', 'situacao-paga'],
-    BAIXADO: ['Baixado no banco', 'situacao-inativo'], CANCELADO: ['Cancelado', 'situacao-inativo']
-  };
+  const SITUACAO = BoletoIcone.SITUACAO;   // nome e cor: os mesmos do ícone na movimentação (B5f)
   const QUADROS = [
     ['EMITIDO', 'A enviar ao banco', 'contador-aberto', 'Emitidos no SisCMJ que ainda não foram numa remessa.'],
     ['ENVIADO', 'Sem resposta', 'contador-a-vencer', 'Já foram na remessa. O banco ainda não respondeu.'],

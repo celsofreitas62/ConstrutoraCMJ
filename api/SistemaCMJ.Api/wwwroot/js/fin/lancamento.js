@@ -39,6 +39,7 @@
                B5a (23/12/2026): botão Boleto do site na aba Parcelas da conta a
                receber (js/fin/boleto-site.js), para quem emite boleto (ação
                INCLUIR em COBR_BOLETO; PODE_BOLETO_SITE), e a etiqueta "Boleto no site" na parcela.
+               B5f (23/12/2026, P14): ícone do boleto do SisCMJ na parcela (js/cob/boleto-icone.js).
                P02g (12/12/2026, teste da Renata): campo Contabilidade
                (Integra / Só contábil / Não integra) e aviso de vencimento em
                sábado, domingo ou feriado bancário (GET /api/fin/lancamentos/
@@ -259,6 +260,8 @@ document.addEventListener('DOMContentLoaded', async () => {
       const tdSit = Util.el('td');
       if (p.id) tdSit.append(Util.el('span', 'situacao situacao-' + String(p.situacao || 'aberta').toLowerCase(), textoSituacao(p.situacao)));
       else tdSit.append(Util.el('span', 'suave', 'nova'));
+      const boleto = p.boletoSite ? null : BoletoIcone.criar(p.boleto);   // B5f (P14)
+      if (boleto) tdSit.append(boleto);
       if (p.boletoSite) {
         const etiqueta = Util.el('span', 'situacao situacao-pendente boleto-site', 'Boleto no site');
         etiqueta.dataset.dica = 'O boleto desta parcela foi feito no site do Sicredi' + (p.boletoSiteNumero ? ' (nosso número ' + p.boletoSiteNumero + ')' : '') + '. O SisCMJ não emite outro.';
@@ -341,7 +344,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       geradas.push({ id: reaproveitar ? reaproveitar.id : null, vencimento: somarData(primeiro, $('intervalo').value, n + fixas.length), valor,
         idContaPrevista: reaproveitar ? reaproveitar.idContaPrevista : null, contaPrevista: reaproveitar ? reaproveitar.contaPrevista : '',
         valorBaixado: 0, saldo: valor, situacao: 'ABERTA', travada: false, fixa: reaproveitar ? !!reaproveitar.fixa : false,
-        boletoSite: reaproveitar ? reaproveitar.boletoSite : false, boletoSiteNumero: reaproveitar ? reaproveitar.boletoSiteNumero : '' });
+        boletoSite: reaproveitar ? reaproveitar.boletoSite : false, boletoSiteNumero: reaproveitar ? reaproveitar.boletoSiteNumero : '', boleto: reaproveitar ? reaproveitar.boleto : null });
     }
     parcelas = [...fixas, ...geradas];
     sujo = true;
@@ -510,7 +513,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       id: copia ? null : p.id, vencimento: Util.dataIso(p.vencimento), valor: Number(p.valor), idContaPrevista: p.idContaPrevista,
       contaPrevista: p.contaPrevista || '', valorBaixado: copia ? 0 : Number(p.valorBaixado || 0), saldo: copia ? Number(p.valor) : Number(p.saldo || 0),
       situacao: copia ? 'ABERTA' : p.situacao, travada: copia ? false : !!p.travada, fixa: copia ? false : !!p.fixa,
-      boletoSite: copia ? false : !!p.boletoSite, boletoSiteNumero: copia ? '' : p.boletoSiteNumero || ''
+      boletoSite: copia ? false : !!p.boletoSite, boletoSiteNumero: copia ? '' : p.boletoSiteNumero || '', boleto: copia ? null : p.boleto || null
     }));
     $('qtdParcelas').value = Math.max(1, parcelas.length);
     const primeira = parcelas.map((p) => p.vencimento).filter(Boolean).sort()[0];

@@ -34,6 +34,8 @@
     v1.7 (23/12/2026) - B5a: boletoSite e boletoSiteNumero em PARCELAS (marca
                         "Boleto feito no site do Sicredi", COBR.Boleto_Site) e
                         PODE_BOLETO_SITE (INCLUIR em COBR_BOLETO).
+    v1.8 (23/12/2026) - B5f (P14): boleto em PARCELAS (objeto da
+                        COBR.fn_COBR_Parcela_Boleto), para quem pode ver boletos.
   Homologação (LOCAL):
     -- EXEC FIN.FIN_Lancamento_Obter @IdUsuario = 2, @IdLancamento = 1;
 *******************************************************************************/
@@ -58,6 +60,8 @@ BEGIN
     DECLARE @NaLixeira  BIT = 0;
     DECLARE @MesFechado BIT = 0;
     DECLARE @Editavel   BIT = 0;
+    DECLARE @VeBoleto   BIT = SIS.fn_SIS_Tem_Permissao(@IdUsuario, 'COBR_BOLETO', 'VER');
+    DECLARE @Hoje       DATE = CONVERT(DATE, SYSDATETIME());
 
     BEGIN TRY
         SELECT @Tipo = l.TIPO FROM FIN.Lancamento l WITH (NOLOCK) WHERE l.ID_LANCAMENTO = @IdLancamento;
@@ -104,10 +108,12 @@ BEGIN
                               (SELECT COUNT(*) FROM FIN.Baixa b WITH (NOLOCK) WHERE b.ID_PARCELA = p.ID_PARCELA) AS qtdBaixas,
                               CAST(CASE WHEN EXISTS (SELECT 1 FROM FIN.fn_FIN_Parcela_Baixa_Viva(p.ID_PARCELA)) THEN 1 ELSE 0 END AS BIT) AS travada,
                               CAST(CASE WHEN EXISTS (SELECT 1 FROM FIN.Baixa b WITH (NOLOCK) WHERE b.ID_PARCELA = p.ID_PARCELA) THEN 1 ELSE 0 END AS BIT) AS fixa,
-                              CAST(CASE WHEN st.ID_BOLETO_SITE IS NULL THEN 0 ELSE 1 END AS BIT) AS boletoSite, ISNULL(st.NOSSO_NUMERO, '') AS boletoSiteNumero
+                              CAST(CASE WHEN st.ID_BOLETO_SITE IS NULL THEN 0 ELSE 1 END AS BIT) AS boletoSite, ISNULL(st.NOSSO_NUMERO, '') AS boletoSiteNumero,
+                              JSON_QUERY(bo.BOLETO) AS boleto
                        FROM FIN.Parcela p WITH (NOLOCK)
                        LEFT JOIN BANCO.Conta c WITH (NOLOCK) ON c.ID_CONTA = p.ID_CONTA_PREVISTA
                        LEFT JOIN COBR.Boleto_Site st WITH (NOLOCK) ON st.ID_PARCELA = p.ID_PARCELA AND st.ATIVO = 1
+                       OUTER APPLY (SELECT f.BOLETO FROM COBR.fn_COBR_Parcela_Boleto(p.ID_PARCELA, @Hoje) f WHERE @VeBoleto = 1 AND l.TIPO = 'R') bo
                        WHERE p.ID_LANCAMENTO = l.ID_LANCAMENTO
                        ORDER BY p.NUMERO
                        FOR JSON PATH, INCLUDE_NULL_VALUES), N'[]') AS PARCELAS,

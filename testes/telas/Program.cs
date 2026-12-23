@@ -4697,6 +4697,135 @@ static string ArquivoRetorno(string cnpj, int numero, params (string Mov, string
     catch (Exception erro) { Linha(false, "janela Retorno B5e: estornar as baixas do teste", erro.Message.Split('\n')[0]); }
 }
 
+// ---------------------------------------------------------------- 54) Ícone do boleto na movimentação (B5f, P14, 23/12/2026)
+// Cobrança desligada: nenhuma linha traz boleto. Ligada: emite os dois boletos da empresa em homologação do
+// sql/local/B5c2_Emissao_Das_Telas_LOCAL.sql, confere o ícone na lista, na movimentação do parceiro e na ficha, abre o boleto por ele e
+// cancela os dois no fim. Tira também as fotos do tema escuro e do celular (lista, ficha e janela Retorno).
+{
+    errosJs.Clear();
+    errosApi.Clear();
+    var passo54 = "ler a lista";
+    var bol54 = new List<long>();
+    var pasta54 = config.TryGetProperty("pastaSaida", out var ps54) ? ps54.GetString()! : pastaFotos;
+    async Task<JsonElement> Post54(string url, object corpo) => await pagina.EvaluateAsync<JsonElement>("async ([c, b]) => (await fetch(c, { method: 'POST', headers: { 'X-CMJ': '1', 'Content-Type': 'application/json' }, credentials: 'same-origin', body: b })).json()", new object[] { url, JsonSerializer.Serialize(corpo) });
+    async Task Tema54(string tema) => await pagina.EvaluateAsync("(t) => { document.documentElement.dataset.tema = t; }", tema);
+    async Task Tirar54(string nome) => await pagina.ScreenshotAsync(new() { Path = Path.Combine(pasta54, "B5f_" + nome + ".png") });
+    // contraste do desenho com o fundo dele (WCAG: 3:1 para ícone), nos dois temas
+    async Task Contraste54(string onde)
+    {
+        foreach (var tema in new[] { "claro", "escuro" })
+        {
+            await Tema54(tema);
+            var pior = await pagina.EvaluateAsync<double>("""
+                () => { const lum = (c) => { const v = c.match(/[\d.]+/g).slice(0, 3).map((x) => { x /= 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }); return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2]; };
+                        return Math.min(...[...document.querySelectorAll('.boleto-icone')].map((e) => { const s = getComputedStyle(e); const [a, b] = [lum(s.color), lum(s.backgroundColor)].sort((x, y) => y - x); return (a + 0.05) / (b + 0.05); })); }
+                """);
+            if (pior < 3) throw new Exception(onde + ": contraste do icone " + pior.ToString("0.00") + " no tema " + tema);
+        }
+        await Tema54("claro");
+    }
+    try
+    {
+        await pagina.GotoAsync(endereco + "/", new() { WaitUntil = WaitUntilState.NetworkIdle, Timeout = 30000 });
+        var ligada54 = (await Api("/api/cob/boletos/resumo")).GetProperty("sucesso").GetBoolean();
+        if (!ligada54)
+        {
+            var l54 = (await Api("/api/fin/lancamentos?tipo=R&porPagina=1000")).GetProperty("dados").EnumerateArray().ToList();
+            if (l54.Count == 0 || l54.Any(x => x.GetProperty("BOLETO").GetString() != "")) throw new Exception("a lista trouxe boleto com a Cobranca desligada");
+            await pagina.GotoAsync(endereco + "/fin/lancamentos.html?tipo=R", new() { WaitUntil = WaitUntilState.NetworkIdle, Timeout = 30000 });
+            if (await pagina.Locator(".boleto-icone").CountAsync() != 0) throw new Exception("icone com a Cobranca desligada");
+            Linha(true, "icone do boleto (B5f): Cobranca desligada, nenhuma linha mostra");
+        }
+        else
+        {
+            passo54 = "emitir os dois boletos";
+            var par54 = (await Api("/api/cob/boletos/a-emitir?ate=2036-12-31&busca=" + Uri.EscapeDataString("Maria das telas B5c2"))).GetProperty("dados").GetProperty("parcelas").EnumerateArray().Select(x => x.GetProperty("id").GetInt64()).ToArray();
+            if (par54.Length != 2) throw new Exception("esperava 2 parcelas (sql/local/B5c2_Emissao_Das_Telas_LOCAL.sql), achei " + par54.Length);
+            var em54 = await Post54("/api/cob/boletos/emitir", new { parcelas = par54, somenteConferir = false, qtdPrevia = 2, totalPrevia = 3 });
+            if (!em54.GetProperty("sucesso").GetBoolean()) throw new Exception(em54.GetProperty("mensagem").GetString());
+            bol54 = em54.GetProperty("dados").GetProperty("boletos").EnumerateArray().Select(x => x.GetProperty("idBoleto").GetInt64()).ToList();
+            var conta54 = (await Api("/api/cob/boletos/" + bol54[0])).GetProperty("dados").GetProperty("ID_LANCAMENTO").GetInt64();
+            var linha54 = (await Api("/api/fin/lancamentos?tipo=R&idLancamento=" + conta54)).GetProperty("dados").EnumerateArray().First();
+            var pessoa54 = linha54.GetProperty("ID_PESSOA").GetInt32();
+
+            passo54 = "lista de contas a receber";
+            await pagina.GotoAsync(endereco + "/fin/lancamentos.html?tipo=R&situacao=&idPessoa=" + pessoa54 + "&visao=PARCELA", new() { WaitUntil = WaitUntilState.NetworkIdle, Timeout = 30000 });
+            var icones54 = pagina.Locator("#linhas a.boleto-icone");
+            await icones54.First.WaitForAsync(new() { Timeout = 15000 });
+            if (await icones54.CountAsync() != 2) throw new Exception("esperava 2 icones, achei " + await icones54.CountAsync());
+            var dica54 = await icones54.First.GetAttributeAsync("data-dica") ?? "";
+            if (!dica54.Contains("A enviar ao banco") || !dica54.Contains("homologação") || !dica54.Contains("10/01/2035")) throw new Exception("dica: " + dica54);
+            await Contraste54("lista");
+            await Tirar54("lista_claro");
+            await Tema54("escuro");
+            await Tirar54("lista_escuro");
+            await Tema54("claro");
+
+            passo54 = "clicar abre so o boleto";
+            var aba54 = await pagina.Context.RunAndWaitForPageAsync(async () => await icones54.First.ClickAsync(), new() { Timeout = 15000 });
+            await aba54.Locator("#janela-boleto[open]").WaitForAsync(new() { Timeout = 15000 });
+            if (!aba54.Url.Contains("/cob/boletos.html?id=" + bol54.Min())) throw new Exception("abriu " + aba54.Url);
+            await aba54.CloseAsync();
+            if (!pagina.Url.Contains("/fin/lancamentos.html")) throw new Exception("o clique no icone abriu tambem a conta");
+            passo54 = "teclado abre so o boleto";
+            aba54 = await pagina.Context.RunAndWaitForPageAsync(async () => { await icones54.Nth(1).FocusAsync(); await pagina.Keyboard.PressAsync("Enter"); }, new() { Timeout = 15000 });
+            await aba54.Locator("#janela-boleto[open]").WaitForAsync(new() { Timeout = 15000 });
+            await aba54.CloseAsync();
+            if (!pagina.Url.Contains("/fin/lancamentos.html")) throw new Exception("Enter no icone abriu tambem a conta");
+            passo54 = "por lancamento: conta de 2 parcelas nao mostra";
+            await pagina.Locator("#visao").SelectOptionAsync("LANCAMENTO");
+            await pagina.WaitForFunctionAsync("() => document.querySelectorAll('#linhas tr').length === 1 && !document.querySelector('.boleto-icone')", null, new() { Timeout = 10000 });
+            await pagina.Locator("#visao").SelectOptionAsync("PARCELA");
+
+            passo54 = "movimentacao do parceiro";
+            await pagina.GotoAsync(endereco + "/cad/pessoa.html?id=" + pessoa54 + "#movimentacao", new() { WaitUntil = WaitUntilState.NetworkIdle, Timeout = 30000 });
+            await pagina.Locator("a.boleto-icone").First.WaitForAsync(new() { Timeout = 15000 });
+            if (await pagina.Locator("a.boleto-icone").CountAsync() != 2) throw new Exception("esperava 2 icones");
+            await Tirar54("parceiro_claro");
+
+            passo54 = "ficha";
+            await pagina.GotoAsync(endereco + "/fin/lancamento.html?tipo=R&id=" + conta54 + "#parcelas", new() { WaitUntil = WaitUntilState.NetworkIdle, Timeout = 30000 });
+            await pagina.Locator("a.boleto-icone").First.WaitForAsync(new() { Timeout = 15000 });
+            if (await pagina.Locator("a.boleto-icone").CountAsync() != 2) throw new Exception("esperava 2 icones");
+            await Contraste54("ficha");
+            await Tirar54("ficha_claro");
+            await Tema54("escuro");
+            await Tirar54("ficha_escuro");
+
+            passo54 = "fotos: janela Retorno no escuro e no celular";
+            foreach (var (nome, larg, alt, tema) in new[] { ("escuro", 1366, 900, "escuro"), ("celular", 390, 844, "claro"), ("celular_escuro", 390, 844, "escuro") })
+            {
+                await pagina.SetViewportSizeAsync(larg, alt);
+                await pagina.GotoAsync(endereco + "/fin/lancamentos.html?tipo=R&situacao=&idPessoa=" + pessoa54 + "&visao=PARCELA", new() { WaitUntil = WaitUntilState.NetworkIdle, Timeout = 30000 });
+                await icones54.First.ScrollIntoViewIfNeededAsync(new() { Timeout = 15000 });
+                await Tema54(tema);
+                if (larg < 500) await Tirar54("lista_" + nome);
+                await pagina.GotoAsync(endereco + "/cob/boletos.html", new() { WaitUntil = WaitUntilState.NetworkIdle, Timeout = 30000 });
+                await Tema54(tema);
+                await pagina.Locator("#botao-retorno").ClickAsync();
+                var j54 = pagina.Locator("#janela-retorno[open]");
+                await j54.WaitForAsync(new() { Timeout = 10000 });
+                await j54.Locator("#rt-gravados tr").First.WaitForAsync(new() { Timeout = 10000 });
+                await Tirar54("retorno_" + nome);
+                if (await pagina.EvaluateAsync<bool>("() => { const d = document.getElementById('janela-retorno'); return d.scrollWidth > d.clientWidth + 1; }")) throw new Exception("janela Retorno rola para o lado: " + nome);
+                await j54.Locator("#rt-gravados button", new() { HasText = "Ver" }).First.ClickAsync();
+                await j54.Locator("#rt-itens tr").First.WaitForAsync(new() { Timeout = 10000 });
+                await Tirar54("retorno_itens_" + nome);
+                if (await pagina.EvaluateAsync<bool>("() => { const d = document.getElementById('janela-retorno'); return d.scrollWidth > d.clientWidth + 1; }")) throw new Exception("itens do retorno rolam para o lado: " + nome);
+            }
+            if (errosJs.Count > 0) throw new Exception("erro de JavaScript: " + errosJs[0]);
+            if (errosApi.Count > 0) throw new Exception("API respondeu " + errosApi[0]);
+            Linha(true, "icone do boleto (B5f): lista, parceiro e ficha, clique e teclado abrem so o boleto, contraste nos dois temas, janela Retorno no escuro e no celular");
+        }
+    }
+    catch (Exception erro)
+    {
+        await Foto("falha_boleto_icone");
+        Linha(false, "icone do boleto B5f (passo: " + passo54 + ")", erro.Message.Split('\n')[0]);
+    }
+    try { await pagina.SetViewportSizeAsync(1366, 900); await pagina.GotoAsync("about:blank"); await pagina.GotoAsync(endereco + "/"); foreach (var b in bol54) await Post54("/api/cob/boletos/" + b + "/cancelar", new { motivo = "teste das telas B5f" }); } catch { }
+}
+
 // ---------------------------------------------------------------- Fim
 try { await pagina.EvaluateAsync("() => fetch('/api/logout', { method: 'POST', headers: { 'X-CMJ': '1' } })"); } catch { }
 Console.WriteLine(new string('=', 70));

@@ -1,6 +1,6 @@
 # B5 – Telas do boleto Sicredi (desenho aprovado)
 
-23/12/2026. Situação: **APROVADO pelo Celso em 23/12/2026, 11h27** (as quatro regras e a divisão). **B5a feito no LOCAL em 23/12, 12h20; B5b em 23/12, 13h50; B5c1 em 23/12, 14h45; B5c2 em 23/12, 15h20; B5d em 23/12, 16h00; B5e em 23/12, 16h50.**
+23/12/2026. Situação: **APROVADO pelo Celso em 23/12/2026, 11h27** (as quatro regras e a divisão). **B5a feito no LOCAL em 23/12, 12h20; B5b em 23/12, 13h50; B5c1 em 23/12, 14h45; B5c2 em 23/12, 15h20; B5d em 23/12, 16h00; B5e em 23/12, 16h50; B5f em 23/12, 17h20. Módulo B5 fechado.**
 
 ## O que mudou
 A Renata informou em 23/12/2026 que os boletos de hoje são feitos **dentro do site do Sicredi**. Então não existe arquivo de retorno para conferir (item 8h). Consequências:
@@ -44,3 +44,9 @@ Conferido no B5d: esse caminho não existe. O sistema recusa desfazer a inclusã
 - Botão **Reabrir**, para o clique por engano.
 - Aviso no alto da tela Boletos quando algum título do retorno espera alguém.
 - Estornar a baixa de um boleto do SisCMJ não devolve o pagamento para a lista: a rotina automática baixaria de novo no dia seguinte.
+
+## Escolhas do Claude no B5f
+- O ícone aparece em Contas a receber, na aba Movimentação do parceiro e nas parcelas da ficha, e abre o boleto em outra aba.
+- Qual boleto aparece: o que ainda vale; senão a marca do site (ícone cinza, só avisa); senão o último pago, baixado ou recusado. Cancelado não aparece.
+- Na visão por lançamento, só na conta de uma parcela.
+- Não feito: segunda via com juros e multa do dia (sugestão do P14). O envio por e-mail é o B6.

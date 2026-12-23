@@ -19,6 +19,7 @@
                FIN_RECEBER); quem não vê nenhum dos dois não vê a aba.
                R1 (21/12/2026, dúvida da Renata): o lançamento aberto por aqui
                volta para esta aba, com os mesmos filtros e página (?mov*=).
+               B5f (23/12/2026, P14): ícone do boleto na coluna Situação (js/cob/boleto-icone.js).
                P39d (13/12/2026): menu Saídas (imprimir, PDF, Excel, e-mail) no lugar do Exportar CSV.
    ========================================================================== */
 'use strict';
@@ -238,6 +239,8 @@ const Movimentacao = (() => {
         tr.addEventListener('keydown', (e) => { if (e.key === 'Enter') abrir(); });
         const sit = el('td');
         sit.append(el('span', 'situacao situacao-' + (l.VENCIDA ? 'vencida' : String(l.SITUACAO || '').toLowerCase()), textoSituacao(l)));
+        const boleto = BoletoIcone.criar(l.BOLETO);   // B5f (P14)
+        if (boleto) sit.append(boleto);
         const etiqueta = etiquetaPendencias(l);
         if (etiqueta) sit.append(el('br'), etiqueta);
         tr.append(
