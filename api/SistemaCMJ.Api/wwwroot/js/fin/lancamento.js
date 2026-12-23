@@ -36,6 +36,9 @@
                (ação GERAR em FIN_REAJUSTE).
                R27c (23/12/2026): aviso no alto da ficha da venda com parcelas
                em aberto sem os dados de reajuste (QTD_SEM_REAJUSTE).
+               B5a (23/12/2026): botão Boleto do site na aba Parcelas da conta a
+               receber (js/fin/boleto-site.js), para quem emite boleto (ação
+               INCLUIR em COBR_BOLETO; PODE_BOLETO_SITE), e a etiqueta "Boleto no site" na parcela.
                P02g (12/12/2026, teste da Renata): campo Contabilidade
                (Integra / Só contábil / Não integra) e aviso de vencimento em
                sábado, domingo ou feriado bancário (GET /api/fin/lancamentos/
@@ -256,6 +259,11 @@ document.addEventListener('DOMContentLoaded', async () => {
       const tdSit = Util.el('td');
       if (p.id) tdSit.append(Util.el('span', 'situacao situacao-' + String(p.situacao || 'aberta').toLowerCase(), textoSituacao(p.situacao)));
       else tdSit.append(Util.el('span', 'suave', 'nova'));
+      if (p.boletoSite) {
+        const etiqueta = Util.el('span', 'situacao situacao-pendente boleto-site', 'Boleto no site');
+        etiqueta.dataset.dica = 'O boleto desta parcela foi feito no site do Sicredi' + (p.boletoSiteNumero ? ' (nosso número ' + p.boletoSiteNumero + ')' : '') + '. O SisCMJ não emite outro.';
+        tdSit.append(etiqueta);
+      }
       const tdMarcar = Util.el('td', 'col-marcar');
       const tdBaixar = Util.el('td', 'col-baixar');
       if (baixavel(p)) {
@@ -332,7 +340,8 @@ document.addEventListener('DOMContentLoaded', async () => {
       const reaproveitar = livres[n];
       geradas.push({ id: reaproveitar ? reaproveitar.id : null, vencimento: somarData(primeiro, $('intervalo').value, n + fixas.length), valor,
         idContaPrevista: reaproveitar ? reaproveitar.idContaPrevista : null, contaPrevista: reaproveitar ? reaproveitar.contaPrevista : '',
-        valorBaixado: 0, saldo: valor, situacao: 'ABERTA', travada: false, fixa: reaproveitar ? !!reaproveitar.fixa : false });
+        valorBaixado: 0, saldo: valor, situacao: 'ABERTA', travada: false, fixa: reaproveitar ? !!reaproveitar.fixa : false,
+        boletoSite: reaproveitar ? reaproveitar.boletoSite : false, boletoSiteNumero: reaproveitar ? reaproveitar.boletoSiteNumero : '' });
     }
     parcelas = [...fixas, ...geradas];
     sujo = true;
@@ -500,7 +509,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     parcelas = lista.map((p) => ({
       id: copia ? null : p.id, vencimento: Util.dataIso(p.vencimento), valor: Number(p.valor), idContaPrevista: p.idContaPrevista,
       contaPrevista: p.contaPrevista || '', valorBaixado: copia ? 0 : Number(p.valorBaixado || 0), saldo: copia ? Number(p.valor) : Number(p.saldo || 0),
-      situacao: copia ? 'ABERTA' : p.situacao, travada: copia ? false : !!p.travada, fixa: copia ? false : !!p.fixa
+      situacao: copia ? 'ABERTA' : p.situacao, travada: copia ? false : !!p.travada, fixa: copia ? false : !!p.fixa,
+      boletoSite: copia ? false : !!p.boletoSite, boletoSiteNumero: copia ? '' : p.boletoSiteNumero || ''
     }));
     $('qtdParcelas').value = Math.max(1, parcelas.length);
     const primeira = parcelas.map((p) => p.vencimento).filter(Boolean).sort()[0];
@@ -587,6 +597,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       $('botao-cancelar-lanc').hidden = !l.PODE_CANCELAR;
       $('botao-corrigir-parceiro').hidden = !l.PODE_CORRIGIR_PARCEIRO;
       $('botao-reajuste-dados').hidden = pagar || l.NA_LIXEIRA || l.SITUACAO !== 'ATIVO' || !Layout.acoesDe('fin/reajuste.html').has('GERAR');
+      $('botao-boleto-site').hidden = !l.PODE_BOLETO_SITE;
       mostrarSemReajuste();
       iniciarPendencias();
     }
@@ -727,6 +738,10 @@ document.addEventListener('DOMContentLoaded', async () => {
   $('botao-reajuste-dados').addEventListener('click', async () => {
     if (sujo && podeEditar) { await Mensagens.alerta('Há alterações na ficha que ainda não foram gravadas. Grave (ou descarte) antes de informar os dados de reajuste.', 'ATENCAO'); return; }
     if (await ReajusteDados.abrir({ idLancamento, parcelas, marcadas: [...marcadas], acoes: Layout.acoesDe('fin/reajuste.html') })) Util.recarregar(fichaUrl(idLancamento) + '#parcelas');
+  });
+  $('botao-boleto-site').addEventListener('click', async () => {
+    if (sujo && podeEditar) { await Mensagens.alerta('Há alterações na ficha que ainda não foram gravadas. Grave (ou descarte) antes de marcar os boletos do site.', 'ATENCAO'); return; }
+    if (await BoletoSite.abrir({ idLancamento })) Util.recarregar(fichaUrl(idLancamento) + '#parcelas');
   });
   $('botao-aviso-reajuste').addEventListener('click', () => { abrirAba($('aba-parcelas')); $('botao-reajuste-dados').click(); });
   $('botao-excluir').addEventListener('click', async () => {

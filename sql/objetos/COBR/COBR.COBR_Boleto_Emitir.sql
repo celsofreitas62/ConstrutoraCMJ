@@ -23,6 +23,8 @@
                 Devolve uma linha por parcela, com SUCESSO_GERAL e MENSAGEM_GERAL.
   Changelog:
     v1.0 (22/12/2026) - Criação (B1b).
+    v1.1 (23/12/2026) - B5a: RECUSA BOLETO_NO_SITE (parcela com a marca "Boleto feito no
+                        site do Sicredi"), para o cliente não receber dois boletos.
 
   Homologação (LOCAL):
     -- EXEC COBR.COBR_Boleto_Emitir @IdUsuario = 2, @Parcelas = N'[1]';
@@ -98,6 +100,7 @@ BEGIN
                          WHERE c.ID_EMPRESA = l.ID_EMPRESA AND c.ATIVO = 1 AND c.DT_EXCLUSAO IS NULL AND x.SITUACAO <> 'DESLIGADO'
                          ORDER BY CASE WHEN x.ID_CONTA = p.ID_CONTA_PREVISTA THEN 0 ELSE 1 END, x.ID_CONVENIO) v
             OUTER APPLY (SELECT TOP (1) a.NOSSO_NUMERO_TEXTO FROM COBR.Boleto a WHERE a.ID_PARCELA = p.ID_PARCELA AND a.SITUACAO IN ('EMITIDO', 'ENVIADO', 'REGISTRADO', 'BAIXA_PEDIDA') ORDER BY a.ID_BOLETO DESC) ja
+            LEFT JOIN COBR.Boleto_Site st ON st.ID_PARCELA = p.ID_PARCELA AND st.ATIVO = 1
             OUTER APPLY CAD.fn_CAD_Pessoa_Pendencia_Cobranca(l.ID_PESSOA) ap
             OUTER APPLY CAD.fn_CAD_Documento_Checar(pe.CPF_CNPJ) dp
             OUTER APPLY CAD.fn_CAD_Documento_Checar(e.CNPJ) de
@@ -106,6 +109,7 @@ BEGIN
                                           WHEN l.PREVISAO = 1 THEN 'PREVISAO'
                                           WHEN l.INTEGRACAO = 'SO_CONTABIL' THEN 'SO_CONTABIL'
                                           WHEN ja.NOSSO_NUMERO_TEXTO IS NOT NULL THEN 'JA_TEM_BOLETO'
+                                          WHEN st.ID_BOLETO_SITE IS NOT NULL THEN 'BOLETO_NO_SITE'
                                           WHEN p.SALDO <= 0 THEN 'SEM_SALDO'
                                           WHEN p.SALDO > 99999999.99 THEN 'VALOR_ALTO'
                                           WHEN p.DT_VENCIMENTO < @Hoje THEN 'VENCIDA'
@@ -121,6 +125,8 @@ BEGIN
                                     WHEN 'PREVISAO'           THEN N'O lançamento é uma previsão: tire a marca de previsão antes.'
                                     WHEN 'SO_CONTABIL'        THEN N'Lançamento só contábil não gera boleto.'
                                     WHEN 'JA_TEM_BOLETO'      THEN N'A parcela já tem o boleto ' + ja.NOSSO_NUMERO_TEXTO + N'.'
+                                    WHEN 'BOLETO_NO_SITE'     THEN N'A parcela já tem boleto feito no site do Sicredi' + CASE WHEN st.NOSSO_NUMERO <> '' THEN N' (' + st.NOSSO_NUMERO + N')' ELSE N'' END
+                                                                   + N'. Para emitir pelo SisCMJ, cancele o do site e tire a marca na ficha do lançamento (Boleto do site).'
                                     WHEN 'SEM_SALDO'          THEN N'A parcela não tem saldo em aberto.'
                                     WHEN 'VALOR_ALTO'         THEN N'O valor passa do limite do boleto (R$ 99.999.999,99).'
                                     WHEN 'VENCIDA'            THEN N'A parcela já venceu: o banco não registra boleto com vencimento passado.'

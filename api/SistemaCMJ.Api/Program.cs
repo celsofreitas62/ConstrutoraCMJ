@@ -150,6 +150,7 @@ ValorAtualizadoEndpoints.Mapear(app);
 BaixaEndpoints.Mapear(app);
 ReciboEndpoints.Mapear(app);
 BoletoEndpoints.Mapear(app);
+BoletoSiteEndpoints.Mapear(app);
 RemessaEndpoints.Mapear(app);
 RetornoEndpoints.Mapear(app);
 CaixaEndpoints.Mapear(app);

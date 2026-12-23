@@ -3888,6 +3888,116 @@ foreach (var (rota, oque) in new[] { ("/api/cad/consulta/cep/37701000", "consult
     }
 }
 
+// ---------------------------------------------------------------- 48) Boleto feito no site do Sicredi (B5a, 23/12/2026)
+// Usa a conta de teste da seção 45 (só no LOCAL). Cobrança desligada: o botão não aparece e a API recusa. Ligada
+// (sql/local/B2c_Ligar_Cobranca_LOCAL.sql): marca, confere a etiqueta e o histórico, recusa o número errado e tira as marcas.
+{
+    errosJs.Clear();
+    errosApi.Clear();
+    var passo48 = "achar a conta";
+    long id48 = 0;
+    async Task<JsonElement> Post48(object corpo) => await pagina.EvaluateAsync<JsonElement>("async ([c, b]) => (await fetch(c, { method: 'POST', headers: { 'X-CMJ': '1', 'Content-Type': 'application/json' }, credentials: 'same-origin', body: b })).json()", new object[] { "/api/cob/lancamentos/" + id48 + "/boletos-site", JsonSerializer.Serialize(corpo) });
+    async Task<List<JsonElement>> Marcadas48() => (await Api("/api/cob/lancamentos/" + id48 + "/boletos-site")).GetProperty("dados").GetProperty("parcelas").EnumerateArray().Where(x => x.GetProperty("MARCADA").GetBoolean()).ToList();
+    async Task Limpar48() { var m = await Marcadas48(); if (m.Count > 0) await Post48(new { itens = m.Select(x => new { id = x.GetProperty("ID_PARCELA").GetInt64(), marcado = false }).ToArray() }); }
+    try
+    {
+        await pagina.GotoAsync(endereco + "/fin/lancamentos.html?tipo=R", new() { WaitUntil = WaitUntilState.NetworkIdle, Timeout = 30000 });
+        id48 = (await Api("/api/fin/lancamentos?tipo=R&texto=" + Uri.EscapeDataString("Mensal - Teste das telas R27b"))).GetProperty("dados").EnumerateArray().Select(x => x.GetProperty("ID_LANCAMENTO").GetInt64()).FirstOrDefault();
+        if (id48 == 0) throw new Exception("a conta de teste da secao 45 nao existe");
+        async Task Ficha48()
+        {
+            await pagina.GotoAsync("about:blank");
+            await pagina.GotoAsync(endereco + "/fin/lancamento.html?tipo=R&id=" + id48 + "#parcelas", new() { WaitUntil = WaitUntilState.NetworkIdle, Timeout = 30000 });
+        }
+        var primeiro48 = await pagina.EvaluateAsync<JsonElement>("async (c) => (await fetch(c, { headers: { 'X-CMJ': '1' }, credentials: 'same-origin' })).json()", "/api/cob/lancamentos/" + id48 + "/boletos-site");
+        if (!primeiro48.GetProperty("sucesso").GetBoolean() && (primeiro48.GetProperty("mensagem").GetString() ?? "").Contains("não tem permissão"))
+        {
+            passo48 = "Cobranca desligada";
+            await Ficha48();
+            if (await pagina.Locator("#botao-boleto-site").IsVisibleAsync()) throw new Exception("o botao aparece sem permissao");
+            var rec48 = await Post48(new { itens = new[] { new { id = 1, marcado = true } } });
+            if (rec48.GetProperty("sucesso").GetBoolean() || !rec48.GetProperty("mensagem").GetString()!.Contains("não tem permissão")) throw new Exception("gravou sem permissao");
+            Linha(true, "boleto do site (B5a): Cobranca desligada, sem botao e a API recusa");
+        }
+        else
+        {
+            await Limpar48();
+            async Task<ILocator> Abrir48()
+            {
+                await Ficha48();
+                await pagina.Locator("#botao-boleto-site").ClickAsync();
+                var j = pagina.Locator("#janela-boleto-site[open]");
+                await j.WaitForAsync(new() { Timeout = 15000 });
+                return j;
+            }
+            async Task Confirmar48(string titulo, string botao)
+            {
+                await pagina.WaitForFunctionAsync("(t) => { const d = [...document.querySelectorAll('dialog.janela[open]')].pop(); const h = d && d.querySelector('h2'); return h && h.textContent === t; }", titulo, new() { Timeout = 15000 });
+                await pagina.Locator("dialog.janela[open]").Last.Locator(".janela-botoes .botao-principal", new() { HasText = botao }).ClickAsync();
+            }
+            passo48 = "marcar";
+            var antes48 = (await Api("/api/fin/lancamentos/" + id48)).GetProperty("dados").GetProperty("VALOR_TOTAL").GetDecimal();
+            var j48 = await Abrir48();
+            if (await j48.Locator("#bs-linhas tr").CountAsync() != 3) throw new Exception("a janela nao trouxe as 3 parcelas");
+            await j48.Locator("#bs-linhas input[type=checkbox]").Nth(0).CheckAsync();
+            await j48.Locator("#bs-linhas input[type=checkbox]").Nth(1).CheckAsync();
+            var nosso48 = j48.Locator("#bs-linhas input:not([type=checkbox])").Nth(0);
+            await nosso48.FillAsync("35/12");
+            await j48.Locator(".janela-botoes .botao-principal").ClickAsync();
+            await pagina.Locator("dialog.janela[open]", new() { HasText = "o nosso número tem 9 números" }).Last.WaitForAsync(new() { Timeout = 10000 });
+            await Confirmar48("Atenção", "OK");
+            await nosso48.FillAsync("35/100001-2");
+            await Foto("visual_boleto_site");
+            if (await pagina.EvaluateAsync<bool>("() => { const d = document.getElementById('janela-boleto-site'); return d.scrollWidth > d.clientWidth + 1; }")) throw new Exception("a janela rola para o lado");
+            await j48.Locator(".janela-botoes .botao-principal").ClickAsync();
+            await Confirmar48("Gravar?", "Gravar");
+            await Confirmar48("Concluído", "OK");
+            await pagina.WaitForLoadStateAsync(LoadState.NetworkIdle);
+            var m48 = await Marcadas48();
+            if (m48.Count != 2 || m48[0].GetProperty("NOSSO_NUMERO").GetString() != "351000012") throw new Exception("marcas gravadas: " + m48.Count);
+
+            passo48 = "etiqueta na ficha";
+            await Ficha48();
+            if (await pagina.Locator("#linhas-parcelas .situacao", new() { HasText = "Boleto no site" }).CountAsync() != 2) throw new Exception("a etiqueta nao apareceu nas 2 parcelas");
+            await Foto("visual_boleto_site_ficha");
+            if ((await Api("/api/fin/lancamentos/" + id48)).GetProperty("dados").GetProperty("VALOR_TOTAL").GetDecimal() != antes48) throw new Exception("o valor mudou");
+
+            passo48 = "descartar e tirar as marcas";
+            j48 = await Abrir48();
+            if (await j48.Locator("#bs-linhas input:not([type=checkbox])").Nth(0).InputValueAsync() != "35/100001-2") throw new Exception("o nosso numero nao voltou");
+            await j48.Locator("#bs-linhas input[type=checkbox]").Nth(2).CheckAsync();
+            await pagina.Keyboard.PressAsync("Escape");
+            await Confirmar48("Descartar alterações?", "Descartar");
+            await j48.WaitForAsync(new() { State = WaitForSelectorState.Detached, Timeout = 10000 });
+            if ((await Marcadas48()).Count != 2) throw new Exception("o descarte gravou");
+            j48 = await Abrir48();
+            await j48.Locator("#bs-linhas input[type=checkbox]").Nth(0).UncheckAsync();
+            await j48.Locator("#bs-linhas input[type=checkbox]").Nth(1).UncheckAsync();
+            await j48.Locator(".janela-botoes .botao-principal").ClickAsync();
+            await pagina.Locator("dialog.janela[open]", new() { HasText = "Tirar a marca de 2 parcela(s)" }).Last.WaitForAsync(new() { Timeout = 10000 });
+            await Confirmar48("Gravar?", "Gravar");
+            await Confirmar48("Concluído", "OK");
+            await pagina.WaitForLoadStateAsync(LoadState.NetworkIdle);
+            if ((await Marcadas48()).Count != 0) throw new Exception("as marcas nao sairam");
+            j48 = await Abrir48();
+            await j48.Locator("#bs-historico summary").ClickAsync();
+            if (await j48.Locator("#bs-historico tbody tr").CountAsync() < 2) throw new Exception("o historico nao guardou as marcas");
+            await pagina.Keyboard.PressAsync("Escape");
+            await pagina.GotoAsync(endereco + "/fin/lancamento.html?tipo=P", new() { WaitUntil = WaitUntilState.NetworkIdle, Timeout = 30000 });
+            if (await pagina.Locator("#botao-boleto-site").IsVisibleAsync()) throw new Exception("o botao aparece na conta a pagar");
+            if (errosJs.Count > 0) throw new Exception("erro de JavaScript: " + errosJs[0]);
+            if (errosApi.Count > 0) throw new Exception("API respondeu " + errosApi[0]);
+            Linha(true, "boleto do site (B5a): marcar 2 parcelas, numero errado, etiqueta, descarte, tirar e historico");
+        }
+    }
+    catch (Exception erro)
+    {
+        await Foto("falha_boleto_site");
+        Linha(false, "boleto do site B5a (passo: " + passo48 + ")", erro.Message.Split('\n')[0]);
+        try { if (id48 > 0) await Limpar48(); } catch { }
+    }
+}
+
 // ---------------------------------------------------------------- Fim
 try { await pagina.EvaluateAsync("() => fetch('/api/logout', { method: 'POST', headers: { 'X-CMJ': '1' } })"); } catch { }
 Console.WriteLine(new string('=', 70));

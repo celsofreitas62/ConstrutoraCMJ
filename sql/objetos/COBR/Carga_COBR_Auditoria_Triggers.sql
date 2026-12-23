@@ -8,6 +8,7 @@
     v1.0 (22/12/2026) - Criação (B1a).
     v1.1 (22/12/2026) - B3a: remessa.
     v1.2 (23/12/2026) - B4a: retorno.
+    v1.3 (23/12/2026) - B5a: boleto feito no site.
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -25,4 +26,6 @@ IF OBJECT_ID(N'[COBR].[Retorno]', N'U') IS NOT NULL
     EXEC SIS.SIS_Auditoria_Trigger_Gerar @Tabela = N'COBR.Retorno', @Criar = 1;
 IF OBJECT_ID(N'[COBR].[Retorno_Item]', N'U') IS NOT NULL
     EXEC SIS.SIS_Auditoria_Trigger_Gerar @Tabela = N'COBR.Retorno_Item', @Criar = 1;
+IF OBJECT_ID(N'[COBR].[Boleto_Site]', N'U') IS NOT NULL
+    EXEC SIS.SIS_Auditoria_Trigger_Gerar @Tabela = N'COBR.Boleto_Site', @Criar = 1;
 GO
