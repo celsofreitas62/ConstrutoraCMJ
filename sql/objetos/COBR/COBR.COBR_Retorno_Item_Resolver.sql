@@ -66,7 +66,7 @@ BEGIN
                 SET @Recusa = CASE WHEN @Resolvido IS NULL THEN N'Este título não foi dado por resolvido: não há o que reabrir.' ELSE N'' END;
             ELSE
                 SELECT @Recusa = g.MOTIVO_RESOLVER, @Fim = g.FIM_DO_BOLETO, @Pago = g.PAGO,
-                       @Historia = LEFT(N'Retorno nº ' + CONVERT(NVARCHAR(10), r.NUMERO) + N': pago' + ISNULL(N' em ' + CONVERT(NVARCHAR(10), i.DT_OCORRENCIA, 103), N'') + N', R$ ' + FORMAT(i.VALOR_PAGO, 'N2', 'pt-BR') + N'. Dado por resolvido: ' + @Motivo, 400)
+                       @Historia = LEFT(UPPER(LEFT(r.NOME, 1)) + SUBSTRING(r.NOME, 2, 40) + N': pago' + ISNULL(N' em ' + CONVERT(NVARCHAR(10), i.DT_OCORRENCIA, 103), N'') + N', R$ ' + FORMAT(i.VALOR_PAGO, 'N2', 'pt-BR') + N'. Dado por resolvido: ' + @Motivo, 400)
                 FROM COBR.Retorno_Item i INNER JOIN COBR.Retorno r ON r.ID_RETORNO = i.ID_RETORNO CROSS APPLY COBR.fn_COBR_Retorno_Item_Regras(i.ID_RETORNO_ITEM, @Hoje) g
                 WHERE i.ID_RETORNO_ITEM = @IdRetornoItem;
         END;

@@ -96,6 +96,7 @@ if (OperatingSystem.IsWindows())
     builder.Services.AddSingleton<SicrediBoleto>();   // registro e consulta (B7c1)
     builder.Services.AddSingleton<SicrediFila>();     // serviço da fila (B7c2), separado do Agendador
     builder.Services.AddHostedService(servicos => servicos.GetRequiredService<SicrediFila>());
+    builder.Services.AddHostedService<SicrediPagamentos>();   // boletos pagos (B7e), separado da fila
 }
 
 builder.Services.AddHostedService<Agendador>();

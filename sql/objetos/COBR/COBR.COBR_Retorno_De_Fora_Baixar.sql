@@ -82,7 +82,7 @@ BEGIN
         SET @EtapaAtual = 'Conferir o pagamento';
         SELECT @Mensagem = f.TEXTO, @IdConta = f.ID_CONTA, @Credito = f.DT_CREDITO, @Pago = f.VALOR_PAGO, @Documento = f.NOSSO_NUMERO_TEXTO,
                @Itens = (SELECT @IdParcela AS idParcela, f.VALOR AS principal, f.MULTA AS multa, f.JUROS AS juros FOR JSON PATH),
-               @Obs = N'Boleto ' + f.NOSSO_NUMERO_TEXTO + N' (de fora do SisCMJ), retorno nº ' + CONVERT(NVARCHAR(10), f.NUMERO) + ISNULL(N', pago em ' + CONVERT(NVARCHAR(10), f.DT_OCORRENCIA, 103), N'') + N'.'
+               @Obs = N'Boleto ' + f.NOSSO_NUMERO_TEXTO + N' (de fora do SisCMJ), ' + f.NOME + ISNULL(N', pago em ' + CONVERT(NVARCHAR(10), f.DT_OCORRENCIA, 103), N'') + N'.'
         FROM COBR.fn_COBR_Retorno_De_Fora_Item(@IdRetornoItem, @Hoje) f;
         IF @IdConta IS NULL SET @Mensagem = N'Pagamento não encontrado no retorno do banco.';
 

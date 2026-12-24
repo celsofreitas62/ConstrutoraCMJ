@@ -7,7 +7,7 @@
 //              próprio programa: nada sai do computador. Confere o pedido como o
 //              manual manda (endereço, cabeçalhos e campos) e devolve os mesmos
 //              códigos de resposta. Login (B7b2), registro e consulta de boleto (B7c1),
-//              pedido de baixa (B7d).
+//              pedido de baixa (B7d) e lista dos pagos no dia (B7e).
 //              Erros de propósito, de dois jeitos:
 //                1) pelo beneficiário da conta (serve para as telas, com uma
 //                   empresa inventada): 99401 código de acesso recusado, 99403
@@ -23,7 +23,10 @@
 //              pedidos. Na baixa: 97422 recusa com motivo, 97202 aceita e nunca conclui,
 //              97200 aceita e responde o que não se entende, 97504 aceita e demora,
 //              97999 aceita e nunca responde, 97500 erro sem baixar, 97429 muitos
-//              pedidos. Os boletos ficam só na memória: reiniciar o programa esquece.
+//              pedidos. Nos pagos: 96001 paga sozinho, no dia, todo boleto registrado (com
+//              centavos ,02 o crédito cai no dia seguinte); 96500 erro do banco, 96200 lista que
+//              não se entende, 96999 nunca responde. Pagar(...) serve para os testes.
+//              Os boletos ficam só na memória: reiniciar o programa esquece.
 // =============================================================================
 using System.Globalization;
 using System.Net;
@@ -57,10 +60,16 @@ public sealed class SicrediSimulador(TimeProvider? relogio = null) : HttpMessage
         public required string Vencimento { get; init; }
         public required decimal Valor { get; init; }
         public string Pix { get; init; } = "";
+        public string PagadorDocumento { get; init; } = "";
+        public string PagadorNome { get; init; } = "";
         public string Situacao { get; set; } = "EM CARTEIRA";
         /// <summary>Baixa aceita: quando o banco conclui. Nulo = não pedida.</summary>
         public DateTimeOffset? BaixaEm { get; set; }
+        public Pagamento? Pago { get; set; }
     }
+
+    /// <summary>Credito nulo = o banco ainda não informa a previsão.</summary>
+    public sealed record Pagamento(DateOnly Dia, DateOnly? Credito, decimal Multa = 0, decimal Juros = 0, string Tipo = "COMPE");
 
     /// <summary>Prazos devolvidos, em segundos (os do exemplo do manual).</summary>
     public int AcessoSegundos { get; set; } = 300;
@@ -71,6 +80,10 @@ public sealed class SicrediSimulador(TimeProvider? relogio = null) : HttpMessage
     public int Registros { get; private set; }
     public int Consultas { get; private set; }
     public int Baixas { get; private set; }
+    public int Listas { get; private set; }
+    /// <summary>Boletos por página na lista dos pagos, e o número da primeira página (o manual não diz qual é).</summary>
+    public int PaginaTamanho { get; set; } = 500;
+    public int PaginaPrimeira { get; set; }
     /// <summary>Quanto o "banco" leva para concluir a baixa aceita.</summary>
     public TimeSpan BaixaDemora { get; set; } = TimeSpan.Zero;
 
@@ -82,6 +95,17 @@ public sealed class SicrediSimulador(TimeProvider? relogio = null) : HttpMessage
 
     /// <summary>O boleto guardado, ou nulo (para o teste mudar a situação).</summary>
     public Boleto? Ver(string cooperativa, string beneficiario, string nossoNumero) { lock (trava) return boletos.GetValueOrDefault(cooperativa + beneficiario + nossoNumero); }
+
+    /// <summary>O cliente pagou.</summary>
+    public void Pagar(string cooperativa, string beneficiario, string nossoNumero, Pagamento pagamento)
+    {
+        lock (trava)
+        {
+            var b = boletos[cooperativa + beneficiario + nossoNumero];
+            b.Pago = pagamento;
+            b.Situacao = pagamento.Tipo == "PIX" ? "LIQUIDADO PIX" : "LIQUIDADO";
+        }
+    }
 
     /// <summary>O banco "esquece" os tokens dados (como numa queda do lado dele).</summary>
     public void EsquecerTokens() { lock (trava) { acessos.Clear(); renovacoes.Clear(); } }
@@ -99,6 +123,7 @@ public sealed class SicrediSimulador(TimeProvider? relogio = null) : HttpMessage
             ("POST", "/auth/openapi/token") => Login(pedido, corpo),
             ("POST", SicrediBoleto.Caminho) => Operacao(pedido, usuario => Registrar(usuario, pedido, corpo)),
             ("GET", SicrediBoleto.Caminho) => Operacao(pedido, usuario => Consultar(usuario, endereco.Query)),
+            ("GET", SicrediBoleto.Caminho + "/liquidados/dia") => Operacao(pedido, usuario => Pagos(usuario, endereco.Query)),
             ("PATCH", var caminho) when caminho.StartsWith(SicrediBoleto.Caminho + "/", StringComparison.Ordinal) && caminho.EndsWith("/baixa", StringComparison.Ordinal)
                 => Operacao(pedido, usuario => Baixar(usuario, pedido, caminho[(SicrediBoleto.Caminho.Length + 1)..^"/baixa".Length], corpo)),
             _ => Erro(404, "Not Found")
@@ -225,8 +250,15 @@ public sealed class SicrediSimulador(TimeProvider? relogio = null) : HttpMessage
         var boleto = boletos[chave] = new Boleto
         {
             NossoNumero = nosso, SeuNumero = Campo("seuNumero"), Barras = barras, Linha = linha, Vencimento = Campo("dataVencimento"), Valor = Numero("valor"),
+            PagadorDocumento = DoPagador("documento"), PagadorNome = DoPagador("nome"),
             Pix = comPix ? "00020101021226SIMULADOR-SEM-VALOR-NAO-PAGAR-" + nosso : ""
         };
+        if (usuario[..5] == "96001")
+        {
+            var hoje = DateOnly.FromDateTime(relogio.GetLocalNow().Date);
+            boleto.Pago = new(hoje, boleto.Valor % 1 == 0.02m ? hoje.AddDays(1) : hoje, Tipo: "PIX");
+            boleto.Situacao = "LIQUIDADO PIX";
+        }
         switch (falha)
         {
             case "98504": return Erro(504, "Gateway Timeout");
@@ -262,7 +294,44 @@ public sealed class SicrediSimulador(TimeProvider? relogio = null) : HttpMessage
             ["dataVencimento"] = b.Vencimento, ["valorNominal"] = b.Valor, ["situacao"] = b.Situacao
         };
         if (b.Pix.Length > 0) dados["codigoQrCode"] = b.Pix;
+        dados["pagador"] = new Dictionary<string, object> { ["codigo"] = "00001", ["documento"] = b.PagadorDocumento, ["nome"] = b.PagadorNome };
+        if (b.Pago is { } pago)
+        {
+            dados["dadosLiquidacao"] = new Dictionary<string, object>
+            {
+                ["data"] = pago.Dia.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) + "T10:00:00.000", ["valor"] = b.Valor + pago.Multa + pago.Juros, ["multa"] = pago.Multa,
+                ["abatimento"] = 0, ["juros"] = pago.Juros, ["desconto"] = 0
+            };
+            if (pago.Credito is { } credito) dados["dataPrevisaoPagamento"] = credito.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        }
         return Resposta(200, JsonSerializer.Serialize(dados));
+    }
+
+    private HttpResponseMessage? Pagos(string usuario, string consulta)
+    {
+        Listas++;
+        var campos = consulta.TrimStart('?').Split('&', StringSplitOptions.RemoveEmptyEntries).Select(c => c.Split('=', 2)).ToDictionary(c => c[0], c => c.Length > 1 ? WebUtility.UrlDecode(c[1]) : "");
+        if (campos.GetValueOrDefault("codigoBeneficiario", "") != usuario[..5]) return Critica(401, "Código de beneficiário diferente do usuário do token.");
+        if (!DateOnly.TryParseExact(campos.GetValueOrDefault("dia", ""), "dd/MM/yyyy", CultureInfo.InvariantCulture, DateTimeStyles.None, out var dia))
+            return Critica(400, "O dia de pesquisa deve ter 10 caracteres e seguir o padrão: DD/MM/YYYY.");
+        switch (falhasBoleto.TryDequeue(out var f) ? f : usuario[..5])
+        {
+            case "96500": return Erro(500, "Internal Server Error");
+            case "96200": return Resposta(200, "<html><body>Em manutenção</body></html>", "text/html");
+            case "96999": return null;
+        }
+        var pagina = (campos.TryGetValue("pagina", out var p) ? int.Parse(p, CultureInfo.InvariantCulture) : PaginaPrimeira) - PaginaPrimeira;
+        var todos = boletos.Where(b => b.Key.StartsWith(usuario[5..] + usuario[..5], StringComparison.Ordinal) && b.Value.Pago?.Dia == dia).Select(b => b.Value).OrderBy(b => b.NossoNumero, StringComparer.Ordinal).ToList();
+        return Resposta(200, JsonSerializer.Serialize(new Dictionary<string, object>
+        {
+            ["items"] = todos.Skip(pagina * PaginaTamanho).Take(PaginaTamanho).Select(b => new Dictionary<string, object>
+            {
+                ["cooperativa"] = usuario[5..], ["codigoBeneficiario"] = usuario[..5], ["nossoNumero"] = b.NossoNumero, ["seuNumero"] = b.SeuNumero, ["tipoCarteira"] = "CARTEIRA_SIMPLES",
+                ["dataPagamento"] = b.Pago!.Dia.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), ["valor"] = b.Valor, ["valorLiquidado"] = b.Valor + b.Pago.Multa + b.Pago.Juros,
+                ["jurosLiquido"] = b.Pago.Juros, ["descontoLiquido"] = 0, ["multaLiquida"] = b.Pago.Multa, ["abatimentoLiquido"] = 0, ["tipoLiquidacao"] = b.Pago.Tipo
+            }).ToList(),
+            ["hasNext"] = todos.Count > (pagina + 1) * PaginaTamanho ? "true" : "false"
+        }));
     }
 
     private void Concluir(Boleto b)

@@ -26,6 +26,8 @@
                         registro ou baixa no mesmo arquivo vai para conferir; código PIX fora do
                         padrão avisa; registro de boleto com a baixa já pedida diz isso.
     v1.2 (23/12/2026) - B4c: as regras da parcela saíram para a fn_COBR_Retorno_Parcela (mesmo resultado).
+    v1.3 (24/12/2026) - B7e: as regras do pagamento saíram para a fn_COBR_Retorno_Pagamento, a mesma da
+                        consulta pela API; pagamento que já veio pela API = JA_FEITO.
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -154,34 +156,14 @@ BEGIN
     UPDATE t SET t.ACAO = r.ACAO, t.CODIGO = r.CODIGO, t.MENSAGEM = LEFT(t.MENSAGEM + r.TEXTO, 400), t.AVISO = LEFT(r.AVISO, 400)
     FROM P t
     INNER JOIN COBR.Boleto b     ON b.ID_BOLETO = t.ID_BOLETO
-    CROSS APPLY COBR.fn_COBR_Retorno_Parcela(b.ID_PARCELA, @IdConta, b.VALOR, t.VALOR_PAGO, t.DT_CREDITO, @Dias) g
-    CROSS APPLY (SELECT CASE WHEN EXISTS (SELECT 1 FROM COBR.Retorno_Item i WHERE i.ID_BOLETO = b.ID_BOLETO AND i.ACAO = 'PAGAR') THEN 1 ELSE 0 END AS JA_VEIO,
-                        CASE WHEN EXISTS (SELECT 1 FROM COBR.Boleto o WHERE o.ID_PARCELA = b.ID_PARCELA AND o.ID_BOLETO <> b.ID_BOLETO
-                                                                       AND o.SITUACAO IN ('EMITIDO', 'ENVIADO', 'REGISTRADO', 'BAIXA_PEDIDA')) THEN 1 ELSE 0 END AS OUTRO_ATIVO) h
-    CROSS APPLY
-    (
-        SELECT TOP (1) q.ACAO, q.CODIGO, q.TEXTO, q.AVISO
-        FROM (VALUES
-            (1, CASE WHEN @Homologacao = 1 OR b.HOMOLOGACAO = 1 THEN 1 ELSE 0 END, 'INFORMAR', 'HOMOLOGACAO', N' É boleto de homologação: não gera baixa.', N''),
-            (2, CASE WHEN t.DESCONTO <> 0 OR t.ABATIMENTO <> 0 OR t.IOF <> 0 OR t.OUTRAS_DESPESAS <> 0 OR t.OUTROS_CREDITOS <> 0
-                          OR t.VALOR_PAGO <> t.VALOR + t.ACRESCIMO OR t.VALOR_LIQUIDO <> t.VALOR_PAGO THEN 1 ELSE 0 END, 'CONFERIR', 'VALOR_NAO_FECHA',
-                N' O valor pago não fecha com o valor do boleto mais juros e multa.', N''),
-            (3, CASE WHEN t.DT_CREDITO IS NULL OR t.DT_OCORRENCIA IS NULL THEN 1 ELSE 0 END, 'CONFERIR', 'SEM_DATA', N' O banco não informou a data do pagamento ou do crédito.', N''),
-            (4, CASE WHEN t.ACRESCIMO > 0 AND t.DT_OCORRENCIA <= b.DT_VENCIMENTO THEN 1 ELSE 0 END, 'CONFERIR', 'ACRESCIMO_SEM_ATRASO', N' O banco cobrou juros ou multa de boleto pago em dia.', N''),
-            (5, CASE WHEN t.VEZ > 1 OR h.JA_VEIO = 1 THEN 1 ELSE 0 END, 'CONFERIR', 'PAGO_DUAS_VEZES', N' O banco já tinha informado um pagamento deste boleto: o cliente pode ter pago duas vezes.', N''),
-            (6, CASE WHEN g.CODIGO <> '' THEN 1 ELSE 0 END, g.ACAO, g.CODIGO, g.TEXTO, g.AVISO),
-            (10, 1, 'PAGAR', '', N'',
-                CASE WHEN t.DT_CREDITO > @Hoje THEN N'O crédito só cai em ' + CONVERT(NVARCHAR(10), t.DT_CREDITO, 103) + N'. ' ELSE N'' END
-                + CASE WHEN t.ACRESCIMO = 0 AND DATEDIFF(DAY, b.DT_VENCIMENTO, t.DT_OCORRENCIA) > 5 AND b.MULTA_PERC + b.JUROS_MES_PERC > 0 THEN N'Pago com atraso e o banco não cobrou juros nem multa. ' ELSE N'' END
-                + CASE WHEN b.SITUACAO IN ('RECUSADO', 'BAIXADO', 'CANCELADO') THEN N'No SisCMJ este boleto já estava encerrado. ' ELSE N'' END
-                + CASE WHEN h.OUTRO_ATIVO = 1 THEN N'A parcela tem outro boleto valendo: ele precisa ser baixado no banco.' ELSE N'' END)
-        ) q (ORDEM, VALE, ACAO, CODIGO, TEXTO, AVISO)
-        WHERE q.VALE = 1 ORDER BY q.ORDEM
-    ) r;
+    CROSS APPLY COBR.fn_COBR_Retorno_Pagamento(b.ID_BOLETO, @IdConta, 'CNAB', @Homologacao, t.VALOR, t.ACRESCIMO, ABS(t.DESCONTO) + ABS(t.ABATIMENTO) + ABS(t.IOF) + ABS(t.OUTRAS_DESPESAS) + ABS(t.OUTROS_CREDITOS),
+                                               t.VALOR_PAGO, t.VALOR_LIQUIDO, t.DT_OCORRENCIA, t.DT_CREDITO, CONVERT(INT, t.VEZ), @Hoje, @Dias) r;
 
     -- só separa juros e multa do que vai ser baixado
     UPDATE t SET t.MULTA = 0, t.JUROS = 0 FROM @T t WHERE t.ACAO <> 'PAGAR' AND (t.MULTA <> 0 OR t.JUROS <> 0);
     UPDATE t SET t.MENSAGEM = LEFT(N'Boleto emitido fora do SisCMJ. ' + t.MENSAGEM, 400) FROM @T t WHERE t.ACAO = 'DE_FORA';
+    UPDATE t SET t.ACAO = 'INFORMAR', t.CODIGO = 'JA_FEITO', t.MENSAGEM = LEFT(t.MENSAGEM + N' O SisCMJ já sabia deste pagamento, pela API do Sicredi.', 400)
+    FROM @T t WHERE t.ACAO = 'DE_FORA' AND EXISTS (SELECT 1 FROM COBR.fn_COBR_Retorno_Outro_Caminho(@IdConvenio, t.NOSSO_NUMERO, 'CNAB', t.VALOR_PAGO, t.DT_OCORRENCIA, @Dias) o);
 
     RETURN;
 END;

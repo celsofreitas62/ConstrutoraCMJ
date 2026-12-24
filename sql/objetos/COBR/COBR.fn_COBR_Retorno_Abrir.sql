@@ -118,7 +118,7 @@ BEGIN
 
     -- 5) já veio?
     SELECT TOP (1) @Quando = r.DT_CRIACAO FROM COBR.Retorno r
-    WHERE r.HASH_SHA256 = @Hash OR (r.ID_CONVENIO = @Convenio AND r.HOMOLOGACAO = @Homologa AND r.NUMERO = @Numero) ORDER BY r.ID_RETORNO;
+    WHERE r.HASH_SHA256 = @Hash OR (r.ID_CONVENIO = @Convenio AND r.HOMOLOGACAO = @Homologa AND r.ORIGEM = 'CNAB' AND r.NUMERO = @Numero) ORDER BY r.ID_RETORNO;
     IF @Quando IS NOT NULL
     BEGIN
         SET @Msg = N'O retorno nº ' + CONVERT(NVARCHAR(10), @Numero) + N' já foi processado em ' + CONVERT(NVARCHAR(10), @Quando, 103) + N' às ' + CONVERT(NVARCHAR(5), @Quando, 108) + N'.';
@@ -126,7 +126,7 @@ BEGIN
     END;
 
     -- 6) falta algum no meio?
-    SELECT @Ultimo = MAX(r.NUMERO) FROM COBR.Retorno r WHERE r.ID_CONVENIO = @Convenio AND r.HOMOLOGACAO = @Homologa;
+    SELECT @Ultimo = MAX(r.NUMERO) FROM COBR.Retorno r WHERE r.ID_CONVENIO = @Convenio AND r.HOMOLOGACAO = @Homologa AND r.ORIGEM = 'CNAB';
     IF @Numero > @Ultimo + 1
         SET @Aviso = CASE WHEN @Numero = @Ultimo + 2 THEN N'Falta o retorno nº ' + CONVERT(NVARCHAR(10), @Ultimo + 1)
                           ELSE N'Faltam os retornos nº ' + CONVERT(NVARCHAR(10), @Ultimo + 1) + N' a ' + CONVERT(NVARCHAR(10), @Numero - 1) END

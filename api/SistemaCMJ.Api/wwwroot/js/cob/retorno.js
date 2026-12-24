@@ -131,7 +131,7 @@ const Retorno = (() => {
         if (l.PODE_REABRIR) grupo.append(botao('Reabrir', 'Devolve este título para os pendentes.', 'botao-pequeno', () => fazer(() => reabrir(l, aoMudar))));
         const acoes = Util.el('td', 'col-acoes');
         acoes.append(grupo);
-        tr.append(celula(l.NOSSO_NUMERO, 'retorno nº ' + l.RETORNO), celula(l.CLIENTE, juntar(l.EMPRESA, parcelaDe(l.PARCELA, l.QTD_PARCELAS), l.DT_VENCIMENTO && 'venc. ' + Util.data(Util.dataIso(l.DT_VENCIMENTO)))),
+        tr.append(celula(l.NOSSO_NUMERO, l.RETORNO_NOME), celula(l.CLIENTE, juntar(l.EMPRESA, parcelaDe(l.PARCELA, l.QTD_PARCELAS), l.DT_VENCIMENTO && 'venc. ' + Util.data(Util.dataIso(l.DT_VENCIMENTO)))),
           celula(Util.moeda(l.PAGO ? l.VALOR_PAGO : l.VALOR), l.PAGO ? 'pago ' + Util.data(Util.dataIso(l.DT_OCORRENCIA)) : '', 'numero'), comEtiqueta(etiqueta, texto), acoes);
         return tr;
       }
@@ -155,7 +155,7 @@ const Retorno = (() => {
             r.QTD_BAIXADOS && plural(r.QTD_BAIXADOS, 'encerrado', 'encerrados')].filter(Boolean).join(', ') || (r.QTD_TITULOS ? plural(r.QTD_TITULOS, 'título', 'títulos') : 'Nenhum boleto');
           const acoes = Util.el('td', 'col-acoes');
           if (r.QTD_TITULOS) acoes.append(botao('Ver', 'Mostra tudo o que este retorno trouxe e o que foi feito.', 'botao-pequeno', () => fazer(() => itens(r))));
-          tr.append(celula('Nº ' + r.NUMERO, 'do banco em ' + Util.data(Util.dataIso(r.DT_GERACAO))), celula(r.EMPRESA, r.HOMOLOGACAO ? 'homologação' : ''),
+          tr.append(r.ORIGEM === 'API' ? celula(Util.data(Util.dataIso(r.DT_GERACAO)), 'pela API do Sicredi') : celula('Nº ' + r.NUMERO, 'do banco em ' + Util.data(Util.dataIso(r.DT_GERACAO))), celula(r.EMPRESA, r.HOMOLOGACAO ? 'homologação' : ''),
             celula(trouxe + (r.QTD_PENDENTES ? ' · ' + plural(r.QTD_PENDENTES, 'pendente', 'pendentes') : ''), 'gravado em ' + Util.dataHora(r.DT_CRIACAO) + ' · ' + r.USUARIO_CRIACAO), celula(Number(r.VALOR_PAGO) ? Util.moeda(r.VALOR_PAGO) : '', '', 'numero'), acoes);
           gravados.corpo.append(tr);
         }
@@ -381,7 +381,7 @@ const Retorno = (() => {
         t.corpo.append(...(x.dados || []).map((l) => linhaItem(l, () => itens(r))));
         const barra = Util.el('div', 'janela-botoes');
         barra.append(botaoVoltar('Volta para os retornos.'));
-        mostrar('Retorno nº ' + r.NUMERO, Util.el('p', 'suave', juntar(r.EMPRESA, r.ARQUIVO, 'gravado em ' + Util.dataHora(r.DT_CRIACAO), r.USUARIO_CRIACAO)), rolar(t.tabela), barra);
+        mostrar(r.NOME.charAt(0).toUpperCase() + r.NOME.slice(1), Util.el('p', 'suave', juntar(r.EMPRESA, r.ARQUIVO, 'gravado em ' + Util.dataHora(r.DT_CRIACAO), r.USUARIO_CRIACAO)), rolar(t.tabela), barra);
         barra.firstElementChild.focus();
       }
 

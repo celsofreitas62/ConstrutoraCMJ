@@ -10,6 +10,7 @@
                 Permissão: VER em COBR_BOLETO.
   Changelog:
     v1.0 (23/12/2026) - Criação (B5e).
+    v1.1 (24/12/2026) - B7e: ORIGEM e NOME.
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -34,7 +35,7 @@ BEGIN
         SET @PorPagina = CASE WHEN @PorPagina < 1 THEN 50 ELSE @PorPagina END;
 
         SELECT r.ID_RETORNO, r.ID_CONVENIO, ISNULL(NULLIF(e.NOME_FANTASIA, N''), e.RAZAO_SOCIAL) AS EMPRESA, r.HOMOLOGACAO, r.NUMERO, r.ARQUIVO, r.DT_GERACAO, r.DT_CRIACAO, r.USUARIO_CRIACAO,
-               r.QTD_TITULOS, r.VALOR_PAGO, q.QTD_REGISTRADOS, q.QTD_RECUSADOS, q.QTD_BAIXADOS, q.QTD_PAGOS, q.QTD_PENDENTES, p.QTD_TOTAL
+               r.QTD_TITULOS, r.VALOR_PAGO, q.QTD_REGISTRADOS, q.QTD_RECUSADOS, q.QTD_BAIXADOS, q.QTD_PAGOS, q.QTD_PENDENTES, p.QTD_TOTAL, r.ORIGEM, r.NOME
         FROM (SELECT x.ID_RETORNO, COUNT(*) OVER () AS QTD_TOTAL
               FROM COBR.Retorno x
               WHERE @IdConvenio IS NULL OR x.ID_CONVENIO = @IdConvenio

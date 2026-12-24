@@ -37,6 +37,7 @@
     v2.0 (23/12/2026) - R27c: 203 (FIN_REAJUSTE_CONTAS_VENDA).
     v2.1 (23/12/2026) - B6a (e-mail do boleto): 204 a 208.
     v2.2 (23/12/2026) - B7a (API do Sicredi): 209 a 213.
+    v2.3 (24/12/2026) - B7c1 (214) e B7e (215 a 218).
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -264,7 +265,11 @@ FROM (VALUES
         ('COBR_API_FALHAS_AVISO', 211),
         ('COBR_API_MINUTOS_PRESO', 212),
         ('COBR_API_AVISO_GRUPO', 213),
-        ('COBR_API_QRCODE_DIAS', 214)
+        ('COBR_API_QRCODE_DIAS', 214),
+        ('COBR_API_PAGOS_MINUTOS', 215),
+        ('COBR_API_PAGOS_INICIO', 216),
+        ('COBR_API_PAGOS_FIM', 217),
+        ('COBR_API_PAGOS_DIAS', 218)
      ) v (CHAVE, NUMERO);
 
 DECLARE @Erro NVARCHAR(2000) = N'';

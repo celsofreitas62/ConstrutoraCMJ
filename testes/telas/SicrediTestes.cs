@@ -4,7 +4,7 @@
 //  Refatorado: Claude
 //  Criação   : 23/12/2026 (B7b2)
 //  Descrição : Confere o login na API do Sicredi (Infra/SicrediLogin.cs) e o
-//              registro, a consulta (B7c1) e a baixa (B7d) do boleto (Infra/SicrediBoleto.cs), com o
+//              registro, a consulta (B7c1), a baixa (B7d) e os pagos (B7e) do boleto (Infra/SicrediBoleto.cs), com o
 //              simulador (Infra/SicrediSimulador.cs) e com um relógio que anda
 //              quando o teste manda. Os pedidos ao "banco de verdade" param num
 //              espião: nada sai do computador, nenhuma credencial é real.
@@ -333,7 +333,67 @@ public static class SicrediTestes
         foreach (var codigo in new[] { 302, 409, 500, 503, 504 }) Conferir((await Baixar(() => Espiao.Json(codigo, ""))).Resultado == "INCERTO", "resposta " + codigo + " na baixa");
         foreach (var codigo in new[] { 403, 415, 429 }) Conferir((await Baixar(() => Espiao.Json(codigo, ""))).Resultado == "NAO_ENVIADO", "resposta " + codigo + " na baixa");
 
-        // 18) nada de credencial ou token nas frases e no registro
+        // 18) pagos (B7e): lista do dia, páginas e data do crédito
+        var pagador = Conta("73623");
+        var hoje = DateOnly.FromDateTime(relogio.GetLocalNow().Date);
+        SicrediSimulador.Pagamento Pago(int credito, decimal multa = 0, decimal juros = 0, string tipo = "COMPE") => new(hoje, hoje.AddDays(credito), multa, juros, tipo);
+        var nossos = Enumerable.Range(301, 5).Select(n => "263000" + n).ToList();
+        foreach (var n in nossos) await boleto.RegistrarAsync(pagador, Corpo(n));
+        var lista = await boleto.PagosDoDiaAsync(pagador, hoje);
+        Conferir(lista is { Ok: true, TemMais: false, Itens.Count: 0 }, "dia sem pagamento");
+        foreach (var n in nossos) simulador.Pagar("0217", "73623", n, n == nossos[0] ? Pago(1, 24.69m, 12.35m, "PIX") : Pago(0));
+        lista = await boleto.PagosDoDiaAsync(pagador, hoje);
+        Conferir(lista.Itens.Count == 5 && lista.Itens[0] == new SicrediPago(nossos[0], "987", "PIX", hoje, 1234.50m, 1271.54m, 12.35m, 24.69m, 0, 0), "lista do dia, com multa e juros separados");
+        Conferir((await boleto.PagosDoDiaAsync(pagador, hoje.AddDays(-1))).Itens.Count == 0 && (await boleto.PagosDoDiaAsync(opera, hoje)).Itens.Count == 0, "so o dia pedido, so a conta pedida");
+        foreach (var primeira in new[] { 0, 1 })
+            foreach (var tamanho in new[] { 1, 2, 4, 5 })
+            {
+                (simulador.PaginaPrimeira, simulador.PaginaTamanho) = (primeira, tamanho);
+                var (falhou, todos) = await boleto.TodosPagosDoDiaAsync(pagador, hoje);
+                Conferir(falhou is null && todos.Select(t => t.NossoNumero).SequenceEqual(nossos), "paginas de " + tamanho + " contadas a partir de " + primeira);
+            }
+        (simulador.PaginaPrimeira, simulador.PaginaTamanho) = (0, 2);
+        simulador.FalharBoleto("nada"); simulador.FalharBoleto("96500");   // a segunda página falha
+        var (falha2, nenhum) = await boleto.TodosPagosDoDiaAsync(pagador, hoje);
+        Conferir(falha2 is { Resultado: "INCERTO", Http: 500 } && nenhum.Count == 0, "falha em uma pagina: nada pela metade");
+        simulador.PaginaTamanho = 500;
+
+        var pg = await boleto.LiquidacaoAsync(pagador, nossos[0]);
+        Conferir(pg is { Ok: true, Pago: true, Valor: 1271.54m, Multa: 24.69m, Juros: 12.35m, Nominal: 1234.50m, Documento: "52998224725", Nome: "ANA", SeuNumero: "987" } && pg.Data == hoje && pg.Credito == hoje.AddDays(1)
+              && pg.Vencimento == new DateOnly(2027, 1, 22), "consulta traz a data do credito e o pagador");
+        await boleto.RegistrarAsync(pagador, Corpo("263000310"));
+        Conferir(await boleto.LiquidacaoAsync(pagador, "263000310") is { Ok: true, Pago: false, Credito: null } && await boleto.LiquidacaoAsync(pagador, "263000399") is { Ok: true, Pago: false }, "ainda em aberto, ou o banco nao tem");
+        foreach (var (codigo, resultado) in new[] { ("96500", "INCERTO"), ("96200", "INCERTO"), ("96999", "INCERTO"), ("99401", "SEM_LOGIN"), ("99504", "NAO_ENVIADO") })
+        {
+            lista = await boleto.PagosDoDiaAsync(Conta(codigo), hoje);
+            Conferir(!lista.Ok && lista.Resposta.Resultado == resultado && lista.Itens.Count == 0, "lista com o erro " + codigo);
+            frases.Add(lista.Resposta.Mensagem);
+        }
+        foreach (var codigo in new[] { "98500", "98504", "98999", "98429" })
+        {
+            simulador.FalharBoleto(codigo);
+            Conferir(!(await boleto.LiquidacaoAsync(pagador, nossos[0])).Ok, "consulta do pago com o erro " + codigo);
+        }
+        await boleto.RegistrarAsync(Conta("96001"), Corpo("263000311"));
+        Conferir((await boleto.PagosDoDiaAsync(Conta("96001"), hoje)).Itens is [{ NossoNumero: "263000311", Tipo: "PIX" }], "beneficiario que paga sozinho");
+
+        // no servidor: endereço e respostas do banco
+        espiao.Responder = () => Espiao.Json(200, """{"access_token":"t-banco","expires_in":300}""");
+        await servidor.EntrarDeNovoAsync(producao);
+        async Task<SicrediPagos> Listar(string resposta, int http = 200, int? pagina = null) { espiao.Responder = () => Espiao.Json(http, resposta); return await noServidor.PagosDoDiaAsync(producao, new DateOnly(2026, 12, 4), pagina); }
+        const string linha = """{"cooperativa":"0217","codigoBeneficiario":"73623","nossoNumero":"263000088","seuNumero":"987","tipoCarteira":"CARTEIRA_NORMAL","dataPagamento":"2026-12-04","valor":100.00,"valorLiquidado":"103.50","jurosLiquido":1.5,"descontoLiquido":0,"multaLiquida":2,"abatimentoLiquido":0,"tipoLiquidacao":"REDE"}""";
+        lista = await Listar("{\"items\":[" + linha + "],\"hasNext\":\"true\"}");
+        Conferir(lista is { Ok: true, TemMais: true, Itens: [{ ValorPago: 103.50m, Juros: 1.5m, Multa: 2m }] } && espiao.Pedidos[^1].Endereco == "GET https://api-parceiro.sicredi.com.br/cobranca/boleto/v1/boletos/liquidados/dia?codigoBeneficiario=73623&dia=04%2F12%2F2026", "pagos em producao");
+        await Listar("{\"items\":[],\"hasNext\":false}", pagina: 2);
+        Conferir(espiao.Pedidos[^1].Endereco.EndsWith("&dia=04%2F12%2F2026&pagina=2"), "pagina no endereco");
+        foreach (var ruim in new[] { "", "[]", "{}", "{\"items\":[]}", "{\"items\":{},\"hasNext\":\"false\"}", "{\"items\":[" + linha + ",{\"nossoNumero\":\"263000096\"}],\"hasNext\":\"false\"}", "{\"items\":[" + linha.Replace("2026-12-04", "ontem") + "],\"hasNext\":\"false\"}" })
+            Conferir((await Listar(ruim)) is { Ok: false, Resposta.Resultado: "INCERTO", Itens.Count: 0 }, "lista que nao se entende: " + ruim);
+        Conferir((await Listar("""{"message":"O dia de pesquisa deve ter 10 caracteres"}""", 400)).Resposta is { Resultado: "NAO_ENVIADO" } m400 && m400.Mensagem.Contains("10 caracteres")
+              && (await Listar("<html>Not Found</html>", 404)).Resposta.Resultado == "NAO_ENVIADO" && (await Listar("""{"message":"Nenhum título não encontrado"}""", 404)) is { Ok: true, Itens.Count: 0 }, "recusas da lista");
+        espiao.Responder = () => Espiao.Json(200, "{\"items\":[" + linha + "],\"hasNext\":\"true\"}");
+        Conferir((await noServidor.TodosPagosDoDiaAsync(producao, hoje)).Falha is { Resultado: "INCERTO" }, "banco que repete a mesma pagina nao prende o sistema");
+
+        // 19) nada de credencial ou token nas frases e no registro
         var proibido = new[] { "inventad", "t-banco", "t-novo", "teste123", "acesso.", "renovacao.", SicrediSimulador.Chave, SicrediSimulador.CodigoAcesso, "Invalid" };
         Conferir(registro.Count > 5 && frases.Concat(registro).All(t => proibido.All(p => !t.Contains(p))), "frases e registro sem credencial");
         return total;

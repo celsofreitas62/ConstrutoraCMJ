@@ -9,9 +9,10 @@
                 NAO_PENDENTE, HOMOLOGACAO, VALOR_NAO_FECHA, SEM_DATA, ACRESCIMO_SEM_ATRASO,
                 PAGO_DUAS_VEZES (o mesmo número já foi resolvido em outro retorno), CREDITO_FUTURO.
                 MULTA e JUROS: o banco manda um valor só; multa até o percentual do convênio (vazio =
-                parâmetro FIN_BAIXA_MULTA_PERC) e o resto é juros.
+                parâmetro FIN_BAIXA_MULTA_PERC) e o resto é juros. Pela API já vêm separados: valem os do banco.
   Changelog:
     v1.0 (23/12/2026) - Criação (B4d1).
+    v1.1 (24/12/2026) - B7e: NOME; multa e juros já separados pela API.
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -22,7 +23,7 @@ RETURNS TABLE
 AS
 RETURN
 (
-    SELECT i.ID_RETORNO_ITEM, i.ID_RETORNO, r.NUMERO, r.ID_CONVENIO, c.ID_CONTA, c.ID_EMPRESA, i.NOSSO_NUMERO,
+    SELECT i.ID_RETORNO_ITEM, i.ID_RETORNO, r.NUMERO, r.NOME, r.ID_CONVENIO, c.ID_CONTA, c.ID_EMPRESA, i.NOSSO_NUMERO,
            CAST(CASE WHEN LEN(i.NOSSO_NUMERO) = 9 THEN LEFT(i.NOSSO_NUMERO, 2) + '/' + SUBSTRING(i.NOSSO_NUMERO, 3, 6) + '-' + RIGHT(i.NOSSO_NUMERO, 1) ELSE i.NOSSO_NUMERO END AS VARCHAR(20)) AS NOSSO_NUMERO_TEXTO,
            i.PAGADOR_NOME, i.PAGADOR_CPF_CNPJ, i.DT_VENCIMENTO, i.VALOR, i.ACRESCIMO, i.VALOR_PAGO, i.DT_OCORRENCIA, i.DT_CREDITO,
            m.MULTA, CAST(i.ACRESCIMO - m.MULTA AS DECIMAL(18,2)) AS JUROS,
@@ -32,7 +33,7 @@ RETURN
     INNER JOIN COBR.Convenio v ON v.ID_CONVENIO = r.ID_CONVENIO
     INNER JOIN BANCO.Conta c   ON c.ID_CONTA = v.ID_CONTA
     CROSS APPLY (SELECT CAST(ROUND(i.VALOR * ISNULL(v.MULTA_PERC, SIS.fn_SIS_Parametro_Decimal('FIN_BAIXA_MULTA_PERC')) / 100.0, 2) AS DECIMAL(18,2)) AS CHEIA) h
-    CROSS APPLY (SELECT CASE WHEN i.ACRESCIMO < h.CHEIA THEN i.ACRESCIMO ELSE h.CHEIA END AS MULTA) m
+    CROSS APPLY (SELECT CASE WHEN i.ACRESCIMO > 0 AND i.MULTA + i.JUROS = i.ACRESCIMO THEN i.MULTA WHEN i.ACRESCIMO < h.CHEIA THEN i.ACRESCIMO ELSE h.CHEIA END AS MULTA) m
     CROSS APPLY
     (
         SELECT TOP (1) x.CODIGO, x.TEXTO

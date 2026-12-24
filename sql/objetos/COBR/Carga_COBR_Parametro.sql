@@ -16,6 +16,7 @@
                         aprovados pelo Celso.
     v1.4 (23/12/2026) - B7a: API do Sicredi (COBR_API_*).
     v1.5 (23/12/2026) - B7c1: COBR_API_QRCODE_DIAS.
+    v1.6 (24/12/2026) - B7e: COBR_API_PAGOS_*.
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -55,7 +56,15 @@ FROM (VALUES
         ('COBR_API_AVISO_GRUPO', N'SISTEMA_AVISO', 'TEXTO',
          N'API do Sicredi: grupo de e-mail que recebe os avisos de falha (Sistema › E-mails › Grupos de e-mail). Vazio = não avisa.', 1, N''),
         ('COBR_API_QRCODE_DIAS', N'0', 'INTEIRO',
-         N'API do Sicredi: por quantos dias depois do vencimento o QR Code PIX do boleto ainda pode ser pago. Vale para os boletos registrados daqui em diante. 0 = o prazo do cadastro no Sicredi.', 1, N'')
+         N'API do Sicredi: por quantos dias depois do vencimento o QR Code PIX do boleto ainda pode ser pago. Vale para os boletos registrados daqui em diante. 0 = o prazo do cadastro no Sicredi.', 1, N''),
+        ('COBR_API_PAGOS_MINUTOS', N'60', 'INTEIRO',
+         N'API do Sicredi: de quantos em quantos minutos o sistema pergunta ao banco o que foi pago e baixa no contas a receber. Mínimo 15. 0 = não pergunta.', 1, N''),
+        ('COBR_API_PAGOS_INICIO', N'07:00', 'TEXTO',
+         N'API do Sicredi: a partir de que horas o sistema pergunta ao banco o que foi pago.', 1, N'06:00;06:30;07:00;07:30;08:00;08:30;09:00'),
+        ('COBR_API_PAGOS_FIM', N'20:00', 'TEXTO',
+         N'API do Sicredi: até que horas o sistema pergunta ao banco o que foi pago.', 1, N'17:00;18:00;19:00;20:00;21:00;22:00;23:00'),
+        ('COBR_API_PAGOS_DIAS', N'5', 'INTEIRO',
+         N'API do Sicredi: quantos dias para trás cada consulta de pagos repete, para pegar o que o banco informou depois. De 1 a 30.', 1, N'')
      ) v (CHAVE, VALOR, TIPO, DESCRICAO, NIVEL, OPCOES);
 
 INSERT INTO SIS.Parametro (CHAVE, VALOR, VALOR_PADRAO, TIPO, DESCRICAO, ID_MODULO, EDITAVEL_ADMIN, NIVEL_MINIMO, OPCOES)
