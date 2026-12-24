@@ -6,10 +6,18 @@
 |---|---|---|
 | `C:\SisCMJ\programa` | o programa (telas e ajuda embutidas no executável) | só o instalador; **só leitura** para o serviço |
 | `C:\SisCMJ\scripts` | `backup_servidor.ps1`, usado pelas tarefas de backup | só o instalador |
-| `C:\ProgramData\SisCMJ` | `appsettings.Servidor.json`, `licenca.lic` e `logs\` | só administradores e o serviço |
+| `C:\ProgramData\SisCMJ` | `appsettings.Servidor.json`, `licenca.lic`, `sicredi.cofre` (credenciais do Sicredi, cifradas) e `logs\` | só administradores e o serviço |
 | `C:\SistemaCMJ_Arquivos` | `Anexos`, `Identidade` (logomarcas), `Remessa`, `Retorno`, `OFX`, `Atualizacoes` | o serviço grava |
 | `D:\SisCMJ_Backup` | backups (parâmetro `BACKUP_PASTA`) | as tarefas de backup |
 | `instalacao\` do pacote | `codigo_servidor.txt`, `SisCMJ_certificado.cer`, `preparar_computador_usuario.cmd`, `instalacao_<data>.log` | guardar |
+
+## Credenciais do Sicredi (API de Cobrança)
+
+- No servidor, na pasta `instalacao\` do pacote: botão direito em **`configurar_sicredi.cmd`** › Executar como administrador.
+- O menu guarda a **chave de testes** e a **chave de produção** (Portal do Desenvolvedor do Sicredi) e o **código de acesso** de cada empresa (internet banking, usuário master). O que for colado aparece como `***`.
+- Ficam em `C:\ProgramData\SisCMJ\sicredi.cofre`, cifradas pelo Windows: o arquivo **só abre neste servidor**. Não tem cópia de segurança, de propósito: trocou o servidor ou reinstalou o Windows, cadastre de novo.
+- Trocar uma credencial vale na hora, sem reiniciar o sistema. O registro guarda quem mudou e quando, nunca a credencial.
+- No notebook o sistema só fala com o simulador: ali não se cadastra credencial.
 
 ## Arquivo de configuração (`C:\ProgramData\SisCMJ\appsettings.Servidor.json`)
 

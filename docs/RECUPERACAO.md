@@ -14,6 +14,7 @@ Regra: este documento diz **onde** cada coisa está, nunca a senha ou a chave em
 | Chave privada da licença | `%USERPROFILE%\SisCMJ_Chave\chave_privada_siscmj.pem` no notebook | Google Drive do Celso |
 | Licenças emitidas | `%USERPROFILE%\SisCMJ_Chave\licencas\` | Google Drive do Celso (junto com a chave) |
 | Configuração do servidor (conexão, e-mail) | `C:\ProgramData\SisCMJ\appsettings.Servidor.json` no servidor | nenhuma de propósito: se perder, o instalador cria de novo e o e-mail é preenchido de novo (roteiro, item 9) |
+| Credenciais do Sicredi (API) | `C:\ProgramData\SisCMJ\sicredi.cofre` no servidor, cifradas | nenhuma de propósito: só abrem naquele servidor; se perder, cadastrar de novo pelo `configurar_sicredi.cmd` (chaves no Portal do Desenvolvedor; código de acesso no internet banking) |
 | Pacotes de instalação | `C:\SisCMJ_Publicacao\` no notebook (fora do Drive) | gerados de novo a qualquer momento pelo `api\publicar.cmd` |
 | Máquina virtual de ensaio | Hyper-V do notebook (`SisCMJ-Servidor-Ensaio`) | nenhuma: `instalacao\ensaio\criar_vm_hyperv.cmd` cria outra |
 

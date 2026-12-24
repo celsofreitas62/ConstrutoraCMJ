@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <title>Configuração do servidor</title>
   <meta name="gerado-por" content="api/ferramentas/montar_ajuda.py a partir de docs/ajuda_geral/70_configuracao.md (NÃO EDITAR)">
-  <meta name="fonte-hash" content="9ba9676a9b426963">
+  <meta name="fonte-hash" content="437e171c0e8710e2">
 </head>
 <body>
 <h2>Pastas no servidor</h2>
@@ -29,7 +29,7 @@
 </tr>
 <tr>
 <td><code>C:\ProgramData\SisCMJ</code></td>
-<td><code>appsettings.Servidor.json</code>, <code>licenca.lic</code> e <code>logs\</code></td>
+<td><code>appsettings.Servidor.json</code>, <code>licenca.lic</code>, <code>sicredi.cofre</code> (credenciais do Sicredi, cifradas) e <code>logs\</code></td>
 <td>só administradores e o serviço</td>
 </tr>
 <tr>
@@ -49,6 +49,14 @@
 </tr>
 </tbody>
 </table>
+<h2>Credenciais do Sicredi (API de Cobrança)</h2>
+<ul>
+<li>No servidor, na pasta <code>instalacao\</code> do pacote: botão direito em <strong><code>configurar_sicredi.cmd</code></strong> › Executar como administrador.</li>
+<li>O menu guarda a <strong>chave de testes</strong> e a <strong>chave de produção</strong> (Portal do Desenvolvedor do Sicredi) e o <strong>código de acesso</strong> de cada empresa (internet banking, usuário master). O que for colado aparece como <code>***</code>.</li>
+<li>Ficam em <code>C:\ProgramData\SisCMJ\sicredi.cofre</code>, cifradas pelo Windows: o arquivo <strong>só abre neste servidor</strong>. Não tem cópia de segurança, de propósito: trocou o servidor ou reinstalou o Windows, cadastre de novo.</li>
+<li>Trocar uma credencial vale na hora, sem reiniciar o sistema. O registro guarda quem mudou e quando, nunca a credencial.</li>
+<li>No notebook o sistema só fala com o simulador: ali não se cadastra credencial.</li>
+</ul>
 <h2>Arquivo de configuração (<code>C:\ProgramData\SisCMJ\appsettings.Servidor.json</code>)</h2>
 <p>Criado pelo instalador <strong>só na primeira vez</strong> (depois ele mantém o que está lá). Abrir com o Bloco de Notas como administrador. Depois de mudar: <code>Restart-Service SisCMJ</code>.</p>
 <table>

@@ -17,6 +17,8 @@
     <PackageReference Include="Microsoft.Playwright" Version="1.*" />
     <PackageReference Include="PDFsharp-MigraDoc" Version="6.2.*" />
     <PackageReference Include="QRCoder" Version="1.*" />
+    <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="10.0.*" />
+    <PackageReference Include="Microsoft.Extensions.Configuration.Abstractions" Version="10.0.*" />
   </ItemGroup>
   <!-- P29b: o desenho do recibo e testado com o mesmo codigo da API (ReciboAmostras.cs) -->
   <ItemGroup>
@@ -24,6 +26,9 @@
     <Compile Include="..\..\api\SistemaCMJ.Api\Infra\BoletoPdf.cs" Link="Infra\BoletoPdf.cs" />
     <Compile Include="..\..\api\SistemaCMJ.Api\Infra\RelatorioSaida.cs" Link="Infra\RelatorioSaida.cs" />
     <Compile Include="..\..\api\SistemaCMJ.Api\Infra\PlanilhaXlsx.cs" Link="Infra\PlanilhaXlsx.cs" />
+    <!-- B7b1: credenciais do Sicredi, testadas com o codigo da API (CofreTestes.cs) -->
+    <Compile Include="..\..\api\SistemaCMJ.Api\Infra\CofreSicredi.cs" Link="Infra\CofreSicredi.cs" />
+    <Compile Include="..\..\api\SistemaCMJ.Api\Ferramentas\CredenciaisSicredi.Menu.cs" Link="Ferramentas\CredenciaisSicredi.Menu.cs" />
   </ItemGroup>
   <ItemGroup>
     <None Update="config.json" CopyToOutputDirectory="PreserveNewest" />

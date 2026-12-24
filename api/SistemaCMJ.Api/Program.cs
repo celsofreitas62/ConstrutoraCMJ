@@ -8,6 +8,8 @@
 //              Linha de comando:
 //                dotnet run                         -> sobe o sistema
 //                dotnet run -- senha-inicial celso  -> primeira senha de um usuário
+//                SistemaCMJ.Api.exe credenciais-sicredi -> credenciais da API do
+//                  Sicredi, só no servidor (Ferramentas/CredenciaisSicredi.cs; B7b1)
 //              Agendador (17/11/2026, fase 3c): roda as rotinas agendadas e
 //              envia os e-mails da fila a cada minuto (Infra/Agendador.cs).
 //              Licença: nesta fase só é lida (conferência da assinatura numa
@@ -71,6 +73,15 @@ if (args.Length > 0 && args[0].Equals("senha-inicial", StringComparison.OrdinalI
 {
     var banco = new Banco(builder.Configuration);
     return await SenhaInicial.RodarAsync(args, banco);
+}
+
+// Credenciais da API do Sicredi (B7b1): só no servidor, pela janela do configurar_sicredi.cmd.
+if (args.Length > 0 && args[0].Equals("credenciais-sicredi", StringComparison.OrdinalIgnoreCase))
+{
+    if (!OperatingSystem.IsWindows()) return 1;
+    var registro = registroArquivo.CreateLogger("CredenciaisSicredi");
+    return await CredenciaisSicredi.RodarAsync(builder.Configuration, builder.Environment.IsDevelopment(), new Banco(builder.Configuration),
+        texto => registro.LogInformation("{Texto}", texto));
 }
 
 builder.Services.AddHostedService<Agendador>();

@@ -20,7 +20,9 @@ Só o caminho até o banco. O boleto, as telas, o PDF, o e-mail e a baixa são o
 | Módulo | O que entrega |
 |---|---|
 | **B7a** (feito) | Banco: fila de pedidos ao Sicredi, regras de envio e de repetição, parâmetros (a partir do nº 209), testes |
-| **B7b** | Conexão: login, guarda das credenciais, simulador do Sicredi para testar sem o banco, botão "Testar conexão" |
+| **B7b1** | Guarda das credenciais no servidor (`instalacao\configurar_sicredi.cmd`) |
+| **B7b2** | Login, renovação automática e simulador do Sicredi, com erros de propósito |
+| **B7b3** | Botão "Testar conexão" em Convênios (COB-0002), ajuda e testes finais |
 | **B7c** | Registrar o boleto, com linha digitável e QR Code; resposta incerta é consultada antes de repetir |
 | **B7d** | Pedir a baixa e confirmar com o banco |
 | **B7e** | Consulta dos pagamentos e baixa no contas a receber, pelo mesmo caminho do retorno |
@@ -34,6 +36,23 @@ Só o caminho até o banco. O boleto, as telas, o PDF, o e-mail e a baixa são o
 5. **Credenciais** só no servidor, protegidas pelo Windows, digitadas pelo Celso. Nunca no banco de dados, nas telas, no Git ou no log.
 6. **Banco LOCAL nunca fala com o Sicredi de verdade**: só com o simulador ou o ambiente de testes deles.
 7. **Falha seguida** (parâmetro) avisa por e-mail o Celso e a Renata.
+
+## Decidido na análise do B7b (Celso, 23/12/2026, 20h36)
+- **B7b em três partes** (B7b1 a B7b3, tabela acima).
+- **A fila só é capturada a partir do B7c**: `COBR_Api_Pedido_Capturar` marca o boleto como ENVIADO; antes de existir o registro, ele ficaria "enviado" sem ter saído.
+- **Serviço próprio para a API**, separado do `Agendador.cs`: demora do Sicredi não atrasa e-mails nem rotinas.
+- **Login recusado (401)**: para e avisa, sem repetir sozinho. A documentação não diz se o banco bloqueia.
+- **Trava do notebook**: o ensaio também se chama SISTEMACMJ; sem o arquivo de credenciais daquele computador, nada sai. No desenvolvimento, só o simulador.
+
+## Endereços e login (documentação oficial, lida em 23/12/2026)
+- Login: `https://api-parceiro.sicredi.com.br/auth/openapi/token`; testes: `https://api-parceiro.sicredi.com.br/sb/auth/openapi/token`.
+- Boleto: `https://api-parceiro.sicredi.com.br/cobranca/boleto/v1/`; testes: com `/sb/` antes de `cobranca`.
+- Cabeçalhos do login: `x-api-key`, `context: COBRANCA`, `Content-Type: application/x-www-form-urlencoded`. Corpo: `grant_type=password`, `username` = beneficiário (5) + cooperativa (4), `password` = código de acesso, `scope=cobranca`.
+- Renovar com `grant_type=refresh_token`. Os prazos (exemplo: 300 s e 1800 s) vêm na resposta: usar os da resposta, nunca fixos.
+- Nas operações: `Authorization: Bearer`, `x-api-key`, `cooperativa`, `posto`, `codigoBeneficiario` (sempre como texto, por causa do zero à esquerda).
+- Ambiente de testes: usuário `123456789`, senha `teste123`, cooperativa `6789`, posto `03`, beneficiário `12345` (dados públicos do manual); a chave de testes é a nossa.
+
+Perguntas preparadas para a equipe técnica: `API_Sicredi/Perguntas_Equipe_Tecnica_Sicredi.docx`.
 
 Sem webhook: exigiria abrir o servidor da CMJ para a internet.
 

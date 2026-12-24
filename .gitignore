@@ -81,6 +81,9 @@ Entrega_CMJ/
 # Arquivos baixados pelos testes das telas (planilhas de conferência)
 testes/telas/saida/
 
+# Credenciais da API do Sicredi (cofre cifrado): nunca no Git
+*.cofre*
+
 # Chaves e segredos do NetBird: nunca no Git
 *Setup_Key*
 *setup_key*

@@ -68,7 +68,7 @@ public static class SenhaInicial
         return resultado.Bool("SUCESSO") ? 0 : 1;
     }
 
-    private static string LerSenha(string pergunta)
+    internal static string LerSenha(string pergunta)
     {
         Console.Write(pergunta);
         var texto = new System.Text.StringBuilder();
