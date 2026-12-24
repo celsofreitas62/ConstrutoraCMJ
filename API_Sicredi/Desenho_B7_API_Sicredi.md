@@ -159,6 +159,14 @@ Texto completo: `API_Sicredi/API Cobrança resposta do Sicredi.gdoc` (Google Doc
 
 O que ficar sem resposta se confere na homologação e no primeiro boleto real.
 
+### Respostas do PJ Tech (Paulo Mattos, 24/12/2026; imagem `Sicredi - Paulo resposta.png`)
+Os efeitos no programa são leitura do Claude; **nada foi programado, esperam o OK do Celso**.
+1. **Uma aplicação por CNPJ.** Efeito: o cofre guarda uma x-api-key por ambiente; passa a guardar **uma por empresa** e por ambiente (`CofreSicredi.cs`, `SicrediLogin.cs`, `configurar_sicredi.cmd`). Só depois da Opera isso faz diferença.
+2. **Chave de produção**: seguir a cartilha do banco (PDF nesta pasta, "uso interno", fora do Git). Prazo não respondido.
+3. **O mesmo beneficiário é por CNAB ou por API, nunca os dois.** Para ter os dois, um beneficiário para cada. Efeito: o CNAB 240 de reserva (decisão de 21/12 e 23/12) exige **um segundo beneficiário por empresa** na cooperativa. Rever também a remessa só de baixas no convênio que passou do CNAB para a API (B7d). Bytes do nosso número: não respondido. Não ficou claro o que acontece com os boletos feitos no site no mesmo beneficiário.
+4. **QR Code só até o vencimento; depois, só pelo código de barras.** Efeito: tirar o QR Code do PDF e o PIX copia e cola do e-mail do boleto vencido (segunda via, B6c); o parâmetro nº 214 (`COBR_API_QRCODE_DIAS`) perde a função.
+5. **O webhook só informa o que é feito pela API**; para juntar CNAB e API, um beneficiário para cada. A pergunta era sobre a consulta de liquidados: conferir na homologação se ela traz os boletos do site.
+
 ## O que depende de fora (não trava B7a a B7f, que usam o simulador)
 1. **Cooperativa** (itens 8d e 8f do painel da Renata): contratar a Cobrança na modalidade API para Orion, Opera e Music, assinar o termo e habilitar o boleto com PIX.
 2. **Celso**: conta no Portal do Desenvolvedor do Sicredi, criar a aplicação (API de Cobrança e API de Autenticação de Parceiros) e abrir o chamado que libera a chave de testes e a de produção.
