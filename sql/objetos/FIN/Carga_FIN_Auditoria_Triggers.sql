@@ -23,6 +23,7 @@
     v1.8 (22/12/2026) - P29a: FIN.Recibo (os itens não mudam depois de gravados).
     v1.9 (23/12/2026) - R27a: FIN.Reajuste_Dados (os itens não mudam depois de gravados).
     v2.0 (24/12/2026) - P09a: FIN.Credito e FIN.Credito_Uso.
+    v2.1 (24/12/2026) - P40a: FIN.Renegociacao.
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -52,4 +53,5 @@ EXEC SIS.SIS_Auditoria_Trigger_Gerar @Tabela = N'FIN.Recibo', @Criar = 1;
 EXEC SIS.SIS_Auditoria_Trigger_Gerar @Tabela = N'FIN.Reajuste_Dados', @Criar = 1;
 EXEC SIS.SIS_Auditoria_Trigger_Gerar @Tabela = N'FIN.Credito', @Criar = 1;
 EXEC SIS.SIS_Auditoria_Trigger_Gerar @Tabela = N'FIN.Credito_Uso', @Criar = 1;
+EXEC SIS.SIS_Auditoria_Trigger_Gerar @Tabela = N'FIN.Renegociacao', @Criar = 1;
 GO

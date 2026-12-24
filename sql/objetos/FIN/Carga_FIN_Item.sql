@@ -85,6 +85,7 @@
     P09a (24/12/2026)   - tela FIN_CREDITO (Créditos de clientes; nasce
                         desligada): VER e EXPORTAR. Usar o crédito = BAIXAR e
                         desfazer = ESTORNAR em Contas a receber.
+    P40a (24/12/2026)   - ação RENEGOCIAR em Contas a receber (nenhum perfil recebe).
     AM-c1 (21/12/2026)  - ação RETORNAR no Arquivo morto (nenhum perfil recebe).
     R27c (23/12/2026)   - FIN.Reajuste_Dados nas tabelas da tela FIN_REAJUSTE.
     R1 (21/12/2026)     - ação CORRIGIR_PARCEIRO em pagar e receber (nenhum perfil recebe).
@@ -220,6 +221,15 @@ CROSS JOIN (VALUES (CAST('LIBERAR_PENDENCIA' AS VARCHAR(20))), ('DESCONTO_LIMITE
 INNER JOIN SIS.Item i ON i.CODIGO = t.ITEM
 INNER JOIN SIS.Acao a ON a.CODIGO = v.ACAO
 WHERE NOT EXISTS (SELECT 1 FROM SIS.Item_Acao ia WHERE ia.ID_ITEM = i.ID_ITEM AND ia.ID_ACAO = a.ID_ACAO);
+GO
+
+-- P40a: RENEGOCIAR (só a receber): nasce sem ninguém, só os administradores
+INSERT INTO SIS.Item_Acao (ID_ITEM, ID_ACAO)
+SELECT i.ID_ITEM, a.ID_ACAO
+FROM SIS.Item i
+INNER JOIN SIS.Acao a ON a.CODIGO = 'RENEGOCIAR'
+WHERE i.CODIGO = 'FIN_RECEBER'
+  AND NOT EXISTS (SELECT 1 FROM SIS.Item_Acao ia WHERE ia.ID_ITEM = i.ID_ITEM AND ia.ID_ACAO = a.ID_ACAO);
 GO
 
 -- 04g2: telas do módulo Bancos

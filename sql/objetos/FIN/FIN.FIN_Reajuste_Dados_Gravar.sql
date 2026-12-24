@@ -40,6 +40,8 @@
     v1.0 (23/12/2026) - Criação (R27a).
     v1.1 (23/12/2026) - B5b (regra 5): avisa quando muda o valor de parcela com boleto
                         feito no site do Sicredi (MENSAGEM da linha e mensagem geral).
+    v1.2 (24/12/2026) - P40a: em parcela de renegociação, os encargos são fixos: o valor do
+                        contrato sugerido é sem eles, e eles somam depois do reajuste.
 
   Homologação (LOCAL):
     -- EXEC FIN.FIN_Reajuste_Dados_Gravar @IdUsuario = 2, @IdLancamento = 1, @MesBase = '2026-10-01';
@@ -81,7 +83,7 @@ BEGIN
                      VALOR_ANTES DECIMAL(18,2), VALOR_DEPOIS DECIMAL(18,2), VALOR_ULTIMO DECIMAL(18,2), FATOR DECIMAL(18,8),
                      TINHA BIT, aSOFRE BIT, aID_INDICE INT, aMES_BASE DATE, aNUMERO_BASE DECIMAL(18,6), aVALOR_BASE DECIMAL(18,2), aTIPO NVARCHAR(30), aNUMERO SMALLINT, aQTD SMALLINT,
                      aULTIMO_MES DATE, aULTIMO_FATOR DECIMAL(18,8), aDT_ULTIMO DATETIME2(0),
-                     NUMERO_BASE DECIMAL(18,6), VALOR_BASE DECIMAL(18,2), TIPO NVARCHAR(30), NUM_CONTRATO INT, QTD_CONTRATO INT,
+                     NUMERO_BASE DECIMAL(18,6), VALOR_BASE DECIMAL(18,2), TIPO NVARCHAR(30), NUM_CONTRATO INT, QTD_CONTRATO INT, ENCARGOS DECIMAL(18,2) NOT NULL DEFAULT (0),
                      ACAO VARCHAR(8) NOT NULL DEFAULT ('IGUAL'), TRAVADA BIT NOT NULL DEFAULT (0), MENSAGEM NVARCHAR(400) NOT NULL DEFAULT (N''));
 
     BEGIN TRY
@@ -187,16 +189,17 @@ BEGIN
 
             INSERT INTO #D (ID_PARCELA, NUMERO, QTD_PARCELAS, DT_VENCIMENTO, SIT_PARCELA, VALOR_BAIXADO, VALOR_ANTES, VALOR_DEPOIS, TINHA,
                             aSOFRE, aID_INDICE, aMES_BASE, aNUMERO_BASE, aVALOR_BASE, aTIPO, aNUMERO, aQTD, aULTIMO_MES, aULTIMO_FATOR, aDT_ULTIMO,
-                            NUMERO_BASE, VALOR_BASE, TIPO, NUM_CONTRATO, QTD_CONTRATO)
+                            NUMERO_BASE, VALOR_BASE, TIPO, NUM_CONTRATO, QTD_CONTRATO, ENCARGOS)
             SELECT p.ID_PARCELA, p.NUMERO, p.QTD_PARCELAS, p.DT_VENCIMENTO, p.SITUACAO, p.VALOR_BAIXADO, p.VALOR, p.VALOR, CASE WHEN r.ID_PARCELA IS NULL THEN 0 ELSE 1 END,
                    r.SOFRE_REAJUSTE, r.ID_INDICE, r.MES_BASE, r.NUMERO_INDICE_BASE, r.VALOR_BASE, r.TIPO_PARCELA, r.NUMERO_PARCELA, r.QTD_PARCELAS, r.ULTIMO_MES_INDICE, r.ULTIMO_FATOR, r.DT_ULTIMO_REAJUSTE,
                    CASE WHEN @SofreReajuste = 0 THEN NULL WHEN r.ID_INDICE = @IdIndice AND r.MES_BASE = @MesBase AND r.NUMERO_INDICE_BASE > 0 THEN r.NUMERO_INDICE_BASE ELSE @NumeroBase END,
-                   COALESCE(j.VALOR_CONTRATO, r.VALOR_BASE, p.VALOR),
+                   COALESCE(j.VALOR_CONTRATO, r.VALOR_BASE, p.VALOR - ISNULL(rn.ENCARGOS, 0)),
                    COALESCE(NULLIF(FIN.fn_FIN_Tipo_Parcela_Nome(LEFT(j.TIPO, 30), 'ARRUMADO'), N''), @TipoParcela, NULLIF(r.TIPO_PARCELA, N''), @TipoSugerido),
-                   COALESCE(j.NUMERO, r.NUMERO_PARCELA, p.NUMERO), COALESCE(j.TOTAL, r.QTD_PARCELAS, p.QTD_PARCELAS)
+                   COALESCE(j.NUMERO, r.NUMERO_PARCELA, p.NUMERO), COALESCE(j.TOTAL, r.QTD_PARCELAS, p.QTD_PARCELAS), ISNULL(rn.ENCARGOS, 0)
             FROM #J j
             INNER JOIN FIN.Parcela p ON p.ID_PARCELA = j.ID_PARCELA
-            LEFT JOIN FIN.Parcela_Reajuste r ON r.ID_PARCELA = p.ID_PARCELA;
+            LEFT JOIN FIN.Parcela_Reajuste r ON r.ID_PARCELA = p.ID_PARCELA
+            LEFT JOIN FIN.Renegociacao_Parcela rn ON rn.ID_PARCELA = p.ID_PARCELA;
 
             -- campos que faltam ou não fecham (a lista continua na tela)
             IF @SofreReajuste = 1 AND @CodIndice IS NULL
@@ -216,7 +219,7 @@ BEGIN
             BEGIN
                 SET @EtapaAtual = 'Cálculo';
                 UPDATE #D SET FATOR = CAST(ROUND(@NumeroRj / NULLIF(NUMERO_BASE, 0), @Casas) AS DECIMAL(18,8));
-                UPDATE #D SET VALOR_ULTIMO = CAST(ROUND(VALOR_BASE * FATOR, 2) AS DECIMAL(18,2));
+                UPDATE #D SET VALOR_ULTIMO = CAST(ROUND(VALOR_BASE * FATOR, 2) + ENCARGOS AS DECIMAL(18,2));
 
                 UPDATE d
                    SET d.TRAVADA = 1, d.MENSAGEM = t.MOTIVO

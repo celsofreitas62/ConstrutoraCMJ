@@ -15,6 +15,7 @@
                 Carga_SIS_Parametro_Numero.sql (P50), no mesmo pacote.
   Changelog:
     P09a (24/12/2026) - FIN_CREDITO_CLIENTE (nº 230).
+    P40a (24/12/2026) - FIN_RENEGOCIACAO (nº 231) e FIN_RENEGOCIACAO_MAX_PARCELAS (nº 232).
     P25a (24/12/2026) - Conferência diária: FIN_CONF_* (nº 220 a 229).
     v4.2 (21/12/2026) - AM-a: FIN_ARQ_MORTO_MAX_EXPORTAR (20000).
     v1.0 (25/11/2026) - Criação (etapa 04f).
@@ -230,6 +231,10 @@ FROM (VALUES
          N'Desconto máximo na baixa a receber, em % do saldo da parcela. Acima disso, só com a ação "Desconto acima do limite" e motivo. 0 = sem limite.', 1, N''),
         ('FIN_CREDITO_CLIENTE', N'S', 'SN',
          N'Pagamento a maior: S = o que o cliente pagar além da parcela, dos juros e da multa pode virar crédito dele, para usar em outra parcela; N = o valor recebido não pode passar disso. Os créditos que já existem continuam valendo.', 1, N''),
+        ('FIN_RENEGOCIACAO', N'S', 'SN',
+         N'Renegociar parcelas a receber, com juros: S = quem tem a permissão pode dividir uma parcela em outras; N = desligado. As renegociações que já existem continuam valendo.', 1, N''),
+        ('FIN_RENEGOCIACAO_MAX_PARCELAS', N'60', 'INTEIRO',
+         N'Renegociação: em quantas vezes, no máximo, uma parcela pode ser dividida (de 1 a 360).', 1, N''),
         ('FIN_CAIXA_FECHAMENTO_TIPOS', N'CAIXA', 'TEXTO',
          N'Tipos de conta que usam o fechamento de caixa, separados por vírgula (CAIXA, CORRENTE, POUPANCA, APLICACAO, PERMUTA). Vazio = nenhum.', 1, N''),
         ('FIN_TRANSF_ENTRE_EMPRESAS', N'AVISO', 'TEXTO',

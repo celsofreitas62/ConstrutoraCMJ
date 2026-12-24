@@ -46,6 +46,9 @@
     v1.4 (23/12/2026) - B5b (regra 5, decisão do Celso): parcela com boleto feito
                         no site do Sicredi é reajustada, com aviso na MENSAGEM da
                         linha (primeiras da lista) e a quantidade na mensagem geral.
+    v1.5 (24/12/2026) - P40a: parcela de renegociação: valor novo = principal
+                        reajustado + encargos fixos (FIN.Renegociacao_Parcela);
+                        obra, unidade e cliente do Access vêm da venda de origem.
 
   Homologação (LOCAL):
     -- EXEC FIN.FIN_Reajuste_Aplicar @IdUsuario = 2, @MesIndice = '2026-11-01';
@@ -82,7 +85,7 @@ BEGIN
                      CLIENTE NVARCHAR(200), TIPO_PARCELA NVARCHAR(30), NUMERO SMALLINT, QTD SMALLINT, DT_VENCIMENTO DATE, VALOR_BASE DECIMAL(18,2),
                      MES_BASE DATE, NUMERO_BASE DECIMAL(18,6), FATOR DECIMAL(18,8), VALOR_ANTES DECIMAL(18,2), VALOR_DEPOIS DECIMAL(18,2),
                      SITUACAO VARCHAR(6) NOT NULL DEFAULT ('OK'), MENSAGEM NVARCHAR(400) NOT NULL DEFAULT (N''), SIT_PARCELA VARCHAR(10),
-                     ULTIMO_MES DATE, ULTIMO_FATOR DECIMAL(18,8), DT_ULTIMO DATETIME2(0));
+                     ULTIMO_MES DATE, ULTIMO_FATOR DECIMAL(18,8), DT_ULTIMO DATETIME2(0), ENCARGOS DECIMAL(18,2) NOT NULL DEFAULT (0));
 
     BEGIN TRY
         SET @MesIndice = DATEFROMPARTS(YEAR(@MesIndice), MONTH(@MesIndice), 1);
@@ -114,19 +117,20 @@ BEGIN
         BEGIN
             SET @EtapaAtual = 'Seleção';
             INSERT INTO #P (ID_PARCELA, ID_LANCAMENTO, ID_EMPRESA, EMPRESA, OBRA, UNIDADE, CLIENTE, TIPO_PARCELA, NUMERO, QTD, DT_VENCIMENTO,
-                            VALOR_BASE, MES_BASE, NUMERO_BASE, VALOR_ANTES, SIT_PARCELA, ULTIMO_MES, ULTIMO_FATOR, DT_ULTIMO)
+                            VALOR_BASE, MES_BASE, NUMERO_BASE, VALOR_ANTES, SIT_PARCELA, ULTIMO_MES, ULTIMO_FATOR, DT_ULTIMO, ENCARGOS)
             SELECT p.ID_PARCELA, l.ID_LANCAMENTO, l.ID_EMPRESA, ISNULL(NULLIF(e.NOME_FANTASIA, N''), e.RAZAO_SOCIAL),
                    ISNULL(NULLIF(va.OBRA, N''), ISNULL(CONVERT(NVARCHAR(20), c.CODIGO) + N' - ' + c.DESCRICAO, N'')),
                    ISNULL(va.IMOVEL, N''), ISNULL(NULLIF(va.CLIENTE, N''), ISNULL(pe.NOME, N'')),
                    r.TIPO_PARCELA, ISNULL(r.NUMERO_PARCELA, p.NUMERO), ISNULL(r.QTD_PARCELAS, p.QTD_PARCELAS), p.DT_VENCIMENTO,
-                   r.VALOR_BASE, r.MES_BASE, r.NUMERO_INDICE_BASE, p.VALOR, p.SITUACAO, r.ULTIMO_MES_INDICE, r.ULTIMO_FATOR, r.DT_ULTIMO_REAJUSTE
+                   r.VALOR_BASE, r.MES_BASE, r.NUMERO_INDICE_BASE, p.VALOR, p.SITUACAO, r.ULTIMO_MES_INDICE, r.ULTIMO_FATOR, r.DT_ULTIMO_REAJUSTE, ISNULL(rn.ENCARGOS, 0)
             FROM FIN.Parcela_Reajuste r
             INNER JOIN FIN.Parcela p    ON p.ID_PARCELA = r.ID_PARCELA
             INNER JOIN FIN.Lancamento l ON l.ID_LANCAMENTO = p.ID_LANCAMENTO
             INNER JOIN CAD.Empresa e    ON e.ID_EMPRESA = l.ID_EMPRESA
             LEFT JOIN CAD.Centro_Custo c ON c.ID_CENTRO_CUSTO = l.ID_CENTRO_CUSTO
             LEFT JOIN CAD.Pessoa pe     ON pe.ID_PESSOA = l.ID_PESSOA
-            LEFT JOIN FIN.Lancamento_Venda_Access va ON va.ID_LANCAMENTO = l.ID_LANCAMENTO
+            LEFT JOIN FIN.Lancamento_Venda_Access va ON va.ID_LANCAMENTO = CASE WHEN l.ORIGEM = 'ACORDO' THEN l.ID_ORIGEM ELSE l.ID_LANCAMENTO END
+            LEFT JOIN FIN.Renegociacao_Parcela rn ON rn.ID_PARCELA = p.ID_PARCELA
             WHERE r.SOFRE_REAJUSTE = 1
               AND r.ID_INDICE = @IdIndice
               AND p.SITUACAO IN ('ABERTA', 'PARCIAL')
@@ -137,7 +141,7 @@ BEGIN
             UPDATE #P
                SET FATOR = CAST(ROUND(@Numero / NUMERO_BASE, @Casas) AS DECIMAL(18,8));
             UPDATE #P
-               SET VALOR_DEPOIS = CAST(ROUND(VALOR_BASE * FATOR, 2) AS DECIMAL(18,2));
+               SET VALOR_DEPOIS = CAST(ROUND(VALOR_BASE * FATOR, 2) + ENCARGOS AS DECIMAL(18,2));
 
             UPDATE x SET x.SITUACAO = 'FORA', x.MENSAGEM = N'Boleto ' + b.NOSSO_NUMERO_TEXTO + N' ativo: a parcela fica com o valor do boleto.'
             FROM #P x

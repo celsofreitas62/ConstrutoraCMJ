@@ -43,6 +43,8 @@
     v1.0 (13/12/2026) - Criação (P44e).
     v1.1 (24/12/2026) - PF1: vencimento em dia sem banco, até o próximo dia
                         útil, não é atraso (mesma regra da baixa e do boleto).
+    v1.2 (24/12/2026) - P40a: os encargos de uma renegociação, dentro da
+                        parcela e ainda não pagos, não são corrigidos.
 
   Homologação (ensaio SISTEMACMJ):
     -- EXEC FIN.FIN_Valor_Atualizado_Listar @IdUsuario = 1, @IdLancamento = 32007, @DtCalculo = '20261213';
@@ -107,10 +109,12 @@ BEGIN
                          WHEN pr.ULTIMO_MES_INDICE IS NOT NULL THEN N'último reajuste'
                          WHEN pr.SOFRE_REAJUSTE = 1 AND pr.MES_BASE IS NOT NULL THEN N'data-base'
                          ELSE N'vencimento' END AS NVARCHAR(20)) AS PARTIDA_POR,
-               ISNULL(pr.TIPO_PARCELA, N'') AS TIPO_PARCELA
+               ISNULL(pr.TIPO_PARCELA, N'') AS TIPO_PARCELA,
+               CAST(CASE WHEN ISNULL(rn.ENCARGOS, 0) > pa.VALOR_BAIXADO THEN rn.ENCARGOS - pa.VALOR_BAIXADO ELSE 0 END AS DECIMAL(18,2)) AS FIXO
         INTO #P
         FROM FIN.Parcela pa WITH (NOLOCK)
         LEFT JOIN FIN.Parcela_Reajuste pr WITH (NOLOCK) ON pr.ID_PARCELA = pa.ID_PARCELA
+        LEFT JOIN FIN.Renegociacao_Parcela rn WITH (NOLOCK) ON rn.ID_PARCELA = pa.ID_PARCELA
         WHERE pa.ID_LANCAMENTO = @IdLancamento
           AND pa.SITUACAO IN ('ABERTA', 'PARCIAL')
           AND (@SoVencidas = 0 OR pa.DT_VENCIMENTO <= @DtCalculo);
@@ -134,7 +138,7 @@ BEGIN
                    CASE WHEN @DtCalculo > SIS.fn_SIS_Dia_Util_Ajustar(i.DT_VENCIMENTO, 'BANCO', 'PROXIMO') THEN DATEDIFF(DAY, i.DT_VENCIMENTO, @DtCalculo) ELSE 0 END AS DIAS_ATRASO
             FROM I i),
         C AS (
-            SELECT f.*, CAST(ROUND(f.SALDO * f.FATOR, 2) AS DECIMAL(18,2)) AS SALDO_CORRIGIDO
+            SELECT f.*, CAST(ROUND((f.SALDO - f.FIXO) * f.FATOR, 2) + f.FIXO AS DECIMAL(18,2)) AS SALDO_CORRIGIDO
             FROM F f),
         E AS (
             SELECT c.*,

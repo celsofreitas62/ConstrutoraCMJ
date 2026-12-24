@@ -36,6 +36,7 @@
                         PODE_BOLETO_SITE (INCLUIR em COBR_BOLETO).
     v1.8 (23/12/2026) - B5f (P14): boleto em PARCELAS (objeto da
                         COBR.fn_COBR_Parcela_Boleto), para quem pode ver boletos.
+    v1.9 (24/12/2026) - P40a: VENDA_ACCESS da renegociação é a da venda de origem.
   Homologação (LOCAL):
     -- EXEC FIN.FIN_Lancamento_Obter @IdUsuario = 2, @IdLancamento = 1;
 *******************************************************************************/
@@ -150,7 +151,7 @@ BEGIN
                               + CASE WHEN va.CLIENTE <> N'' THEN N' · ' + va.CLIENTE ELSE N'' END
                               + CASE WHEN va.DOCUMENTO <> N'' THEN N' · ' + va.DOCUMENTO ELSE N'' END
                               + N' (contrato ' + va.CONTRATO + N', vínculo ' + CONVERT(NVARCHAR(20), va.LINK_VENDA) + N')'
-                       FROM FIN.Lancamento_Venda_Access va WITH (NOLOCK) WHERE va.ID_LANCAMENTO = l.ID_LANCAMENTO), N'') AS VENDA_ACCESS,
+                       FROM FIN.Lancamento_Venda_Access va WITH (NOLOCK) WHERE va.ID_LANCAMENTO = CASE WHEN l.ORIGEM = 'ACORDO' THEN l.ID_ORIGEM ELSE l.ID_LANCAMENTO END), N'') AS VENDA_ACCESS,
                CAST(CASE WHEN @TemBaixa = 1 AND l.SITUACAO = 'ATIVO' AND l.ORIGEM IN ('MANUAL', 'MIGRACAO', 'RECORRENTE') AND @NaLixeira = 0 AND @MesFechado = 0
                               AND SIS.fn_SIS_Tem_Permissao(@IdUsuario, @Item, 'CORRIGIR_PARCEIRO') = 1 AND SIS.fn_SIS_Usuario_Nivel_Admin(@IdUsuario) >= 1
                          THEN 1 ELSE 0 END AS BIT) AS PODE_CORRIGIR_PARCEIRO,

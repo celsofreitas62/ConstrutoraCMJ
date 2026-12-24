@@ -30,6 +30,7 @@
     v1.2 (24/12/2026) - P09a: o crédito gerado no lançamento acompanha o novo
                         cliente; recusa se há crédito já usado (o que ele gerou
                         ou o que ele recebeu).
+    v1.3 (24/12/2026) - P40a: recusa em lançamento com parcela renegociada.
 
   Homologação (LOCAL):
     -- EXEC FIN.FIN_Lancamento_Parceiro_Corrigir @IdUsuario = 2, @IdLancamento = 1, @IdPessoa = 1, @SomenteConferir = 1;
@@ -110,6 +111,15 @@ BEGIN
             INNER JOIN FIN.Parcela pu    ON pu.ID_PARCELA = u.ID_PARCELA
             WHERE u.SITUACAO = 'ATIVO' AND (pu.ID_LANCAMENTO = @IdLancamento OR (lc.ORIGEM = 'CREDITO' AND lc.ID_ORIGEM = @IdLancamento))
             ORDER BY c.ID_CREDITO;
+
+        -- P40: as parcelas novas da renegociação são do mesmo cliente
+        IF @Recusa = N''
+            SELECT TOP 1 @Recusa = N'Este lançamento tem parcela na renegociação nº ' + CONVERT(NVARCHAR(10), n.ID_RENEGOCIACAO) + N': desfaça a renegociação antes de corrigir o parceiro.'
+            FROM FIN.Renegociacao n
+            INNER JOIN FIN.Renegociacao_Origem o ON o.ID_RENEGOCIACAO = n.ID_RENEGOCIACAO
+            INNER JOIN FIN.Parcela po            ON po.ID_PARCELA = o.ID_PARCELA
+            WHERE n.SITUACAO = 'ATIVA' AND po.ID_LANCAMENTO = @IdLancamento
+            ORDER BY n.ID_RENEGOCIACAO;
 
         IF @Recusa = N'' AND @IdPessoa IS NULL
             SET @Recusa = N'Escolha o parceiro certo (' + LOWER(@Rotulo) + N').';

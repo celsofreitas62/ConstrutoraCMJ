@@ -1,6 +1,6 @@
 # P40 – Renegociação de parcela vencida, com juros (desenho, 24/12/2026)
 
-**Situação: AGUARDANDO a aprovação do Celso.** Pedido original: linha P40 do `Pedidos_Futuros.md` (texto da Renata na Leva 23). Só chega à CMJ com a 3.6.
+**Situação: APROVADO pelo Celso em 24/12/2026, 20h17 (as oito regras; P40a, P40b e P40c em sequência, um commit para cada).** Pedido original: linha P40 do `Pedidos_Futuros.md` (texto da Renata na Leva 23). Só chega à CMJ com a 3.6.
 
 ## O problema
 O cliente não paga uma parcela de venda e pede para dividir em mais vezes, com os juros até a data do pedido. Hoje é tudo à mão: cancelar a parcela, lançar as novas e lançar os juros em separado, para o reajuste não pegar neles.
@@ -44,6 +44,8 @@ Fora desta entrega: contas a pagar, trocar de cliente ou de empresa, e distrato.
 
 ## Por dentro
 - A parcela antiga recebe uma baixa só de abatimento, sem dinheiro, como no P09. As novas ficam num lançamento de origem `ACORDO`, que já existe no banco.
-- Coluna nova `VALOR_FIXO` em `FIN.Parcela_Reajuste`: valor novo = principal do contrato × fator + valor fixo. Rever as rotinas que usam `VALOR_BASE`: `FIN_Reajuste_Aplicar`, `FIN_Reajuste_Dados_Gravar` e `_Desfazer`, `FIN_Lancamento_Gravar`; e a planilha e o valor atualizado.
+- Os encargos fixos ficam em `FIN.Renegociacao_Parcela`, fonte única (no lugar da coluna `VALOR_FIXO` do desenho): valor novo = principal do contrato × fator + encargos. Usam: `FIN_Reajuste_Aplicar`, `FIN_Reajuste_Dados_Gravar`, `FIN_Valor_Atualizado_Listar` e `FIN_Receitas_Recebidas_Listar`.
+- A data da renegociação é sempre o dia em que é gravada; a data do cálculo dos juros pode ser outra.
+- O lançamento das parcelas novas não se altera pela ficha: para mudar, desfazer e renegociar de novo.
 - Tabelas novas `FIN.Renegociacao` e as ligações com as parcelas antigas e novas.
 - Parâmetro nº 231: liga e desliga a renegociação. Nº 232: máximo de parcelas. Sem tela nova.

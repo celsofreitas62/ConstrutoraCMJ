@@ -43,6 +43,9 @@
                         junto (o lançamento dele é cancelado); crédito já usado
                         = BLOQUEIO CREDITO_USADO. Estornar a baixa do uso
                         desfaz o uso e devolve o valor ao crédito.
+    v1.7 (24/12/2026) - P40a: baixa de parcela renegociada só sai pelo desfazer
+                        da renegociação (@DaRenegociacao = 1); aqui é BLOQUEIO
+                        RENEGOCIADA.
 
   Homologação (LOCAL):
     -- EXEC FIN.FIN_Baixa_Estornar @IdUsuario = 2, @IdBaixa = 1, @Motivo = N'Baixa em dobro', @SomenteConferir = 1;
@@ -56,7 +59,8 @@ CREATE OR ALTER PROCEDURE [FIN].[FIN_Baixa_Estornar]
     @IdBaixa          BIGINT,
     @Motivo           NVARCHAR(400)  = NULL,
     @DtEstorno        DATE           = NULL,
-    @SomenteConferir  BIT            = 0
+    @SomenteConferir  BIT            = 0,
+    @DaRenegociacao   BIT            = 0
 AS
 BEGIN
     SET NOCOUNT ON;
@@ -206,6 +210,16 @@ BEGIN
         UNION ALL
         SELECT 'CREDITO_VOLTA', 'INFO', N'Esta baixa é o uso do crédito nº ' + CONVERT(NVARCHAR(10), u.ID_CREDITO) + N': ' + FORMAT(u.VALOR, 'N2', 'pt-BR') + N' voltam para o crédito do cliente e a parcela reabre.', ''
         FROM #B b INNER JOIN FIN.Credito_Uso u ON u.ID_BAIXA = b.ID_BAIXA;
+
+        -- P40: a parcela antiga de uma renegociação só reabre junto com o cancelamento das novas
+        IF ISNULL(@DaRenegociacao, 0) = 0
+            INSERT INTO #Regra (CODIGO, NIVEL, MENSAGEM, CAMPO)
+            SELECT TOP 1 'RENEGOCIADA', 'BLOQUEIO', N'Esta parcela foi renegociada (renegociação nº ' + CONVERT(NVARCHAR(10), n.ID_RENEGOCIACAO) + N', lançamento nº ' + CONVERT(NVARCHAR(20), n.ID_LANCAMENTO)
+                   + N'). Para voltar atrás, use o botão Desfazer renegociação.', ''
+            FROM #B b
+            INNER JOIN FIN.Renegociacao_Origem o ON o.ID_BAIXA = b.ID_BAIXA
+            INNER JOIN FIN.Renegociacao n        ON n.ID_RENEGOCIACAO = o.ID_RENEGOCIACAO AND n.SITUACAO = 'ATIVA'
+            ORDER BY n.ID_RENEGOCIACAO;
 
         IF @Qtd - @QtdCredito > 1
             INSERT INTO #Regra (CODIGO, NIVEL, MENSAGEM, CAMPO)

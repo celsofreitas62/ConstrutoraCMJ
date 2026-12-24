@@ -25,6 +25,9 @@
                 cliente.
   Changelog:
     v1.0 (19/12/2026) - Criação (R16, M4a).
+    v1.1 (24/12/2026) - P40a: a parte da parcela renegociada que é juros e multa
+                        antigos sai em JUROS_MULTA (fn_FIN_Baixa_Encargo_Acordo);
+                        a baixa sem dinheiro da parcela antiga não aparece.
 
   Homologação (LOCAL): ver sql/testes/FIN/R16_Homologacao_Receitas_Recebidas.sql.
     -- EXEC FIN.FIN_Receitas_Recebidas_Listar @IdUsuario = 1, @Ano = 2026, @Mes = 11;
@@ -72,17 +75,19 @@ BEGIN
                CAST(ISNULL(p.CPF_CNPJ, '') AS VARCHAR(14))     AS CPF_CNPJ,
                CAST(COUNT(DISTINCT b.ID_PARCELA) AS INT)       AS QTD_PARCELAS,
                CAST(COUNT(*) AS INT)                           AS QTD_BAIXAS,
-               CAST(SUM(b.VALOR_PRINCIPAL - b.DESCONTO - b.ABATIMENTO - b.RETENCAO) AS DECIMAL(18,2)) AS VALOR_PARCELAS,
-               CAST(SUM(b.JUROS + b.MULTA + b.CORRECAO) AS DECIMAL(18,2))                           AS JUROS_MULTA,
+               CAST(SUM(b.VALOR_PRINCIPAL - b.DESCONTO - b.ABATIMENTO - b.RETENCAO - ea.ENCARGO) AS DECIMAL(18,2)) AS VALOR_PARCELAS,
+               CAST(SUM(b.JUROS + b.MULTA + b.CORRECAO + ea.ENCARGO) AS DECIMAL(18,2))                           AS JUROS_MULTA,
                CAST(SUM(b.VALOR_LIQUIDO) AS DECIMAL(18,2))                                          AS TOTAL
         FROM FIN.Baixa b WITH (NOLOCK)
         INNER JOIN FIN.Parcela pa WITH (NOLOCK)    ON pa.ID_PARCELA = b.ID_PARCELA
         INNER JOIN FIN.Lancamento l WITH (NOLOCK)  ON l.ID_LANCAMENTO = pa.ID_LANCAMENTO
         INNER JOIN CAD.Empresa e WITH (NOLOCK)     ON e.ID_EMPRESA = l.ID_EMPRESA
         LEFT  JOIN CAD.Pessoa p WITH (NOLOCK)      ON p.ID_PESSOA = l.ID_PESSOA
+        CROSS APPLY FIN.fn_FIN_Baixa_Encargo_Acordo(b.ID_BAIXA) ea
         WHERE b.DT_PAGAMENTO BETWEEN @DtDe AND @DtAte
           AND b.ID_BAIXA_ESTORNADA IS NULL
           AND NOT EXISTS (SELECT 1 FROM FIN.Baixa x WITH (NOLOCK) WHERE x.ID_BAIXA_ESTORNADA = b.ID_BAIXA)
+          AND NOT EXISTS (SELECT 1 FROM FIN.Renegociacao_Origem ro WITH (NOLOCK) WHERE ro.ID_BAIXA = b.ID_BAIXA)
           AND l.TIPO = 'R'
           AND l.PREVISAO = 0
           AND CHARINDEX(N',' + l.INTEGRACAO + N',', @Integracoes) > 0

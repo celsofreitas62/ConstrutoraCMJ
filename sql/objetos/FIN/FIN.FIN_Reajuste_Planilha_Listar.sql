@@ -16,6 +16,8 @@
                 Padrão "Listar": THROW 50001.
   Changelog:
     v1.0 (06/12/2026) - Criação (P33a2).
+    v1.1 (24/12/2026) - P40a: a parcela de renegociação mostra a obra, a unidade
+                        e o cliente da venda de origem.
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -58,7 +60,7 @@ BEGIN
         INNER JOIN CAD.Empresa e    WITH (NOLOCK) ON e.ID_EMPRESA = l.ID_EMPRESA
         LEFT JOIN CAD.Centro_Custo c WITH (NOLOCK) ON c.ID_CENTRO_CUSTO = l.ID_CENTRO_CUSTO
         LEFT JOIN CAD.Pessoa pe     WITH (NOLOCK) ON pe.ID_PESSOA = l.ID_PESSOA
-        LEFT JOIN FIN.Lancamento_Venda_Access va WITH (NOLOCK) ON va.ID_LANCAMENTO = l.ID_LANCAMENTO
+        LEFT JOIN FIN.Lancamento_Venda_Access va WITH (NOLOCK) ON va.ID_LANCAMENTO = CASE WHEN l.ORIGEM = 'ACORDO' THEN l.ID_ORIGEM ELSE l.ID_LANCAMENTO END
         WHERE p.DT_VENCIMENTO BETWEEN @De AND @Ate
           AND p.SITUACAO IN ('ABERTA', 'PARCIAL')
           AND l.SITUACAO = 'ATIVO' AND l.DT_EXCLUSAO IS NULL
