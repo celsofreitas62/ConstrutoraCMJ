@@ -256,10 +256,15 @@ public sealed class SicrediBoleto(SicrediLogin login)
     private static decimal? Dinheiro(JsonElement r, string nome) =>
         decimal.TryParse(Texto(r, nome), NumberStyles.AllowDecimalPoint | NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var v) ? v : null;
 
-    /// <summary>AAAA-MM-DD (com ou sem hora) ou DD/MM/AAAA.</summary>
+    /// <summary>
+    /// AAAA-MM-DD (com ou sem hora) ou DD/MM/AAAA. Com fuso (o banco manda "2021-09-27T03:00:00.000+0000", B8c),
+    /// vale o dia de Brasília: pago às 22h chega com a data UTC do dia seguinte.
+    /// </summary>
     private static DateOnly? Data(JsonElement r, string nome)
     {
         var texto = Texto(r, nome);
+        if (DateTimeOffset.TryParseExact(texto, ["yyyy-MM-dd'T'HH:mm:ss.FFFFFFFzzz", "yyyy-MM-dd'T'HH:mm:ss.FFFFFFF'Z'"], CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var comFuso))
+            return DateOnly.FromDateTime(comFuso.ToOffset(TimeSpan.FromHours(-3)).DateTime);
         return texto.Length >= 10 && DateOnly.TryParseExact(texto[..10], ["yyyy-MM-dd", "dd/MM/yyyy"], CultureInfo.InvariantCulture, DateTimeStyles.None, out var d) ? d : null;
     }
 

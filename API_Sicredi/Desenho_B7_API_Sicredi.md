@@ -176,12 +176,15 @@ Os efeitos no programa são leitura do Claude; **aprovados pelo Celso em 24/12, 
 | Módulo | O que entrega |
 |---|---|
 | **B8a** (feito, 24/12) | Teste com o ambiente de testes do Sicredi, no notebook |
-| **B8b e B8c** (esperam a chave) | Rodar o teste com a chave da Opera e acertar o que vier diferente do manual |
+| **B8b e B8c** (feitos, 24/12) | Teste com a chave da Opera e acerto do que veio diferente |
 
 - **Como rodar**: `Documentos_SisCMJ\ATUAL\CELSO_03_Conferir_Sicredi.cmd` (notebook do Celso). Na primeira vez, colar a chave de testes; ela fica cifrada pelo Windows em `%LOCALAPPDATA%\SisCMJ\sicredi_testes.cofre`. Depois disso o Claude repete sozinho: `testes\telas\saida\homologar_sicredi.pedido` e `executor_sql\entrada\testar_telas.pedido` (apagar o primeiro no fim).
 - **O que faz** (`testes/telas/HomologacaoSicredi.cs`, com o mesmo código do sistema): login, registro, consulta, baixa e pagos do dia, que precisam dar certo; e, só para conhecer a resposta, número repetido, boleto vencido, boleto que não existe e consulta depois da baixa. Pagador inventado; não usa o banco de dados.
 - **Resultado**: `API_Sicredi\Homologacao_Resultado.txt`, sem chave nem token.
 - **Travas**: `SicrediLogin.SomenteTestes` só alcança o ambiente de testes e recusa a produção; o sistema do notebook continua só no simulador.
+- **O que o banco respondeu (24/12, 13h10)**: login, registro (201, com linha digitável e PIX), baixa (202) e pagos do dia, tudo entendido pelo sistema. As respostas são **prontas**: a consulta devolve sempre o mesmo boleto de 2021, o vencido e o número repetido são "registrados". Por isso o formato do erro e a recusa de número repetido **não foram provados**.
+- **Acertado (B8c)**: a consulta do boleto pago traz a data com fuso (`2021-09-27T03:00:00.000+0000`); o sistema agora usa o dia de Brasília (`SicrediBoleto.Data`).
+- **A olhar no primeiro pago com atraso**: no exemplo do banco, `dadosLiquidacao.valor` (80) não fecha com nominal, multa e juros. Se ele não for o total pago, o pagamento cai em Conferir, nos pendentes da janela Retorno (não baixa errado), e a regra é acertada.
 - **Só se confere em produção, nos primeiros boletos de cliente**: tempo da baixa, previsão de crédito contra o extrato, QR Code com multa e juros, e se a lista de pagos traz os boletos do site.
 - **Antes de ligar a API em produção** continua valendo: confirmar se os boletos feitos no site convivem com a API no mesmo beneficiário (item 8e da Renata).
 

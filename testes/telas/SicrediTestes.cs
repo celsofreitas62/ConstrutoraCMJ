@@ -165,6 +165,16 @@ public static class SicrediTestes
             Conferir(await HomologacaoSicredi.ConversarAsync(homologar, new DateTime(2026, 12, 24), 3, linhas.Add) == 0 && linhas.Count(l => l.StartsWith("OK ")) == 5, "homologacao: " + string.Join(" / ", linhas));
             Conferir(banco.Pedidos.Count == 9 && banco.Pedidos.All(p => p.Endereco.Contains(" https://api-parceiro.sicredi.com.br/sb/") && p.Chave == "chave-inventada-opera"), "homologacao so usa o endereco de testes");
             Conferir(!linhas.Concat(gravador.Conversa).Any(t => t.Contains("t-secreto") || t.Contains("inventada")), "homologacao nao mostra chave nem token");
+            // B8c: datas como o ambiente de testes do banco mandou em 24/12/2026 (com fuso) e o dia de Brasília
+            var responder = banco.Responder;
+            foreach (var (veio, dia) in new[] { ("2026-12-27T03:00:00.000+0000", 27), ("2026-12-28T01:30:00.000+0000", 27), ("2026-12-28T01:30:00Z", 27), ("2026-12-27T22:30:00.000-03:00", 27), ("2026-12-28", 28), ("2026-12-28 23:16:07.8", 28) })
+            {
+                banco.Responder = () => Espiao.Json(200, "{\"nossoNumero\":\"1\",\"situacao\":\"LIQUIDADO\",\"dadosLiquidacao\":{\"data\":\"" + veio + "\",\"valor\":80},\"dataPrevisaoPagamento\":\"2026-12-29\"}");
+                var pago = await new SicrediBoleto(homologar).LiquidacaoAsync(Conta("77315", SicrediConta.Teste), "1");
+                Conferir(pago is { Pago: true, Valor: 80m } && pago.Data == new DateOnly(2026, 12, dia) && pago.Credito == new DateOnly(2026, 12, 29), "data do banco: " + veio + " virou " + pago.Data);
+            }
+            banco.Responder = responder;
+            banco.Pedidos.RemoveRange(9, 6);
             Conferir((await Erro(() => homologar.TokenAsync(Conta("77315", SicrediConta.Producao))))?.Falha == SicrediFalha.NaoPermitido && banco.Pedidos.Count == 9, "homologacao recusa a producao");
         }
         Conferir(HomologacaoSicredi.NossoNumero("0165", "02", "00623", 2007, 3) == "072000031", "nosso numero do manual");
