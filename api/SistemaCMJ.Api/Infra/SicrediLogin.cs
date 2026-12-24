@@ -19,11 +19,14 @@
 //                - ambiente de testes: usuário, senha e conta fixos do manual; só a
 //                  chave (x-api-key) é nossa.
 //              Qualquer SicrediErro daqui quer dizer que a operação (registrar,
-//              baixar, consultar) NÃO foi enviada: na fila, é NAO_ENVIADO.
+//              baixar, consultar) NÃO foi enviada: na fila, é NAO_ENVIADO. A única
+//              exceção é a falha Incerta, que só o OperarAsync (B7c1) dá: o pedido
+//              saiu e a resposta não veio; na fila, é INCERTO.
 //              Nenhuma mensagem traz credencial, token ou o texto do banco.
 // =============================================================================
 using System.Collections.Concurrent;
 using System.Globalization;
+using System.Text;
 using System.Text.Json;
 
 namespace SistemaCMJ.Api.Infra;
@@ -48,7 +51,9 @@ public enum SicrediFalha
     /// <summary>Sem internet ou o banco não respondeu a tempo.</summary>
     SemResposta,
     /// <summary>O banco respondeu, mas com erro ou algo que não se entende.</summary>
-    Banco
+    Banco,
+    /// <summary>A operação saiu e ficou sem resposta: pode ter chegado ao banco.</summary>
+    Incerta
 }
 
 /// <summary>Problema na conversa com o Sicredi, com frase pronta para mostrar (nunca traz credencial).</summary>
@@ -162,6 +167,27 @@ public sealed class SicrediLogin : IDisposable
         finally { sessao.Vez.Release(); }
     }
 
+    /// <summary>
+    /// Uma operação de cobrança, já com o token e os cabeçalhos da conta. Devolve a resposta do banco como veio.
+    /// Com 401, renova o token e tenta mais uma vez (401 = o banco não fez nada).
+    /// </summary>
+    public async Task<(int Http, string Texto)> OperarAsync(SicrediConta conta, HttpMethod metodo, string caminho, string? corpo, CancellationToken ct = default)
+    {
+        for (var vez = 1; ; vez++)
+        {
+            var token = await TokenAsync(conta, ct);
+            using var pedido = new HttpRequestMessage(metodo, Endereco(conta, caminho));
+            if (corpo is not null) pedido.Content = new StringContent(corpo, Encoding.UTF8, "application/json");
+            pedido.Headers.TryAddWithoutValidation("Authorization", "Bearer " + token);
+            pedido.Headers.TryAddWithoutValidation("x-api-key", Credencial(conta).Chave);
+            pedido.Headers.TryAddWithoutValidation("cooperativa", conta.Cooperativa);
+            pedido.Headers.TryAddWithoutValidation("posto", conta.Posto);
+            var resposta = await EnviarAsync(conta, pedido, true, ct);
+            if (resposta.Http != 401 || vez == 2) return resposta;
+            await DescartarAsync(conta, token, ct);
+        }
+    }
+
     /// <summary>Endereço do Sicredi para o caminho, no ambiente da conta.</summary>
     public static Uri Endereco(SicrediConta conta, string caminho) => new((conta.Ambiente switch
     {
@@ -249,26 +275,7 @@ public sealed class SicrediLogin : IDisposable
         pedido.Headers.TryAddWithoutValidation("context", "COBRANCA");
 
         var inicio = relogio.GetTimestamp();
-        int http;
-        string texto;
-        using (var prazo = CancellationTokenSource.CreateLinkedTokenSource(ct))
-        {
-            prazo.CancelAfter(Prazo);
-            try
-            {
-                using var resposta = await (conta.Ambiente == SicrediSimulador.Ambiente ? simulador : banco).SendAsync(pedido, prazo.Token);
-                http = (int)resposta.StatusCode;
-                texto = await resposta.Content.ReadAsStringAsync(prazo.Token);
-            }
-            catch (OperationCanceledException) when (!ct.IsCancellationRequested)
-            {
-                throw new SicrediErro(SicrediFalha.SemResposta, "O Sicredi não respondeu a tempo." + SicrediErro.TentaSozinho);
-            }
-            catch (HttpRequestException erro)
-            {
-                throw new SicrediErro(SicrediFalha.SemResposta, "Sem conexão com o Sicredi (" + erro.HttpRequestError + "). Confira a internet do servidor.");
-            }
-        }
+        var (http, texto) = await EnviarAsync(conta, pedido, false, ct);
 
         if (http != 200) throw Recusar(http, texto);
         if (!Ler(texto, out var acesso, out var vale, out var renovacao, out var renovacaoVale))
@@ -276,6 +283,33 @@ public sealed class SicrediLogin : IDisposable
 
         (sessao.Acesso, sessao.AcessoVale, sessao.Renovacao, sessao.RenovacaoVale, sessao.Inicio) = (acesso, vale, renovacao, renovacaoVale, inicio);
         return acesso;
+    }
+
+    /// <summary>operacao: falha depois que o pedido saiu é Incerta (no login não faz diferença: nada foi feito).</summary>
+    private async Task<(int Http, string Texto)> EnviarAsync(SicrediConta conta, HttpRequestMessage pedido, bool operacao, CancellationToken ct)
+    {
+        using var prazo = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        prazo.CancelAfter(Prazo);
+        try
+        {
+            using var resposta = await (conta.Ambiente == SicrediSimulador.Ambiente ? simulador : banco).SendAsync(pedido, prazo.Token);
+            return ((int)resposta.StatusCode, await resposta.Content.ReadAsStringAsync(prazo.Token));
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            throw operacao
+                ? new SicrediErro(SicrediFalha.Incerta, "O Sicredi não respondeu a tempo: o pedido pode ter chegado.")
+                : new SicrediErro(SicrediFalha.SemResposta, "O Sicredi não respondeu a tempo." + SicrediErro.TentaSozinho);
+        }
+        catch (HttpRequestException erro) when (operacao && erro.HttpRequestError is not
+            (HttpRequestError.NameResolutionError or HttpRequestError.ConnectionError or HttpRequestError.SecureConnectionError or HttpRequestError.ProxyTunnelError))
+        {
+            throw new SicrediErro(SicrediFalha.Incerta, "A conexão com o Sicredi caiu no meio (" + erro.HttpRequestError + "): o pedido pode ter chegado.");
+        }
+        catch (HttpRequestException erro)
+        {
+            throw new SicrediErro(SicrediFalha.SemResposta, "Sem conexão com o Sicredi (" + erro.HttpRequestError + "). Confira a internet do servidor.");
+        }
     }
 
     private static SicrediErro Recusar(int http, string texto) => http switch

@@ -3,7 +3,8 @@
 //  Autor     : Celso de Freitas
 //  Refatorado: Claude
 //  Criação   : 23/12/2026 (B7b2)
-//  Descrição : Confere o login na API do Sicredi (Infra/SicrediLogin.cs) com o
+//  Descrição : Confere o login na API do Sicredi (Infra/SicrediLogin.cs) e o
+//              registro e a consulta do boleto (Infra/SicrediBoleto.cs; B7c1), com o
 //              simulador (Infra/SicrediSimulador.cs) e com um relógio que anda
 //              quando o teste manda. Os pedidos ao "banco de verdade" param num
 //              espião: nada sai do computador, nenhuma credencial é real.
@@ -42,7 +43,7 @@ public static class SicrediTestes
         public static HttpResponseMessage Json(int codigo, string corpo) => new((HttpStatusCode)codigo) { Content = new StringContent(corpo, Encoding.UTF8, "application/json") };
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage p, CancellationToken ct)
         {
-            Pedidos.Add((p.Method + " " + p.RequestUri, string.Join(",", p.Headers.GetValues("x-api-key")), string.Join(",", p.Headers.GetValues("context")), await p.Content!.ReadAsStringAsync(ct)));
+            Pedidos.Add((p.Method + " " + p.RequestUri, string.Join(",", p.Headers.GetValues("x-api-key")), p.Headers.TryGetValues("context", out var c) ? string.Join(",", c) : "", p.Content is null ? "" : await p.Content.ReadAsStringAsync(ct)));
             return Responder();
         }
     }
@@ -199,7 +200,91 @@ public static class SicrediTestes
         Conferir((await Erro(() => { SicrediConta.De(SicrediConta.Producao, "217", "10", "73623"); return Task.CompletedTask; }))?.Falha == SicrediFalha.SemCredencial
               && (await Erro(() => { SicrediConta.De("OUTRO", "0217", "10", "73623"); return Task.CompletedTask; }))?.Falha == SicrediFalha.NaoPermitido, "convenio incompleto e ambiente desconhecido");
 
-        // 13) nada de credencial ou token nas frases e no registro
+        // 13) registrar e consultar (B7c1). O corpo é o da COBR_Api_Registro_Obter (teste B7c1 do banco de dados).
+        credenciais.Problema = ""; credenciais.AChave = "chave-inventada-1"; credenciais.OCodigo = "codigo inventado&=+1"; credenciais.Em = credenciais.Em!.Value.AddMinutes(1);
+        static string Corpo(string nosso, string mais = "", string cep = "37701004", string vencimento = "2027-01-22") =>
+            "{\"tipoCobranca\":\"HIBRIDO\",\"nossoNumero\":\"" + nosso + "\",\"seuNumero\":\"987\",\"especieDocumento\":\"DUPLICATA_MERCANTIL_INDICACAO\",\"dataVencimento\":\"" + vencimento
+            + "\",\"valor\":1234.50,\"tipoJuros\":\"PERCENTUAL\",\"tipoJurosPercentual\":\"MENSAL\",\"juros\":1.00,\"tipoMulta\":\"PERCENTUAL\",\"multa\":2.00" + mais
+            + ",\"pagador\":{\"tipoPessoa\":\"PESSOA_FISICA\",\"documento\":\"52998224725\",\"nome\":\"ANA\",\"endereco\":\"RUA UM, 20\",\"cidade\":\"POCOS DE CALDAS\",\"uf\":\"MG\",\"cep\":\"" + cep + "\"}}";
+        // exemplo do manual, com o mesmo resultado do teste B1a do banco de dados
+        Conferir(SicrediSimulador.Codigos("072000031", "0165", "02", "00623", 150.35m, new DateTime(2007, 12, 20)) == ("74891372600000150351107200003101650200623108", "74891107210000310165602006231084137260000015035"), "codigo de barras e linha digitavel do manual");
+        var boleto = new SicrediBoleto(login);
+        var x = await boleto.RegistrarAsync(orion, Corpo("263000011"));
+        Conferir(x is { Resultado: "REGISTRADO", Http: 201, NossoNumero: "263000011" } && x.PixCopiaCola.Length > 20
+              && x.LinhaDigitavel == SicrediSimulador.Codigos("263000011", "0217", "10", "73623", 1234.50m, new DateTime(2027, 1, 22)).Linha, "registrar com linha digitavel e QR Code");
+        var y = await boleto.ConsultarAsync(orion, "263000011");
+        Conferir(y is { Resultado: "EM_CARTEIRA", Http: 200, NossoNumero: "263000011" } && y.LinhaDigitavel == x.LinhaDigitavel && y.PixCopiaCola == x.PixCopiaCola, "consultar traz os mesmos dados");
+        Conferir((await boleto.ConsultarAsync(orion, "263000029")).Resultado == "NAO_EXISTE" && (await boleto.ConsultarAsync(opera, "263000011")).Resultado == "NAO_EXISTE", "nao existe, nem na conta da outra empresa");
+        x = await boleto.RegistrarAsync(orion, Corpo("263000011"));
+        Conferir(x is { Resultado: "RECUSADO", Http: 422, Mensagem: "Nosso número já cadastrado." }, "recusado com a frase do banco");
+        x = await boleto.RegistrarAsync(orion, Corpo("263000037", ",\"dataInicioMulta\":\"2027-01-23\""));
+        Conferir(x is { Resultado: "REGISTRADO", PixCopiaCola: "" }, "com data de inicio da multa sai sem QR Code");
+        Conferir((await boleto.RegistrarAsync(orion, Corpo("263000045", cep: "377"))).Resultado == "RECUSADO" && (await boleto.RegistrarAsync(orion, Corpo("263000045", vencimento: "2026-12-20"))).Resultado == "RECUSADO"
+              && (await boleto.RegistrarAsync(orion, Corpo("263000045", ",\"jurosMes\":1"))).Mensagem.Contains("jurosMes"), "o simulador confere os campos");
+
+        // situações da consulta
+        foreach (var (situacao, resultado) in new[] { ("EM CARTEIRA PIX", "EM_CARTEIRA"), ("VENCIDO", "EM_CARTEIRA"), ("NEGATIVADO", "EM_CARTEIRA"), ("LIQUIDADO", "LIQUIDADO"), ("LIQUIDADO PIX", "LIQUIDADO"),
+            ("BAIXADO POR SOLICITAÇÃO", "BAIXADO"), ("REJEITADO", "INCERTO"), ("", "INCERTO"), ("OUTRA COISA", "INCERTO") })
+        {
+            simulador.Ver("0217", "73623", "263000011")!.Situacao = situacao;
+            Conferir((await boleto.ConsultarAsync(orion, "263000011")).Resultado == resultado, "situacao " + situacao);
+        }
+
+        // 14) sem resposta certa: o boleto pode estar lá
+        var seq = 100;
+        foreach (var (codigo, resultado, existe) in new[] { ("98504", "INCERTO", true), ("98999", "INCERTO", true), ("98200", "INCERTO", true), ("98500", "INCERTO", false), ("98429", "NAO_ENVIADO", false), ("98422", "RECUSADO", false), ("98201", "REGISTRADO", true) })
+        {
+            var conta = Conta(codigo);   // pelo beneficiário do convênio inventado
+            var nosso = "263000" + ++seq;
+            x = await boleto.RegistrarAsync(conta, Corpo(nosso));
+            y = await boleto.ConsultarAsync(conta, nosso);
+            Conferir(x.Resultado == resultado && y.Resultado == (existe ? "EM_CARTEIRA" : "NAO_EXISTE"), "registro com o erro " + codigo);
+            frases.Add(x.Mensagem);
+        }
+        foreach (var (codigo, resultado) in new[] { ("98504", "INCERTO"), ("98999", "INCERTO"), ("98200", "INCERTO"), ("98500", "INCERTO"), ("98429", "NAO_ENVIADO") })
+        {
+            simulador.FalharBoleto(codigo);
+            Conferir((await boleto.ConsultarAsync(orion, "263000037")).Resultado == resultado, "consulta com o erro " + codigo);
+        }
+        foreach (var codigo in new[] { "99401", "99504", "99999" })
+            Conferir((await boleto.RegistrarAsync(Conta(codigo), Corpo("263000053"))).Resultado == "NAO_ENVIADO" && simulador.Ver("0217", codigo, "263000053") is null, "login falhou: nada foi enviado " + codigo);
+
+        // 15) token recusado no meio: renova e manda uma vez só
+        simulador.EsquecerTokens();
+        antes = simulador.Registros;
+        x = await boleto.RegistrarAsync(orion, Corpo("263000061"));
+        Conferir(x.Resultado == "REGISTRADO" && simulador.Registros == antes + 1, "token esquecido pelo banco: renova e registra");
+        saidas = espiao.Pedidos.Count;
+        Conferir((await boleto.RegistrarAsync(Conta("73623", SicrediConta.Producao), Corpo("263000070"))).Resultado == "NAO_ENVIADO" && espiao.Pedidos.Count == saidas, "desenvolvimento nao registra no banco");
+
+        // 16) no servidor: endereço, corpo e respostas do banco
+        var noServidor = new SicrediBoleto(servidor);
+        espiao.Responder = () => Espiao.Json(200, """{"access_token":"t-banco","expires_in":300}""");
+        await servidor.EntrarDeNovoAsync(producao);
+        await servidor.EntrarDeNovoAsync(teste);
+        async Task<SicrediResposta> Registrar(Func<HttpResponseMessage> resposta) { espiao.Responder = resposta; return await noServidor.RegistrarAsync(producao, Corpo("263000088")); }
+        async Task<SicrediResposta> Consultar(Func<HttpResponseMessage> resposta) { espiao.Responder = resposta; return await noServidor.ConsultarAsync(producao, "263000088"); }
+        x = await Registrar(() => Espiao.Json(201, """{"txid":"a","qrCode":"000201","linhaDigitavel":"123","codigoBarras":"456","nossoNumero":"263000088"}"""));
+        Conferir(x is { Resultado: "REGISTRADO", LinhaDigitavel: "123", PixCopiaCola: "000201" } && espiao.Pedidos[^1].Endereco == "POST https://api-parceiro.sicredi.com.br/cobranca/boleto/v1/boletos"
+              && espiao.Pedidos[^1].Chave == "chave-inventada-1" && espiao.Pedidos[^1].Corpo.Contains("\"codigoBeneficiario\":\"73623\"") && espiao.Pedidos[^1].Corpo.Contains("\"valor\":1234.50"), "registro em producao");
+        x = await Consultar(() => Espiao.Json(200, """{"nossoNumero":"263000088","situacao":"EM CARTEIRA","codigoQrCode":"000201"}"""));
+        Conferir(x is { Resultado: "EM_CARTEIRA", PixCopiaCola: "000201" } && espiao.Pedidos[^1].Endereco == "GET https://api-parceiro.sicredi.com.br/cobranca/boleto/v1/boletos?codigoBeneficiario=73623&nossoNumero=263000088", "consulta em producao");
+        Conferir((await Consultar(() => Espiao.Json(200, """{"nossoNumero":"111111111","situacao":"EM CARTEIRA"}"""))).Resultado == "INCERTO", "consulta que traz outro boleto");
+        espiao.Responder = () => Espiao.Json(200, """{"nossoNumero":"666666666","situacao":"EM CARTEIRA"}""");
+        Conferir((await noServidor.ConsultarAsync(teste, "263000088")).Resultado == "EM_CARTEIRA" && espiao.Pedidos[^1].Endereco.EndsWith("/sb/cobranca/boleto/v1/boletos?codigoBeneficiario=12345&nossoNumero=263000088"), "ambiente de testes devolve dados prontos");
+        Conferir((await Consultar(() => Espiao.Json(404, """{"message":"Titulo não encontrado"}"""))).Resultado == "NAO_EXISTE"
+              && (await Consultar(() => Espiao.Json(404, "<html>Not Found</html>"))).Resultado == "NAO_ENVIADO" && (await Consultar(() => Espiao.Json(404, """{"message":"Not Found"}"""))).Resultado == "NAO_ENVIADO", "404 so vale se o banco disser que nao achou o titulo");
+        x = await Registrar(() => Espiao.Json(422, """{"errors":[{"code":"1","message":"Negócio: Campo A."},{"message":"Campo B."}]}"""));
+        Conferir(x is { Resultado: "RECUSADO", Mensagem: "Campo A. Campo B." }, "varios motivos");
+        x = await Registrar(() => Espiao.Json(400, "<html>erro</html>"));
+        Conferir(x is { Resultado: "RECUSADO" } && !x.Mensagem.Contains('<') && x.Mensagem.Contains("400"), "recusa sem motivo que se leia");
+        foreach (var codigo in new[] { 302, 409, 500, 502, 503, 504 }) Conferir((await Registrar(() => Espiao.Json(codigo, ""))).Resultado == "INCERTO", "resposta " + codigo + " no registro");
+        foreach (var codigo in new[] { 403, 404, 415, 429 }) Conferir((await Registrar(() => Espiao.Json(codigo, ""))).Resultado == "NAO_ENVIADO", "resposta " + codigo + " no registro");
+        Conferir((await Registrar(() => Espiao.Json(201, "{}"))).Resultado == "INCERTO", "registrado sem o nosso numero");
+        Conferir((await Registrar(() => throw new HttpRequestException(HttpRequestError.ConnectionError, "x"))).Resultado == "NAO_ENVIADO"
+              && (await Registrar(() => throw new HttpRequestException(HttpRequestError.ResponseEnded, "x"))).Resultado == "INCERTO", "sem conexao nao saiu; conexao que caiu no meio pode ter chegado");
+
+        // 17) nada de credencial ou token nas frases e no registro
         var proibido = new[] { "inventad", "t-banco", "t-novo", "teste123", "acesso.", "renovacao.", SicrediSimulador.Chave, SicrediSimulador.CodigoAcesso, "Invalid" };
         Conferir(registro.Count > 5 && frases.Concat(registro).All(t => proibido.All(p => !t.Contains(p))), "frases e registro sem credencial");
         return total;

@@ -15,6 +15,7 @@
     v1.3 (23/12/2026) - B6a: textos do e-mail (COBR_EMAIL_*) e COBR_BOLETO_INSTRUCAO,
                         aprovados pelo Celso.
     v1.4 (23/12/2026) - B7a: API do Sicredi (COBR_API_*).
+    v1.5 (23/12/2026) - B7c1: COBR_API_QRCODE_DIAS.
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -52,7 +53,9 @@ FROM (VALUES
         ('COBR_API_MINUTOS_PRESO', N'5', 'INTEIRO',
          N'API do Sicredi: depois de quantos minutos um pedido sem resposta do próprio sistema volta para a fila. Antes de repetir, o banco é consultado. Mínimo 2.', 2, N''),
         ('COBR_API_AVISO_GRUPO', N'SISTEMA_AVISO', 'TEXTO',
-         N'API do Sicredi: grupo de e-mail que recebe os avisos de falha (Sistema › E-mails › Grupos de e-mail). Vazio = não avisa.', 1, N'')
+         N'API do Sicredi: grupo de e-mail que recebe os avisos de falha (Sistema › E-mails › Grupos de e-mail). Vazio = não avisa.', 1, N''),
+        ('COBR_API_QRCODE_DIAS', N'0', 'INTEIRO',
+         N'API do Sicredi: por quantos dias depois do vencimento o QR Code PIX do boleto ainda pode ser pago. Vale para os boletos registrados daqui em diante. 0 = o prazo do cadastro no Sicredi.', 1, N'')
      ) v (CHAVE, VALOR, TIPO, DESCRICAO, NIVEL, OPCOES);
 
 INSERT INTO SIS.Parametro (CHAVE, VALOR, VALOR_PADRAO, TIPO, DESCRICAO, ID_MODULO, EDITAVEL_ADMIN, NIVEL_MINIMO, OPCOES)

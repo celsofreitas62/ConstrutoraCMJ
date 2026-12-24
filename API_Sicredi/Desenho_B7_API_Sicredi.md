@@ -1,10 +1,10 @@
 # B7 – Boleto pela API do Sicredi (desenho aprovado)
 
-23/12/2026. Situação: **APROVADO pelo Celso em 23/12/2026, 20h05** (a divisão e as sete regras). **B7a e B7b (B7b1 a B7b3) FEITOS no LOCAL** (23/12/2026).
+23/12/2026. Situação: **APROVADO pelo Celso em 23/12/2026, 20h05** (a divisão e as sete regras). **B7a, B7b (B7b1 a B7b3) e B7c1 FEITOS no LOCAL** (23/12/2026).
 
 **Decidido pelo Celso (23/12/2026, 20h07)**: a API é o canal principal; o CNAB 240 fica de reserva. A solicitação já foi enviada ao Sicredi, e a equipe técnica do banco vai passar os detalhes de testes: ajustar o que for preciso quando chegarem.
 
-Fonte: documentação oficial em https://developers.sicredi.com.br (guias da API Cobrança e referência dos endereços), lida em 23/12/2026 por resumo automático de cada página. O manual em PDF v4.0 (jun/2026) foi localizado no B7b2: https://www.sicredi.com.br/media/produtos/filer_public/2026/06/26/media_produtos_filer_public_2026_06_26_manual_da_api_da_cobranca_-_40.pdf (a seção 7.1, do login, confere com o que está aqui; o resto ainda não foi lido). Conferir cada campo na página original antes de programar.
+Fonte: documentação oficial em https://developers.sicredi.com.br (guias da API Cobrança e referência dos endereços), lida em 23/12/2026 por resumo automático de cada página. O manual em PDF v4.0 (jun/2026) foi localizado no B7b2: https://www.sicredi.com.br/media/produtos/filer_public/2026/06/26/media_produtos_filer_public_2026_06_26_manual_da_api_da_cobranca_-_40.pdf (lidos o login, no B7b2, e o cadastro e a consulta por nosso número, no B7c1; faltam a baixa e os liquidados por dia). Conferir cada campo na página original antes de programar.
 
 ## O que muda
 Só o caminho até o banco. O boleto, as telas, o PDF, o e-mail e a baixa são os mesmos do CNAB 240. Cada empresa usa um canal por vez, escolhido em Convênios de cobrança (COB-0002).
@@ -23,7 +23,8 @@ Só o caminho até o banco. O boleto, as telas, o PDF, o e-mail e a baixa são o
 | **B7b1** (feito) | Guarda das credenciais no servidor (`instalacao\configurar_sicredi.cmd`) |
 | **B7b2** (feito) | Login, renovação automática e simulador do Sicredi, com erros de propósito |
 | **B7b3** (feito) | Botão "Testar conexão" em Convênios (COB-0002), ajuda e testes finais |
-| **B7c** | Registrar o boleto, com linha digitável e QR Code; resposta incerta é consultada antes de repetir |
+| **B7c1** (feito) | Montar o pedido do registro, falar com o banco (registrar e consultar) e entender a resposta; simulador do boleto |
+| **B7c2** | Serviço próprio da fila: liga a captura, registra ao emitir e consulta antes de repetir; aviso de login recusado; teste do começo ao fim |
 | **B7d** | Pedir a baixa e confirmar com o banco |
 | **B7e** | Consulta dos pagamentos e baixa no contas a receber, pelo mesmo caminho do retorno |
 | **B7f** | Telas, avisos, ajudas e testes finais |
@@ -57,6 +58,25 @@ Só o caminho até o banco. O boleto, as telas, o PDF, o e-mail e a baixa são o
 - `Infra/SicrediLogin.cs`: `TokenAsync(conta)` devolve o token que vale ou um novo; `DescartarAsync(conta, token)` depois de um 401 numa operação; `EntrarDeNovoAsync(conta)` é o "Testar conexão". A conta sai sempre de `SicrediConta.De(ambiente, cooperativa, posto, beneficiário)`, que no ambiente de testes troca pela conta do manual.
 - Falhas (`SicrediErro.Falha`): NaoPermitido, SemCredencial, Recusado (para até cadastrar de novo ou alguém testar a conexão), SemResposta e Banco (essas duas podem ser repetidas). Todas querem dizer que a operação **não foi enviada**.
 - `Infra/SicrediSimulador.cs`: o Sicredi de mentira, dentro do programa. Erros de propósito pelo beneficiário do convênio: 99401 código de acesso recusado, 99403 chave recusada, 99429 muitos pedidos, 99500 erro do banco, 99504 demora no banco, 99200 resposta que não se entende, 99999 nunca responde.
+
+## Como ficou o registro e a consulta (B7c1)
+- **`COBR.COBR_Api_Registro_Obter(@IdPedido, @IdRequisicao)`**: devolve o corpo do pedido em JSON (CORPO). CODIGO vazio = enviar; NAO_VALE = não fazer nada; RECUSA = gravar RECUSADO com a MENSAGEM, sem falar com o banco (vencido, encargo com mais de 2 casas, CPF/CNPJ com letras, nome sem letra aceita).
+- Vai: tipo (HIBRIDO ou NORMAL), nosso número, seu número, espécie, vencimento, valor, juros em percentual ao mês, multa em percentual e o pagador, com as mesmas letras do CNAB 240 e até 40 por campo. **Não vão** as datas de início da multa e dos juros.
+- **Validade do QR Code**: parâmetro nº 214 (`COBR_API_QRCODE_DIAS`); 0 = o prazo do cadastro no Sicredi.
+- **`Infra/SicrediBoleto.cs`**: `RegistrarAsync(conta, corpo)` e `ConsultarAsync(conta, nossoNumero)` devolvem `SicrediResposta`, com o Resultado que a `COBR_Api_Pedido_Resultado_Gravar` aceita. O token, os cabeçalhos e a renovação no 401 ficam no `SicrediLogin.OperarAsync`.
+
+| Resposta do banco | Registro | Consulta |
+|---|---|---|
+| 200 ou 201 que se entende | REGISTRADO | EM_CARTEIRA, LIQUIDADO ou BAIXADO, pela situação |
+| 400 ou 422 | RECUSADO, com o motivo | NAO_ENVIADO |
+| 404 "não encontrado" | INCERTO | NAO_EXISTE |
+| 404 sem essa frase, 401, 403, 415, 429, falha no login, sem conexão | NAO_ENVIADO | NAO_ENVIADO |
+| Demora, conexão que caiu no meio, 5xx, outra | INCERTO | INCERTO |
+
+- Situação REJEITADO ou desconhecida: INCERTO, e alguém confere com o banco (o manual não explica).
+- **Simulador**: guarda os boletos na memória (reiniciar o programa esquece). Beneficiários com erro no registro: 98422 recusa com motivo, 98201 sem QR Code, 98200 resposta que não se entende, 98504 registra e demora, 98999 registra e nunca responde, 98500 erro sem registrar, 98429 muitos pedidos.
+- **A confirmar na homologação**: o formato do texto de erro (o manual só lista as frases); o que volta para nosso número repetido; se o QR Code sai com multa e juros sem data; no exemplo do manual, o nosso número da resposta é diferente do enviado.
+- **Cuidado para o B7c2**: cada operação pode levar até 30 segundos (e mais o login). Capturar poucos por vez, para nenhum passar do nº 212 (5 minutos) e ser dado como preso.
 
 ## Como ficou o "Testar conexão" (B7b3)
 - Na janela do convênio (COB-0002), um botão por ambiente que o sistema pode usar: testes e produção no sistema oficial; só o simulador no notebook.
