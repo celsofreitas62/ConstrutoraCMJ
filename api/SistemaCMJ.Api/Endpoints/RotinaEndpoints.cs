@@ -10,6 +10,10 @@
 //                                                 e a próxima execução e quem
 //                                                 recebe o e-mail
 //                POST /api/sis/rotinas/{codigo}   grava a agenda e liga/desliga
+//              P52b (24/12/2026):
+//                POST /api/sis/rotinas/{codigo}/executar   pede para rodar agora
+//                                                 (o Agendador roda em até 1 min)
+//                GET  /api/sis/rotinas/execucoes  histórico das execuções
 // =============================================================================
 using SistemaCMJ.Api.Infra;
 
@@ -23,6 +27,8 @@ public static class RotinaEndpoints
     {
         app.MapGet("/api/sis/rotinas", Listar);
         app.MapPost("/api/sis/rotinas/{codigo}", Gravar);
+        app.MapPost("/api/sis/rotinas/{codigo}/executar", Executar);
+        app.MapGet("/api/sis/rotinas/execucoes", Execucoes);
     }
 
     private static Task<IResult> Listar(HttpContext http, Banco banco, ILogger<Program> logger) =>
@@ -31,6 +37,32 @@ public static class RotinaEndpoints
             var usuario = http.Usuario();
             var linhas = await banco.ExecutarAsync("SIS.SIS_Rotina_Listar",
                 new Dictionary<string, object?> { ["IdUsuario"] = usuario.IdUsuario }, usuario, http.RequestAborted);
+            return Resposta.Ok(linhas);
+        });
+
+    private static Task<IResult> Executar(string codigo, HttpContext http, Banco banco, ILogger<Program> logger) =>
+        Resposta.Rodar(http, banco, logger, async () =>
+        {
+            var usuario = http.Usuario();
+            var linha = await banco.ExecutarUmaLinhaAsync("SIS.SIS_Rotina_Executar_Agora", new Dictionary<string, object?>
+            {
+                ["IdUsuario"] = usuario.IdUsuario,
+                ["Codigo"] = Banco.Cortar(codigo.Trim().ToUpperInvariant(), 40)
+            }, usuario, http.RequestAborted);
+            return Resposta.DeGravacao(linha);
+        });
+
+    private static Task<IResult> Execucoes(string? codigo, bool? soErro, int? max, HttpContext http, Banco banco, ILogger<Program> logger) =>
+        Resposta.Rodar(http, banco, logger, async () =>
+        {
+            var usuario = http.Usuario();
+            var linhas = await banco.ExecutarAsync("SIS.SIS_Rotina_Execucao_Listar", new Dictionary<string, object?>
+            {
+                ["IdUsuario"] = usuario.IdUsuario,
+                ["Codigo"] = Banco.Cortar(codigo?.Trim(), 40),
+                ["MaxLinhas"] = max,
+                ["SoErro"] = soErro ?? false
+            }, usuario, http.RequestAborted);
             return Resposta.Ok(linhas);
         });
 

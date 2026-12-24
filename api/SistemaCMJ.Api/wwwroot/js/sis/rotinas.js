@@ -8,6 +8,8 @@
                próxima execução e quem recebe o e-mail de cada uma. Liga,
                desliga e muda dia e horário (SIS_Rotina_Gravar). Quem recebe
                vem do parâmetro da rotina, citado pelo número.
+               P52b (24/12/2026): "Executar agora" (a tela acompanha até
+               terminar) e o histórico das execuções.
    ========================================================================== */
 'use strict';
 
@@ -15,6 +17,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   const { acoes } = await Layout.iniciar();
   const $ = (id) => document.getElementById(id);
   const podeAlterar = acoes.has('ALTERAR');
+  const podeExecutar = acoes.has('EXECUTAR');
   const DIAS = [['2', 'seg'], ['3', 'ter'], ['4', 'qua'], ['5', 'qui'], ['6', 'sex'], ['7', 'sáb'], ['1', 'dom']];
   const semAcento = (t) => (t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
   let rotinas = [];
@@ -61,7 +64,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     const quando = Util.el('td');
     quando.append(Util.el('div', null, r.AGENDA_TEXTO));
-    if (r.SOLICITADA_POR) quando.append(Util.el('div', 'subtitulo', 'Pedida por ' + r.SOLICITADA_POR + ': roda em até 1 minuto'));
+    if (r.SOLICITADA_POR) quando.append(Util.el('div', 'subtitulo', 'Pedida por ' + r.SOLICITADA_POR + (r.EM_EXECUCAO ? '' : ' em ' + Util.dataHora(r.PROXIMA_EXECUCAO) + ': roda em até 1 minuto')));
     else if (r.ATIVA && r.MODULO_DISPONIVEL && r.PROXIMA_EXECUCAO) quando.append(Util.el('div', 'subtitulo', (r.ATRASADA ? 'Devia ter rodado: ' : 'Próxima: ') + Util.dataHora(r.PROXIMA_EXECUCAO)));
 
     const ultima = Util.el('td');
@@ -71,6 +74,13 @@ document.addEventListener('DOMContentLoaded', async () => {
         Util.el('span', 'situacao ' + (r.ULTIMO_RESULTADO === 'ERRO' ? 'situacao-revisar' : 'situacao-ativo'), r.ULTIMO_RESULTADO === 'ERRO' ? 'Deu erro' : 'Deu certo'));
       if (r.ULTIMO_RESULTADO === 'ERRO' && r.ULTIMA_MENSAGEM) ultima.append(Util.el('div', 'subtitulo rotina-erro', r.ULTIMA_MENSAGEM));
     }
+
+    const vezes = Util.el('button', 'botao-link rotina-vezes', 'Execuções');
+    vezes.type = 'button';
+    vezes.dataset.dica = 'As vezes em que esta rotina rodou, com o resultado.';
+    vezes.setAttribute('aria-label', 'Execuções de ' + r.NOME);
+    vezes.addEventListener('click', () => execucoes(r.CODIGO));
+    ultima.append(vezes);
 
     const email = Util.el('td', 'rotina-email');
     if (!r.MANDA_EMAIL) email.append(Util.el('span', 'suave', 'Não manda e-mail'));
@@ -92,6 +102,12 @@ document.addEventListener('DOMContentLoaded', async () => {
       const liga = botao(r.ATIVA ? 'Desligar' : 'Ligar', r.ATIVA ? 'A rotina para de rodar sozinha. A agenda fica guardada.' : 'A rotina volta a rodar na agenda que está guardada.', 'botao-pequeno', () => ligar(r, liga));
       liga.setAttribute('aria-label', liga.textContent + ' ' + r.NOME);
       botoes.append(liga);
+    }
+    if (podeExecutar && r.MODULO_DISPONIVEL) {
+      const ja = botao('Executar agora', r.EM_EXECUCAO || r.SOLICITADA_POR ? 'Já pedida ou rodando: espere terminar.' : 'Roda uma vez, em até 1 minuto. A agenda não muda.', 'botao-pequeno', () => executar(r, ja));
+      ja.disabled = !!(r.EM_EXECUCAO || r.SOLICITADA_POR);
+      ja.setAttribute('aria-label', 'Executar agora ' + r.NOME);
+      botoes.append(ja);
     }
     tr.append(nome, sit, quando, ultima, email, acoesTd);
     return tr;
@@ -126,6 +142,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     rotinas = r.dados || [];
     await ParametroNumero.esperar();   // a descrição cita os parâmetros pelo número
     desenhar();
+    if (rotinas.some(aCaminho)) acompanhar();
     return true;
   }
 
@@ -148,6 +165,145 @@ document.addEventListener('DOMContentLoaded', async () => {
       await Mensagens.concluido(resposta.mensagem || 'Rotina gravada.');
       await carregar();
     } finally { b.disabled = false; }
+  }
+
+  // ------------------------------------------------------------------ executar agora (P52b)
+  const aCaminho = (r) => !!(r.EM_EXECUCAO || r.SOLICITADA_POR);
+  const pedidas = new Map();   // código -> última execução antes do pedido feito nesta tela
+  let acompanhando = false;
+
+  async function executar(r, b) {
+    b.disabled = true;
+    try {
+      const partes = ['A rotina roda uma vez, em até 1 minuto:', ParametroNumero.numerar(r.DESCRICAO)];
+      if (r.MANDA_EMAIL && r.AVISO_PARA) partes.push('Se houver o que avisar, o e-mail vai de verdade para: ' + r.AVISO_PARA + '.');
+      partes.push(r.ATIVA ? 'Depois ela segue na agenda de sempre.' : 'Ela continua desligada: roda só desta vez.');
+      if (!(await Mensagens.confirmar('Executar "' + r.NOME + '" agora?', partes.join('\n\n'), 'Executar agora'))) return;
+      const resposta = await Api.post('/api/sis/rotinas/' + encodeURIComponent(r.CODIGO) + '/executar');
+      if (!(await Mensagens.tratar(resposta))) return;
+      pedidas.set(r.CODIGO, r.ULTIMA_EXECUCAO);
+      Mensagens.sucesso(resposta.mensagem || 'Pedido registrado.');
+      await carregar();
+    } finally { b.disabled = aCaminho(r); }
+  }
+
+  /** Lê a situação de 4 em 4 segundos, por até 5 minutos, enquanto há rotina pedida ou rodando; diz como terminou a que foi pedida aqui. */
+  async function acompanhar() {
+    if (acompanhando) return;
+    acompanhando = true;
+    try {
+      for (let i = 0; i < 75 && (rotinas.some(aCaminho) || pedidas.size); i++) {
+        await new Promise((ok) => setTimeout(ok, 4000));
+        if (document.querySelector('dialog[open]')) continue;   // não mexe na lista com janela aberta
+        const r = await Api.get('/api/sis/rotinas');
+        if (!r.sucesso) return;
+        if (document.querySelector('dialog[open]')) continue;
+        rotinas = r.dados || [];
+        const foco = document.activeElement && document.activeElement.getAttribute('aria-label');
+        desenhar();
+        if (foco) [...$('linhas').querySelectorAll('button')].find((x) => x.getAttribute('aria-label') === foco)?.focus();
+        for (const [codigo, antes] of [...pedidas]) {
+          const x = rotinas.find((y) => y.CODIGO === codigo);
+          if (x && aCaminho(x)) continue;
+          pedidas.delete(codigo);
+          if (!x || x.ULTIMA_EXECUCAO === antes) continue;   // o pedido foi cancelado (rotina desligada antes de rodar)
+          if (x.ULTIMO_RESULTADO === 'ERRO') await Mensagens.alerta('A rotina "' + x.NOME + '" rodou, mas deu erro:\n\n' + (x.ULTIMA_MENSAGEM || 'Veja o motivo em Execuções.'), 'ERRO');
+          else Mensagens.sucesso('"' + x.NOME + '" rodou e deu certo.', 6);
+        }
+      }
+    } finally { acompanhando = false; }
+  }
+
+  // ------------------------------------------------------------------ histórico das execuções (P52b)
+  const MAX_EXECUCOES = 200;
+  function duracao(s) {
+    if (s < 1) return 'menos de 1 s';
+    if (s < 60) return s + ' s';
+    const m = Math.floor(s / 60);
+    return m < 60 ? m + ' min ' + String(s % 60).padStart(2, '0') + ' s' : Math.floor(m / 60) + ' h ' + String(m % 60).padStart(2, '0') + ' min';
+  }
+
+  function execucoes(codigo) {
+    const janela = Util.el('dialog', 'janela janela-execucoes');
+    janela.id = 'janela-execucoes';
+    janela.setAttribute('aria-labelledby', 'ex-titulo');
+    const topo = Util.el('div', 'janela-topo');
+    const h2 = Util.el('h2', null, 'Execuções das rotinas');
+    h2.id = 'ex-titulo';
+    topo.append(h2);
+
+    const filtros = Util.el('div', 'execucoes-filtros');
+    const lr = Util.el('label', 'campo');
+    lr.dataset.dica = 'Mostra as execuções de uma rotina ou de todas. Opcional.';
+    const qual = document.createElement('select');
+    qual.id = 'ex-rotina';
+    qual.append(new Option('Todas', ''), ...rotinas.map((r) => new Option(r.NOME, r.CODIGO)));
+    qual.value = codigo;
+    lr.append(Util.el('span', null, 'Rotina'), qual);
+    const le = Util.el('label', 'marcacao');
+    le.dataset.dica = 'Mostra só as vezes em que deu erro.';
+    const erro = document.createElement('input');
+    erro.type = 'checkbox';
+    erro.id = 'ex-erro';
+    le.append(erro, document.createTextNode(' Só as que deram erro'));
+    filtros.append(lr, le);
+
+    const area = Util.el('div', 'rolagem execucoes-lista');
+    area.tabIndex = 0;
+    const tabela = Util.el('table', 'tabela');
+    const thead = Util.el('thead');
+    const corpo = Util.el('tbody');
+    corpo.id = 'ex-linhas';
+    tabela.append(thead, corpo);
+    area.append(tabela);
+    const conta = Util.el('div', 'subtitulo');
+    conta.id = 'ex-contagem';
+    conta.setAttribute('role', 'status');
+
+    let vez = 0;
+    async function ler() {
+      const minha = ++vez;
+      const todas = !qual.value;
+      const r = await Api.get('/api/sis/rotinas/execucoes', { codigo: qual.value, soErro: erro.checked, max: MAX_EXECUCOES });
+      if (minha !== vez || !janela.open) return;   // o filtro mudou, ou a janela fechou, enquanto lia
+      if (!(await Mensagens.tratar(r))) return;
+      const linhas = r.dados || [];
+      const cab = Util.el('tr');
+      for (const t of ['Quando', ...(todas ? ['Rotina'] : []), 'Como rodou', 'Duração', 'Resultado']) { const th = Util.el('th', null, t); th.scope = 'col'; cab.append(th); }
+      thead.replaceChildren(cab);
+      corpo.replaceChildren(...linhas.map((e) => {
+        const tr = Util.el('tr');
+        tr.append(Util.el('td', 'execucao-quando', Util.dataHora(e.DT_INICIO)));
+        if (todas) tr.append(Util.el('td', null, e.NOME));
+        tr.append(Util.el('td', null, e.ORIGEM === 'MANUAL' ? 'Pedida por ' + e.SOLICITANTE : 'Pela agenda'), Util.el('td', null, duracao(Number(e.DURACAO_SEGUNDOS) || 0)));
+        const res = Util.el('td', 'execucao-resultado');
+        const [texto, classe] = e.RESULTADO === 'OK' ? ['Deu certo', 'situacao-ativo'] : e.RESULTADO === 'ERRO' ? ['Deu erro', 'situacao-revisar'] : ['Rodando', 'situacao-pendente'];
+        res.append(Util.el('span', 'situacao ' + classe, texto));
+        if (e.MENSAGEM) res.append(Util.el('div', 'subtitulo rotina-erro', e.MENSAGEM));
+        tr.append(res);
+        return tr;
+      }));
+      if (!linhas.length) {
+        const td = Util.el('td', 'vazio', erro.checked ? 'Nenhuma execução com erro.' : 'Ainda não rodou.');
+        td.colSpan = todas ? 5 : 4;
+        const tr = Util.el('tr');
+        tr.append(td);
+        corpo.append(tr);
+      }
+      conta.textContent = linhas.length >= MAX_EXECUCOES ? 'As ' + MAX_EXECUCOES + ' mais recentes' : linhas.length === 1 ? '1 execução' : linhas.length + ' execuções';
+    }
+    qual.addEventListener('change', ler);
+    erro.addEventListener('change', ler);
+
+    const fechar = () => { janela.close(); janela.remove(); };
+    const barra = Util.el('div', 'janela-botoes');
+    barra.append(botao('Atualizar', 'Lê de novo as execuções.', '', ler), botao('Fechar', 'Fecha a janela (Esc).', 'botao-principal', fechar));
+    janela.addEventListener('cancel', (e) => { if (e.target !== janela) return; e.preventDefault(); fechar(); });
+    janela.append(topo, filtros, area, conta, barra);
+    document.body.append(janela);
+    janela.showModal();
+    qual.focus();
+    ler();
   }
 
   // ------------------------------------------------------------------ janela
@@ -274,6 +430,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   $('busca').addEventListener('input', Util.atrasar(desenhar, 200));
   $('situacao').addEventListener('change', desenhar);
   $('so-email').addEventListener('change', desenhar);
+  $('botao-execucoes').addEventListener('click', () => execucoes(''));
   $('botao-atualizar').addEventListener('click', async (e) => {
     e.currentTarget.disabled = true;
     try { if (await carregar()) Mensagens.sucesso('Situação atualizada.'); } finally { $('botao-atualizar').disabled = false; }

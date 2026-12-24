@@ -12,11 +12,16 @@
                 31 = último dia) e @Horario. Os campos que a frequência não
                 usa são zerados.
                 Recalcula a próxima execução (desligada = sem próxima).
+                Pedido de "Executar agora" ainda não atendido: mudar a agenda
+                não o perde; desligar cancela.
                 Permissão: ALTERAR em SIS_ROTINA (tela exclusiva do
                 administrador geral). Devolve SUCESSO, MENSAGEM, ID.
 
   Changelog:
     v1.0 (16/11/2026) - Criação (etapa 02d).
+    v1.1 (24/12/2026) - P52b: gravar com um "Executar agora" esperando deixava
+                        o pedido preso (ficava "Pedida por" sem rodar, ou a
+                        próxima da agenda saía como MANUAL).
 
   Homologação (LOCAL):
     -- EXEC SIS.SIS_Rotina_Gravar @IdUsuario = 2, @Codigo = 'LOG_LIMPEZA', @Ativa = 1, @Frequencia = 'DIARIA', @Horario = '03:10';
@@ -116,7 +121,8 @@ BEGIN
                r.DIAS_SEMANA          = @Dias,
                r.DIA_MES              = @DiaMes,
                r.TEMPO_LIMITE_MINUTOS = @TempoLimiteMinutos,
-               r.PROXIMA_EXECUCAO     = CASE WHEN r.EM_EXECUCAO = 1 THEN r.PROXIMA_EXECUCAO ELSE @Proxima END,
+               r.PROXIMA_EXECUCAO     = CASE WHEN r.EM_EXECUCAO = 1 OR (@Ativa = 1 AND r.SOLICITADA_POR <> N'') THEN r.PROXIMA_EXECUCAO ELSE @Proxima END,
+               r.SOLICITADA_POR       = CASE WHEN r.EM_EXECUCAO = 0 AND @Ativa = 0 THEN N'' ELSE r.SOLICITADA_POR END,
                r.DT_ALTERACAO         = SYSDATETIME(),
                r.USUARIO_ALTERACAO    = @Usuario
         FROM SIS.Rotina r

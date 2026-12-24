@@ -5443,7 +5443,7 @@ static string ArquivoRetorno(string cnpj, int numero, params (string Mov, string
 }
 
 UltimaSecao:
-// ---------------------------------------------------------------- 59) Rotinas automáticas (P52a, 24/12/2026)
+// ---------------------------------------------------------------- 59) Rotinas automáticas (P52a e P52b, 24/12/2026)
 // O usuário dos testes é nível 1: a API recusa de verdade a lista e a gravação. A tela (só do nível 2) é conferida com o menu e as
 // rotinas inventados aqui, no navegador: nada chega ao banco e nenhuma rotina de verdade muda.
 {
@@ -5457,7 +5457,9 @@ UltimaSecao:
         if ((await Api("/api/menu")).GetProperty("dados").EnumerateArray().Any(l => l.TryGetProperty("CAMINHO", out var c) && c.GetString() == "sis/rotinas.html")) throw new Exception("a tela aparece no menu do nivel 1");
         var lista59 = await Api("/api/sis/rotinas");
         var grava59 = await pagina.EvaluateAsync<JsonElement>("async () => (await fetch('/api/sis/rotinas/LOG_LIMPEZA', { method: 'POST', headers: { 'X-CMJ': '1', 'Content-Type': 'application/json' }, credentials: 'same-origin', body: JSON.stringify({ ativa: true, frequencia: 'DIARIA', horario: '03:10' }) })).json()");
-        foreach (var r in new[] { lista59, grava59 })
+        var executa59 = await pagina.EvaluateAsync<JsonElement>("async () => (await fetch('/api/sis/rotinas/EMAIL_PRESOS/executar', { method: 'POST', headers: { 'X-CMJ': '1', 'Content-Type': 'application/json' }, credentials: 'same-origin', body: '{}' })).json()");
+        var vezes59 = await Api("/api/sis/rotinas/execucoes?soErro=true&max=5");
+        foreach (var r in new[] { lista59, grava59, executa59, vezes59 })
             if (r.GetProperty("sucesso").GetBoolean() || !r.GetProperty("mensagem").GetString()!.Contains("não tem permissão")) throw new Exception("resposta do nivel 1: " + r.GetProperty("mensagem").GetString());
 
         passo59 = "abrir a tela";
@@ -5494,6 +5496,24 @@ UltimaSecao:
         {
             pedidos59.Add((rota.Request.Url, JsonDocument.Parse(rota.Request.PostData!).RootElement.Clone()));
             await rota.FulfillAsync(new() { ContentType = "application/json", Body = "{\"sucesso\":true,\"tipo\":\"OK\",\"mensagem\":\"Gravada no teste.\",\"dados\":{\"id\":1}}" });
+        });
+        await pagina.RouteAsync("**/api/sis/rotinas/*/executar", async rota =>
+        {
+            var x = todas59.First(r => rota.Request.Url.Contains("/" + r["CODIGO"] + "/"));
+            x["SOLICITADA_POR"] = "teste"; x["PROXIMA_EXECUCAO"] = DateTime.Now.ToString("s");
+            await rota.FulfillAsync(new() { ContentType = "application/json", Body = "{\"sucesso\":true,\"tipo\":\"OK\",\"mensagem\":\"Pedido registrado: a rotina roda em até 1 minuto.\",\"dados\":{\"id\":1}}" });
+        });
+        var consultas59 = new List<string>();
+        await pagina.RouteAsync("**/api/sis/rotinas/execucoes*", async rota =>
+        {
+            var url = rota.Request.Url;
+            consultas59.Add(url);
+            var linhas = new[]
+            {
+                new { ID_EXECUCAO = 3, CODIGO = "SAUDE_DIARIA", NOME = "Resumo diário do sistema", ORIGEM = "MANUAL", SOLICITANTE = "celso", DT_INICIO = ontem59 + "T08:00:00", DURACAO_SEGUNDOS = 0, RESULTADO = "OK", MENSAGEM = "" },
+                new { ID_EXECUCAO = 2, CODIGO = "BACKUP_CONFERIR", NOME = "Conferir o backup", ORIGEM = "AGENDA", SOLICITANTE = "", DT_INICIO = ontem59 + "T07:00:00", DURACAO_SEGUNDOS = 125, RESULTADO = "ERRO", MENSAGEM = "Erro inventado <b>do teste</b>" }
+            }.Where(l => (!url.Contains("codigo=") || url.Contains("codigo=" + l.CODIGO)) && (!url.Contains("soErro=true") || l.RESULTADO == "ERRO"));
+            await rota.FulfillAsync(new() { ContentType = "application/json", Body = JsonSerializer.Serialize(new { sucesso = true, tipo = "OK", mensagem = "", dados = linhas }) });
         });
         await pagina.RouteAsync("**/api/ajuda-geral/rotinas", rota => rota.FulfillAsync(new() { ContentType = "application/json", Body = "{\"sucesso\":true,\"tipo\":\"OK\",\"mensagem\":\"\",\"dados\":{\"titulo\":\"Rotinas automáticas\",\"html\":\"<p>Ajuda do teste</p>\"}}" }));
         await pagina.GotoAsync(endereco + "/sis/rotinas.html", new() { WaitUntil = WaitUntilState.NetworkIdle, Timeout = 30000 });
@@ -5555,6 +5575,47 @@ UltimaSecao:
         var a59 = pedidos59[^1].Corpo;
         if (pedidos59.Count != 3 || a59.GetProperty("frequencia").GetString() != "SEMANAL" || a59.GetProperty("diasSemana").GetString() != "2,5" || a59.GetProperty("horario").GetString() != "04:20" || !a59.GetProperty("ativa").GetBoolean()) throw new Exception("pedido da agenda: " + a59);
 
+        passo59 = "executar agora, que da certo";
+        await Linha59("SAUDE_DIARIA").Locator("button", new() { HasText = "Executar agora" }).ClickAsync();
+        var perg59 = await pagina.Locator("dialog.janela[open]").Last.InnerTextAsync();
+        if (!perg59.Contains("a@exemplo.com.br; b@exemplo.com.br") || !perg59.Contains("segue na agenda")) throw new Exception("pergunta: " + perg59);
+        await Confirmar59("Executar", "Executar agora");
+        await Linha59("SAUDE_DIARIA").Locator("div", new() { HasText = "Pedida por teste" }).First.WaitForAsync(new() { Timeout = 10000 });
+        if (!await Linha59("SAUDE_DIARIA").Locator("button", new() { HasText = "Executar agora" }).IsDisabledAsync()) throw new Exception("da para pedir duas vezes");
+        await Foto("visual_rotinas_pedida");
+        resumo59["EM_EXECUCAO"] = true;
+        await Linha59("SAUDE_DIARIA").Locator(".situacao", new() { HasText = "Rodando agora" }).WaitForAsync(new() { Timeout = 10000 });
+        resumo59["EM_EXECUCAO"] = false; resumo59["SOLICITADA_POR"] = ""; resumo59["ULTIMA_EXECUCAO"] = DateTime.Now.ToString("s");
+        await pagina.GetByText("rodou e deu certo").WaitForAsync(new() { Timeout = 10000 });
+        if (await Linha59("SAUDE_DIARIA").Locator("button", new() { HasText = "Executar agora" }).IsDisabledAsync()) throw new Exception("o botao nao voltou");
+
+        passo59 = "executar agora, que da erro, em rotina desligada";
+        previa59["ATIVA"] = false;
+        await Linha59("COMUNICADO_PREVIA").Locator("button", new() { HasText = "Executar agora" }).ClickAsync();
+        if (!(await pagina.Locator("dialog.janela[open]").Last.InnerTextAsync()).Contains("continua desligada")) throw new Exception("nao diz que continua desligada");
+        await Confirmar59("Executar", "Executar agora");
+        await Linha59("COMUNICADO_PREVIA").Locator("div", new() { HasText = "Pedida por teste" }).First.WaitForAsync(new() { Timeout = 10000 });
+        previa59["SOLICITADA_POR"] = ""; previa59["PROXIMA_EXECUCAO"] = null; previa59["ULTIMA_EXECUCAO"] = DateTime.Now.ToString("s"); previa59["ULTIMO_RESULTADO"] = "ERRO"; previa59["ULTIMA_MENSAGEM"] = "Falhou no teste";
+        var falha59 = pagina.Locator("dialog.janela[open]", new() { HasText = "rodou, mas deu erro" }).Last;
+        await falha59.WaitForAsync(new() { Timeout = 10000 });
+        if (!(await falha59.InnerTextAsync()).Contains("Falhou no teste")) throw new Exception("sem o motivo do erro");
+        await falha59.Locator(".janela-botoes .botao").First.ClickAsync();
+
+        passo59 = "historico das execucoes";
+        await pagina.Locator("#botao-execucoes").ClickAsync();
+        var e59 = pagina.Locator("#janela-execucoes[open]");
+        await e59.Locator("#ex-linhas tr", new() { HasText = "Pedida por celso" }).WaitForAsync(new() { Timeout = 10000 });
+        var te59 = await e59.InnerTextAsync();
+        foreach (var t in new[] { "Resumo diário do sistema", "Conferir o backup", "Pela agenda", "menos de 1 s", "2 min 05 s", "Deu certo", "Deu erro", "Erro inventado <b>do teste</b>", "2 execuções" }) if (!te59.Contains(t)) throw new Exception("historico sem \"" + t + "\": " + te59);
+        await Foto("visual_rotinas_execucoes");
+        await e59.Locator("#ex-erro").CheckAsync();
+        await e59.Locator("#ex-contagem", new() { HasText = "1 execução" }).WaitForAsync(new() { Timeout = 10000 });
+        await e59.Locator("#ex-rotina").SelectOptionAsync("LOG_LIMPEZA");
+        await e59.Locator("#ex-linhas", new() { HasText = "Nenhuma execução com erro." }).WaitForAsync(new() { Timeout = 10000 });
+        if (!consultas59[^1].Contains("codigo=LOG_LIMPEZA") || !consultas59[^1].Contains("soErro=true") || !consultas59[^1].Contains("max=200")) throw new Exception("consulta: " + consultas59[^1]);
+        await pagina.Keyboard.PressAsync("Escape");
+        await e59.WaitForAsync(new() { State = WaitForSelectorState.Detached, Timeout = 10000 });
+
         passo59 = "ajuda, tema escuro e celular";
         await pagina.Locator("#botao-ajuda").ClickAsync();
         await pagina.Locator("#ajuda", new() { HasText = "Ajuda do teste" }).WaitForAsync(new() { Timeout = 10000 });
@@ -5572,18 +5633,25 @@ UltimaSecao:
         if (await pagina.EvaluateAsync<bool>("() => { const d = document.getElementById('janela-rotina'); return d.scrollWidth > d.clientWidth + 1; }")) throw new Exception("a janela rola para o lado no celular");
         await pagina.Keyboard.PressAsync("Escape");
         await j59.WaitForAsync(new() { State = WaitForSelectorState.Detached, Timeout = 10000 });
+        await Linha59("BACKUP_CONFERIR").Locator("button", new() { HasText = "Execuções" }).ClickAsync();
+        await e59.Locator("#ex-linhas tr", new() { HasText = "Deu erro" }).WaitForAsync(new() { Timeout = 10000 });
+        if (await e59.Locator("#ex-rotina").InputValueAsync() != "BACKUP_CONFERIR") throw new Exception("o historico nao abriu na rotina da linha");
+        await Foto("visual_rotinas_execucoes_celular");
+        if (await pagina.EvaluateAsync<bool>("() => { const d = document.getElementById('janela-execucoes'); return d.scrollWidth > d.clientWidth + 1; }")) throw new Exception("o historico rola para o lado no celular");
+        await pagina.Keyboard.PressAsync("Escape");
+        await e59.WaitForAsync(new() { State = WaitForSelectorState.Detached, Timeout = 10000 });
         if (errosJs.Count > 0) throw new Exception("erro de JavaScript: " + errosJs[0]);
         if (errosApi.Count > 0) throw new Exception("API respondeu " + errosApi[0]);
-        Linha(true, "rotinas automaticas (P52a): nivel 1 recusado; lista, filtros, ligar, desligar e agenda (com dados inventados)");
+        Linha(true, "rotinas automaticas (P52a e P52b): nivel 1 recusado; lista, filtros, ligar, desligar, agenda, executar agora e execucoes (com dados inventados)");
     }
     catch (Exception erro)
     {
         await Foto("falha_rotinas");
-        Linha(false, "rotinas automaticas P52a (passo: " + passo59 + ")", erro.Message.Split('\n')[0]);
+        Linha(false, "rotinas automaticas P52a/P52b (passo: " + passo59 + ")", erro.Message.Split('\n')[0]);
     }
     try
     {
-        foreach (var u in new[] { "**/api/menu", "**/api/sis/rotinas", "**/api/sis/rotinas/*", "**/api/ajuda-geral/rotinas" }) await pagina.UnrouteAsync(u);
+        foreach (var u in new[] { "**/api/menu", "**/api/sis/rotinas", "**/api/sis/rotinas/*", "**/api/sis/rotinas/*/executar", "**/api/sis/rotinas/execucoes*", "**/api/ajuda-geral/rotinas" }) await pagina.UnrouteAsync(u);
         await pagina.SetViewportSizeAsync(1366, 900);
         await pagina.GotoAsync("about:blank");
         await pagina.GotoAsync(endereco + "/");

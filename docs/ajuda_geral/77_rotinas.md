@@ -1,4 +1,4 @@
-<!-- pagina: rotinas | titulo: Rotinas automáticas | resumo: O que o sistema faz sozinho: ligar, desligar, mudar dia e horário e ver quem recebe o e-mail de cada rotina. | palavras: rotina rotinas agenda agendador automatico email e-mails automaticos ligar desligar horario frequencia resumo diario boletim sexta backup lixeira atrasada SIS-0005 -->
+<!-- pagina: rotinas | titulo: Rotinas automáticas | resumo: O que o sistema faz sozinho: ligar, desligar, mudar dia e horário, executar na hora e ver o histórico e quem recebe o e-mail de cada rotina. | palavras: executar agora historico execucoes duracao erro rotina rotinas agenda agendador automatico email e-mails automaticos ligar desligar horario frequencia resumo diario boletim sexta backup lixeira atrasada SIS-0005 -->
 
 Tela **Sistema › Configuração › Rotinas automáticas** (SIS-0005), só do administrador geral. Mostra tudo o que o sistema faz sozinho.
 
@@ -16,6 +16,18 @@ A faixa vermelha no alto junta o que precisa de atenção: atrasada, com erro ou
 - **Desligar** para a rotina na hora. A agenda fica guardada e nenhum dado é apagado.
 - **Ligar** volta a rodar na mesma agenda. O que ficou para trás enquanto estava desligada não é repetido.
 - Pense duas vezes antes de desligar **Conferir o backup** e **Liberar e-mails presos**: sem elas, uma falha pode passar sem ninguém saber.
+
+## Executar agora
+
+- O botão **Executar agora** pede ao sistema para rodar a rotina uma vez, em até 1 minuto. A tela acompanha e diz se deu certo ou o motivo do erro.
+- A agenda não muda. Serve também para rotina **desligada**: ela roda só desta vez e continua desligada.
+- É para valer: o que a rotina faz é feito de verdade e, se houver o que avisar, o e-mail sai para quem recebe. A pergunta antes de executar mostra os endereços.
+- Enquanto o pedido espera, **Desligar** cancela o pedido. Mudar a agenda não cancela.
+- Se passar de alguns minutos sem rodar, veja "Se tudo aparece atrasado", no fim desta página.
+
+## Execuções: o histórico
+
+**Execuções**, na coluna Última vez, mostra as vezes em que aquela rotina rodou; o botão do alto da tela, as de todas. Cada linha diz quando foi, se rodou **pela agenda** ou **pedida por** alguém, quanto demorou e o resultado, com o motivo quando deu erro. Aparecem as 200 mais recentes; marque **Só as que deram erro** para achar as falhas mais antigas.
 
 ## Mudar dia e horário
 

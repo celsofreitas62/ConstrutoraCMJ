@@ -5,12 +5,14 @@
   Criação     : 16/11/2026
   Descrição   : Histórico das execuções das rotinas automáticas (todas ou de
                 uma rotina), mais recente primeiro, com a duração em
-                segundos.
+                segundos. @SoErro = 1: só as que deram erro.
                 Permissão: VER em SIS_ROTINA.
                 Padrão "Listar": THROW 50001 com mensagem amigável.
 
   Changelog:
     v1.0 (16/11/2026) - Criação (etapa 02d).
+    v1.1 (24/12/2026) - P52b: @SoErro (o limite de linhas conta só as que
+                        deram erro; filtrar na tela perderia as antigas).
 
   Homologação (LOCAL):
     -- EXEC SIS.SIS_Rotina_Execucao_Listar @IdUsuario = 2, @Codigo = 'LOG_LIMPEZA';
@@ -22,7 +24,8 @@ GO
 CREATE OR ALTER PROCEDURE [SIS].[SIS_Rotina_Execucao_Listar]
     @IdUsuario  INT,
     @Codigo     VARCHAR(40) = NULL,
-    @MaxLinhas  INT         = NULL
+    @MaxLinhas  INT         = NULL,
+    @SoErro     BIT         = 0
 AS
 BEGIN
     SET NOCOUNT ON;
@@ -46,6 +49,7 @@ BEGIN
         FROM SIS.Rotina_Execucao e WITH (NOLOCK)
         INNER JOIN SIS.Rotina r ON r.ID_ROTINA = e.ID_ROTINA
         WHERE (@Codigo IS NULL OR r.CODIGO = @Codigo)
+          AND (ISNULL(@SoErro, 0) = 0 OR e.RESULTADO = 'ERRO')
         ORDER BY e.ID_EXECUCAO DESC;
     END TRY
     BEGIN CATCH

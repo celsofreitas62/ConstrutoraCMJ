@@ -892,6 +892,15 @@ dialog.janela-rotina { width: min(760px, calc(100vw - 32px)); max-width: none; }
 .rotina-dias .marcacao { margin: 0; padding: 0; min-height: 0; }
 .janela-rotina summary { cursor: pointer; font-weight: 600; margin-bottom: 8px; }
 .janela-rotina details { margin-bottom: 12px; }
+/* P52b: histórico das execuções */
+.tabela-rotinas .rotina-vezes { display: block; margin-top: 4px; font-size: 13px; }
+dialog.janela-execucoes { width: min(860px, calc(100vw - 32px)); max-width: none; }
+.execucoes-filtros { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 18px; margin: 12px 0; }
+.execucoes-filtros .campo { flex: 1 1 260px; }
+.execucoes-lista { max-height: calc(55vh / var(--zoom, 1)); overflow: auto; }
+.execucoes-lista .execucao-quando, .execucoes-lista .situacao { white-space: nowrap; }
+.execucoes-lista .execucao-resultado { overflow-wrap: anywhere; min-width: 160px; }
+.execucoes-lista .rotina-erro { color: var(--vermelho-texto); }
 /* B5b: convênios de cobrança (js/cob/convenios.js) */
 dialog.janela-convenio { width: min(900px, calc(100vw - 32px)); max-width: none; }
 .janela-convenio .grade { margin-bottom: 12px; }

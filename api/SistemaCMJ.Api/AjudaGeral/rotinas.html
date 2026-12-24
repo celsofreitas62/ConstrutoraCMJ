@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <title>Rotinas automáticas</title>
   <meta name="gerado-por" content="api/ferramentas/montar_ajuda.py a partir de docs/ajuda_geral/77_rotinas.md (NÃO EDITAR)">
-  <meta name="fonte-hash" content="29bfea24972e9f50">
+  <meta name="fonte-hash" content="3ac7fa37d16b7720">
 </head>
 <body>
 <p>Tela <strong>Sistema › Configuração › Rotinas automáticas</strong> (SIS-0005), só do administrador geral. Mostra tudo o que o sistema faz sozinho.</p>
@@ -22,6 +22,16 @@
 <li><strong>Ligar</strong> volta a rodar na mesma agenda. O que ficou para trás enquanto estava desligada não é repetido.</li>
 <li>Pense duas vezes antes de desligar <strong>Conferir o backup</strong> e <strong>Liberar e-mails presos</strong>: sem elas, uma falha pode passar sem ninguém saber.</li>
 </ul>
+<h2>Executar agora</h2>
+<ul>
+<li>O botão <strong>Executar agora</strong> pede ao sistema para rodar a rotina uma vez, em até 1 minuto. A tela acompanha e diz se deu certo ou o motivo do erro.</li>
+<li>A agenda não muda. Serve também para rotina <strong>desligada</strong>: ela roda só desta vez e continua desligada.</li>
+<li>É para valer: o que a rotina faz é feito de verdade e, se houver o que avisar, o e-mail sai para quem recebe. A pergunta antes de executar mostra os endereços.</li>
+<li>Enquanto o pedido espera, <strong>Desligar</strong> cancela o pedido. Mudar a agenda não cancela.</li>
+<li>Se passar de alguns minutos sem rodar, veja "Se tudo aparece atrasado", no fim desta página.</li>
+</ul>
+<h2>Execuções: o histórico</h2>
+<p><strong>Execuções</strong>, na coluna Última vez, mostra as vezes em que aquela rotina rodou; o botão do alto da tela, as de todas. Cada linha diz quando foi, se rodou <strong>pela agenda</strong> ou <strong>pedida por</strong> alguém, quanto demorou e o resultado, com o motivo quando deu erro. Aparecem as 200 mais recentes; marque <strong>Só as que deram erro</strong> para achar as falhas mais antigas.</p>
 <h2>Mudar dia e horário</h2>
 <p>Botão <strong>Alterar</strong>. As frequências são: a cada X minutos, todo dia, dias da semana e uma vez por mês (dia 31 = último dia do mês). O <strong>tempo limite</strong> é quanto a rotina pode levar: passou disso, o sistema dá como erro e marca a próxima. O <strong>Histórico das mudanças</strong> mostra quem mudou, quando e de quanto para quanto.</p>
 <h2>Mudar quem recebe</h2>
