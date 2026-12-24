@@ -16,6 +16,8 @@
                         feito no site do Sicredi vai para a lixeira normalmente,
                         mas a MENSAGEM avisa e o aviso fica registrado
                         (BOLETO_SITE_EXCLUIDO).
+    v1.2 (24/12/2026) - PF3: a tela só vale para o registro dela (contas a pagar ou
+                        a receber; fn_SIS_Item_Tem_Registro).
   Homologação (LOCAL):
     -- EXEC SIS.SIS_Lixeira_Excluir @IdUsuario = 2, @Item = 'CAD_PESSOA', @Tabela = N'CAD.Pessoa', @IdRegistro = 1, @Motivo = N'cadastro em dobro';
 *******************************************************************************/
@@ -46,7 +48,7 @@ BEGIN
 
         IF SIS.fn_SIS_Tem_Permissao(@IdUsuario, @Item, 'EXCLUIR') = 0
             SET @Recusa = N'Você não tem permissão para excluir nesta tela.';
-        ELSE IF SIS.fn_SIS_Item_Tem_Tabela(@Item, @Tabela) = 0
+        ELSE IF SIS.fn_SIS_Item_Tem_Registro(@Item, @Tabela, @IdRegistro) = 0
             SET @Recusa = N'Esta tela não exclui esse tipo de registro.';
         ELSE IF @IdRegistro IS NULL
             SET @Recusa = N'Escolha o registro a excluir.';

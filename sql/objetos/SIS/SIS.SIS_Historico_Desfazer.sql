@@ -20,6 +20,8 @@
                 QTD_CAMPOS, QTD_LIXEIRA.
   Changelog:
     v1.0 (22/11/2026) - Criação (etapa 04b).
+    v1.1 (24/12/2026) - PF3: a tela só vale para o registro dela (contas a pagar ou
+                        a receber; fn_SIS_Item_Tem_Registro).
   Homologação (LOCAL):
     -- EXEC SIS.SIS_Historico_Desfazer @IdUsuario = 2, @Item = 'CAD_PESSOA', @Modo = 'OPERACAO', @IdAuditoria = 10, @Motivo = N'alterado por engano';
 *******************************************************************************/
@@ -68,7 +70,7 @@ BEGIN
             SET @Recusa = N'Você não tem permissão para desfazer nesta tela.';
         ELSE IF @Modo NOT IN ('REGISTRO', 'OPERACAO', 'LOTE')
             SET @Recusa = N'Modo de desfazer inválido.';
-        ELSE IF @Modo = 'REGISTRO' AND (SIS.fn_SIS_Item_Tem_Tabela(@Item, @Tabela) = 0 OR @IdRegistro IS NULL OR (@IdAuditoria IS NULL AND @DataHora IS NULL))
+        ELSE IF @Modo = 'REGISTRO' AND (SIS.fn_SIS_Item_Tem_Registro(@Item, @Tabela, @IdRegistro) = 0 OR @IdRegistro IS NULL OR (@IdAuditoria IS NULL AND @DataHora IS NULL))
             SET @Recusa = N'Escolha o registro e o ponto do histórico para onde voltar.';
         ELSE IF @Modo = 'OPERACAO' AND @IdAuditoria IS NULL
             SET @Recusa = N'Escolha a operação a desfazer.';

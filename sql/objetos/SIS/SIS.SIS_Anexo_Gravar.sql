@@ -22,6 +22,8 @@
     v1.1 (20/11/2026) - Etapa 03d: conferência do registro pelo SIS_Registro_Existe
                         (o SELECT dinâmico falhava com o login da API no servidor).
     v1.2 (25/11/2026) - Etapa 04d (P12): @DtValidade opcional (certidões, contratos).
+    v1.3 (24/12/2026) - PF3: a tela só vale para o registro dela (contas a pagar ou
+                        a receber; fn_SIS_Item_Tem_Registro).
 
   Homologação (LOCAL): ver sql/testes/SIS/02c_Homologacao_SIS.sql.
 *******************************************************************************/
@@ -71,7 +73,7 @@ BEGIN
 
         IF SIS.fn_SIS_Tem_Permissao(@IdUsuario, @Item, 'ALTERAR') = 0
             SET @Recusa = N'Você não tem permissão para anexar arquivos nesta tela.';
-        IF @Recusa = N'' AND SIS.fn_SIS_Item_Tem_Tabela(@Item, @Tabela) = 0
+        IF @Recusa = N'' AND SIS.fn_SIS_Item_Tem_Registro(@Item, @Tabela, @IdRegistro) = 0
             SET @Recusa = N'Esta tela não aceita anexos desse tipo de registro.';
 
         SELECT @IdTipo = t.ID_ANEXO_TIPO, @Extensoes = t.EXTENSOES

@@ -12,6 +12,8 @@
 
   Changelog:
     v1.0 (16/11/2026) - Criação (etapa 02c).
+    v1.1 (24/12/2026) - PF3: a tela só vale para o registro dela (contas a pagar ou
+                        a receber; fn_SIS_Item_Tem_Registro).
 
   Homologação (LOCAL): ver sql/testes/SIS/02c_Homologacao_SIS.sql.
 *******************************************************************************/
@@ -33,17 +35,18 @@ BEGIN
     DECLARE @EtapaAtual VARCHAR(100)  = 'Validação';
     DECLARE @Recusa     NVARCHAR(400) = N'';
     DECLARE @Tabela     NVARCHAR(256);
+    DECLARE @IdRegistro BIGINT;
     DECLARE @Usuario    NVARCHAR(100);
     DECLARE @Linhas     INT           = 0;
 
     BEGIN TRY
         SET @Motivo = LTRIM(RTRIM(ISNULL(@Motivo, N'')));
 
-        SELECT @Tabela = a.TABELA_REFERENCIA FROM SIS.Anexo a WHERE a.ID_ANEXO = @IdAnexo AND a.SITUACAO = 'ATIVO';
+        SELECT @Tabela = a.TABELA_REFERENCIA, @IdRegistro = a.ID_REFERENCIA FROM SIS.Anexo a WHERE a.ID_ANEXO = @IdAnexo AND a.SITUACAO = 'ATIVO';
 
         IF @Tabela IS NULL
             SET @Recusa = N'Anexo não encontrado ou já excluído.';
-        IF @Recusa = N'' AND (SIS.fn_SIS_Tem_Permissao(@IdUsuario, @Item, 'ALTERAR') = 0 OR SIS.fn_SIS_Item_Tem_Tabela(@Item, @Tabela) = 0)
+        IF @Recusa = N'' AND (SIS.fn_SIS_Tem_Permissao(@IdUsuario, @Item, 'ALTERAR') = 0 OR SIS.fn_SIS_Item_Tem_Registro(@Item, @Tabela, @IdRegistro) = 0)
             SET @Recusa = N'Você não tem permissão para excluir este anexo.';
         IF @Recusa = N'' AND @Motivo = N''
             SET @Recusa = N'Informe o motivo da exclusão.';

@@ -12,6 +12,8 @@
   Changelog:
     v1.0 (16/11/2026) - Criação (etapa 02c).
     v1.1 (25/11/2026) - Etapa 04d (P12): DT_VALIDADE e VENCIDO (validade antes de hoje).
+    v1.2 (24/12/2026) - PF3: a tela só vale para o registro dela (contas a pagar ou
+                        a receber; fn_SIS_Item_Tem_Registro).
 
   Homologação (LOCAL):
     -- EXEC SIS.SIS_Anexo_Listar @IdUsuario = 2, @Item = 'SIS_USUARIO', @Tabela = N'SIS.Usuario', @IdRegistro = 3;
@@ -39,7 +41,7 @@ BEGIN
 
         IF SIS.fn_SIS_Tem_Permissao(@IdUsuario, @Item, 'VER') = 0
             THROW 50001, N'Você não tem permissão para ver estes anexos.', 1;
-        IF SIS.fn_SIS_Item_Tem_Tabela(@Item, @Tabela) = 0
+        IF SIS.fn_SIS_Item_Tem_Registro(@Item, @Tabela, @IdRegistro) = 0
             THROW 50001, N'Esta tela não mostra anexos desse tipo de registro.', 1;
 
         SET @EtapaAtual = 'Consulta';

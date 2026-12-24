@@ -16,6 +16,8 @@
                 PODE_DESFAZER (1 = tudo certo) e RESUMO iguais em todas.
   Changelog:
     v1.0 (22/11/2026) - Criação (etapa 04b).
+    v1.1 (24/12/2026) - PF3: a tela só vale para o registro dela (contas a pagar ou
+                        a receber; fn_SIS_Item_Tem_Registro).
   Homologação (LOCAL):
     -- EXEC SIS.SIS_Historico_Desfazer_Previa @IdUsuario = 2, @Item = 'CAD_PESSOA', @Modo = 'REGISTRO', @Tabela = N'CAD.Pessoa', @IdRegistro = 1, @IdAuditoria = 10;
 *******************************************************************************/
@@ -52,7 +54,7 @@ BEGIN
             THROW 50001, N'Você não tem permissão para desfazer nesta tela.', 1;
         IF @Modo NOT IN ('REGISTRO', 'OPERACAO', 'LOTE')
             THROW 50001, N'Modo de desfazer inválido.', 1;
-        IF @Modo = 'REGISTRO' AND (SIS.fn_SIS_Item_Tem_Tabela(@Item, @Tabela) = 0 OR @IdRegistro IS NULL OR (@IdAuditoria IS NULL AND @DataHora IS NULL))
+        IF @Modo = 'REGISTRO' AND (SIS.fn_SIS_Item_Tem_Registro(@Item, @Tabela, @IdRegistro) = 0 OR @IdRegistro IS NULL OR (@IdAuditoria IS NULL AND @DataHora IS NULL))
             THROW 50001, N'Escolha o registro e o ponto do histórico para onde voltar.', 1;
         IF @Modo = 'OPERACAO' AND @IdAuditoria IS NULL
             THROW 50001, N'Escolha a operação a desfazer.', 1;

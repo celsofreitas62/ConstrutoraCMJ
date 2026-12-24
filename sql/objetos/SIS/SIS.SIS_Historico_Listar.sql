@@ -15,6 +15,8 @@
                 Padrão "Listar": THROW 50001 com mensagem amigável.
   Changelog:
     v1.0 (23/11/2026) - Criação (etapa 04b2).
+    v1.1 (24/12/2026) - PF3: a tela só vale para o registro dela (contas a pagar ou
+                        a receber; fn_SIS_Item_Tem_Registro).
   Homologação (LOCAL):
     -- EXEC SIS.SIS_Historico_Listar @IdUsuario = 2, @Item = 'CAD_PESSOA', @Tabela = N'CAD.Pessoa', @IdRegistro = 1;
 *******************************************************************************/
@@ -47,7 +49,7 @@ BEGIN
 
         IF SIS.fn_SIS_Tem_Permissao(@IdUsuario, @Item, 'VER') = 0
             THROW 50001, N'Você não tem permissão para ver esta tela.', 1;
-        IF SIS.fn_SIS_Item_Tem_Tabela(@Item, @Tabela) = 0
+        IF SIS.fn_SIS_Item_Tem_Registro(@Item, @Tabela, @IdRegistro) = 0
             THROW 50001, N'Esta tela não mostra histórico desse tipo de registro.', 1;
         IF @IdRegistro IS NULL
             THROW 50001, N'Escolha o registro.', 1;
