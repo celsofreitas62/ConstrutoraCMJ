@@ -363,8 +363,9 @@ document.addEventListener('DOMContentLoaded', async () => {
   const paraMovimento = (m) => ({ id: m.idMovimento, data: m.data, valor: Number(m.valor), texto: (m.pessoa || m.historico || '') + (m.documento ? ' · ' + m.documento : ''), confianca: m.confianca || '' });
 
   /* Janela com lista de marcar. itens = [{id, data, valor, texto, confianca, marcado}];
-     alvo (opcional) = valor que a soma dos marcados tem que dar. Devolve os ids marcados ou null. */
-  function janelaEscolha({ titulo, explicacao, itens, alvo, textoBotao, procurar }) {
+     alvo (opcional) = valor que a soma dos marcados tem que dar. Devolve os ids marcados ou null.
+     sobra (P09c) = com um só marcado, a linha pode ser maior: a diferença vira crédito do cliente. */
+  function janelaEscolha({ titulo, explicacao, itens, alvo, textoBotao, procurar, sobra }) {
     return new Promise((resolver) => {
       const janela = document.createElement('dialog');
       janela.className = 'janela janela-larga';
@@ -385,9 +386,10 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (alvo === undefined) { soma.textContent = marcados.size + (marcados.size === 1 ? ' marcado' : ' marcados'); ok.disabled = marcados.size === 0; return; }
         const t = itens.filter((i) => marcados.has(i.id)).reduce((a, i) => a + i.valor, 0);
         const bate = Math.abs(t - alvo) < 0.005;
-        soma.textContent = 'Soma dos marcados: ' + Util.moeda(t) + ' · valor da linha: ' + Util.moeda(alvo) + (bate ? ' · confere' : ' · falta ' + Util.moeda(alvo - t));
-        soma.classList.toggle('valor-negativo', !bate);
-        ok.disabled = !bate;
+        const credito = sobra && marcados.size === 1 && alvo - t > 0.005;
+        soma.textContent = 'Soma dos marcados: ' + Util.moeda(t) + ' · valor da linha: ' + Util.moeda(alvo) + (bate ? ' · confere' : credito ? ' · o cliente pagou ' + Util.moeda(alvo - t) + ' a mais: depois da multa e dos juros, se houver, a sobra vira crédito dele' : ' · falta ' + Util.moeda(alvo - t));
+        soma.classList.toggle('valor-negativo', !bate && !credito);
+        ok.disabled = !bate && !credito;
       };
       const desenhar = () => {
         ul.replaceChildren();
@@ -538,8 +540,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (iguais.length === 1) iguais[0].marcado = true;
     const ids = await janelaEscolha({
       titulo: 'Baixar pela linha de ' + Util.data(l.DT_LANCAMENTO) + ' · ' + Util.moeda(v),
-      explicacao: l.HISTORICO + (l.DOCUMENTO ? ' · ' + l.DOCUMENTO : '') + '. Contas em aberto com vencimento perto desta data ("Alta" = saldo igual ao valor da linha). A data mostrada é o vencimento. Com juros, multa ou desconto, baixe pela ficha do lançamento e depois concilie.',
-      itens, alvo: v, textoBotao: 'Baixar e conciliar', procurar: true
+      explicacao: l.HISTORICO + (l.DOCUMENTO ? ' · ' + l.DOCUMENTO : '') + '. Contas em aberto com vencimento perto desta data ("Alta" = saldo igual ao valor da linha). A data mostrada é o vencimento. ' + (v > 0 ? 'Se o cliente pagou a mais, marque só a conta dele. ' : '') + 'Com só juros, multa ou desconto, baixe pela ficha do lançamento e depois concilie.',
+      itens, alvo: v, textoBotao: 'Baixar e conciliar', procurar: true, sobra: v > 0
     });
     if (!ids || !ids.length) return;
     const corpo = { idExtratoLinha: l.ID_EXTRATO_LINHA, parcelas: ids, avisosConfirmados: [], motivo: null };

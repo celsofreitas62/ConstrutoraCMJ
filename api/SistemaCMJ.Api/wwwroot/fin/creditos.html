@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SistemaCMJ – Créditos de clientes</title>
+  <link rel="stylesheet" href="/css/app.css">
+  <script src="/js/api.js" defer></script>
+  <script src="/js/mensagens.js" defer></script>
+  <script src="/js/dicas.js" defer></script>
+  <script src="/js/layout.js" defer></script>
+  <script src="/js/saidas.js" defer></script>
+  <script src="/js/fin/credito.js" defer></script>
+  <script src="/js/fin/baixa.js" defer></script>
+  <script src="/js/fin/creditos.js" defer></script>
+</head>
+<body data-tela="fin/creditos.html" data-ajuda="fin-creditos" data-exige-tela>
+  <header class="topo" id="topo"></header>
+  <div class="corpo">
+    <nav class="menu" id="menu"></nav>
+    <main class="conteudo">
+      <div class="cabecalho">
+        <div class="cabecalho-titulo">
+          <div class="caminho" id="caminho">Financeiro › Créditos de clientes</div>
+          <h1 data-parametro="FIN_CREDITO_CLIENTE">Créditos de clientes</h1>
+        </div>
+        <button type="button" class="botao" id="botao-saidas" hidden>Saídas ▾</button>
+        <button type="button" class="botao botao-ajuda" id="botao-ajuda" aria-label="Ajuda desta tela">?</button>
+      </div>
+
+      <form class="cartao filtros" id="filtros" role="search">
+        <label data-dica="Com saldo: ainda dá para usar. Todo usado: já foi abatido inteiro. Estornado: o recebimento que gerou o crédito foi desfeito." class="campo">Situação
+          <select id="situacao"><option value="COM_SALDO">Com saldo</option><option value="USADO">Todo usado</option><option value="ESTORNADO">Estornado</option><option value="TODOS">Todos</option></select>
+        </label>
+        <label data-dica="Mostra só os créditos de uma empresa." class="campo f-1">Empresa
+          <select id="empresa"><option value="">Todas</option></select>
+        </label>
+        <label data-dica="Parte do nome do cliente, da obra, do nº do crédito, do lançamento ou do valor." class="campo f-1">Procurar
+          <input type="search" id="busca" maxlength="100" autocomplete="off">
+        </label>
+      </form>
+
+      <div class="area-lista">
+        <div class="cartao">
+          <div class="rolagem">
+            <table class="tabela tabela-larga" id="tabela-creditos">
+              <thead>
+                <tr>
+                  <th scope="col">Cliente</th>
+                  <th scope="col">Empresa e obra</th>
+                  <th scope="col">De onde veio</th>
+                  <th scope="col" class="numero">Pago a mais</th>
+                  <th scope="col" class="numero">Usado</th>
+                  <th scope="col" class="numero">Saldo</th>
+                  <th scope="col" aria-label="Ações"></th>
+                </tr>
+              </thead>
+              <tbody id="linhas"><tr><td class="vazio" colspan="7">Carregando…</td></tr></tbody>
+            </table>
+          </div>
+          <div class="rodape-lista"><span id="contagem" aria-live="polite"></span><span id="total" class="forte"></span></div>
+        </div>
+        <aside class="cartao ajuda nao-imprimir" id="ajuda" hidden></aside>
+      </div>
+    </main>
+  </div>
+</body>
+</html>

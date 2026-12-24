@@ -9,6 +9,7 @@
                 parâmetro (FIN_CONF_TOTAIS).
   Changelog:
     v1.0 (24/12/2026) - Criação (P25a).
+    v1.1 (24/12/2026) - P09c: CREDITO_CLIENTE.
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -34,7 +35,8 @@ RETURN
             ('SALDO_PARCELA', N'Saldo da parcela não bate com a situação', 'ERRO', N'Não corrija por conta própria: avise o administrador do sistema.', 'FIN_CONF_TOTAIS', 90),
             ('MOV_DIFERENTE', N'Movimento da conta diferente das baixas', 'ERRO', N'Não corrija por conta própria: avise o administrador do sistema.', 'FIN_CONF_TOTAIS', 100),
             ('TRANSF_INCOMPLETA', N'Transferência sem a saída ou sem a entrada', 'ERRO', N'Estorne a transferência e lance de novo.', 'FIN_CONF_TOTAIS', 110),
-            ('EMPRESA_CENTRO', N'Empresa diferente da empresa da obra', 'ERRO', N'Abra o lançamento, escolha de novo a obra ou centro de custo e grave.', 'FIN_CONF_TOTAIS', 120)
+            ('EMPRESA_CENTRO', N'Empresa diferente da empresa da obra', 'ERRO', N'Abra o lançamento, escolha de novo a obra ou centro de custo e grave.', 'FIN_CONF_TOTAIS', 120),
+            ('CREDITO_CLIENTE', N'Crédito de cliente que não bate', 'ERRO', N'Não corrija por conta própria: avise o administrador do sistema.', 'FIN_CONF_TOTAIS', 130)
          ) v (CODIGO, NOME, GRAVIDADE, ORIENTACAO, PARAMETRO, ORDEM)
     LEFT JOIN SIS.Parametro p WITH (NOLOCK) ON p.CHAVE = v.PARAMETRO;
 GO

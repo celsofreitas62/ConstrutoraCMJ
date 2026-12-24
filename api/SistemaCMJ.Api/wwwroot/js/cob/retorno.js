@@ -126,6 +126,7 @@ const Retorno = (() => {
         const texto = juntar(l.MENSAGEM, l.DT_RESOLVIDO && l.MOTIVO_RESOLVIDO + ' (' + l.USUARIO_RESOLVIDO + ', ' + Util.dataHora(l.DT_RESOLVIDO) + ')');
         const grupo = Util.el('div', 'acoes-linha');
         if (l.PODE_ESCOLHER) grupo.append(botao('Escolher parcela', 'Mostra as parcelas que este boleto pode ter pago.', 'botao-pequeno botao-principal', () => fazer(() => parcela(l))));
+        if (l.PODE_A_MAIOR) grupo.append(botao('Receber com crédito', 'O cliente pagou mais que o boleto: baixa a parcela e deixa a sobra como crédito dele, para usar em outra parcela. Mostra os valores antes.', 'botao-pequeno botao-principal', () => fazer(() => receberAMaior(l, aoMudar))));
         if (l.TIPO && l.ID_LANCAMENTO) grupo.append(linkConta(l.ID_LANCAMENTO));
         if (l.PODE_RESOLVER) grupo.append(botao('Dar por resolvido', 'Tira da lista, com o motivo. Não baixa nada no contas a receber.', 'botao-pequeno', () => fazer(() => resolverItem(l, aoMudar))));
         if (l.PODE_REABRIR) grupo.append(botao('Reabrir', 'Devolve este título para os pendentes.', 'botao-pequeno', () => fazer(() => reabrir(l, aoMudar))));
@@ -205,6 +206,25 @@ const Retorno = (() => {
         const motivo = await Mensagens.pedirTexto('Dar por resolvido?', texto, { rotulo: 'Motivo', obrigatorio: true, minimo: 5, botao: 'Dar por resolvido', tipo: 'textarea', dica: 'O que foi feito. Obrigatório (pelo menos 5 letras). Fica guardado no retorno.' });
         if (motivo === null) return;
         await gravarItem(l, { motivo }, aoMudar);
+      }
+      /** P09c: boleto pago a maior. A justificativa só é usada quando o contas a receber exige. */
+      async function receberAMaior(l, aoMudar) {
+        const url = '/api/cob/retornos/itens/' + l.ID_RETORNO_ITEM + '/a-maior';
+        let motivo = '';
+        let c = await Api.post(url, { somenteConferir: true });
+        if (!c.sucesso && /justificativa|motivo/i.test(c.mensagem || '')) {
+          motivo = await Mensagens.pedirTexto('Receber com crédito?', c.mensagem, { rotulo: 'Justificativa', obrigatorio: true, minimo: 5, botao: 'Continuar', tipo: 'textarea', dica: 'O contas a receber pede o motivo para gravar esta baixa. Obrigatória (pelo menos 5 letras).' });
+          if (motivo === null) return;
+          c = await Api.post(url, { somenteConferir: true, motivo });
+        }
+        if (!(await Mensagens.tratar(c))) return;
+        if (!(await Mensagens.confirmar('Receber com crédito?', c.mensagem + ' Confira no extrato do banco se entrou esse total.', 'Receber'))) return;
+        const r = await Api.post(url, { motivo });
+        if (await Mensagens.tratar(r)) {
+          mudou = true;
+          await Mensagens.concluido(r.mensagem);
+        }
+        await aoMudar();
       }
       async function reabrir(l, aoMudar) {
         if (await Mensagens.confirmar('Reabrir?', 'O boleto ' + l.NOSSO_NUMERO + ', de ' + l.CLIENTE + ', volta para os pendentes.', 'Reabrir')) await gravarItem(l, { reabrir: true }, aoMudar);

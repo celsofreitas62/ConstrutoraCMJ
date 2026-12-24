@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <title>Ajuda: Créditos de clientes</title>
+</head>
+<body>
+  <p><strong>Para que serve:</strong> mostra o que os clientes pagaram a mais e ainda pode ser usado. Quando o cliente paga mais do que a parcela, o valor da parcela não muda: ela fica paga e a sobra vira <strong>crédito dele</strong>.</p>
+  <h2>De onde vem o crédito</h2>
+  <ul>
+    <li><strong>Contas a receber:</strong> receba uma parcela só e digite o total que o cliente pagou.</li>
+    <li><strong>Bancos › Conciliação:</strong> na linha do extrato, em <strong>Baixar conta a receber</strong>, marque só a conta do cliente. Se a linha for maior que a parcela, a sobra vira crédito.</li>
+    <li><strong>Cobrança › Boletos › Retorno:</strong> boleto pago a maior mostra o botão <strong>Receber com crédito</strong>.</li>
+    <li>Nos três casos, a multa e os juros do atraso são cobrados primeiro. Só o que passar disso é crédito, e o sistema pede a confirmação.</li>
+  </ul>
+  <h2>Usar</h2>
+  <ul>
+    <li>Clique em <strong>Usar</strong>, escolha a parcela que o cliente pediu e quanto abater. Pode ser só uma parte: o resto continua como crédito.</li>
+    <li>Aparecem as parcelas em aberto do <strong>mesmo cliente</strong> e da <strong>mesma empresa</strong>. A que tem boleto valendo não pode ser escolhida: cancele o boleto antes.</li>
+    <li>O dinheiro já entrou na conta quando o cliente pagou. Usar o crédito não entra de novo no banco, no livro caixa nem nas receitas recebidas.</li>
+    <li>O crédito não tem correção. A parcela que recebeu crédito continua no reajuste pelo valor cheio do contrato, e o crédito abate do resultado.</li>
+  </ul>
+  <h2>Desfazer</h2>
+  <ul>
+    <li>Clique em <strong>Usos</strong> e depois em <strong>Desfazer</strong>. Informe o motivo. A parcela reabre e o valor volta para o crédito. Precisa da permissão <strong>Estornar</strong> em Contas a receber.</li>
+    <li>Para estornar o recebimento que gerou o crédito, desfaça antes os usos. O crédito sai junto com o recebimento e fica na situação <strong>Estornado</strong>.</li>
+  </ul>
+  <h2>Cuidados</h2>
+  <ul>
+    <li>Nenhum crédito é usado sozinho: combine com o cliente em qual parcela abater.</li>
+    <li>Devolver o dinheiro ao cliente ou passar o crédito para outro cliente ou outra empresa ainda não é feito pelo sistema.</li>
+    <li>Parâmetro FIN_CREDITO_CLIENTE: desligado, não nascem créditos novos. Os que existem continuam valendo.</li>
+  </ul>
+</body>
+</html>

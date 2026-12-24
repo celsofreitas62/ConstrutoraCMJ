@@ -12,6 +12,7 @@
   Changelog:
     v1.0 (23/12/2026) - Criação (B5e).
     v1.1 (24/12/2026) - B7e: RETORNO_NOME.
+    v1.2 (24/12/2026) - P09c: PODE_A_MAIOR.
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -44,7 +45,8 @@ BEGIN
                CAST(CASE WHEN @Baixa = 1 AND g.PODE_ESCOLHER = 1 THEN 1 ELSE 0 END AS BIT) AS PODE_ESCOLHER,
                CAST(CASE WHEN @Baixa = 1 AND g.TIPO = 'BAIXAR' THEN 1 ELSE 0 END AS BIT) AS PODE_BAIXAR,
                CAST(CASE WHEN @Importa = 1 AND g.MOTIVO_RESOLVER = N'' THEN 1 ELSE 0 END AS BIT) AS PODE_RESOLVER,
-               CAST(CASE WHEN @Importa = 1 AND i.DT_RESOLVIDO IS NOT NULL THEN 1 ELSE 0 END AS BIT) AS PODE_REABRIR, r.NOME AS RETORNO_NOME
+               CAST(CASE WHEN @Importa = 1 AND i.DT_RESOLVIDO IS NOT NULL THEN 1 ELSE 0 END AS BIT) AS PODE_REABRIR, r.NOME AS RETORNO_NOME,
+               CAST(CASE WHEN @Baixa = 1 AND g.PODE_A_MAIOR = 1 THEN 1 ELSE 0 END AS BIT) AS PODE_A_MAIOR
         FROM COBR.Retorno_Item i
         INNER JOIN COBR.Retorno r  ON r.ID_RETORNO = i.ID_RETORNO
         INNER JOIN COBR.Convenio v ON v.ID_CONVENIO = r.ID_CONVENIO

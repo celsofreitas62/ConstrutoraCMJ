@@ -17,7 +17,7 @@ SET @Amanha = DATEADD(DAY, 1, @Hoje);
 
 INSERT @r SELECT N'tela FIN-0017 com 6 ações', N'FIN-0017|6', (SELECT CODIGO_CURTO FROM SIS.Item WHERE CODIGO = 'FIN_CONFERENCIA') + N'|' + CAST((SELECT COUNT(*) FROM SIS.Item_Acao ia INNER JOIN SIS.Item i ON i.ID_ITEM = ia.ID_ITEM WHERE i.CODIGO = 'FIN_CONFERENCIA') AS NVARCHAR(5));
 INSERT @r SELECT N'parâmetros nº 220 a 229', N'10', CAST(COUNT(*) AS NVARCHAR(5)) FROM SIS.Parametro WHERE CHAVE LIKE 'FIN[_]CONF[_]%' AND NUMERO BETWEEN 220 AND 229;
-INSERT @r SELECT N'12 regras, todas com parâmetro que existe', N'12|12', CONCAT(COUNT(*), N'|', COUNT(p.CHAVE)) FROM FIN.fn_FIN_Conferencia_Regras() f LEFT JOIN SIS.Parametro p ON p.CHAVE = f.PARAMETRO;
+INSERT @r SELECT N'13 regras, todas com parâmetro que existe', N'13|13', CONCAT(COUNT(*), N'|', COUNT(p.CHAVE)) FROM FIN.fn_FIN_Conferencia_Regras() f LEFT JOIN SIS.Parametro p ON p.CHAVE = f.PARAMETRO;
 INSERT @r SELECT N'rotina às 07:10, com o grupo no parâmetro', N'DIARIA 07:10 FIN_CONF_AVISO_GRUPO', FREQUENCIA + N' ' + LEFT(CONVERT(NVARCHAR(8), HORARIO, 108), 5) + N' ' + AVISO_PARAMETRO FROM SIS.Rotina WHERE CODIGO = 'CONFERENCIA_DIARIA';
 INSERT @r SELECT N'e-mail só para a administração (o Celso não está no grupo)', N'0', CAST(CHARINDEX(N'celsofreitas', SIS.fn_SIS_Emails_Do_Grupo('CONFERENCIA_DIARIA')) AS NVARCHAR(5));
 

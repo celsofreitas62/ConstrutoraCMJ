@@ -576,6 +576,12 @@ dialog.janela-email-saida { width: min(720px, calc(100vw - 32px)); max-width: no
 dialog.janela-baixa { width: min(1100px, calc(100vw - 32px)); max-width: none; }
 dialog.janela-credito { width: min(760px, calc(100vw - 32px)); max-width: none; }
 .janela-credito .grade { margin-bottom: 14px; }
+#tabela-creditos .sub, #janela-usos .sub { display: block; font-size: 11px; font-weight: 400; color: var(--texto-suave); margin-top: 2px; }
+#tabela-creditos td, #janela-usos td { white-space: normal; }
+#tabela-creditos .numero, #janela-usos .numero, #tabela-creditos .acoes-linha { white-space: nowrap; }
+#tabela-creditos .acoes-linha { flex-wrap: nowrap; justify-content: flex-end; }
+#tabela-creditos tr.linha-estornada td, #janela-usos tr.linha-estornada td { color: var(--texto-suave); }
+#janela-usos .rolagem { max-height: 50vh; margin-bottom: 16px; }
 #baixa-sobra { margin-top: 12px; }
 .janela-baixa .grade { margin-bottom: 12px; }
 .janela-baixa .rolagem { max-height: 46vh; overflow: auto; }

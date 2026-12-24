@@ -123,6 +123,10 @@ PAINEL_RENATA = [
      "R$ 22.822,12 para R$ 3.253,78. O motivo foi o erro do item 15: os seus estornos de 21/12 (Riber Bond) e de 23/12 (Carlos Augusto), de pagamentos e recebimentos "
      "anteriores a 21/12, tinham mudado o saldo por engano. Compare o saldo das duas contas com o extrato do banco. Se não bater, não faça lançamento de ajuste nem mude o saldo inicial: "
      "escreva aqui a conta e a diferença.", "Bancos › Extrato e saldos (BCO-0005)"),
+    ("20", "Contador: pagamento a maior", "Quando o cliente paga mais que a parcela, a sobra vai virar crédito dele (chega com a versão 3.6). "
+     "Pergunte ao contador: essa sobra é receita no dia em que o dinheiro entra, ou só quando for usada em outra parcela? "
+     "Por enquanto o valor inteiro entra no livro caixa e nas receitas recebidas no dia do recebimento. Não precisa de pressa: "
+     "se a resposta for outra, o Claude ajusta.", "—"),
 ]
 # O que ela já escreveu na coluna Situação: volta igual em cada geração, até o item sair da lista.
 SITUACAO_RENATA = {   # painel salvo por ela em 22/12/2026, 14h48

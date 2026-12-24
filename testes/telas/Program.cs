@@ -5819,7 +5819,7 @@ static string ArquivoRetorno(string cnpj, int numero, params (string Mov, string
 UltimaSecao:
 // ---------------------------------------------------------------- Pagamento a maior e crédito do cliente (P09, 24/12/2026)
 // Conta de teste nova, 50,00 e 30,00: recebe 70,00 na 1ª (a janela separa a sobra de 20,00 e pede confirmação), usa 5,00 na 2ª pela
-// janela que se abre em seguida, confere a ficha, o estorno barrado. No fim estorna tudo e cancela a conta.
+// janela que se abre em seguida, confere a ficha, o estorno barrado, a tela Créditos de clientes, a linha do extrato e o boleto a maior. No fim estorna tudo e cancela a conta.
 {
     errosJs.Clear();
     errosApi.Clear();
@@ -5941,10 +5941,94 @@ UltimaSecao:
         if (!await pagina.Locator("dialog.janela .botao-perigo").IsDisabledAsync()) throw new Exception("deixou estornar com o crédito usado");
         await pagina.Locator("dialog.janela .janela-botoes .botao", new() { HasText = "Cancelar" }).ClickAsync();
 
+        passo64 = "tela Creditos de clientes";
+        await pagina.GotoAsync(endereco + "/fin/creditos.html", new() { WaitUntil = WaitUntilState.NetworkIdle, Timeout = 30000 });
+        if (await pagina.EvaluateAsync<string>("() => document.body.dataset.codigoTela || ''") != "FIN-0018") throw new Exception("sem o código FIN-0018");
+        await pagina.Locator("#busca").FillAsync("Lançamento nº " + id64);
+        await pagina.WaitForTimeoutAsync(600);
+        if (await pagina.Locator("#linhas tr[data-id]").CountAsync() != 1) throw new Exception("a busca não achou o crédito");
+        if (!(await pagina.Locator("#total").InnerTextAsync()).Contains("15,00")) throw new Exception("saldo da lista");
+        await pagina.ScreenshotAsync(new() { Path = Path.Combine(pasta64, "P09_creditos.png") });
+        await pagina.Locator("#botao-saidas").ClickAsync();
+        var d64 = await pagina.RunAndWaitForDownloadAsync(() => pagina.Locator("[role=menuitem]", new() { HasText = "Excel" }).ClickAsync(), new() { Timeout = 60000 });
+        if (!d64.SuggestedFilename.EndsWith(".xlsx")) throw new Exception("a saída não é Excel");
+        await pagina.Locator("#linhas tr[data-id] button", new() { HasText = "Usos" }).ClickAsync();
+        var ju64 = pagina.Locator("#janela-usos");
+        await ju64.WaitForAsync(new() { Timeout = 10000 });
+        await pagina.ScreenshotAsync(new() { Path = Path.Combine(pasta64, "P09_usos.png") });
+        passo64 = "desfazer o uso pela tela";
+        await ju64.Locator("button", new() { HasText = "Desfazer" }).ClickAsync();
+        var je64 = pagina.Locator("dialog.janela", new() { HasText = "Estornar baixa" });
+        await je64.Locator("textarea").FillAsync("Teste automatico das telas");
+        await je64.GetByText("voltam para o crédito do cliente").WaitForAsync(new() { Timeout = 10000 });
+        await je64.Locator(".botao-perigo:not([disabled])").ClickAsync();
+        await Janela64("Estornar?", "Estornar");
+        await Janela64("Baixa estornada", "OK");
+        await pagina.WaitForFunctionAsync("() => document.getElementById('total').textContent.includes('20,00')", null, new() { Timeout = 15000 });
+        passo64 = "celular";
+        await pagina.SetViewportSizeAsync(390, 800);
+        await pagina.WaitForTimeoutAsync(600);
+        var sobra64 = await pagina.EvaluateAsync<int>("() => document.documentElement.scrollWidth - document.documentElement.clientWidth");
+        await pagina.SetViewportSizeAsync(1366, 768);
+        if (sobra64 > 1) throw new Exception("no celular a página rola para o lado: " + sobra64 + " px");
+
+        passo64 = "linha do extrato maior que a parcela";
+        // linha e parcela de mentira (só no navegador): a janela aceita a sobra com uma conta marcada e avisa; nada é gravado
+        await pagina.RouteAsync("**/api/banco/conciliacao/parcelas/**", r => r.FulfillAsync(new() { ContentType = "application/json", Body = "{\"sucesso\":true,\"tipo\":\"OK\",\"mensagem\":\"\",\"dados\":[{\"ID_PARCELA\":1,\"DT_VENCIMENTO\":\"2026-10-10\",\"SALDO\":0.01,\"VALOR_IGUAL\":false,\"PARCEIRO\":\"Cliente P09\",\"PARCELA\":\"1/2\",\"DOCUMENTO\":\"\",\"MESMA_EMPRESA\":true}]}" }));
+        var orion64 = await pagina.EvaluateAsync<string>("""
+            async () => {
+              for (const c of (await Api.get('/api/banco/contas')).dados || []) {
+                const id = c.ID_CONTA;
+                const r = await Api.get('/api/banco/conciliacao/linhas', { idConta: id, de: '2026-08-01', ate: '2026-10-31', situacao: 'SEM_PAR' });
+                if (r.sucesso && (r.dados || []).some((l) => Number(l.VALOR) > 1)) return String(id);
+              }
+              return '';
+            }
+            """);
+        if (orion64.Length > 0)
+        {
+            await pagina.GotoAsync(endereco + "/banco/conciliacao.html?conta=" + orion64 + "&de=2026-08-01&ate=2026-10-31", new() { WaitUntil = WaitUntilState.NetworkIdle, Timeout = 30000 });
+            await pagina.Locator("#situacoes [data-situacao=SEM_PAR]").ClickAsync();
+            await pagina.WaitForLoadStateAsync(LoadState.NetworkIdle);
+            var linhas64 = pagina.Locator("#linhas tr.clicavel");
+            var botao64 = pagina.Locator("#linhas tr.linha-detalhe button", new() { HasText = "Baixar conta a receber" });
+            for (var i = 0; i < Math.Min(40, await linhas64.CountAsync()) && await botao64.CountAsync() == 0; i++) { await linhas64.Nth(i).ClickAsync(); await pagina.WaitForTimeoutAsync(150); }
+            if (await botao64.CountAsync() == 0) throw new Exception("nenhuma linha de recebimento sem par");
+            await botao64.First.ClickAsync();
+            var jl64 = pagina.Locator("dialog.janela", new() { HasText = "Baixar pela linha de" });
+            await jl64.WaitForAsync(new() { Timeout = 10000 });
+            await jl64.Locator("li input[type=checkbox]").First.CheckAsync();
+            if (!(await jl64.Locator(".soma-escolha").InnerTextAsync()).Contains("a mais") || await jl64.Locator(".botao-principal").IsDisabledAsync()) throw new Exception("a janela não aceitou a linha maior: " + await jl64.Locator(".soma-escolha").InnerTextAsync());
+            await pagina.ScreenshotAsync(new() { Path = Path.Combine(pasta64, "P09_extrato.png") });
+            await jl64.Locator("button", new() { HasText = "Cancelar" }).ClickAsync();
+        }
+        await pagina.UnrouteAsync("**/api/banco/conciliacao/parcelas/**");
+
+        passo64 = "boleto pago a maior";
+        var pen64 = await Api("/api/cob/retornos/pendentes");
+        var semBoleto64 = !pen64.GetProperty("sucesso").GetBoolean();
+        var api64 = await pagina.EvaluateAsync<string>("async () => (await Api.post('/api/cob/retornos/itens/1/a-maior', { somenteConferir: true })).mensagem");
+        if (!api64.Contains(semBoleto64 ? "não tem permissão" : "não é um pagamento a maior")) throw new Exception("API do boleto a maior: " + api64);
+        if (!semBoleto64)
+        {
+            var feito64 = false;
+            await pagina.RouteAsync("**/api/cob/retornos/pendentes", r => r.FulfillAsync(new() { ContentType = "application/json", Body = "{\"sucesso\":true,\"tipo\":\"OK\",\"mensagem\":\"\",\"dados\":[" + (feito64 ? "" : "{\"ID_RETORNO_ITEM\":1,\"TIPO\":\"CONFERIR\",\"ACAO\":\"CONFERIR\",\"PAGO\":true,\"PODE_A_MAIOR\":true,\"PODE_RESOLVER\":true,\"NOSSO_NUMERO\":\"26/200001-2\",\"CLIENTE\":\"Cliente P09\",\"VALOR\":1000,\"VALOR_PAGO\":1150,\"ID_LANCAMENTO\":1,\"SALDO_PARCELA\":1000,\"MENSAGEM\":\"O valor pago nao fecha.\"}") + "]}" }));
+            await pagina.RouteAsync("**/api/cob/retornos/itens/1/a-maior", async r => { var previa = (r.Request.PostData ?? "").Contains("somenteConferir\":true"); if (!previa) feito64 = true; await r.FulfillAsync(new() { ContentType = "application/json", Body = "{\"sucesso\":true,\"tipo\":\"OK\",\"dados\":{},\"mensagem\":\"" + (previa ? "Pago R$ 1.150,00: R$ 1.000,00 da parcela e R$ 150,00 de credito." : "Baixado em teste.") + "\"}" }); });
+            await pagina.GotoAsync(endereco + "/cob/boletos.html", new() { WaitUntil = WaitUntilState.NetworkIdle, Timeout = 30000 });
+            await pagina.Locator("#botao-retorno").ClickAsync();
+            await pagina.Locator("#rt-pendentes button", new() { HasText = "Receber com crédito" }).ClickAsync(new() { Timeout = 10000 });
+            await pagina.ScreenshotAsync(new() { Path = Path.Combine(pasta64, "P09_boleto.png") });
+            await Janela64("R$ 150,00 de credito", "Receber");
+            await Janela64("Baixado em teste", "OK");
+            await pagina.UnrouteAsync("**/api/cob/retornos/pendentes");
+            await pagina.UnrouteAsync("**/api/cob/retornos/itens/1/a-maior");
+            if (!feito64) throw new Exception("não gravou depois da prévia");
+        }
+
         passo64 = "desfazer";
         await Limpar64();
         var motivo64 = errosJs.Count > 0 ? "erro de JavaScript: " + errosJs[0] : (errosApi.Count > 0 ? "API respondeu " + errosApi[0] : "");
-        Linha(motivo64.Length == 0, "pagamento a maior (P09): sobra vira crédito, usar na hora, ficha, estorno barrado, desfazer", motivo64);
+        Linha(motivo64.Length == 0, "pagamento a maior (P09): sobra vira crédito, usar na hora, ficha, estorno barrado, desfazer, tela, Excel, celular, extrato e boleto", motivo64);
     }
     catch (Exception erro)
     {

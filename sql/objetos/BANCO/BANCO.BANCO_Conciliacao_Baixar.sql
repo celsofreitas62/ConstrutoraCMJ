@@ -21,6 +21,9 @@
                             sem saldo, cancelada, previsão); soma dos saldos
                             diferente do valor da linha (SOMA_DIFERENTE: com
                             juros ou desconto, baixe pela ficha e concilie).
+                            Exceção (P09): UMA conta a receber e linha maior que
+                            o saldo mais a multa e os juros do dia: a sobra vira
+                            crédito do cliente (aviso CREDITO_GERAR da baixa).
                 @SomenteConferir = 1: prévia (regras daqui + prévia da baixa).
                 Chama a baixa por INSERT ... EXEC (tabelas #Cb* com nome
                 próprio); dentro de transação aberta por quem chama, desfaz
@@ -33,6 +36,7 @@
                 idReferencia, campo).
   Changelog:
     v1.0 (19/12/2026) - Criação (R06, M7).
+    v1.1 (24/12/2026) - P09c: linha paga a maior gera crédito do cliente.
   Homologação (LOCAL): ver sql/testes/BANCO/R06_Homologacao_Baixar_Pela_Linha.sql.
 *******************************************************************************/
 SET ANSI_NULLS ON;
@@ -76,6 +80,7 @@ BEGIN
     DECLARE @Itens        NVARCHAR(MAX);
     DECLARE @IdMovimento  BIGINT;
     DECLARE @Trava        INT;
+    DECLARE @Multa        DECIMAL(18,2) = 0, @Juros DECIMAL(18,2) = 0, @Credito DECIMAL(18,2) = 0;
     DECLARE @NomeTrava    NVARCHAR(255);
     DECLARE @Agora        DATETIME2(0) = SYSDATETIME();
     DECLARE @TranEntrada  INT = @@TRANCOUNT;
@@ -135,7 +140,14 @@ BEGIN
                N'Há conta escolhida que não pode ser baixada por esta linha (já paga, cancelada, de previsão ou do tipo '
                + CASE @Tipo WHEN 'P' THEN N'a receber' ELSE N'a pagar' END + N').', x.ID_PARCELA
         FROM #CbP x WHERE x.OK = 0;
-        IF NOT EXISTS (SELECT 1 FROM #CbRegra) AND @Soma <> ABS(@ValorLinha)
+        -- P09: o cliente pagou a mais: parcela, multa e juros do dia, e o que sobrar é crédito dele
+        IF NOT EXISTS (SELECT 1 FROM #CbRegra) AND @Tipo = 'R' AND @Qtd = 1 AND @ValorLinha > @Soma AND SIS.fn_SIS_Parametro_SN('FIN_CREDITO_CLIENTE') = 1
+        BEGIN
+            SELECT @Multa = s.MULTA, @Juros = s.JUROS FROM #CbP x CROSS APPLY FIN.fn_FIN_Baixa_Sugerir(x.ID_PARCELA, @DtLinha, NULL) s;
+            SET @Credito = @ValorLinha - @Soma - @Multa - @Juros;
+            IF @Credito <= 0 SELECT @Multa = 0, @Juros = 0, @Credito = 0;
+        END;
+        IF NOT EXISTS (SELECT 1 FROM #CbRegra) AND @Soma + @Multa + @Juros + @Credito <> ABS(@ValorLinha)
             INSERT INTO #CbRegra (CODIGO, NIVEL, MENSAGEM)
             VALUES ('SOMA_DIFERENTE', 'BLOQUEIO', N'O saldo das contas escolhidas (' + FORMAT(@Soma, 'N2', 'pt-BR') + N') é diferente do valor da linha do extrato ('
                     + FORMAT(ABS(@ValorLinha), 'N2', 'pt-BR') + N'). Com juros, multa ou desconto, baixe pela ficha do lançamento e depois concilie.');
@@ -148,7 +160,7 @@ BEGIN
             GOTO Fim;
         END;
 
-        SET @Itens = (SELECT x.ID_PARCELA AS idParcela, x.SALDO AS principal FROM #CbP x ORDER BY x.ID_PARCELA FOR JSON PATH);
+        SET @Itens = (SELECT x.ID_PARCELA AS idParcela, x.SALDO AS principal, @Multa AS multa, @Juros AS juros, @Credito AS credito FROM #CbP x ORDER BY x.ID_PARCELA FOR JSON PATH);
 
         IF @SomenteConferir = 1
         BEGIN
@@ -228,7 +240,7 @@ BEGIN
         IF @TranEntrada = 0 COMMIT TRANSACTION;
 
         SET @Sucesso  = 1;
-        SET @Mensagem = CASE WHEN @Qtd = 1 THEN N'Conta baixada e linha conciliada.' ELSE CONVERT(NVARCHAR(10), @Qtd) + N' contas baixadas e linha conciliada.' END;
+        SET @Mensagem = CASE WHEN @Qtd = 1 THEN N'Conta baixada e linha conciliada.' + CASE WHEN @Credito > 0 THEN N' Crédito do cliente: ' + FORMAT(@Credito, 'N2', 'pt-BR') + N'.' ELSE N'' END ELSE CONVERT(NVARCHAR(10), @Qtd) + N' contas baixadas e linha conciliada.' END;
 
 Fim:
         SELECT @SucessoSaida = @Sucesso, @PendenteSaida = @Pendente, @MensagemSaida = @Mensagem, @IdMovimentoSaida = @IdMovimento;

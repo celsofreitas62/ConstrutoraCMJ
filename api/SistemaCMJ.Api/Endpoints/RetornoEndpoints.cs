@@ -49,6 +49,7 @@ public static class RetornoEndpoints
         app.MapGet("/api/cob/retornos/{id:long}/itens", Itens);
         app.MapPost("/api/cob/retornos/itens/{idItem:long}/resolver", Resolver);
         app.MapGet("/api/cob/retornos/de-fora/{idItem:long}/parcelas", DeForaBuscar);
+        app.MapPost("/api/cob/retornos/itens/{idItem:long}/a-maior", AMaior);
         app.MapPost("/api/cob/retornos/previa", Previa);
         app.MapPost("/api/cob/retornos", Gravar);
         app.MapPost("/api/cob/retornos/baixar", Baixar);
@@ -205,6 +206,21 @@ public static class RetornoEndpoints
                 ["Reabrir"] = p.Reabrir ?? false
             }, usuario);
             return l.Bool("SUCESSO") ? Resposta.Ok(new { id = idItem }, l.Texto("MENSAGEM")) : Resposta.Atencao(l.Texto("MENSAGEM"));
+        });
+
+    // P09c: boleto pago a maior: baixa e deixa a sobra como crédito do cliente (SomenteConferir = prévia)
+    private static Task<IResult> AMaior(long idItem, RetornoDeForaPedido p, HttpContext http, Banco banco, ILogger<Program> logger) =>
+        Resposta.Rodar(http, banco, logger, async () =>
+        {
+            var usuario = http.Usuario();
+            var l = await banco.ExecutarUmaLinhaAsync("COBR.COBR_Retorno_A_Maior_Baixar", new Dictionary<string, object?>
+            {
+                ["IdUsuario"] = usuario.IdUsuario,
+                ["IdRetornoItem"] = idItem,
+                ["Motivo"] = Banco.Cortar(p.Motivo?.Trim(), 400),
+                ["SomenteConferir"] = p.SomenteConferir ?? false
+            }, usuario);
+            return l.Bool("SUCESSO") ? Resposta.Ok(new { idBaixa = l.Long("ID_BAIXA"), idLancamento = l.Long("ID_LANCAMENTO") }, l.Texto("MENSAGEM")) : Resposta.Atencao(l.Texto("MENSAGEM"));
         });
 
     // mesmos nomes das parcelas de DeForaListar: a tela desenha as duas do mesmo jeito

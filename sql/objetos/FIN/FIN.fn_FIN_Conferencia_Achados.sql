@@ -15,6 +15,8 @@
                 Usar com OPTION (RECOMPILE).
   Changelog:
     v1.0 (24/12/2026) - Criação (P25a).
+    v1.1 (24/12/2026) - P09c: CREDITO_CLIENTE (usado maior que o crédito, ou
+                        crédito e uso que não batem com as baixas deles).
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -165,6 +167,24 @@ RETURN
         CROSS JOIN Cfg
         INNER JOIN CAD.Centro_Custo cc WITH (NOLOCK) ON cc.ID_CENTRO_CUSTO = l.ID_CENTRO_CUSTO AND cc.ID_EMPRESA <> l.ID_EMPRESA
         WHERE l.DT_CRIACAO >= Cfg.CORTE OR EXISTS (SELECT 1 FROM FIN.Parcela p WITH (NOLOCK) WHERE p.ID_LANCAMENTO = l.ID_LANCAMENTO AND p.SITUACAO IN ('ABERTA', 'PARCIAL'))
+
+        UNION ALL
+        SELECT 'CREDITO_CLIENTE', c.ID_CREDITO, l.ID_LANCAMENTO, l.TIPO, l.ID_EMPRESA, l.ID_PESSOA, c.DT_CREDITO, c.VALOR, N'crédito nº ' + CONVERT(NVARCHAR(10), c.ID_CREDITO) + N', usado ' + SIS.fn_SIS_Formatar_Moeda(u.USADO), 0
+        FROM FIN.Credito c WITH (NOLOCK)
+        INNER JOIN FIN.Lancamento l WITH (NOLOCK) ON l.ID_LANCAMENTO = c.ID_LANCAMENTO
+        INNER JOIN FIN.Baixa b WITH (NOLOCK)      ON b.ID_BAIXA = c.ID_BAIXA
+        CROSS APPLY (SELECT CASE WHEN EXISTS (SELECT 1 FROM FIN.Baixa x WITH (NOLOCK) WHERE x.ID_BAIXA_ESTORNADA = c.ID_BAIXA) THEN 1 ELSE 0 END AS ESTORNADO) e
+        CROSS APPLY (SELECT ISNULL(SUM(cu.VALOR), 0) AS USADO,
+                            ISNULL(MAX(f.ERRADO), 0) AS ERRADO
+                     FROM FIN.Credito_Uso cu WITH (NOLOCK)
+                     INNER JOIN FIN.Baixa bu WITH (NOLOCK)      ON bu.ID_BAIXA = cu.ID_BAIXA
+                     INNER JOIN FIN.Parcela pu WITH (NOLOCK)    ON pu.ID_PARCELA = cu.ID_PARCELA
+                     INNER JOIN FIN.Lancamento lu WITH (NOLOCK) ON lu.ID_LANCAMENTO = pu.ID_LANCAMENTO
+                     LEFT  JOIN FIN.Baixa xu WITH (NOLOCK)      ON xu.ID_BAIXA_ESTORNADA = cu.ID_BAIXA
+                     CROSS APPLY (SELECT CASE WHEN bu.VALOR_PRINCIPAL <> cu.VALOR OR lu.ID_EMPRESA <> l.ID_EMPRESA OR ISNULL(lu.ID_PESSOA, 0) <> ISNULL(l.ID_PESSOA, 0) OR xu.ID_BAIXA IS NOT NULL THEN 1 ELSE 0 END AS ERRADO) f
+                     WHERE cu.ID_CREDITO = c.ID_CREDITO AND cu.SITUACAO = 'ATIVO') u
+        WHERE u.USADO > c.VALOR OR u.ERRADO = 1 OR b.VALOR_PRINCIPAL <> c.VALOR
+           OR (c.SITUACAO = 'ATIVO' AND (e.ESTORNADO = 1 OR l.SITUACAO <> 'ATIVO')) OR (c.SITUACAO = 'ESTORNADO' AND (e.ESTORNADO = 0 OR u.USADO > 0))
     )
     SELECT a.REGRA, a.ID_REGISTRO, a.ID_EMPRESA, a.DATA, CAST(a.VALOR AS DECIMAL(18,2)) AS VALOR,
            CAST(LEFT(CASE WHEN a.ID_LANCAMENTO IS NULL THEN N'' ELSE ISNULL(ISNULL(NULLIF(pe.NOME_FANTASIA, N''), pe.NOME), N'(sem parceiro)') + N', lançamento nº ' + CONVERT(NVARCHAR(20), a.ID_LANCAMENTO) + CASE WHEN a.DETALHE = N'' THEN N'' ELSE N': ' END END + a.DETALHE, 400) AS NVARCHAR(400)) AS DESCRICAO,
