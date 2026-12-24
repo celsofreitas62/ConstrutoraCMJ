@@ -41,6 +41,13 @@
     <li>Ao gravar, os boletos aceitos ficam registrados e os <strong>pagos são baixados</strong> no contas a receber, na data do crédito. Se o crédito ainda não caiu, a baixa é feita sozinha a partir desse dia.</li>
     <li>O mesmo arquivo não entra duas vezes. Se faltar algum arquivo na sequência, o sistema avisa.</li>
   </ul>
+  <h2>Boletos pagos, na empresa que usa a API do Sicredi</h2>
+  <ul>
+    <li>Não precisa de arquivo. O sistema pergunta ao banco várias vezes por dia o que foi pago e <strong>baixa sozinho</strong> no contas a receber, na data do crédito.</li>
+    <li>O que não fecha, ou é de boleto feito no site, espera em <strong>Retorno</strong>, na lista de pendentes, igual ao do arquivo. O sistema nunca baixa esses sozinho.</li>
+    <li>Em <strong>Retorno</strong>, cada dia com pagamento aparece como <strong>pela API do Sicredi</strong>. Clique em <strong>Ver</strong> para conferir.</li>
+    <li>Se alguém importar também o arquivo, o mesmo pagamento não entra duas vezes.</li>
+  </ul>
   <h2>O que ficou pendente no retorno</h2>
   <ul>
     <li><strong>De fora</strong>: pagamento de boleto feito no site do Sicredi. Clique em <strong>Escolher parcela</strong>, confira a sugerida ou procure outra, e baixe. Errou a parcela? Estorne a baixa na conta a receber: o pagamento volta para esta lista.</li>

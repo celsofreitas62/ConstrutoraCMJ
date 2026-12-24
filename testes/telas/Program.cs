@@ -4122,8 +4122,8 @@ static string ArquivoRetorno(string cnpj, int numero, params (string Mov, string
             await Confirmar49("Gravar?", "Gravar");
             await Confirmar49("Concluído", "OK");
             await pagina.WaitForLoadStateAsync(LoadState.NetworkIdle);
-            await pagina.WaitForTimeoutAsync(300);
-            if (!(await linha49.InnerTextAsync()).Contains("Homologação")) throw new Exception("o convenio nao ligou");
+            try { await linha49.GetByText("Homologação").First.WaitForAsync(new() { Timeout = 10000 }); }
+            catch (TimeoutException) { throw new Exception("o convenio nao ligou"); }
             passo49 = "historico e desligar";
             await linha49.Locator("button", new() { HasText = "Alterar" }).ClickAsync();
             await j49.WaitForAsync(new() { Timeout = 10000 });

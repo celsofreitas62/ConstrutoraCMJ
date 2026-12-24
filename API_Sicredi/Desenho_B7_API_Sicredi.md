@@ -1,10 +1,10 @@
 # B7 – Boleto pela API do Sicredi (desenho aprovado)
 
-23/12/2026. Situação: **APROVADO pelo Celso em 23/12/2026, 20h05** (a divisão e as sete regras). **B7a, B7b (B7b1 a B7b3), B7c (B7c1 e B7c2) e B7d FEITOS no LOCAL** (até 24/12/2026).
+23/12/2026. Situação: **APROVADO pelo Celso em 23/12/2026, 20h05** (a divisão e as sete regras). **B7a, B7b (B7b1 a B7b3), B7c (B7c1 e B7c2) B7d e B7e FEITOS no LOCAL** (até 24/12/2026).
 
 **Decidido pelo Celso (23/12/2026, 20h07)**: a API é o canal principal; o CNAB 240 fica de reserva. A solicitação já foi enviada ao Sicredi, e a equipe técnica do banco vai passar os detalhes de testes: ajustar o que for preciso quando chegarem.
 
-Fonte: documentação oficial em https://developers.sicredi.com.br (guias da API Cobrança e referência dos endereços), lida em 23/12/2026 por resumo automático de cada página. O manual em PDF v4.0 (jun/2026) foi localizado no B7b2: https://www.sicredi.com.br/media/produtos/filer_public/2026/06/26/media_produtos_filer_public_2026_06_26_manual_da_api_da_cobranca_-_40.pdf (lidos o login, no B7b2, e o cadastro e a consulta por nosso número, no B7c1; a baixa, seção 7.4, no B7d; falta a dos liquidados por dia, seção 7.19). Conferir cada campo na página original antes de programar.
+Fonte: documentação oficial em https://developers.sicredi.com.br (guias da API Cobrança e referência dos endereços), lida em 23/12/2026 por resumo automático de cada página. O manual em PDF v4.0 (jun/2026) foi localizado no B7b2: https://www.sicredi.com.br/media/produtos/filer_public/2026/06/26/media_produtos_filer_public_2026_06_26_manual_da_api_da_cobranca_-_40.pdf (lidos o login, no B7b2, e o cadastro e a consulta por nosso número, no B7c1; a baixa, seção 7.4, no B7d; os liquidados por dia, seção 7.19, e a consulta 7.18 de novo, no B7e). Conferir cada campo na página original antes de programar.
 
 ## O que muda
 Só o caminho até o banco. O boleto, as telas, o PDF, o e-mail e a baixa são os mesmos do CNAB 240. Cada empresa usa um canal por vez, escolhido em Convênios de cobrança (COB-0002).
@@ -26,7 +26,7 @@ Só o caminho até o banco. O boleto, as telas, o PDF, o e-mail e a baixa são o
 | **B7c1** (feito) | Montar o pedido do registro, falar com o banco (registrar e consultar) e entender a resposta; simulador do boleto |
 | **B7c2** (feito) | Serviço próprio da fila: liga a captura, registra ao emitir e consulta antes de repetir; aviso de login recusado; teste do começo ao fim |
 | **B7d** (feito) | Pedir a baixa e confirmar com o banco |
-| **B7e** | Consulta dos pagamentos e baixa no contas a receber, pelo mesmo caminho do retorno |
+| **B7e** (feito) | Consulta dos pagamentos e baixa no contas a receber, pelo mesmo caminho do retorno |
 | **B7f** | Telas, avisos, ajudas e testes finais |
 
 ## Regras aprovadas
@@ -101,6 +101,18 @@ Só o caminho até o banco. O boleto, as telas, o PDF, o e-mail e a baixa são o
 - **Simulador**, pelo beneficiário: 97422 recusa, 97202 aceita e nunca conclui, 97200 resposta que não se entende, 97504 e 97999 aceita sem responder certo, 97500 erro sem baixar, 97429 muitos pedidos.
 - **A confirmar na homologação**: quanto o banco leva para concluir a baixa (o manual não diz) e se o boleto deixa de poder ser pago já no aceite.
 
+## Como ficaram os pagos (B7e)
+- Manual, seção 7.19: `GET .../boletos/liquidados/dia?codigoBeneficiario=&dia=DD/MM/AAAA&pagina=`, até 500 por página, `hasNext` diz se há mais. Seção 7.18: a consulta do boleto pago traz `dadosLiquidacao` e `dataPrevisaoPagamento` (a data do crédito).
+- **`Infra/SicrediPagamentos.cs`**: serviço separado da fila. A cada minuto vê se algum convênio está na hora: de 60 em 60 minutos, das 07:00 às 20:00, repetindo 5 dias (parâmetros nº 215 a 218). Servidor parado por mais tempo: volta até o último dia certo (no máximo 60 dias).
+- Grava pelo **mesmo caminho do arquivo de retorno**: `COBR.Retorno` com ORIGEM = API (um por empresa e dia) e `COBR.Retorno_Item`. As regras do pagamento são as mesmas (`fn_COBR_Retorno_Pagamento`), e quem baixa é a rotina do crédito que já existia. O que não fecha fica nos pendentes da janela Retorno.
+- **Não entra em dobro**: a mesma lista repetida, ou o arquivo de retorno do mesmo pagamento, é reconhecida.
+- Boleto **pago antes da baixa** pedida: entra pela lista e baixa no contas a receber. Se a lista não o trouxer em 4 dias, é consultado sozinho.
+- Pago ainda sem data de crédito: espera 2 dias; depois vai para Conferir.
+- Homologação e ambiente de testes não são consultados (os dados de lá são prontos).
+- Falha: tenta de novo em 10, 20, 30... até 60 minutos; na 3ª seguida (nº 211), um e-mail por empresa e dia. Nenhum pagamento se perde.
+- **Simulador**, pelo beneficiário: 96001 paga sozinho o boleto registrado (valor com centavos ,02: crédito no dia seguinte), 96500, 96200 e 96999 erros na lista.
+- **A confirmar na homologação e no primeiro pagamento real**: se a previsão de crédito bate com o extrato; se a primeira página é 0 ou 1 (o sistema aceita as duas); se `dadosLiquidacao.valor` é o total pago (se não for, o pago com atraso cai em Conferir); se a lista traz os boletos feitos no site; o PIX de fim de semana, que o manual diz aparecer com a data do dia útil seguinte.
+
 ## Como ficou o "Testar conexão" (B7b3)
 - Na janela do convênio (COB-0002), um botão por ambiente que o sistema pode usar: testes e produção no sistema oficial; só o simulador no notebook.
 - Faz só o login, com os dados já gravados. Não grava nada e não envia boleto. Serve também para liberar o login depois de uma recusa.
@@ -113,7 +125,7 @@ Sem webhook: exigiria abrir o servidor da CMJ para a internet.
 ## Achados na documentação
 - **Boleto com QR Code**: se forem enviadas as datas de início da multa e dos juros, o Sicredi registra **sem QR Code e sem avisar**. Vamos mandar sem as datas e conferir por consulta se o banco conta como a CMJ quer (a partir do dia seguinte ao vencimento). Se sair sem QR Code, avisar.
 - **Validade do QR Code depois do vencimento** é informada no registro (dias): vira parâmetro. Importa para a segunda via; depende do prazo de baixa automática (item 8g do painel da Renata).
-- A lista de pagos por dia não documenta multa, juros nem data do crédito. Por isso cada pago é consultado também pelo nosso número: a consulta traz multa, juros e a **previsão** de crédito. Confirmar no uso real se a previsão bate com o extrato.
+- A lista de pagos por dia (manual 4.0) traz multa e juros, mas não a data do crédito. Por isso cada pago novo é consultado também pelo nosso número: a consulta traz a **previsão** de crédito. Confirmar no uso real se a previsão bate com o extrato.
 - O pedido de baixa é aceito na hora e concluído depois: o boleto só muda para "Baixado" quando a consulta confirmar.
 - O login vale cerca de 5 minutos e é renovado pelo sistema. Não precisa de certificado digital.
 - Limites do banco: 20 registros e 15 consultas por segundo.

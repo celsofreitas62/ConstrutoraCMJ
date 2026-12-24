@@ -174,7 +174,7 @@ UPDATE SIS.Parametro SET VALOR = N'N' WHERE CHAVE = 'COBR_API_LIGADA';
 INSERT @k EXEC COBR.COBR_Convenio_Gravar @IdUsuario = @Geral, @IdConvenio = @V, @IdConta = @Conta, @Cooperativa = '0999', @Posto = '11', @Beneficiario = '12345', @Canal = 'API', @Situacao = 'PRODUCAO', @ByteCnab = 2, @ByteApi = 3, @Hibrido = 1, @Especie = 'DMI', @DtHomologacao = @Hoje;
 INSERT @r SELECT N'API desligada: o convênio não liga nela, e cita o nº 209', N'0|S', CONCAT(SUCESSO, '|', CASE WHEN MENSAGEM LIKE N'A API do Sicredi está desligada%209%' THEN 'S' ELSE MENSAGEM END) FROM @k; DELETE @k;
 
-INSERT @r SELECT N'nenhum erro técnico registrado pela fila', N'0', CONVERT(VARCHAR(5), COUNT(*)) FROM SIS.Log_Erro WHERE ROTINA LIKE N'%Api%' AND DT_ERRO >= DATEADD(MINUTE, -5, SYSDATETIME());
+INSERT @r SELECT N'nenhum erro técnico registrado pela fila', N'0', CONVERT(VARCHAR(5), COUNT(*)) FROM SIS.Log_Erro WHERE ROTINA LIKE N'%COBR[_]Api%' AND DT_ERRO >= DATEADD(MINUTE, -5, SYSDATETIME());
 INSERT @r SELECT N'transação do teste continua aberta', N'1', CAST(@@TRANCOUNT AS NVARCHAR(5));
 IF @@TRANCOUNT > 0 ROLLBACK;
 

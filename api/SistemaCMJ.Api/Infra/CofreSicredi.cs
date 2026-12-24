@@ -56,7 +56,7 @@ public sealed class CofreSicredi(string arquivo, string? contaServico = null, Se
 
     private readonly object trava = new();
     private Conteudo? lido;
-    private DateTime lidoDe;
+    private (DateTime Quando, long Tamanho) lidoDe;   // a data sozinha não basta: duas gravações podem cair no mesmo instante
 
     public string Arquivo => arquivo;
 
@@ -119,7 +119,7 @@ public sealed class CofreSicredi(string arquivo, string? contaServico = null, Se
         try
         {
             if (!File.Exists(arquivo)) { lido = null; return new Conteudo(); }
-            var de = File.GetLastWriteTimeUtc(arquivo);
+            var de = (File.GetLastWriteTimeUtc(arquivo), new FileInfo(arquivo).Length);
             if (lido is not null && de == lidoDe) return lido;
             var claro = ProtectedData.Unprotect(File.ReadAllBytes(arquivo), Uso, DataProtectionScope.LocalMachine);
             try { lido = JsonSerializer.Deserialize<Conteudo>(claro) ?? new Conteudo(); }

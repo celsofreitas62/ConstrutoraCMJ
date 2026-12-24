@@ -30,7 +30,7 @@ Criado pelo instalador **só na primeira vez** (depois ele mantém o que está l
 | `Identidade:PastaReserva` | pasta das logomarcas (`C:\SistemaCMJ_Arquivos\Identidade`) |
 | `Smtp:Interna` | conta que envia os e-mails (hoje o Gmail da CMJ): `Servidor`, `Porta`, `Usuario`, `Remetente`, `Senha`, `NomeRemetente` |
 | `Smtp:Externa` | conta para clientes e fornecedores; **vazia = usa a Interna** |
-| `Agendador:Ligado` | rotinas automáticas (e-mails, avisos, envio dos boletos ao Sicredi pela API); `false` só em ensaio |
+| `Agendador:Ligado` | rotinas automáticas (e-mails, avisos, envio dos boletos ao Sicredi pela API e consulta dos pagos); `false` só em ensaio |
 | `Registro:Pasta`, `Registro:DiasManter` | registro da API em arquivo (padrão `C:\ProgramData\SisCMJ\logs`, 30 dias) |
 | `Licenca:Arquivo` | outro caminho para a licença (padrão `C:\ProgramData\SisCMJ\licenca.lic`) |
 

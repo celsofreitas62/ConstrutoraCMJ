@@ -70,7 +70,7 @@ SELECT @Q = ID_REQUISICAO FROM @c WHERE ID_API_PEDIDO = @P1;
 INSERT @g EXEC COBR.COBR_Api_Pedido_Resultado_Gravar @P1, @Q, 'SEM_LOGIN', 0, N'', @Agora = @T;
 INSERT @r SELECT N'login recusado na consulta: continua tendo de consultar antes', N'PENDENTE|1|1|1|O sistema não conseguiu entrar no Sicredi.', CONCAT(STATUS, '|', TENTATIVAS, '|', CONSULTAR_ANTES, '|', TEVE_INCERTO, '|', MENSAGEM) FROM COBR.Api_Pedido WHERE ID_API_PEDIDO = @P1;
 
-INSERT @r SELECT N'nenhum erro técnico registrado pela fila', N'0', CONVERT(VARCHAR(5), COUNT(*)) FROM SIS.Log_Erro WHERE ROTINA LIKE N'%Api%' AND DT_ERRO >= DATEADD(MINUTE, -5, SYSDATETIME());
+INSERT @r SELECT N'nenhum erro técnico registrado pela fila', N'0', CONVERT(VARCHAR(5), COUNT(*)) FROM SIS.Log_Erro WHERE ROTINA LIKE N'%COBR[_]Api%' AND DT_ERRO >= DATEADD(MINUTE, -5, SYSDATETIME());
 INSERT @r SELECT N'transação do teste continua aberta', N'1', CAST(@@TRANCOUNT AS NVARCHAR(5));
 IF @@TRANCOUNT > 0 ROLLBACK;
 
