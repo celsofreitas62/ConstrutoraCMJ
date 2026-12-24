@@ -10,6 +10,8 @@
 
   Changelog:
     v1.0 (17/11/2026) - Criação (etapa 03c).
+    v1.1 (24/12/2026) - P31a: quem fechou e quem reabriu, quando e por quê
+                        (tela Fechamento contábil, FIN-0016).
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -34,4 +36,13 @@ BEGIN
         CONSTRAINT CK_Mes_Fechado_MES      CHECK (DAY(MES) = 1)
     );
 END;
+GO
+
+IF COL_LENGTH(N'FIN.Mes_Fechado', N'DT_FECHAMENTO') IS NULL
+    ALTER TABLE [FIN].[Mes_Fechado] ADD
+        DT_FECHAMENTO       DATETIME2(0)   NULL,
+        USUARIO_FECHAMENTO  NVARCHAR(100)  NULL,
+        DT_REABERTURA       DATETIME2(0)   NULL,
+        USUARIO_REABERTURA  NVARCHAR(100)  NULL,
+        MOTIVO_REABERTURA   NVARCHAR(400)  NULL;
 GO

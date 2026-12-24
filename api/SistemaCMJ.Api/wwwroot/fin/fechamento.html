@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SistemaCMJ – Fechamento contábil</title>
+  <link rel="stylesheet" href="/css/app.css">
+  <script src="/js/api.js" defer></script>
+  <script src="/js/mensagens.js" defer></script>
+  <script src="/js/dicas.js" defer></script>
+  <script src="/js/layout.js" defer></script>
+  <script src="/js/saidas.js" defer></script>
+  <script src="/js/fin/fechamento.js" defer></script>
+</head>
+<body data-tela="fin/fechamento.html" data-ajuda="fin-fechamento" data-exige-tela>
+  <header class="topo" id="topo"></header>
+  <div class="corpo">
+    <nav class="menu" id="menu"></nav>
+    <main class="conteudo">
+      <div class="cabecalho">
+        <div class="cabecalho-titulo">
+          <div class="caminho" id="caminho">Financeiro › Fechamento contábil</div>
+          <h1>Fechamento contábil</h1>
+        </div>
+        <button type="button" class="botao" id="botao-saidas" hidden>Saídas ▾</button>
+        <button type="button" class="botao botao-ajuda" id="botao-ajuda" aria-label="Ajuda desta tela">?</button>
+      </div>
+
+      <form class="cartao filtros" id="filtros" role="search">
+        <label data-dica="Mês a conferir e fechar. A tela já abre no mês anterior." data-obrigatorio class="campo">Mês *
+          <input type="month" id="mes" required>
+        </label>
+        <button data-dica="Confere de novo o mês de cada empresa (use depois de resolver alguma pendência)." type="submit" class="botao botao-principal" id="botao-mostrar">Conferir</button>
+        <span id="contagem" class="subtitulo" aria-live="polite"></span>
+      </form>
+
+      <div class="area-lista">
+        <div id="empresas" class="fechamento-empresas"></div>
+        <aside class="cartao ajuda nao-imprimir" id="ajuda" hidden></aside>
+      </div>
+    </main>
+  </div>
+</body>
+</html>

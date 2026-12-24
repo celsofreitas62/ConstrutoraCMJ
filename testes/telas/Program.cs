@@ -2065,8 +2065,9 @@ foreach (var (rota, oque) in new[] { ("/api/cad/consulta/cep/37701000", "consult
             {
                 // espera o livro da empresa voltar (sem isso, "Registrar" vem antes do Mostrar e a tela recusa, com razão)
                 // espera o resumo E o livro (o livro pode vir depois do resumo; antes so o resumo era esperado: falha intermitente em 08/12/2026)
-                var espResumo = pagina.WaitForResponseAsync(r => r.Url.Contains("/api/fin/livro-caixa/resumo"), new() { Timeout = 30000 });
-                var espLivro = pagina.WaitForResponseAsync(r => r.Url.Contains("/api/fin/livro-caixa?"), new() { Timeout = 30000 });
+                // so a resposta da empresa escolhida: a de uma busca anterior ainda no caminho contava como sendo desta (24/12/2026)
+                var espResumo = pagina.WaitForResponseAsync(r => r.Url.Contains("/api/fin/livro-caixa/resumo") && r.Url.Contains("idEmpresa=" + empresas23[0]), new() { Timeout = 30000 });
+                var espLivro = pagina.WaitForResponseAsync(r => r.Url.Contains("/api/fin/livro-caixa?") && r.Url.Contains("idEmpresa=" + empresas23[0]), new() { Timeout = 30000 });
                 await pagina.Locator("#empresa").SelectOptionAsync(empresas23[0]);
                 await Task.WhenAll(espResumo, espLivro);
                 await pagina.WaitForTimeoutAsync(800);
@@ -5814,6 +5815,76 @@ static string ArquivoRetorno(string cnpj, int numero, params (string Mov, string
 }
 
 UltimaSecao:
+// ---------------------------------------------------------------- Fechamento contábil do mês (P31c, 24/12/2026)
+// nov/2026: um quadro por empresa, abre os casos do primeiro item, baixa o pacote e confere o conteúdo, a janela de fechar
+// com pendência exige o motivo e o Cancelar não fecha. Só grava um anexo de teste, que é excluído em seguida.
+{
+    errosJs.Clear();
+    errosApi.Clear();
+    var passo62 = "abrir";
+    try
+    {
+        var pastaSaida62 = config.TryGetProperty("pastaSaida", out var ps62) ? ps62.GetString()! : pastaFotos;
+        await pagina.GotoAsync(endereco + "/fin/fechamento.html?mes=2026-11", new() { WaitUntil = WaitUntilState.NetworkIdle, Timeout = 30000 });
+        await pagina.Locator(".fechamento-empresa").First.WaitForAsync(new() { Timeout = 30000 });
+        var emp62 = await pagina.Locator(".fechamento-empresa").CountAsync();
+        if (!(await pagina.Locator("#caminho").InnerTextAsync()).Contains("FIN-0016") && await pagina.EvaluateAsync<string>("() => document.body.dataset.codigoTela || ''") != "FIN-0016") throw new Exception("sem o código FIN-0016");
+        passo62 = "casos";
+        var q62 = pagina.Locator(".fechamento-empresa", new() { Has = pagina.Locator(".situacao-pendente") }).First;
+        await q62.Locator(".fechamento-abrir").First.ClickAsync();
+        await q62.Locator(".fechamento-caso").First.WaitForAsync(new() { Timeout = 15000 });
+        await pagina.ScreenshotAsync(new() { Path = Path.Combine(pastaSaida62, "P31_fechamento_claro.png"), FullPage = true });
+        passo62 = "anexar para o pacote";
+        // um arquivo num pagamento do mês, para conferir que ele vai no pacote (é excluído no fim)
+        var idEmp62 = await q62.GetAttributeAsync("data-empresa");
+        var anexo62 = await pagina.EvaluateAsync<string>(@"async (emp) => {
+            const c = await (await fetch('/api/fin/fechamento/' + emp + '/casos?mes=2026-11-01&item=SEM_ARQUIVO', { headers: { 'X-CMJ': '1' } })).json();
+            if (!c.dados || !c.dados.length) return 'sem caso';
+            const f = new FormData();
+            f.append('item', 'FIN_PAGAR'); f.append('tabela', 'FIN.Lancamento'); f.append('idRegistro', c.dados[0].ID_REGISTRO); f.append('codigoTipo', 'NOTA_FISCAL');
+            f.append('descricao', 'Teste automatico das telas'); f.append('arquivo', new Blob(['%PDF-1.4 teste das telas ' + Date.now()], { type: 'application/pdf' }), 'nota_teste.pdf');
+            const r = await (await fetch('/api/sis/anexos', { method: 'POST', headers: { 'X-CMJ': '1' }, body: f })).json();
+            if (!r.sucesso) return 'recusou: ' + r.mensagem;
+            const l = await (await fetch('/api/sis/anexos?item=FIN_PAGAR&tabela=FIN.Lancamento&idRegistro=' + c.dados[0].ID_REGISTRO, { headers: { 'X-CMJ': '1' } })).json();
+            return String(((l.dados || []).find((a) => a.NOME_ORIGINAL === 'nota_teste.pdf') || {}).ID_ANEXO);
+        }", idEmp62);
+        if (!long.TryParse(anexo62, out _)) throw new Exception("anexo de teste: " + anexo62);
+        passo62 = "pacote";
+        var d62 = await pagina.RunAndWaitForDownloadAsync(() => q62.Locator("button", new() { HasText = "Baixar pacote do mês" }).ClickAsync(), new() { Timeout = 120000 });
+        var z62 = Path.Combine(pastaSaida62, "Contabilidade_teste.zip");
+        await d62.SaveAsAsync(z62);
+        using (var zip62 = System.IO.Compression.ZipFile.OpenRead(z62))
+        {
+            var nomes62 = zip62.Entries.Select(e => e.FullName).ToList();
+            if (!nomes62.Any(n => n.StartsWith("0_Indice"))) throw new Exception("pacote sem índice: " + string.Join(", ", nomes62));
+            if (nomes62.Count(n => n.StartsWith("5_Documentos/Pagamentos/2026-11-") && n.EndsWith(".pdf")) != 1) throw new Exception("pacote sem o arquivo anexado: " + string.Join(", ", nomes62));
+            if (!nomes62.Any(n => n.StartsWith("1_Livro_caixa"))) throw new Exception("pacote sem livro caixa: " + string.Join(", ", nomes62));
+        }
+        passo62 = "excluir o anexo de teste";
+        var ex62 = await pagina.EvaluateAsync<string>("async (id) => { const r = await Api.post('/api/sis/anexos/' + id + '/excluir', { item: 'FIN_PAGAR', motivo: 'Teste automatico das telas' }); return r.sucesso ? '' : r.mensagem; }", anexo62);
+        if (ex62 != "") throw new Exception("excluir o anexo: " + ex62);
+        passo62 = "fechar com pendência";
+        await q62.Locator("button", new() { HasText = "Fechar o mês" }).ClickAsync();
+        var jan62 = pagina.Locator("dialog[open]", new() { HasText = "Fechar com pendência?" });
+        await jan62.WaitForAsync(new() { Timeout = 15000 });
+        await jan62.Locator("button", new() { HasText = "Fechar o mês" }).ClickAsync();
+        if (!(await jan62.InnerTextAsync()).Contains("pelo menos 5 letras")) throw new Exception("fechou sem pedir o motivo");
+        await pagina.ScreenshotAsync(new() { Path = Path.Combine(pastaSaida62, "P31_fechar_pendencia.png") });
+        await jan62.Locator("button", new() { HasText = "Cancelar" }).ClickAsync();
+        if (await q62.Locator(".situacao-pendente").CountAsync() != 1) throw new Exception("o Cancelar mudou a situação");
+        passo62 = "celular";
+        await pagina.SetViewportSizeAsync(390, 800);
+        await pagina.WaitForTimeoutAsync(300);
+        var sobra62 = await pagina.EvaluateAsync<int>("() => document.documentElement.scrollWidth - document.documentElement.clientWidth");
+        await pagina.ScreenshotAsync(new() { Path = Path.Combine(pastaSaida62, "P31_fechamento_celular.png"), FullPage = true });
+        await pagina.SetViewportSizeAsync(1366, 768);
+        if (sobra62 > 1) throw new Exception("no celular a página rola para o lado: " + sobra62 + " px");
+        var motivo62 = errosJs.Count > 0 ? "erro de JavaScript: " + errosJs[0] : (errosApi.Count > 0 ? "API respondeu " + errosApi[0] : "");
+        Linha(motivo62.Length == 0, "fechamento contábil (P31): " + emp62 + " empresa(s), casos, pacote do mês, fechar pede motivo, celular", motivo62);
+    }
+    catch (Exception erro) { await Foto("falha_fechamento_p31"); Linha(false, "fechamento contábil P31 (passo: " + passo62 + ")", erro.Message.Split('\n')[0]); }
+}
+
 // ---------------------------------------------------------------- Dois usuários na mesma ficha (PF2, 24/12/2026)
 // Ficha do "Cliente Teste telas": a data lida é trocada por uma antiga (como se outra pessoa tivesse gravado no meio):
 // pergunta quem mudou; cancelar não grava nada; "Gravar por cima" grava. Sem mudança no meio, grava direto.

@@ -161,7 +161,7 @@ public static class LivroCaixaEndpoints
 
     private const string TipoXlsx = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 
-    private sealed record ArquivoLivro(string Nome, byte[] Conteudo);
+    internal sealed record ArquivoLivro(string Nome, byte[] Conteudo);
 
     private static readonly List<ColunaPlanilha> ColunasResumo = new()
     {
@@ -207,7 +207,7 @@ public static class LivroCaixaEndpoints
         return lista.Count > 0 ? lista : new() { "DATA", "HISTORICO_PADRAO", "DOCUMENTO", "COMPLEMENTO", "PARCEIRO", "DEBITO", "CREDITO" };
     }
 
-    private static object? Valor(Linha l, string coluna) => l.TryGetValue(coluna, out var v) && v is not DBNull ? v : null;
+    internal static object? Valor(Linha l, string coluna) => l.TryGetValue(coluna, out var v) && v is not DBNull ? v : null;
 
     private static DateOnly? Data(Linha l, string coluna) => Valor(l, coluna) switch
     {
@@ -224,7 +224,7 @@ public static class LivroCaixaEndpoints
             : de.ToString("yyyy-MM-dd") + "_a_" + ate.ToString("yyyy-MM-dd");
 
     /// <summary>Só letras sem acento, números e "_" (regra dos nomes de arquivo entregues).</summary>
-    private static string NomeSeguro(string texto)
+    internal static string NomeSeguro(string texto)
     {
         var sb = new StringBuilder();
         foreach (var ch in texto.Normalize(NormalizationForm.FormD))
@@ -272,7 +272,7 @@ public static class LivroCaixaEndpoints
     }
 
     /// <summary>Monta o(s) arquivo(s) do livro: um só (Resumo + aba por empresa) ou um por empresa (POR_EMPRESA, só com todas as empresas).</summary>
-    private static async Task<(List<ArquivoLivro> Arquivos, DateOnly De, DateOnly Ate)> MontarAsync(Banco banco, Contexto usuario, int? idEmpresa,
+    internal static async Task<(List<ArquivoLivro> Arquivos, DateOnly De, DateOnly Ate)> MontarAsync(Banco banco, Contexto usuario, int? idEmpresa,
                                                                                                DateOnly? de, DateOnly? ate, string? modo, string acao, CancellationToken ct)
     {
         // a permissão da ação (EXPORTAR na planilha, ENVIAR na entrega) é conferida no banco pelo resumo (P33b4)

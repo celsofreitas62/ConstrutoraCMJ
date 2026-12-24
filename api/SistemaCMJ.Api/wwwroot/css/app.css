@@ -1088,3 +1088,20 @@ dialog.janela-reajuste-dados { width: min(1100px, calc(100vw - 32px)); max-width
 /* Arquivo morto: prévia do "Retornar ao movimento" (AM-c2) */
 .retorno-linha { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; margin-bottom: 8px; border: 1px solid var(--borda); border-left: 4px solid var(--sucesso); border-radius: var(--raio); }
 .retorno-nao-volta { border-left-color: var(--erro); background: var(--superficie-suave); }
+
+/* P31c: Fechamento contábil (um quadro por empresa) */
+.fechamento-empresas { display: flex; flex-direction: column; gap: 14px; flex: 1; min-width: 0; }
+.fechamento-empresa { padding: 14px 16px; }
+.fechamento-topo { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 6px; }
+.fechamento-topo h2 { margin: 0; font-size: 17px; }
+.fechamento-item { border-top: 1px solid var(--borda); }
+.fechamento-abrir { display: flex; width: 100%; align-items: baseline; gap: 12px; padding: 10px 4px; border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.fechamento-abrir:hover, .fechamento-abrir:focus-visible { background: var(--superficie-suave); }
+.fechamento-qtd { min-width: 40px; font-weight: 600; color: var(--laranja-texto); }
+.fechamento-info .fechamento-qtd, .fechamento-info .fechamento-nome { color: var(--texto-suave); font-weight: 400; }
+.fechamento-nome { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.fechamento-casos { max-height: 320px; overflow: auto; padding: 0 4px 10px 56px; }
+.fechamento-caso { display: flex; gap: 12px; padding: 5px 0; color: inherit; text-decoration: none; }
+.fechamento-caso:hover .fechamento-nome, .fechamento-caso:focus-visible .fechamento-nome { text-decoration: underline; }
+.fechamento-botoes { display: flex; flex-wrap: wrap; gap: 8px; padding-top: 12px; border-top: 1px solid var(--borda); }
+@media (max-width: 640px) { .fechamento-casos { padding-left: 4px; } .fechamento-caso { flex-wrap: wrap; } }

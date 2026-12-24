@@ -174,6 +174,7 @@ NotaFiscalEndpoints.Mapear(app);
 ReceitaRecebidaEndpoints.Mapear(app);
 ArquivoMortoEndpoints.Mapear(app);
 AplicacaoEndpoints.Mapear(app);
+FechamentoEndpoints.Mapear(app);
 ValorAtualizadoEndpoints.Mapear(app);
 BaixaEndpoints.Mapear(app);
 ReciboEndpoints.Mapear(app);

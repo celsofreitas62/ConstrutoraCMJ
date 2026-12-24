@@ -111,6 +111,9 @@ PAINEL_RENATA = [
      "Se o cheque já estava abatido do saldo inicial, não marque. Até lá, não estorne essas baixas.", "Bancos › Extrato e saldos (BCO-0005)"),
     ("15", "Atenção", "Até a versão 3.6: não estornar pagamento, recebimento nem transferência com data anterior a 21/12/2026. "
      "O estorno muda por engano o saldo de hoje da conta (corrigido na 3.6). Se precisar muito, avise o Celso antes.", "Contas a pagar, a receber e Transferências"),
+    ("16", "Quando a versão 3.6 chegar", "Fechamento contábil (seu pedido): tela nova que mostra, por empresa, o que falta no mês, baixa um pacote para a contabilidade "
+     "e fecha o mês. O pacote leva: livro caixa, notas fiscais, receitas recebidas, extratos do banco e os arquivos anexados aos pagamentos. "
+     "Pergunta: falta algum documento que o Camilo pede todo mês?", "Financeiro › Fechamento contábil (FIN-0016)"),
 ]
 # O que ela já escreveu na coluna Situação: volta igual em cada geração, até o item sair da lista.
 SITUACAO_RENATA = {   # painel salvo por ela em 22/12/2026, 14h48
@@ -125,7 +128,7 @@ PAINEL_CELSO = [
      "programa. Sugestão do Claude para aprovar: restaurar uma vez o backup oficial num banco separado (o Claude prepara).", "—"),
     ("3", "Com a CMJ", "Servidor: senha do Windows, nobreak e tela 1280×720 (emulador de HDMI).", "—"),
     ("4", "Versão 3.6", "Pronto no notebook: P49 (Renata corrige o saldo inicial da conta) e P50 (número único nos "
-     "parâmetros, nos campos, na ajuda e nos e-mails), correção do botão \"?\" em 5 telas e Arquivo morto completo (consulta, Excel, PDF, e-mail e \"Retornar ao movimento\"), Corrigir parceiro e o Voltar da movimentação (dúvidas da Renata) e contatos da empresa no fim dos e-mails (P11), aviso de falta de nota fiscal e de anexos que vencem (P37 e P38), recibo de recebimento com impressão, PDF e e-mail ao cliente (P29), cheque em trânsito (R24). Boleto Sicredi: os módulos B1 (banco de dados e travas), B2 (PDF), B3 (remessa), B4 (retorno), B5 (telas), B6 (e-mail ao cliente) e B7 (API) estão prontos; B8 (conferência com o Sicredi) foi feito em 24/12; faltam a chave de produção e os dados do banco, que a Renata está pedindo (itens 8a a 8l do painel dela). Ícone da CMJ já embutido no preparar_computador_usuario e no _externo (o _externo passa a criar atalho .lnk, não .url). Você ainda vai passar "
+     "parâmetros, nos campos, na ajuda e nos e-mails), correção do botão \"?\" em 5 telas e Arquivo morto completo (consulta, Excel, PDF, e-mail e \"Retornar ao movimento\"), Corrigir parceiro e o Voltar da movimentação (dúvidas da Renata) e contatos da empresa no fim dos e-mails (P11), aviso de falta de nota fiscal e de anexos que vencem (P37 e P38), recibo de recebimento com impressão, PDF e e-mail ao cliente (P29), cheque em trânsito (R24), pente fino geral (estornos antigos, permissões, livro caixa mais rápido) e fechamento contábil do mês com o pacote para a contabilidade (P31). Boleto Sicredi: os módulos B1 (banco de dados e travas), B2 (PDF), B3 (remessa), B4 (retorno), B5 (telas), B6 (e-mail ao cliente) e B7 (API) estão prontos; B8 (conferência com o Sicredi) foi feito em 24/12; faltam a chave de produção e os dados do banco, que a Renata está pedindo (itens 8a a 8l do painel dela). Ícone da CMJ já embutido no preparar_computador_usuario e no _externo (o _externo passa a criar atalho .lnk, não .url). Você ainda vai passar "
      "mais instruções.", "—"),
     ("5", "Depois (a decidir)", "Pedidos guardados: P35 pagamentos sem nota e caixa em dinheiro; "
      "P40 renegociação de parcela; P43 envio programado "
