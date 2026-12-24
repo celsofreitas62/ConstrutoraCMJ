@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <title>Ajuda: Conferência diária</title>
+</head>
+<body>
+  <p><strong>Para que serve:</strong> todo dia, às 07:10, o sistema procura erros nos lançamentos e guarda aqui o que achou. Quem cuida da conferência recebe um e-mail só quando há caso novo. O sistema <strong>não corrige nada sozinho</strong>.</p>
+  <h2>Como usar</h2>
+  <ul>
+    <li>A lista vem separada pelo que foi conferido. Embaixo de cada título está escrito o que fazer.</li>
+    <li><strong>Clique no caso</strong> para abrir o lançamento ou a transferência em outra aba. Corrija lá.</li>
+    <li>O caso corrigido <strong>sai sozinho</strong> na próxima conferência. Para ver na hora, clique em <strong>Conferir agora</strong>.</li>
+    <li>Está certo assim? <strong>Marque</strong> o caso (ou vários) e clique em <strong>Ignorar</strong>. O sistema pede o motivo, e o caso não volta, a não ser que a data ou o valor mude.</li>
+    <li>Ignorou por engano? Escolha a situação <strong>Ignorados</strong>, marque e clique em <strong>Reabrir</strong>.</li>
+  </ul>
+  <h2>O que é conferido</h2>
+  <ul>
+    <li><strong>Pagamento ou recebimento com data futura.</strong> Cheque pré-datado que ainda não foi compensado não entra.</li>
+    <li><strong>Pagamento ou recebimento repetido:</strong> mesmo parceiro, documento, histórico, obra, conta do plano, conta bancária, dia e valor.</li>
+    <li><strong>Transferência que repete outro lançamento do dia:</strong> o mesmo dinheiro lançado como recebimento (ou pagamento) e também como transferência.</li>
+    <li><strong>Conta em aberto repetida.</strong> Valor igual em obras, contas do plano ou históricos diferentes não é erro.</li>
+    <li><strong>Baixa que não entrou no saldo da conta.</strong> Lançamento "só contábil" não passa no banco e não entra.</li>
+    <li><strong>Vencimento antes da emissão</strong> e <strong>vencimento longe demais</strong> (ano digitado errado).</li>
+    <li><strong>Totais que não batem:</strong> parcelas com o total, saldo com a situação da parcela, movimento com as baixas, transferência sem a saída ou a entrada, empresa diferente da empresa da obra.</li>
+  </ul>
+  <h2>O que fica de fora</h2>
+  <ul>
+    <li>O que já está pago e é anterior à data do parâmetro FIN_CONF_A_PARTIR_DE. O que está em aberto é sempre conferido.</li>
+    <li>Pagamentos, recebimentos e transferências de mês fechado para a contabilidade.</li>
+    <li>O aviso que a pessoa já confirmou ao gravar o lançamento.</li>
+  </ul>
+  <h2>Cuidados</h2>
+  <ul>
+    <li>Etiqueta <strong>Erro</strong>: precisa de correção. Etiqueta <strong>Conferir</strong>: pode estar certo; só você sabe.</li>
+    <li>Quando a orientação diz para avisar o administrador do sistema, não corrija por conta própria.</li>
+    <li>Quem recebe o e-mail: parâmetro FIN_CONF_AVISO_GRUPO. Cada conferência liga e desliga no parâmetro com o número ao lado do título.</li>
+  </ul>
+</body>
+</html>

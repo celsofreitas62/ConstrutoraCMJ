@@ -96,7 +96,7 @@ EXEC SIS.SIS_Contexto_Gravar @IdUsuario = @IdCelso, @Estacao = N'HOMOLOGACAO-03C
 
 -- 1) Objetos e cargas
 INSERT INTO #Teste (TESTE, ESPERADO, OBTIDO) VALUES
- (N'Tabelas do FIN (27 desde o arquivo morto e o reajuste)', N'27', CONVERT(NVARCHAR(5), (SELECT COUNT(*) FROM sys.tables t WHERE SCHEMA_NAME(t.schema_id) = 'FIN'))),
+ (N'Tabelas do FIN (29 desde a conferência diária)', N'29', CONVERT(NVARCHAR(5), (SELECT COUNT(*) FROM sys.tables t WHERE SCHEMA_NAME(t.schema_id) = 'FIN'))),
  (N'Tabelas novas do BANCO (movimento, extrato)', N'3', CONVERT(NVARCHAR(5), (SELECT COUNT(*) FROM sys.tables t WHERE SCHEMA_NAME(t.schema_id) = 'BANCO' AND t.name IN ('Movimento', 'Extrato_Arquivo', 'Extrato_Linha')))),
  (N'Tabelas do comunicado', N'3', CONVERT(NVARCHAR(5), (SELECT COUNT(*) FROM sys.tables t WHERE SCHEMA_NAME(t.schema_id) = 'SIS' AND t.name LIKE 'Comunicado%'))),
  (N'Coluna PASTA_OFX na empresa', N'1', CONVERT(NVARCHAR(5), CASE WHEN COL_LENGTH(N'CAD.Empresa', N'PASTA_OFX') IS NULL THEN 0 ELSE 1 END)),

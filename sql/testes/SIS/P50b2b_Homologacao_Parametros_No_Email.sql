@@ -15,7 +15,7 @@ INSERT @r SELECT N'function: vários, no plural', N'S', CASE WHEN SIS.fn_SIS_Ema
 INSERT @r SELECT N'carga: toda chave dos tipos existe com número', N'0', CAST(COUNT(*) AS NVARCHAR(10))
 FROM SIS.Email_Tipo_Dica d CROSS APPLY STRING_SPLIT(d.PARAMETROS, ' ') s
 WHERE s.value <> '' AND NOT EXISTS (SELECT 1 FROM SIS.Parametro p WHERE p.CHAVE = s.value AND p.NUMERO > 0);
-INSERT @r SELECT N'carga: tipos com parâmetros; os de fora sem nenhum', N'11|0', CONCAT(SUM(CASE WHEN PARAMETROS <> '' THEN 1 ELSE 0 END), N'|', SUM(CASE WHEN TIPO IN ('COMUNICADO', 'LIVRO_CAIXA') AND PARAMETROS <> '' THEN 1 ELSE 0 END)) FROM SIS.Email_Tipo_Dica;
+INSERT @r SELECT N'carga: tipos com parâmetros; os de fora sem nenhum', N'12|0', CONCAT(SUM(CASE WHEN PARAMETROS <> '' THEN 1 ELSE 0 END), N'|', SUM(CASE WHEN TIPO IN ('COMUNICADO', 'LIVRO_CAIXA') AND PARAMETROS <> '' THEN 1 ELSE 0 END)) FROM SIS.Email_Tipo_Dica;
 
 BEGIN TRAN;
 SET @Html = SIS.fn_SIS_Email_HTML(N'T', 'INFO', N'<p>x</p>', N'r', 'G', 0);

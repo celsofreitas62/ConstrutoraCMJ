@@ -1,6 +1,6 @@
 # P25 – Conferência diária dos lançamentos (desenho, 24/12/2026)
 
-**Situação: PROPOSTA, esperando o OK do Celso.** Nada foi desenvolvido. Pedido original: linha P25 do `Pedidos_Futuros.md`.
+**Situação: APROVADO pelo Celso (24/12, 16h58) e FEITO no LOCAL (24/12).** O que ficou diferente do desenho está na seção 0 do CLAUDE.md. Pedido original: linha P25 do `Pedidos_Futuros.md`.
 
 ## O que faz
 De madrugada o sistema procura erros nos lançamentos e guarda cada caso achado. A Renata recebe um e-mail só com os casos novos e resolve na tela. Não corrige nada sozinho e não repete o que já existe: pendências do lançamento (P27), notas que faltam (P37), fechamento contábil (P31) e resumo do sistema (SAUDE_DIARIA).

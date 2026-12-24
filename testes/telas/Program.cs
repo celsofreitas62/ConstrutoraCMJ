@@ -5739,6 +5739,8 @@ static string ArquivoRetorno(string cnpj, int numero, params (string Mov, string
         await j60.WaitForAsync(new() { State = WaitForSelectorState.Detached, Timeout = 10000 });
 
         passo60 = "trocar os enderecos";
+        // espera a lista atualizar: reabrir antes disso mostrava os endereços antigos (24/12/2026)
+        await Linha60("TESTE_AUTOMATICO").Locator("div", new() { HasText = "dois@exemplo.com.br" }).First.WaitForAsync(new() { Timeout = 10000 });
         await Linha60("TESTE_AUTOMATICO").Locator("button").ClickAsync();
         await j60.Locator("#ge-emails").FillAsync("um@exemplo.com.br\ntres exemplo");
         await j60.Locator("#ge-gravar").ClickAsync();
@@ -5815,6 +5817,75 @@ static string ArquivoRetorno(string cnpj, int numero, params (string Mov, string
 }
 
 UltimaSecao:
+// ---------------------------------------------------------------- Conferência diária (P25b, 24/12/2026)
+// Conferir agora; casos separados pela regra, com link; ignorar pede motivo; o ignorado aparece em Ignorados e volta com Reabrir;
+// saída em Excel; celular. Termina como começou (o caso ignorado é reaberto).
+{
+    errosJs.Clear();
+    errosApi.Clear();
+    var passo63 = "abrir";
+    try
+    {
+        var pastaSaida63 = config.TryGetProperty("pastaSaida", out var ps63) ? ps63.GetString()! : pastaFotos;
+        await pagina.GotoAsync(endereco + "/fin/conferencia.html", new() { WaitUntil = WaitUntilState.NetworkIdle, Timeout = 30000 });
+        if (!(await pagina.Locator("#caminho").InnerTextAsync()).Contains("FIN-0017") && await pagina.EvaluateAsync<string>("() => document.body.dataset.codigoTela || ''") != "FIN-0017") throw new Exception("sem o código FIN-0017");
+        passo63 = "conferir agora";
+        await pagina.Locator("#botao-conferir").ClickAsync();
+        var ok63 = pagina.Locator("dialog[open]", new() { HasText = "Conferência feita" });
+        await ok63.WaitForAsync(new() { Timeout = 60000 });
+        await ok63.Locator("button", new() { HasText = "OK" }).ClickAsync();
+        await pagina.Locator("#linhas .linha-grupo").First.WaitForAsync(new() { Timeout = 15000 });
+        var casos63 = await pagina.Locator("#linhas tr[data-id]").CountAsync();
+        if (casos63 == 0) throw new Exception("nenhum caso na lista");
+        if (!(await pagina.Locator("#linhas .conferencia-caso a").First.GetAttributeAsync("href") ?? "").StartsWith("/fin/lancamento.html?tipo=")) throw new Exception("o caso não abre o lançamento");
+        if (!(await pagina.Locator("#linhas .linha-grupo").First.InnerTextAsync()).Contains("nº 2")) throw new Exception("a regra não mostra o número do parâmetro");
+        await pagina.ScreenshotAsync(new() { Path = Path.Combine(pastaSaida63, "P25_conferencia.png"), FullPage = true });
+        passo63 = "filtros";
+        await pagina.Locator("#regra").SelectOptionAsync("VENC_EMISSAO");
+        if (await pagina.Locator("#linhas .linha-grupo").CountAsync() != 1) throw new Exception("o filtro não separou uma regra só");
+        passo63 = "ignorar";
+        var id63 = await pagina.Locator("#linhas tr[data-id]").Last.GetAttributeAsync("data-id");
+        await pagina.Locator("#linhas input[data-id='" + id63 + "']").CheckAsync();
+        await pagina.Locator("#marcadas-ignorar").ClickAsync();
+        var jan63 = pagina.Locator("dialog[open]", new() { HasText = "Ignorar o caso?" });
+        await jan63.WaitForAsync(new() { Timeout = 10000 });
+        await jan63.Locator("button", new() { HasText = "Ignorar" }).ClickAsync();
+        if (!(await jan63.InnerTextAsync()).Contains("pelo menos 5 letras")) throw new Exception("ignorou sem pedir o motivo");
+        await jan63.Locator("textarea").FillAsync("Teste automatico das telas");
+        await pagina.ScreenshotAsync(new() { Path = Path.Combine(pastaSaida63, "P25_ignorar.png") });
+        await jan63.Locator("button", new() { HasText = "Ignorar" }).ClickAsync();
+        await pagina.Locator("dialog[open]", new() { HasText = "1 caso(s) ignorado(s)" }).Locator("button", new() { HasText = "OK" }).ClickAsync();
+        await pagina.Locator("#linhas tr[data-id='" + id63 + "']").WaitForAsync(new() { State = WaitForSelectorState.Detached, Timeout = 15000 });
+        passo63 = "reabrir";
+        await pagina.Locator("#situacao").SelectOptionAsync("IGNORADO");
+        var lin63 = pagina.Locator("#linhas tr[data-id='" + id63 + "']");
+        await lin63.WaitForAsync(new() { Timeout = 15000 });
+        if (!(await lin63.InnerTextAsync()).Contains("Teste automatico das telas")) throw new Exception("o motivo não aparece");
+        await lin63.Locator("input").CheckAsync();
+        await pagina.Locator("#marcadas-reabrir").ClickAsync();
+        await pagina.Locator("dialog[open]", new() { HasText = "Reabrir?" }).Locator("button", new() { HasText = "Reabrir" }).ClickAsync();
+        await pagina.Locator("dialog[open]", new() { HasText = "1 caso(s) reaberto(s)" }).Locator("button", new() { HasText = "OK" }).ClickAsync();
+        await lin63.WaitForAsync(new() { State = WaitForSelectorState.Detached, Timeout = 15000 });
+        passo63 = "excel";
+        await pagina.Locator("#situacao").SelectOptionAsync("ABERTO");
+        await pagina.Locator("#linhas tr[data-id='" + id63 + "']").WaitForAsync(new() { Timeout = 15000 });
+        await pagina.Locator("#botao-saidas").ClickAsync();
+        var d63 = await pagina.RunAndWaitForDownloadAsync(() => pagina.Locator("[role=menuitem]", new() { HasText = "Excel" }).ClickAsync(), new() { Timeout = 60000 });
+        if (!d63.SuggestedFilename.EndsWith(".xlsx")) throw new Exception("a saída não é Excel: " + d63.SuggestedFilename);
+        passo63 = "celular";
+        await pagina.SetViewportSizeAsync(390, 800);
+        await pagina.WaitForTimeoutAsync(800);
+        var larga63 = await pagina.EvaluateAsync<string>("() => [...document.querySelectorAll('body *')].filter((e) => e.getBoundingClientRect().right > innerWidth + 1 && !e.closest('.rolagem')).slice(0, 4).map((e) => e.tagName + '.' + e.className + '#' + e.id).join(' | ')");
+        var sobra63 = await pagina.EvaluateAsync<int>("() => document.documentElement.scrollWidth - document.documentElement.clientWidth");
+        await pagina.ScreenshotAsync(new() { Path = Path.Combine(pastaSaida63, "P25_celular.png") });
+        await pagina.SetViewportSizeAsync(1366, 768);
+        if (sobra63 > 1) throw new Exception("no celular a página rola para o lado: " + sobra63 + " px " + larga63);
+        var motivo63 = errosJs.Count > 0 ? "erro de JavaScript: " + errosJs[0] : (errosApi.Count > 0 ? "API respondeu " + errosApi[0] : "");
+        Linha(motivo63.Length == 0, "conferência diária (P25): conferir agora, " + casos63 + " caso(s), ignorar com motivo, reabrir, Excel, celular", motivo63);
+    }
+    catch (Exception erro) { await pagina.SetViewportSizeAsync(1366, 768); await Foto("falha_conferencia_p25"); Linha(false, "conferência diária P25 (passo: " + passo63 + ")", erro.Message.Split('\n')[0]); }
+}
+
 // ---------------------------------------------------------------- Fechamento contábil do mês (P31c, 24/12/2026)
 // nov/2026: um quadro por empresa, abre os casos do primeiro item, baixa o pacote e confere o conteúdo, a janela de fechar
 // com pendência exige o motivo e o Cancelar não fecha. Só grava um anexo de teste, que é excluído em seguida.

@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SistemaCMJ – Conferência diária</title>
+  <link rel="stylesheet" href="/css/app.css">
+  <script src="/js/api.js" defer></script>
+  <script src="/js/mensagens.js" defer></script>
+  <script src="/js/dicas.js" defer></script>
+  <script src="/js/layout.js" defer></script>
+  <script src="/js/saidas.js" defer></script>
+  <script src="/js/fin/conferencia.js" defer></script>
+</head>
+<body data-tela="fin/conferencia.html" data-ajuda="fin-conferencia" data-exige-tela>
+  <header class="topo" id="topo"></header>
+  <div class="corpo">
+    <nav class="menu" id="menu"></nav>
+    <main class="conteudo">
+      <div class="cabecalho">
+        <div class="cabecalho-titulo">
+          <div class="caminho" id="caminho">Financeiro › Conferência diária</div>
+          <h1 data-parametro="FIN_CONF_A_PARTIR_DE">Conferência diária</h1>
+        </div>
+        <button type="button" class="botao" id="botao-conferir" data-dica="Procura os erros agora, sem esperar a conferência da manhã. Não muda nenhum lançamento e não manda e-mail." hidden>Conferir agora</button>
+        <button type="button" class="botao" id="botao-saidas" hidden>Saídas ▾</button>
+        <button type="button" class="botao botao-ajuda" id="botao-ajuda" aria-label="Ajuda desta tela">?</button>
+      </div>
+
+      <div class="aviso-faixa" id="aviso-conferencia" role="note" hidden></div>
+
+      <form class="cartao filtros" id="filtros" role="search">
+        <label data-dica="Em aberto: falta conferir. Ignorados: alguém disse que é normal. Resolvidos: não aparecem mais na conferência." class="campo">Situação
+          <select id="situacao"><option value="ABERTO">Em aberto</option><option value="IGNORADO">Ignorados</option><option value="RESOLVIDO">Resolvidos</option></select>
+        </label>
+        <label data-dica="Mostra só os casos de uma conferência." class="campo f-1">O que foi conferido
+          <select id="regra"><option value="">Tudo</option></select>
+        </label>
+        <label data-dica="Mostra só os casos de uma empresa." class="campo f-1">Empresa
+          <select id="empresa"><option value="">Todas</option></select>
+        </label>
+        <label data-dica="Parte do parceiro, do nº do lançamento, do histórico ou do valor." class="campo f-1">Procurar
+          <input type="search" id="busca" maxlength="100" autocomplete="off">
+        </label>
+      </form>
+
+      <div class="area-lista">
+        <div class="cartao">
+          <div class="barra-marcadas" id="barra-marcadas" role="status" hidden>
+            <span id="marcadas-texto"></span>
+            <button type="button" class="botao" id="marcadas-limpar" data-dica="Tira a marca de todos.">Limpar</button>
+            <button type="button" class="botao botao-principal" id="marcadas-ignorar" data-dica="Para casos que estão certos assim. Pede o motivo, e eles não voltam, a não ser que a data ou o valor mude." hidden>Ignorar…</button>
+            <button type="button" class="botao botao-principal" id="marcadas-reabrir" data-dica="Os casos marcados voltam para a lista dos que faltam conferir." hidden>Reabrir</button>
+          </div>
+          <div class="rolagem">
+            <table class="tabela tabela-larga tabela-lancamentos tabela-conferencia" id="tabela-conferencia">
+              <thead>
+                <tr>
+                  <th scope="col" class="col-marcar"><input type="checkbox" id="marcar-todos" aria-label="Marcar todos os casos da lista" data-dica="Marca ou desmarca todos os casos que estão aparecendo."></th>
+                  <th scope="col">Caso</th>
+                  <th scope="col">Empresa</th>
+                  <th scope="col" class="col-data">Data</th>
+                  <th scope="col" class="numero">Valor</th>
+                  <th scope="col" id="titulo-quando">Achado em</th>
+                </tr>
+              </thead>
+              <tbody id="linhas"><tr><td class="vazio" colspan="6">Carregando…</td></tr></tbody>
+            </table>
+          </div>
+          <div class="rodape-lista"><span id="contagem" aria-live="polite"></span><span id="legenda"></span></div>
+        </div>
+        <aside class="cartao ajuda nao-imprimir" id="ajuda" hidden></aside>
+      </div>
+    </main>
+  </div>
+</body>
+</html>
