@@ -116,6 +116,9 @@ PAINEL_RENATA = [
      "Pergunta: falta algum documento que o Camilo pede todo mês?", "Financeiro › Fechamento contábil (FIN-0016)"),
     ("17", "Quando a versão 3.6 chegar", "Conferência diária: todo dia, às 07:10, o sistema procura erros nos lançamentos (data futura, repetidos, totais que não batem) "
      "e manda e-mail para construtora.m.judice@gmail.com só quando acha caso novo. O primeiro e-mail pode vir com mais casos, por causa do que veio do Access. Corrigido, o caso sai sozinho; se estiver certo assim, marque e clique em Ignorar.", "Financeiro › Conferência diária (FIN-0017)"),
+    ("18", "Conferir", "Riber Bond, parcela 6/6 de R$ 9.784,17, com vencimento em 20/05/2027: depois do seu estorno ela ficou em aberto no contas a pagar. "
+     "Se foi paga no cartão, como você escreveu no estorno, cancele esse lançamento; se ainda vai ser paga, deixe como está. "
+     "Confira também se as parcelas 2/6 a 5/6 estão certas.", "Contas a pagar"),
 ]
 # O que ela já escreveu na coluna Situação: volta igual em cada geração, até o item sair da lista.
 SITUACAO_RENATA = {   # painel salvo por ela em 22/12/2026, 14h48
@@ -136,7 +139,7 @@ PAINEL_CELSO = [
      "P40 renegociação de parcela; P43 envio programado "
      "de relatórios; P09 pagamento a maior da parcela; módulos Imóveis, Vendas, Compras, Cobrança, Custos de "
      "obra e Painel.", "docs\\requisitos\\Pedidos_Futuros.md"),
-    ("6", "Quando estiver no servidor", "Pente fino: a consulta de 24/12 achou 4 estornos que mudaram o saldo de hoje (Sicredi Opera e Sicredi Orion). Falta conferir se os valores já foram lançados de novo, antes de corrigir. Abrir o arquivo ao lado no SSMS do servidor, apertar F5 e mandar a imagem na conversa. Só consulta, não muda nada.", "CELSO_02_Estornos_Conferencia.sql"),
+    ("6", "Quando estiver no servidor", "Pente fino: a consulta de 24/12 achou 4 estornos que mudaram o saldo de hoje (Sicredi Opera e Sicredi Orion), já conferidos. Falta corrigir. Abrir o arquivo ao lado no SSMS do servidor, apertar F5 e mandar a imagem na conversa. Este CORRIGE o saldo das duas contas, com conferência antes de gravar.", "CELSO_02_Estornos_Corrigir.sql"),
     ("7", "Boleto Sicredi (B8)", "A conferência com o Sicredi foi feita em 24/12, às 13h10, com a chave de testes da OPERA, e deu certo. "
      "Falta: 1) a chave de PRODUÇÃO da Opera, que você já pediu ao Sicredi (24/12); NÃO escrever chave na conversa, em documento, em imagem nem no Google Drive; "
      "2) com a versão 3.6 no servidor, digitar a chave no configurar_sicredi.cmd, escolhendo a Opera; "
