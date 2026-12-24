@@ -1,38 +1,49 @@
-# P09 – Pagamento a maior e crédito do cliente (desenho, 24/12/2026)
+# P40 – Renegociação de parcela vencida, com juros (desenho, 24/12/2026)
 
-**Situação: AGUARDANDO O OK DO CELSO. Nada foi programado.** Pedido original: linha P09 do `Pedidos_Futuros.md`. A parte de valor não contabilizado fica fora: espera o contador.
+**Situação: AGUARDANDO a aprovação do Celso.** Pedido original: linha P40 do `Pedidos_Futuros.md` (texto da Renata na Leva 23). Só chega à CMJ com a 3.6.
 
 ## O problema
-O cliente paga mais do que a parcela. Hoje a baixa recusa ("passa do saldo em aberto"), a linha do extrato também (soma diferente) e o boleto pago a maior fica pendente. No Access, mudava-se o valor da parcela.
+O cliente não paga uma parcela de venda e pede para dividir em mais vezes, com os juros até a data do pedido. Hoje é tudo à mão: cancelar a parcela, lançar as novas e lançar os juros em separado, para o reajuste não pegar neles.
 
 ## A proposta
-O valor da parcela não muda. A parcela é quitada pelo que era devido e a sobra vira **crédito do cliente**, com saldo, para usar na parcela que ele pedir.
+Botão **Renegociar** na ficha da conta a receber (FIN-0004) e na movimentação do parceiro. A pessoa marca a parcela, informa a data do cálculo, em quantas vezes e o primeiro vencimento. O sistema mostra a prévia e, depois de confirmada, encerra a parcela antiga e cria as novas, ligadas a ela.
 
-Exemplo: parcela de 8.000,00, cliente paga 10.000,00. Entra um só movimento de 10.000,00 na conta, a parcela fica paga e sobram 2.000,00 de crédito. Mais tarde, na parcela das chaves de 50.000,00, usam-se os 2.000,00 e ela fica com 48.000,00 em aberto.
+Cada parcela nova tem duas partes: o **principal**, que continua no reajuste do contrato, e os **encargos** (juros e multa), de valor fixo. O cliente vê um valor só e recebe um boleto só.
 
-## Como fica por dentro
-- O crédito nasce como um lançamento a receber próprio ("Crédito do cliente"), já baixado, no mesmo movimento do banco e no mesmo lote. Copia empresa, parceiro, conta do plano, centro e integração da parcela de origem. Assim livro caixa, receitas recebidas, extrato e conciliação leem o dinheiro sem mudar de regra.
-- Usar o crédito é uma baixa de abatimento, sem dinheiro, como já foi feito com Orival e Vanessa (P48).
-- Tabelas novas `FIN.Credito` (origem e saldo) e `FIN.Credito_Uso` (cada uso e cada desfazer).
+## Conferência com o caso real (sala 207, Pedro Augusto)
+Parcela de 23.968,67 vencida em 25/10/2026, em 3 vezes a partir de 25/11/2026.
 
-## Regras a aprovar
-1. **Só contas a receber**, uma parcela por vez. A sobra só vira crédito depois de a pessoa confirmar o valor, para erro de digitação não virar crédito.
-2. **Juros e multa primeiro**: só é crédito o que passar da parcela mais os encargos do dia.
-3. **Uso**: em parcela em aberto do mesmo cliente e da mesma empresa, no todo ou em parte. Pode ser no próprio recebimento ou depois. Nada é usado sozinho.
-4. **Sem correção**: o crédito fica pelo valor pago. A parcela que recebeu crédito continua no reajuste pelo valor cheio do contrato, e o crédito abate do resultado (regra que a Renata confirmou no P48).
-5. **Contabilidade**: o valor inteiro entra no livro caixa e nas receitas recebidas no dia do recebimento. O uso do crédito não entra de novo.
-6. **Desfazer**: o uso pode ser desfeito, com motivo. O recebimento que gerou crédito já usado só pode ser estornado depois de desfazer o uso.
-7. **Boleto ativo**: parcela com boleto valendo não recebe crédito antes de cancelar o boleto, porque o valor dele ficaria errado.
-8. **Permissões**: gerar e usar = quem já pode receber (BAIXAR); desfazer = quem já pode estornar (ESTORNAR).
+| | Conta do sistema | Renata |
+|---|---|---|
+| Multa de 2% | 479,37 | |
+| Juros de 1% ao mês, 27 dias (cálculo em 21/11/2026) | 215,72 | |
+| Encargos em cada parcela | 695,09 ÷ 3 = 231,70 | 231,70 |
+| Principal em cada parcela | 7.989,56 | 7.989,56 |
+| Primeira parcela | 8.221,26 | 8.221,26 |
+| Principal depois do INCC-M de novembro | 8.041,57 | 8.041,57 |
+| Parcela depois do reajuste | 8.273,27 | 8.273,27 |
 
-Fora desta entrega: devolver o crédito em dinheiro ao cliente e passar crédito para outro cliente ou outra empresa.
+A data de 21/11 foi deduzida: é a que dá os 231,70 da Renata. A última parcela absorve a diferença de centavos.
+
+## Regras propostas
+1. **O que pode**: contas a receber com saldo em aberto. Uma parcela, ou várias da mesma compra (mesmo cliente, empresa, centro, conta e data-base). Se já houve pagamento parcial, renegocia-se o saldo.
+2. **Encargos**: multa e juros calculados até a data informada, pelos parâmetros nº 44 e nº 41. Podem ser mudados ou zerados, com motivo. São divididos igualmente entre as parcelas novas. Não há juros futuros pelo parcelamento.
+3. **Reajuste**: só o principal, pela mesma data-base e índice do contrato. Os encargos nunca são reajustados. Parcela que não sofria reajuste continua sem.
+4. **Atraso da parcela nova**: multa e juros sobre o valor inteiro dela, encargos antigos incluídos, porque o boleto só calcula sobre o valor total.
+5. **Contabilidade**: a parcela antiga é encerrada sem dinheiro e não entra no livro caixa nem nas receitas recebidas. Cada parcela nova entra quando for paga, e as Receitas recebidas mostram os encargos na coluna de juros. Em pagamento parcial, o dinheiro cobre primeiro os encargos.
+6. **Boleto**: parcela com boleto valendo só é renegociada depois de cancelar o boleto. Com boleto feito no site do Sicredi, o sistema avisa e pede confirmação.
+7. **Desfazer**: com motivo, enquanto nenhuma parcela nova tiver pagamento ou boleto valendo. A parcela antiga volta como estava. O histórico fica guardado.
+8. **Permissão**: ação própria, Renegociar, que nasce só com os administradores.
+
+Fora desta entrega: contas a pagar, trocar de cliente ou de empresa, e distrato.
 
 ## Divisão
-- **P09a**: banco (crédito, uso, desfazer, travas do estorno) e testes.
-- **P09b**: janela de receber com a sobra, e o crédito na ficha do lançamento e na movimentação do parceiro.
-- **P09c**: tela Créditos de clientes (FIN-0018), linha do extrato e boleto pagos a maior, regra na Conferência diária, ajuda e testes finais.
+- **P40a**: banco (renegociar com prévia, desfazer, parte fixa no reajuste e nas receitas recebidas) e testes, com a sala 207 como caso de teste.
+- **P40b**: janela Renegociar na ficha e na movimentação do parceiro, com a ligação entre a parcela antiga e as novas.
+- **P40c**: demonstrativo da renegociação em PDF, com linha para assinatura (a via assinada é anexada como "Acordo / renegociação"), ajuda e testes finais.
 
-Parâmetro nº 230: liga e desliga o crédito. Só chega à CMJ com a 3.6.
-
-## A confirmar com o contador (não trava o desenvolvimento)
-Se a sobra é receita no dia em que entra, como na regra 5, ou só quando for usada.
+## Por dentro
+- A parcela antiga recebe uma baixa só de abatimento, sem dinheiro, como no P09. As novas ficam num lançamento de origem `ACORDO`, que já existe no banco.
+- Coluna nova `VALOR_FIXO` em `FIN.Parcela_Reajuste`: valor novo = principal do contrato × fator + valor fixo. Rever as rotinas que usam `VALOR_BASE`: `FIN_Reajuste_Aplicar`, `FIN_Reajuste_Dados_Gravar` e `_Desfazer`, `FIN_Lancamento_Gravar`; e a planilha e o valor atualizado.
+- Tabelas novas `FIN.Renegociacao` e as ligações com as parcelas antigas e novas.
+- Parâmetro nº 231: liga e desliga a renegociação. Nº 232: máximo de parcelas. Sem tela nova.
