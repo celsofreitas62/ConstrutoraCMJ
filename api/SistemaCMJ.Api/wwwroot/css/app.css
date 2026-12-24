@@ -878,6 +878,20 @@ dialog.janela-boleto-site { width: min(860px, calc(100vw - 32px)); max-width: no
 .barra-lista .botoes-parcelas { display: flex; flex-wrap: wrap; gap: 8px; }
 .janela-boleto-site summary { cursor: pointer; font-weight: 600; margin-bottom: 8px; }
 .janela-boleto-site details { margin-bottom: 8px; }
+/* P52a: rotinas automáticas (js/sis/rotinas.js) */
+.tabela-rotinas .rotina-nome { min-width: 260px; max-width: 420px; }
+.tabela-rotinas th { position: relative; }   /* o texto só para leitor de tela rola junto, sem alargar a página no celular */
+.tabela-rotinas .rotina-botoes { display: flex; flex-wrap: wrap; gap: 6px; }
+.tabela-rotinas .situacao { white-space: nowrap; }
+.tabela-rotinas .rotina-email { overflow-wrap: anywhere; min-width: 190px; }
+.tabela-rotinas .rotina-erro { max-width: 260px; overflow-wrap: anywhere; color: var(--vermelho-texto); }
+dialog.janela-rotina { width: min(760px, calc(100vw - 32px)); max-width: none; }
+.janela-rotina .grade { margin: 12px 0; }
+.rotina-dias { display: flex; flex-flow: row wrap; gap: 8px 18px; margin: 0; padding: 10px 14px; border: 1px solid var(--borda); border-radius: var(--raio); }
+.rotina-dias legend { padding: 0 4px; }
+.rotina-dias .marcacao { margin: 0; padding: 0; min-height: 0; }
+.janela-rotina summary { cursor: pointer; font-weight: 600; margin-bottom: 8px; }
+.janela-rotina details { margin-bottom: 12px; }
 /* B5b: convênios de cobrança (js/cob/convenios.js) */
 dialog.janela-convenio { width: min(900px, calc(100vw - 32px)); max-width: none; }
 .janela-convenio .grade { margin-bottom: 12px; }

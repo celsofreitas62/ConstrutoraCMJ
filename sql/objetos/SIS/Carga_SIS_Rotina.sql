@@ -28,6 +28,9 @@
                         conciliação pendente).
     v1.6 (22/12/2026) - P37 e P38: DOCUMENTO_AVISO (todo dia às 07:20).
     v1.7 (23/12/2026) - B4c: BOLETO_CREDITO_BAIXAR (todo dia às 05:50).
+    v1.8 (24/12/2026) - P52a: AVISO_PARAMETRO (quem recebe o e-mail de cada
+                        rotina). Rotina nova que manda e-mail entra também na
+                        lista do fim. A do backup fica na Carga_SIS_Backup.
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -69,4 +72,21 @@ FROM (VALUES
      ) v (CODIGO, NOME, DESCRICAO, PROCEDIMENTO, MODULO, FREQUENCIA, INTERVALO, HORARIO, DIAS, DIA_MES, LIMITE)
 INNER JOIN SIS.Modulo m ON m.CODIGO = v.MODULO
 WHERE NOT EXISTS (SELECT 1 FROM SIS.Rotina r WHERE r.CODIGO = v.CODIGO);
+GO
+
+/* Quem recebe o e-mail de cada rotina (P52a). Aqui a carga é a dona: acerta também as linhas que já existem. */
+UPDATE r
+   SET r.AVISO_PARAMETRO   = v.PARAMETRO,
+       r.DT_ALTERACAO      = SYSDATETIME(),
+       r.USUARIO_ALTERACAO = N'instalacao'
+FROM SIS.Rotina r
+INNER JOIN (VALUES
+        (CAST('LIXEIRA_LIMPEZA' AS VARCHAR(40)), CAST('LIXEIRA_AVISO_GRUPO' AS VARCHAR(60))),
+        ('CALENDARIO_ESTENDER',    'CALENDARIO_AVISO_GRUPO'),
+        ('OCORRENCIA_GERAR',       'FIN_OCORRENCIA_AUTO_GRUPO'),
+        ('LIVRO_ENTREGA_CONFERIR', 'FIN_LIVRO_AVISO_GRUPO'),
+        ('SAUDE_DIARIA',           'SAUDE_DIARIA_GRUPO'),
+        ('DOCUMENTO_AVISO',        'FIN_DOCS_AVISO_GRUPO')
+     ) v (CODIGO, PARAMETRO) ON v.CODIGO = r.CODIGO
+WHERE r.AVISO_PARAMETRO <> v.PARAMETRO;
 GO

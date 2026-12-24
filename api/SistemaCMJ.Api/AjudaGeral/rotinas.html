@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <title>Rotinas automáticas</title>
+  <meta name="gerado-por" content="api/ferramentas/montar_ajuda.py a partir de docs/ajuda_geral/77_rotinas.md (NÃO EDITAR)">
+  <meta name="fonte-hash" content="29bfea24972e9f50">
+</head>
+<body>
+<p>Tela <strong>Sistema › Configuração › Rotinas automáticas</strong> (SIS-0005), só do administrador geral. Mostra tudo o que o sistema faz sozinho.</p>
+<h2>O que cada coluna diz</h2>
+<ul>
+<li><strong>Situação</strong>: Ligada, Desligada, Rodando agora, <strong>Atrasada</strong> (passou mais de 10 minutos da hora sem rodar) ou Não roda (o módulo dela está fora de uso).</li>
+<li><strong>Quando roda</strong>: a agenda e a próxima vez, pela hora do servidor.</li>
+<li><strong>Última vez</strong>: quando rodou e se deu certo. Se deu erro, aparece o motivo.</li>
+<li><strong>Quem recebe o e-mail</strong>: os endereços de hoje e o número do parâmetro que diz o destino. <strong>Ninguém</strong> quer dizer que a rotina roda, mas o e-mail não sai.</li>
+</ul>
+<p>A faixa vermelha no alto junta o que precisa de atenção: atrasada, com erro ou sem ninguém para receber. O filtro <strong>Com problema</strong> mostra só essas.</p>
+<h2>Ligar e desligar</h2>
+<ul>
+<li><strong>Desligar</strong> para a rotina na hora. A agenda fica guardada e nenhum dado é apagado.</li>
+<li><strong>Ligar</strong> volta a rodar na mesma agenda. O que ficou para trás enquanto estava desligada não é repetido.</li>
+<li>Pense duas vezes antes de desligar <strong>Conferir o backup</strong> e <strong>Liberar e-mails presos</strong>: sem elas, uma falha pode passar sem ninguém saber.</li>
+</ul>
+<h2>Mudar dia e horário</h2>
+<p>Botão <strong>Alterar</strong>. As frequências são: a cada X minutos, todo dia, dias da semana e uma vez por mês (dia 31 = último dia do mês). O <strong>tempo limite</strong> é quanto a rotina pode levar: passou disso, o sistema dá como erro e marca a próxima. O <strong>Histórico das mudanças</strong> mostra quem mudou, quando e de quanto para quanto.</p>
+<h2>Mudar quem recebe</h2>
+<p>O destino é um grupo de e-mail (ou um endereço, no caso do backup) escrito no parâmetro da rotina: clique no número ao lado do grupo para abrir o parâmetro. A prévia dos comunicados vai para o grupo de aprovação do comunicado.</p>
+<h2>Se tudo aparece atrasado</h2>
+<p>O serviço do sistema parou, a licença não vale ou o banco está em versão diferente da do programa: nesses casos nenhuma rotina roda. Veja a página <strong>Diagnóstico</strong>. O registro e a consulta dos boletos na API do Sicredi têm um serviço próprio e não aparecem nesta tela.</p>
+</body>
+</html>

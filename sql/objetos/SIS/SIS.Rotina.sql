@@ -20,6 +20,9 @@
 
   Changelog:
     v1.0 (16/11/2026) - Criação (etapa 02d).
+    v1.1 (24/12/2026) - P52a: AVISO_PARAMETRO = parâmetro que diz quem recebe o
+                        e-mail da rotina (grupo de e-mail ou endereço); vazio =
+                        a rotina não manda e-mail. A carga é a dona.
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -65,4 +68,8 @@ BEGIN
         CONSTRAINT CK_Rotina_TEMPO_LIMITE CHECK (TEMPO_LIMITE_MINUTOS BETWEEN 1 AND 1440)
     );
 END;
+GO
+
+IF COL_LENGTH(N'SIS.Rotina', N'AVISO_PARAMETRO') IS NULL
+    ALTER TABLE [SIS].[Rotina] ADD AVISO_PARAMETRO VARCHAR(60) NOT NULL CONSTRAINT DF_Rotina_AVISO_PARAMETRO DEFAULT ('');
 GO

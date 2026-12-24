@@ -116,7 +116,7 @@ pagina.Response += (_, r) => { if (r.Status >= 500 && r.Url.Contains("/api/")) e
 async Task Foto(string nome)
 {
     // as da ultima secao vao para pastaSaida, para conferir sem copiar
-    var pasta = nome.Contains("sicredi") && config.TryGetProperty("pastaSaida", out var ps0) ? ps0.GetString()! : pastaFotos;
+    var pasta = (nome.Contains("sicredi") || nome.Contains("rotinas")) && config.TryGetProperty("pastaSaida", out var ps0) ? ps0.GetString()! : pastaFotos;
     var arquivo = Path.Combine(pasta, string.Concat(nome.Select(c => char.IsLetterOrDigit(c) ? c : '_')) + ".png");
     try { await pagina.ScreenshotAsync(new() { Path = arquivo, FullPage = true }); Console.WriteLine("       foto: " + arquivo); } catch { }
 }
@@ -5298,7 +5298,6 @@ static string ArquivoRetorno(string cnpj, int numero, params (string Mov, string
     try { await pagina.UnrouteAsync("**/api/cob/boletos/email"); await pagina.UnrouteAsync("**/api/cob/boletos/email/conferir"); await pagina.SetViewportSizeAsync(1366, 900); } catch { }
 }
 
-UltimaSecao:
 // ---------------------------------------------------------------- 58) API do Sicredi na tela Boletos (B7f, 24/12/2026)
 // Cobrança desligada: a API recusa. Ligada: usa a empresa e o pedido parado do sql/local/B7f_Api_Das_Telas_LOCAL.sql (rodar antes de cada teste
 // completo; depois, de novo com @Ligar = 0). O serviço de verdade registra no simulador: aviso, janela, Consultar agora, Reenviar, emitir pela
@@ -5441,6 +5440,155 @@ UltimaSecao:
         Linha(false, "API do Sicredi B7f (passo: " + passo58 + ")", erro.Message.Split('\n')[0]);
     }
     try { await pagina.SetViewportSizeAsync(1366, 900); await pagina.GotoAsync("about:blank"); await pagina.GotoAsync(endereco + "/"); } catch { }
+}
+
+UltimaSecao:
+// ---------------------------------------------------------------- 59) Rotinas automáticas (P52a, 24/12/2026)
+// O usuário dos testes é nível 1: a API recusa de verdade a lista e a gravação. A tela (só do nível 2) é conferida com o menu e as
+// rotinas inventados aqui, no navegador: nada chega ao banco e nenhuma rotina de verdade muda.
+{
+    errosJs.Clear();
+    errosApi.Clear();
+    var passo59 = "nivel 1";
+    var pedidos59 = new List<(string Url, JsonElement Corpo)>();
+    try
+    {
+        await pagina.GotoAsync(endereco + "/", new() { WaitUntil = WaitUntilState.NetworkIdle, Timeout = 30000 });
+        if ((await Api("/api/menu")).GetProperty("dados").EnumerateArray().Any(l => l.TryGetProperty("CAMINHO", out var c) && c.GetString() == "sis/rotinas.html")) throw new Exception("a tela aparece no menu do nivel 1");
+        var lista59 = await Api("/api/sis/rotinas");
+        var grava59 = await pagina.EvaluateAsync<JsonElement>("async () => (await fetch('/api/sis/rotinas/LOG_LIMPEZA', { method: 'POST', headers: { 'X-CMJ': '1', 'Content-Type': 'application/json' }, credentials: 'same-origin', body: JSON.stringify({ ativa: true, frequencia: 'DIARIA', horario: '03:10' }) })).json()");
+        foreach (var r in new[] { lista59, grava59 })
+            if (r.GetProperty("sucesso").GetBoolean() || !r.GetProperty("mensagem").GetString()!.Contains("não tem permissão")) throw new Exception("resposta do nivel 1: " + r.GetProperty("mensagem").GetString());
+
+        passo59 = "abrir a tela";
+        var amanha59 = DateTime.Today.AddDays(1).ToString("yyyy-MM-dd");
+        var ontem59 = DateTime.Today.AddDays(-1).ToString("yyyy-MM-dd");
+        Dictionary<string, object?> Rotina59(int id, string codigo, string nome, string descricao, string freq, string agenda, string horario) => new()
+        {
+            ["ID_ROTINA"] = id, ["CODIGO"] = codigo, ["NOME"] = nome, ["DESCRICAO"] = descricao, ["MODULO_CODIGO"] = "SIS", ["MODULO_NOME"] = "Sistema", ["MODULO_DISPONIVEL"] = true,
+            ["FREQUENCIA"] = freq, ["INTERVALO_MINUTOS"] = freq == "MINUTOS" ? 60 : 0, ["HORARIO"] = horario, ["DIAS_SEMANA"] = freq == "SEMANAL" ? "6" : "", ["DIA_MES"] = 0, ["AGENDA_TEXTO"] = agenda,
+            ["TEMPO_LIMITE_MINUTOS"] = 30, ["ATIVA"] = true, ["EM_EXECUCAO"] = false, ["PROXIMA_EXECUCAO"] = amanha59 + "T" + horario + ":00", ["SOLICITADA_POR"] = "", ["ULTIMA_EXECUCAO"] = ontem59 + "T" + horario + ":00",
+            ["ULTIMO_RESULTADO"] = "OK", ["ULTIMA_MENSAGEM"] = "", ["PROCEDIMENTO"] = "", ["ATRASADA"] = false, ["MANDA_EMAIL"] = false, ["AVISO_PARAMETRO"] = "", ["AVISO_GRUPO"] = "", ["AVISO_PARA"] = ""
+        };
+        var limpeza59 = Rotina59(1, "LOG_LIMPEZA", "Limpeza do log passo a passo", "Apaga o log mais antigo que o parâmetro LOG_PASSO_DIAS_RETENCAO.", "DIARIA", "Diária às 03:10", "03:10");
+        var resumo59 = Rotina59(2, "SAUDE_DIARIA", "Resumo diário do sistema", "Manda por e-mail (SAUDE_DIARIA_GRUPO) o resumo das últimas 24 horas.", "DIARIA", "Diária às 07:30", "07:30");
+        resumo59["MANDA_EMAIL"] = true; resumo59["AVISO_PARAMETRO"] = "SAUDE_DIARIA_GRUPO"; resumo59["AVISO_GRUPO"] = "SISTEMA_AVISO"; resumo59["AVISO_PARA"] = "a@exemplo.com.br; b@exemplo.com.br";
+        var previa59 = Rotina59(3, "COMUNICADO_PREVIA", "Prévia dos comunicados semanais", "Monta o comunicado da semana.", "SEMANAL", "Semanal (sex) às 09:00", "09:00");
+        previa59["ATIVA"] = false; previa59["PROXIMA_EXECUCAO"] = null; previa59["MANDA_EMAIL"] = true;
+        var backup59 = Rotina59(4, "BACKUP_CONFERIR", "Conferir o backup", "Avisa por e-mail (EMAIL_ADMIN_ALERTA) quando o backup atrasa.", "MINUTOS", "A cada 60 min", "00:00");
+        backup59["ATRASADA"] = true; backup59["ULTIMO_RESULTADO"] = "ERRO"; backup59["ULTIMA_MENSAGEM"] = "Erro inventado <b>do teste</b>"; backup59["MANDA_EMAIL"] = true; backup59["AVISO_PARAMETRO"] = "EMAIL_ADMIN_ALERTA";
+        var todas59 = new[] { limpeza59, resumo59, previa59, backup59 };
+
+        await pagina.RouteAsync("**/api/menu", async rota =>
+        {
+            var resposta = await rota.FetchAsync();
+            var no = System.Text.Json.Nodes.JsonNode.Parse(await resposta.TextAsync())!;
+            var itens = no["dados"]!.AsArray();
+            var modelo = itens.First(i => i!["CAMINHO"]?.GetValue<string>() == "sis/versoes.html")!.DeepClone();
+            modelo["CHAVE"] = "ITEM_P52A"; modelo["NOME"] = "Rotinas automáticas"; modelo["CAMINHO"] = "sis/rotinas.html"; modelo["ACOES"] = "VER,ALTERAR,EXECUTAR"; modelo["CODIGO_CURTO"] = "SIS-0005";
+            itens.Add(modelo);
+            await rota.FulfillAsync(new() { Response = resposta, Body = no.ToJsonString() });
+        });
+        await pagina.RouteAsync("**/api/sis/rotinas", rota => rota.FulfillAsync(new() { ContentType = "application/json", Body = JsonSerializer.Serialize(new { sucesso = true, tipo = "OK", mensagem = "", dados = todas59 }) }));
+        await pagina.RouteAsync("**/api/sis/rotinas/*", async rota =>
+        {
+            pedidos59.Add((rota.Request.Url, JsonDocument.Parse(rota.Request.PostData!).RootElement.Clone()));
+            await rota.FulfillAsync(new() { ContentType = "application/json", Body = "{\"sucesso\":true,\"tipo\":\"OK\",\"mensagem\":\"Gravada no teste.\",\"dados\":{\"id\":1}}" });
+        });
+        await pagina.RouteAsync("**/api/ajuda-geral/rotinas", rota => rota.FulfillAsync(new() { ContentType = "application/json", Body = "{\"sucesso\":true,\"tipo\":\"OK\",\"mensagem\":\"\",\"dados\":{\"titulo\":\"Rotinas automáticas\",\"html\":\"<p>Ajuda do teste</p>\"}}" }));
+        await pagina.GotoAsync(endereco + "/sis/rotinas.html", new() { WaitUntil = WaitUntilState.NetworkIdle, Timeout = 30000 });
+        ILocator Linha59(string codigo) => pagina.Locator("#linhas tr[data-codigo='" + codigo + "']");
+        await Linha59("BACKUP_CONFERIR").WaitForAsync(new() { Timeout = 10000 });
+        if (await pagina.Locator("#linhas tr").CountAsync() != 4) throw new Exception("faltam rotinas na lista");
+        var tb59 = await Linha59("BACKUP_CONFERIR").InnerTextAsync();
+        foreach (var t in new[] { "Atrasada", "Deu erro", "Erro inventado <b>do teste</b>", "Ninguém" }) if (!tb59.Contains(t)) throw new Exception("backup sem \"" + t + "\": " + tb59);
+        var tr59 = await Linha59("SAUDE_DIARIA").InnerTextAsync();
+        foreach (var t in new[] { "Ligada", "Diária às 07:30", "a@exemplo.com.br", "b@exemplo.com.br", "Grupo SISTEMA_AVISO", "nº 177" }) if (!tr59.Contains(t)) throw new Exception("resumo sem \"" + t + "\": " + tr59);
+        if (tr59.Contains("SAUDE_DIARIA_GRUPO")) throw new Exception("a descricao mostra a chave do parametro");
+        var faixa59 = await pagina.Locator("#aviso-rotinas").InnerTextAsync();
+        if (!faixa59.Contains("Passou da hora") || !faixa59.Contains("Deu erro") || !faixa59.Contains("ninguém recebe")) throw new Exception("faixa: " + faixa59);
+        await Foto("visual_rotinas_lista");
+
+        passo59 = "filtros";
+        await pagina.Locator("#situacao").SelectOptionAsync("PROBLEMA");
+        if (await pagina.Locator("#linhas tr").CountAsync() != 1) throw new Exception("filtro Com problema");
+        await pagina.Locator("#situacao").SelectOptionAsync("DESLIGADA");
+        if (await Linha59("COMUNICADO_PREVIA").CountAsync() != 1 || await pagina.Locator("#linhas tr").CountAsync() != 1) throw new Exception("filtro Desligadas");
+        await pagina.Locator("#situacao").SelectOptionAsync("");
+        await pagina.Locator("#so-email").CheckAsync();
+        if (await pagina.Locator("#linhas tr").CountAsync() != 3) throw new Exception("filtro dos e-mails");
+        await pagina.Locator("#so-email").UncheckAsync();
+
+        async Task Confirmar59(string titulo, string botao)
+        {
+            await pagina.WaitForFunctionAsync("(t) => { const d = [...document.querySelectorAll('dialog.janela[open]')].pop(); const h = d && d.querySelector('h2'); return h && h.textContent.startsWith(t); }", titulo, new() { Timeout = 10000 });
+            await pagina.Locator("dialog.janela[open]").Last.Locator(".janela-botoes .botao-principal", new() { HasText = botao }).ClickAsync();
+        }
+        passo59 = "desligar e ligar pela lista";
+        await Linha59("SAUDE_DIARIA").Locator("button", new() { HasText = "Desligar" }).ClickAsync();
+        await Confirmar59("Desligar", "Desligar");
+        await Confirmar59("Concluído", "OK");
+        var p59 = pedidos59.Single();
+        if (!p59.Url.EndsWith("/SAUDE_DIARIA") || p59.Corpo.GetProperty("ativa").GetBoolean() || p59.Corpo.GetProperty("horario").GetString() != "07:30" || p59.Corpo.GetProperty("tempoLimite").GetInt32() != 30) throw new Exception("pedido de desligar: " + p59.Corpo);
+        await Linha59("COMUNICADO_PREVIA").Locator("button", new() { HasTextRegex = new("^Ligar$") }).ClickAsync();
+        await Confirmar59("Ligar", "Ligar");
+        await Confirmar59("Concluído", "OK");
+        if (pedidos59.Count != 2 || !pedidos59[1].Corpo.GetProperty("ativa").GetBoolean() || pedidos59[1].Corpo.GetProperty("diasSemana").GetString() != "6") throw new Exception("pedido de ligar: " + pedidos59[^1].Corpo);
+
+        passo59 = "mudar a agenda";
+        await Linha59("LOG_LIMPEZA").Locator("button", new() { HasText = "Alterar" }).ClickAsync();
+        var j59 = pagina.Locator("#janela-rotina[open]");
+        await j59.WaitForAsync(new() { Timeout = 10000 });
+        if (await j59.Locator("#ro-dias").IsVisibleAsync() || await j59.Locator("#ro-intervalo").IsVisibleAsync() || !await j59.Locator("#ro-horario").IsVisibleAsync()) throw new Exception("campos da diaria");
+        await j59.Locator("#ro-frequencia").SelectOptionAsync("SEMANAL");
+        await j59.Locator("#ro-horario").FillAsync("04:20");
+        await j59.Locator("#ro-gravar").ClickAsync();
+        await pagina.Locator("dialog.janela[open]", new() { HasText = "Escolha ao menos um dia da semana." }).Last.Locator(".janela-botoes .botao").First.ClickAsync();
+        await j59.Locator("#ro-dias label", new() { HasText = "seg" }).ClickAsync();
+        await j59.Locator("#ro-dias label", new() { HasText = "qui" }).ClickAsync();
+        await Foto("visual_rotinas_janela");
+        if (await pagina.EvaluateAsync<bool>("() => { const d = document.getElementById('janela-rotina'); return d.scrollWidth > d.clientWidth + 1; }")) throw new Exception("a janela rola para o lado");
+        await j59.Locator("#ro-gravar").ClickAsync();
+        await Confirmar59("Gravar?", "Gravar");
+        await Confirmar59("Concluído", "OK");
+        await j59.WaitForAsync(new() { State = WaitForSelectorState.Detached, Timeout = 10000 });
+        var a59 = pedidos59[^1].Corpo;
+        if (pedidos59.Count != 3 || a59.GetProperty("frequencia").GetString() != "SEMANAL" || a59.GetProperty("diasSemana").GetString() != "2,5" || a59.GetProperty("horario").GetString() != "04:20" || !a59.GetProperty("ativa").GetBoolean()) throw new Exception("pedido da agenda: " + a59);
+
+        passo59 = "ajuda, tema escuro e celular";
+        await pagina.Locator("#botao-ajuda").ClickAsync();
+        await pagina.Locator("#ajuda", new() { HasText = "Ajuda do teste" }).WaitForAsync(new() { Timeout = 10000 });
+        await pagina.Locator("#botao-ajuda").ClickAsync();
+        await pagina.EvaluateAsync("() => { document.documentElement.dataset.tema = 'escuro'; }");
+        await Foto("visual_rotinas_escuro");
+        foreach (var (l59, a) in new[] { (1280, 720), (390, 800) })
+        {
+            await pagina.SetViewportSizeAsync(l59, a);
+            if (await pagina.EvaluateAsync<bool>("() => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1")) throw new Exception("a pagina rola para o lado em " + l59);
+        }
+        await Linha59("COMUNICADO_PREVIA").Locator("button", new() { HasText = "Alterar" }).ClickAsync();
+        await j59.WaitForAsync(new() { Timeout = 10000 });
+        await Foto("visual_rotinas_celular");
+        if (await pagina.EvaluateAsync<bool>("() => { const d = document.getElementById('janela-rotina'); return d.scrollWidth > d.clientWidth + 1; }")) throw new Exception("a janela rola para o lado no celular");
+        await pagina.Keyboard.PressAsync("Escape");
+        await j59.WaitForAsync(new() { State = WaitForSelectorState.Detached, Timeout = 10000 });
+        if (errosJs.Count > 0) throw new Exception("erro de JavaScript: " + errosJs[0]);
+        if (errosApi.Count > 0) throw new Exception("API respondeu " + errosApi[0]);
+        Linha(true, "rotinas automaticas (P52a): nivel 1 recusado; lista, filtros, ligar, desligar e agenda (com dados inventados)");
+    }
+    catch (Exception erro)
+    {
+        await Foto("falha_rotinas");
+        Linha(false, "rotinas automaticas P52a (passo: " + passo59 + ")", erro.Message.Split('\n')[0]);
+    }
+    try
+    {
+        foreach (var u in new[] { "**/api/menu", "**/api/sis/rotinas", "**/api/sis/rotinas/*", "**/api/ajuda-geral/rotinas" }) await pagina.UnrouteAsync(u);
+        await pagina.SetViewportSizeAsync(1366, 900);
+        await pagina.GotoAsync("about:blank");
+        await pagina.GotoAsync(endereco + "/");
+    }
+    catch { }
 }
 
 // ---------------------------------------------------------------- Fim

@@ -193,6 +193,7 @@ UsuarioEndpoints.Mapear(app);
 HistoricoEndpoints.Mapear(app);
 VersaoEndpoints.Mapear(app);
 ModuloEndpoints.Mapear(app);
+RotinaEndpoints.Mapear(app);
 ConsultaEndpoints.Mapear(app);
 ComunicadoEndpoints.Mapear(app);
 ComunicadoEndpoints.MapearLogo(app);

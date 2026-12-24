@@ -819,5 +819,8 @@ const ParametroNumero = (() => {
     new MutationObserver(agendar).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-parametro'] });
   }
 
-  return { iniciar, numerar, textoDica, numerarTextos, quadroDaTela };
+  /** Espera os números chegarem (ou falharem), para o texto montado pela tela já sair com eles (P52a). */
+  const esperar = () => pronto;
+
+  return { iniciar, esperar, numerar, textoDica, numerarTextos, quadroDaTela };
 })();

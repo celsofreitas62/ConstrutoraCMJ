@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SistemaCMJ – Rotinas automáticas</title>
+  <link rel="stylesheet" href="/css/app.css">
+  <script src="/js/api.js" defer></script>
+  <script src="/js/mensagens.js" defer></script>
+  <script src="/js/dicas.js" defer></script>
+  <script src="/js/layout.js" defer></script>
+  <script src="/js/historico.js" defer></script>
+  <script src="/js/sis/rotinas.js" defer></script>
+</head>
+<!-- P52a (24/12/2026): tela só do administrador geral (SIS_ROTINA, EXCLUSIVO_GERAL); ajuda exclusiva, pela API. -->
+<body data-tela="sis/rotinas.html" data-ajuda="geral:rotinas" data-exige-tela>
+  <header class="topo" id="topo"></header>
+  <div class="corpo">
+    <nav class="menu" id="menu"></nav>
+    <main class="conteudo">
+      <div class="cabecalho">
+        <div class="cabecalho-titulo">
+          <div class="caminho">Sistema › Configuração › Rotinas automáticas</div>
+          <h1>Rotinas automáticas</h1>
+          <div class="subtitulo">O que o sistema faz sozinho: quando roda, se deu certo e quem recebe o e-mail.</div>
+        </div>
+        <button data-dica="Lê de novo a situação das rotinas." type="button" class="botao" id="botao-atualizar">Atualizar</button>
+        <button type="button" class="botao botao-ajuda" id="botao-ajuda" aria-label="Ajuda desta tela">?</button>
+      </div>
+
+      <div class="aviso-faixa faixa-atrasada" id="aviso-rotinas" role="status" hidden></div>
+
+      <form class="cartao filtros" id="filtros" role="search">
+        <label data-dica="Digite parte do nome ou da descrição da rotina. A lista atualiza sozinha." class="campo f-3">Buscar
+          <input type="search" id="busca" maxlength="60" placeholder="Ex.: backup, lixeira, resumo" autocomplete="off">
+        </label>
+        <label data-dica="Mostra só as rotinas nesta situação. Opcional." class="campo f-1">Situação
+          <select id="situacao">
+            <option value="">Todas</option>
+            <option value="LIGADA">Ligadas</option>
+            <option value="DESLIGADA">Desligadas</option>
+            <option value="PROBLEMA">Com problema</option>
+          </select>
+        </label>
+        <label data-dica="Mostra só as rotinas que mandam e-mail." class="marcacao">
+          <input type="checkbox" id="so-email"> Só as que mandam e-mail
+        </label>
+      </form>
+
+      <div class="area-lista">
+        <div class="cartao">
+          <div class="rolagem">
+            <table class="tabela tabela-larga tabela-rotinas">
+              <thead>
+                <tr>
+                  <th scope="col">Rotina</th>
+                  <th scope="col">Situação</th>
+                  <th scope="col">Quando roda</th>
+                  <th scope="col">Última vez</th>
+                  <th scope="col">Quem recebe o e-mail</th>
+                  <th scope="col"><span class="so-leitor">Ações</span></th>
+                </tr>
+              </thead>
+              <tbody id="linhas"></tbody>
+            </table>
+          </div>
+          <div class="rodape-lista">
+            <span id="contagem" aria-live="polite"></span>
+            <span>Toda mudança fica no histórico da rotina.</span>
+          </div>
+        </div>
+        <aside class="cartao ajuda nao-imprimir" id="ajuda" hidden></aside>
+      </div>
+    </main>
+  </div>
+</body>
+</html>
