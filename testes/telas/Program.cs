@@ -150,6 +150,11 @@ try // credenciais do Sicredi (B7b1, 23/12/2026): pasta temporaria, nada de verd
     if (OperatingSystem.IsWindows()) Linha(true, "credenciais do Sicredi (B7b1): " + CofreTestes.Rodar() + " conferencias do cofre e do menu");
 }
 catch (Exception erro) { Linha(false, "credenciais do Sicredi (B7b1)", erro.GetType().Name + ": " + erro.Message.Split('\n')[0]); }
+try // login na API do Sicredi e simulador (B7b2, 23/12/2026): nada sai do computador
+{
+    Linha(true, "login do Sicredi (B7b2): " + await SicrediTestes.RodarAsync() + " conferencias do login e do simulador");
+}
+catch (Exception erro) { Linha(false, "login do Sicredi (B7b2)", erro.GetType().Name + ": " + erro.Message.Split('\n')[0]); }
 // Modo rapido (B7b1): com testes/telas/saida/so_desenhos.pedido, para aqui. Resultado PARCIAL: o publicar.ps1 nao aceita.
 if (config.TryGetProperty("pastaSaida", out var psp) && File.Exists(Path.Combine(psp.GetString()!, "so_desenhos.pedido")))
 {

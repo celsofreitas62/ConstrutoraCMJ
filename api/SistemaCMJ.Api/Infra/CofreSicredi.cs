@@ -35,10 +35,10 @@ namespace SistemaCMJ.Api.Infra;
 public sealed class CofreSicrediErro(string mensagem) : Exception(mensagem);
 
 [SupportedOSPlatform("windows")]
-public sealed class CofreSicredi(string arquivo, string? contaServico = null, SecurityIdentifier? contaExtra = null)
+public sealed class CofreSicredi(string arquivo, string? contaServico = null, SecurityIdentifier? contaExtra = null) : ICredenciaisSicredi
 {
-    public const string Teste = "TESTE";
-    public const string Producao = "PRODUCAO";
+    public const string Teste = SicrediConta.Teste;
+    public const string Producao = SicrediConta.Producao;
 
     // Separa este arquivo de qualquer outro dado cifrado no mesmo computador. Não é segredo.
     private static readonly byte[] Uso = Encoding.UTF8.GetBytes("SisCMJ.CofreSicredi.v1");

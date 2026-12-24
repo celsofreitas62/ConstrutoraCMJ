@@ -84,6 +84,17 @@ if (args.Length > 0 && args[0].Equals("credenciais-sicredi", StringComparison.Or
         texto => registro.LogInformation("{Texto}", texto));
 }
 
+// Login na API do Sicredi (B7b2): no desenvolvimento, só o simulador.
+if (OperatingSystem.IsWindows())
+{
+    var cofreSicredi = new CofreSicredi(CofreSicredi.Caminho(builder.Configuration));
+    builder.Services.AddSingleton(servicos =>
+    {
+        var registro = servicos.GetRequiredService<ILogger<SicrediLogin>>();
+        return new SicrediLogin(cofreSicredi, builder.Environment.IsDevelopment(), texto => registro.LogInformation("{Texto}", texto));
+    });
+}
+
 builder.Services.AddHostedService<Agendador>();
 
 var app = builder.Build();

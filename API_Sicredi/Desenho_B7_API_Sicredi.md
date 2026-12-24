@@ -1,10 +1,10 @@
 # B7 – Boleto pela API do Sicredi (desenho aprovado)
 
-23/12/2026. Situação: **APROVADO pelo Celso em 23/12/2026, 20h05** (a divisão e as sete regras). **B7a FEITO no LOCAL** (23/12/2026, 20h30).
+23/12/2026. Situação: **APROVADO pelo Celso em 23/12/2026, 20h05** (a divisão e as sete regras). **B7a, B7b1 e B7b2 FEITOS no LOCAL** (23/12/2026).
 
 **Decidido pelo Celso (23/12/2026, 20h07)**: a API é o canal principal; o CNAB 240 fica de reserva. A solicitação já foi enviada ao Sicredi, e a equipe técnica do banco vai passar os detalhes de testes: ajustar o que for preciso quando chegarem.
 
-Fonte: documentação oficial em https://developers.sicredi.com.br (guias da API Cobrança e referência dos endereços), lida em 23/12/2026 por resumo automático de cada página. O manual em PDF v4.0 não foi localizado. Conferir cada campo na página original antes de programar.
+Fonte: documentação oficial em https://developers.sicredi.com.br (guias da API Cobrança e referência dos endereços), lida em 23/12/2026 por resumo automático de cada página. O manual em PDF v4.0 (jun/2026) foi localizado no B7b2: https://www.sicredi.com.br/media/produtos/filer_public/2026/06/26/media_produtos_filer_public_2026_06_26_manual_da_api_da_cobranca_-_40.pdf (a seção 7.1, do login, confere com o que está aqui; o resto ainda não foi lido). Conferir cada campo na página original antes de programar.
 
 ## O que muda
 Só o caminho até o banco. O boleto, as telas, o PDF, o e-mail e a baixa são os mesmos do CNAB 240. Cada empresa usa um canal por vez, escolhido em Convênios de cobrança (COB-0002).
@@ -21,7 +21,7 @@ Só o caminho até o banco. O boleto, as telas, o PDF, o e-mail e a baixa são o
 |---|---|
 | **B7a** (feito) | Banco: fila de pedidos ao Sicredi, regras de envio e de repetição, parâmetros (a partir do nº 209), testes |
 | **B7b1** | Guarda das credenciais no servidor (`instalacao\configurar_sicredi.cmd`) |
-| **B7b2** | Login, renovação automática e simulador do Sicredi, com erros de propósito |
+| **B7b2** (feito) | Login, renovação automática e simulador do Sicredi, com erros de propósito |
 | **B7b3** | Botão "Testar conexão" em Convênios (COB-0002), ajuda e testes finais |
 | **B7c** | Registrar o boleto, com linha digitável e QR Code; resposta incerta é consultada antes de repetir |
 | **B7d** | Pedir a baixa e confirmar com o banco |
@@ -51,6 +51,12 @@ Só o caminho até o banco. O boleto, as telas, o PDF, o e-mail e a baixa são o
 - Renovar com `grant_type=refresh_token`. Os prazos (exemplo: 300 s e 1800 s) vêm na resposta: usar os da resposta, nunca fixos.
 - Nas operações: `Authorization: Bearer`, `x-api-key`, `cooperativa`, `posto`, `codigoBeneficiario` (sempre como texto, por causa do zero à esquerda).
 - Ambiente de testes: usuário `123456789`, senha `teste123`, cooperativa `6789`, posto `03`, beneficiário `12345` (dados públicos do manual); a chave de testes é a nossa.
+- **Respostas do login** (manual, seção 7.1): 200 certo; 400 `grant_type` faltando; 401 credencial, conta ou `x-api-key` não aceita; 404 endereço errado; 504 demora no banco. O formato do erro só aparece em figura: o programa decide pelo código, e o texto só serve para saber se a recusa foi da chave. Bloqueio por tentativas: o manual não fala.
+
+## Como ficou o login (B7b2)
+- `Infra/SicrediLogin.cs`: `TokenAsync(conta)` devolve o token que vale ou um novo; `DescartarAsync(conta, token)` depois de um 401 numa operação; `EntrarDeNovoAsync(conta)` é o "Testar conexão". A conta sai sempre de `SicrediConta.De(ambiente, cooperativa, posto, beneficiário)`, que no ambiente de testes troca pela conta do manual.
+- Falhas (`SicrediErro.Falha`): NaoPermitido, SemCredencial, Recusado (para até cadastrar de novo ou alguém testar a conexão), SemResposta e Banco (essas duas podem ser repetidas). Todas querem dizer que a operação **não foi enviada**.
+- `Infra/SicrediSimulador.cs`: o Sicredi de mentira, dentro do programa. Erros de propósito pelo beneficiário do convênio: 99401 código de acesso recusado, 99403 chave recusada, 99429 muitos pedidos, 99500 erro do banco, 99504 demora no banco, 99200 resposta que não se entende, 99999 nunca responde.
 
 Perguntas preparadas para a equipe técnica: `API_Sicredi/Perguntas_Equipe_Tecnica_Sicredi.docx`.
 

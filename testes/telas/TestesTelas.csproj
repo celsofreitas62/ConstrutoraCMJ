@@ -28,6 +28,9 @@
     <Compile Include="..\..\api\SistemaCMJ.Api\Infra\PlanilhaXlsx.cs" Link="Infra\PlanilhaXlsx.cs" />
     <!-- B7b1: credenciais do Sicredi, testadas com o codigo da API (CofreTestes.cs) -->
     <Compile Include="..\..\api\SistemaCMJ.Api\Infra\CofreSicredi.cs" Link="Infra\CofreSicredi.cs" />
+    <!-- B7b2: login e simulador do Sicredi (SicrediTestes.cs) -->
+    <Compile Include="..\..\api\SistemaCMJ.Api\Infra\SicrediLogin.cs" Link="Infra\SicrediLogin.cs" />
+    <Compile Include="..\..\api\SistemaCMJ.Api\Infra\SicrediSimulador.cs" Link="Infra\SicrediSimulador.cs" />
     <Compile Include="..\..\api\SistemaCMJ.Api\Ferramentas\CredenciaisSicredi.Menu.cs" Link="Ferramentas\CredenciaisSicredi.Menu.cs" />
   </ItemGroup>
   <ItemGroup>
