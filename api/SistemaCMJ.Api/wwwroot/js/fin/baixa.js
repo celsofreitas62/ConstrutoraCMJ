@@ -31,6 +31,11 @@
                a data da própria baixa (Mensagens.previaEstorno).
                P29c: conta a receber com a ação IMPRIMIR ou EXPORTAR ganha o
                botão Recibo na janela "Concluído" (js/fin/recibo.js).
+               P09b (24/12/2026): recebimento de uma parcela só. Digitar mais que o
+               saldo = total recebido: paga a parcela, depois a multa e os juros, e
+               a sobra vira crédito do cliente. A janela também avisa quando o
+               cliente já tem crédito e, ao gravar, oferece usar a sobra na hora
+               (js/fin/credito.js).
    Uso       : const gravou = await Baixa.abrir({ parcelas: [12, 13], acoes });
                const estornou = await Baixa.estornar({ idBaixa: 7, descricao: 'parcela 2/5, 10/11/2026, 1.000,00' });
    ========================================================================== */
@@ -71,8 +76,9 @@ const Baixa = (() => {
 
     // estado de cada linha
     const itens = abertas.map((l) => ({
-      l, principal: r2(l.SALDO), juros: 0, multa: 0, desconto: 0, encargoManual: false
+      l, principal: r2(l.SALDO), juros: 0, multa: 0, desconto: 0, encargoManual: false, recebido: null, credito: 0
     }));
+    const podeSobrar = !pagar && itens.length === 1;   // P09: uma parcela por vez
     const multaDevida = (it) => !!it.l.CALCULA && !(Number(it.l.MULTA) === 0 && Number(it.l.MULTA_PERC) > 0);
     function sugerir(it) {
       if (it.encargoManual) return;
@@ -81,6 +87,23 @@ const Baixa = (() => {
       it.juros = calcula ? r2(it.principal * Number(it.l.JUROS_PERC) / 100 / 30 * Number(it.l.DIAS_ATRASO)) : 0;
     }
     itens.forEach(sugerir);
+    /** P09: total recebido maior que o saldo: parcela, multa, juros e, no fim, o crédito. */
+    function repartir(it) {
+      if (it.recebido === null) { it.credito = 0; return; }
+      it.principal = r2(it.l.SALDO);
+      let sobra = c(it.recebido) - c(it.principal);
+      if (!it.encargoManual) {
+        sugerir(it);
+        if (sobra < c(it.multa) + c(it.juros)) {
+          it.multa = Math.min(c(it.multa), sobra) / 100;
+          it.juros = (sobra - c(it.multa)) / 100;
+        }
+      }
+      sobra -= c(it.multa) + c(it.juros);
+      if (isNaN(sobra) || sobra <= 0) it.recebido = null;
+      it.credito = sobra > 0 ? sobra / 100 : 0;
+    }
+    const creditos = podeSobrar && typeof Credito !== 'undefined' ? (await Credito.doLancamento(itens[0].l.ID_LANCAMENTO)).filter((x) => x.RELACAO === 'DISPONIVEL' && x.PODE_USAR) : [];
     let mudou = false;
 
     return new Promise((resolver) => {
@@ -158,6 +181,22 @@ const Baixa = (() => {
       faixa.hidden = true;
       const erro = Util.el('div', 'aviso-revisar');
       erro.hidden = true;
+      const faixaSobra = Util.el('div', 'aviso-faixa faixa-ok');
+      faixaSobra.id = 'baixa-sobra';
+      faixaSobra.setAttribute('aria-live', 'polite');
+      faixaSobra.hidden = true;
+      const faixaCredito = Util.el('div', 'aviso-faixa faixa-ok');
+      faixaCredito.id = 'baixa-credito';
+      faixaCredito.hidden = !creditos.length;
+      if (creditos.length) {
+        const bt = Util.el('button', 'botao botao-pequeno', 'Usar crédito');
+        bt.type = 'button';
+        bt.dataset.dica = 'Abate o crédito desta parcela antes de receber o resto. Fecha esta janela.';
+        bt.addEventListener('click', async () => {
+          if (await Credito.usar({ creditos, idParcela: itens[0].l.ID_PARCELA, idLancamento: itens[0].l.ID_LANCAMENTO })) fechar(true);
+        });
+        faixaCredito.append('Este cliente tem ' + Util.moeda(Credito.soma(creditos)) + ' de crédito para usar. ', bt);
+      }
 
       const entradaMoeda = (valor, rotulo, dica, aoMudar) => {
         const inp = document.createElement('input');
@@ -187,36 +226,45 @@ const Baixa = (() => {
           const atraso = Number(l.DIAS_ATRASO) > 0 ? l.DIAS_ATRASO + (Number(l.DIAS_ATRASO) === 1 ? ' dia' : ' dias') : '';
           const tdPrinc = Util.el('td', 'numero');
           tdPrinc.append(entradaMoeda(it.principal, 'Valor quitado da ' + nome,
-            'Quanto desta parcela fica quitado. Obrigatório. Menor que o saldo = baixa parcial (o resto continua em aberto). Não pode passar do saldo.',
-            (v) => { it.principal = v; if (!isNaN(v)) sugerir(it); desenhar(); }));
+            'Quanto desta parcela fica quitado. Obrigatório. Menor que o saldo = baixa parcial (o resto continua em aberto). '
+              + (podeSobrar ? 'O cliente pagou a mais? Digite o total que ele pagou: o que passar da parcela, da multa e dos juros vira crédito dele.' : pagar ? 'Não pode passar do saldo.' : 'Não pode passar do saldo: se o cliente pagou a mais, receba uma parcela por vez.'),
+            (v) => {
+              if (podeSobrar && !isNaN(v) && c(v) > c(l.SALDO)) { it.recebido = v; it.encargoManual = false; repartir(it); } else { it.recebido = null; it.credito = 0; it.principal = v; if (!isNaN(v)) sugerir(it); }
+              desenhar();
+            }));
+          if (podeSobrar) tdPrinc.querySelector('input').dataset.parametro = 'FIN_CREDITO_CLIENTE';
           const tdJuros = Util.el('td', 'numero');
           const regra = l.CALCULA ? ' Sugerido: ' + Number(l.JUROS_PERC).toLocaleString('pt-BR') + '% ao mês, proporcional aos dias de atraso.' : '';
           tdJuros.append(entradaMoeda(it.juros, 'Juros da ' + nome, 'Juros pelo atraso.' + regra + ' Pode mudar: valor diferente do calculado pede confirmação ao gravar.',
-            (v) => { it.juros = v; it.encargoManual = true; desenhar(); }));
+            (v) => { it.juros = v; it.encargoManual = true; repartir(it); desenhar(); }));
           const tdMulta = Util.el('td', 'numero');
           tdMulta.append(entradaMoeda(it.multa, 'Multa da ' + nome,
             'Multa pelo atraso.' + (l.CALCULA ? (multaDevida(it) ? ' Sugerida: ' + Number(l.MULTA_PERC).toLocaleString('pt-BR') + '% do valor quitado.' : ' A multa já foi cobrada numa baixa anterior desta parcela.') : '')
             + ' Pode mudar: valor diferente do calculado pede confirmação ao gravar.',
-            (v) => { it.multa = v; it.encargoManual = true; desenhar(); }));
+            (v) => { it.multa = v; it.encargoManual = true; repartir(it); desenhar(); }));
           const tdDesc = Util.el('td', 'numero');
           const limite = l.DESCONTO_LIMITE === null || l.DESCONTO_LIMITE === undefined ? null : Number(l.DESCONTO_LIMITE);
           tdDesc.append(entradaMoeda(it.desconto, 'Desconto da ' + nome,
             'Desconto concedido (opcional).' + (limite !== null ? ' Limite: ' + Util.moeda(limite) + '; acima disso só com a permissão "Desconto na baixa acima do limite" e o motivo.' : ''),
             (v) => { it.desconto = v; desenhar(); }));
-          const total = isNaN(it.principal + it.juros + it.multa + it.desconto) ? NaN : (c(it.principal) + c(it.juros) + c(it.multa) - c(it.desconto)) / 100;
+          const total = isNaN(it.principal + it.juros + it.multa + it.desconto) ? NaN : (c(it.principal) + c(it.juros) + c(it.multa) - c(it.desconto) + c(it.credito)) / 100;
           tr.append(tdParc, Util.el('td', null, dataBr(l.DT_VENCIMENTO)), Util.el('td', 'numero', atraso), Util.el('td', 'numero', Util.moeda(l.SALDO)),
             tdPrinc, tdJuros, tdMulta, tdDesc, Util.el('td', 'numero baixa-total-linha', isNaN(total) ? '—' : Util.moeda(total)));
           corpo.append(tr);
         }
         // rodapé com os totais
         const soma = (f) => itens.reduce((s, it) => s + c(it[f]), 0) / 100;
-        const liquido = (itens.reduce((s, it) => s + c(it.principal) + c(it.juros) + c(it.multa) - c(it.desconto), 0)) / 100;
+        const liquido = (itens.reduce((s, it) => s + c(it.principal) + c(it.juros) + c(it.multa) - c(it.desconto) + c(it.credito), 0)) / 100;
         const tar = Util.lerMoeda(tarifa.value);
         rodape.replaceChildren();
         const parte = (rot, val, classe) => { const s = Util.el('span', classe || null); s.append(Util.el('span', 'suave', rot + ': '), Util.el('strong', 'numero', Util.moeda(val))); rodape.append(s); };
         parte('Quitado', soma('principal'));
         parte('Juros e multa', soma('juros') + soma('multa'));
         parte('Descontos', soma('desconto'));
+        const sobra = soma('credito');
+        if (sobra > 0) parte('Crédito do cliente', sobra);
+        faixaSobra.hidden = !(sobra > 0);
+        if (sobra > 0) faixaSobra.textContent = 'O cliente pagou ' + Util.moeda(sobra) + ' a mais. A parcela fica paga e essa sobra fica como crédito de ' + (itens[0].l.PESSOA || 'cliente') + ', para usar em outra parcela.';
         parte(pagar ? 'Sai da conta' : 'Entra na conta', liquido, 'baixa-liquido');
         if (!isNaN(tar) && tar > 0) parte('Tarifa (sai à parte)', tar);
         // faixa da pendência que bloqueia
@@ -243,7 +291,7 @@ const Baixa = (() => {
         data = dtPag.value;
         for (const it of itens) {
           const n = novas.find((x) => x.ID_PARCELA === it.l.ID_PARCELA);
-          if (n) { it.l = n; sugerir(it); }
+          if (n) { it.l = n; sugerir(it); repartir(it); }
         }
         desenhar();
       });
@@ -300,17 +348,18 @@ const Baixa = (() => {
       ok.addEventListener('click', async () => {
         if (!conferir()) return;
         const tar = r2(Util.lerMoeda(tarifa.value));
-        const liquido = itens.reduce((s, it) => s + c(it.principal) + c(it.juros) + c(it.multa) - c(it.desconto), 0) / 100;
+        const liquido = itens.reduce((s, it) => s + c(it.principal) + c(it.juros) + c(it.multa) - c(it.desconto) + c(it.credito), 0) / 100;
+        const sobra = itens[0].credito;
         const parciais = itens.filter((it) => c(it.principal) < c(it.l.SALDO)).length;
         const conta = seletorConta.item();
         const texto = 'Confirma o ' + (pagar ? 'pagamento' : 'recebimento') + ' de ' + Util.moeda(liquido) + ' (' + itens.length + (itens.length === 1 ? ' parcela' : ' parcelas')
           + (parciais ? ', ' + parciais + ' parcial' + (parciais === 1 ? '' : 'is') : '') + ') em ' + dataBr(dtPag.value)
-          + ' na conta ' + (conta ? conta.DESCRICAO : '') + (tar > 0 ? ', com tarifa de ' + Util.moeda(tar) : '') + '?';
+          + ' na conta ' + (conta ? conta.DESCRICAO : '') + (sobra > 0 ? ', com ' + Util.moeda(sobra) + ' de crédito para o cliente' : '') + (tar > 0 ? ', com tarifa de ' + Util.moeda(tar) : '') + '?';
         if (!(await Mensagens.confirmar('Gravar?', texto, pagar ? 'Pagar' : 'Receber'))) return;
         const corpoPedido = {
           dtPagamento: dtPag.value, idConta: seletorConta.valor(), forma: selForma.value,
           itens: itens.map((it, i) => ({ idParcela: it.l.ID_PARCELA, principal: it.principal, juros: it.juros, multa: it.multa, correcao: 0,
-            desconto: it.desconto, abatimento: 0, retencao: 0, tarifa: i === 0 ? tar : 0 })),
+            desconto: it.desconto, abatimento: 0, retencao: 0, tarifa: i === 0 ? tar : 0, credito: it.credito || 0 })),
           documento: doc.value.trim(), observacao: obs.value.trim(), avisosConfirmados: [], motivo: null
         };
         ok.disabled = true;
@@ -324,6 +373,11 @@ const Baixa = (() => {
               if (escolha === 'EXTRA') {
                 const recibos = await Recibo.daBaixa(r.dados.id, itens.map((it) => it.l));
                 if (recibos) await Recibo.abrir(recibos, acoes);
+              }
+              if (sobra > 0 && typeof Credito !== 'undefined') {   // P09: usar a sobra já
+                const novo = (await Credito.doLancamento(itens[0].l.ID_LANCAMENTO)).filter((x) => x.RELACAO === 'GERADO' && x.PODE_USAR).sort((a, b) => b.ID_CREDITO - a.ID_CREDITO).slice(0, 1);
+                if (novo.length && await Mensagens.confirmar('Usar o crédito agora?', 'Sobraram ' + Util.moeda(sobra) + '. Se o cliente já disse em qual parcela quer abater, use agora. Se não, o crédito fica guardado.', 'Usar agora'))
+                  await Credito.usar({ creditos: novo });
               }
               resolver(true);
               return;
@@ -341,7 +395,7 @@ const Baixa = (() => {
         }
       });
 
-      janela.append(topo, grade, faixa, rolagem, rodape, erro, barra);
+      janela.append(topo, grade, faixa, faixaCredito, rolagem, faixaSobra, rodape, erro, barra);
       document.body.append(janela);
       desenhar();
       janela.showModal();
@@ -408,7 +462,8 @@ const Baixa = (() => {
           erro.hidden = false;
           return;
         }
-        previa = { qtd: Number(d.qtdBaixas || 1), valor: Number(d.valor || 0), motivoRetro: avisos.some((a) => a.nivel === 'MOTIVO') };
+        // P09: a baixa do crédito gerado sai junto, mas não é "pagamento em lote"
+        previa = { qtd: Number(d.qtdBaixas || 1) - avisos.filter((a) => a.codigo === 'CREDITO_SAI').length || 1, valor: Number(d.valor || 0), motivoRetro: avisos.some((a) => a.nivel === 'MOTIVO') };
         const partes = [];
         if (previa.qtd > 1) partes.push('Esta baixa foi paga junto com outras (pagamento em lote): as ' + previa.qtd + ' baixas do mesmo pagamento, inclusive de outros lançamentos, e a tarifa serão estornadas juntas.');
         partes.push('Valor estornado: ' + Util.moeda(previa.valor) + '.');

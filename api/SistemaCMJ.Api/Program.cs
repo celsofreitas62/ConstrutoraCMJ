@@ -176,6 +176,7 @@ ArquivoMortoEndpoints.Mapear(app);
 AplicacaoEndpoints.Mapear(app);
 FechamentoEndpoints.Mapear(app);
 ConferenciaEndpoints.Mapear(app);
+CreditoEndpoints.Mapear(app);
 ValorAtualizadoEndpoints.Mapear(app);
 BaixaEndpoints.Mapear(app);
 ReciboEndpoints.Mapear(app);

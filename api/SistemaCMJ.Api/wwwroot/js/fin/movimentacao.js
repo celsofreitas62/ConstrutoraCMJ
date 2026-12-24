@@ -20,6 +20,8 @@
                R1 (21/12/2026, dúvida da Renata): o lançamento aberto por aqui
                volta para esta aba, com os mesmos filtros e página (?mov*=).
                B5f (23/12/2026, P14): ícone do boleto na coluna Situação (js/cob/boleto-icone.js).
+               P09b (24/12/2026): quadro Crédito, quando o cliente tem crédito com saldo;
+               clicar abre a janela para usar (js/fin/credito.js).
                P39d (13/12/2026): menu Saídas (imprimir, PDF, Excel, e-mail) no lugar do Exportar CSV.
    ========================================================================== */
 'use strict';
@@ -134,6 +136,7 @@ const Movimentacao = (() => {
 
     // ---------- resumo ----------
     let linhasResumo = [];
+    let creditos = [];
     function contador(rotulo, valor, qtd, classe, dica, acao) {
       const b = el('button', 'contador ' + classe);
       b.type = 'button';
@@ -170,6 +173,11 @@ const Movimentacao = (() => {
         contador(rot, x.VALOR_PAGO_12M, 'média ' + Util.moeda(x.MEDIA_MENSAL_12M || 0) + '/mês', 'contador-a-vencer',
           (t === 'P' ? 'Total pago' : 'Total recebido') + ' a este parceiro nos últimos 12 meses (valor líquido das baixas; estornos descontados) e a média por mês. Clique para ver as quitadas.',
           aplicar(t, 'PAGA'));
+      }
+      if (creditos.length) {
+        const usaveis = creditos.filter((x) => x.PODE_USAR);
+        contador('Crédito do cliente', Credito.soma(creditos), 'pago a mais', 'contador-credito', 'O que este cliente pagou a mais e ainda não foi usado.' + (usaveis.length ? ' Clique para abater de uma parcela.' : ''),
+          async () => { if (usaveis.length && await Credito.usar({ creditos: usaveis })) carregarTudo(); });
       }
       const ultimos = tipos.map((t) => {
         const x = de(t);
@@ -303,6 +311,10 @@ const Movimentacao = (() => {
       const r = await Api.get('/api/fin/parceiros/' + encodeURIComponent(idPessoa) + '/movimentacao/resumo');
       if (!(await Mensagens.tratar(r))) return false;
       linhasResumo = r.dados || [];
+      if (tipos.includes('R')) {
+        const rc = await Api.get('/api/fin/creditos', { idPessoa });
+        creditos = rc.sucesso && Array.isArray(rc.dados) ? rc.dados : [];   // falhou: a aba segue sem o quadro
+      }
       desenharResumo();
       if (opcoes.aoContar) {
         const qtd = linhasResumo.reduce((s, x) => s + Number(x.QTD_EM_ABERTO || 0), 0);

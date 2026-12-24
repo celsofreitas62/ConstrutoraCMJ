@@ -40,6 +40,9 @@
                receber (js/fin/boleto-site.js), para quem emite boleto (ação
                INCLUIR em COBR_BOLETO; PODE_BOLETO_SITE), e a etiqueta "Boleto no site" na parcela.
                B5f (23/12/2026, P14): ícone do boleto do SisCMJ na parcela (js/cob/boleto-icone.js).
+               P09b (24/12/2026): crédito do cliente (js/fin/credito.js): faixa com o
+               crédito disponível, o gerado e o usado aqui, e o caminho para o
+               lançamento de origem quando a ficha é a do próprio crédito.
                P02g (12/12/2026, teste da Renata): campo Contabilidade
                (Integra / Só contábil / Não integra) e aviso de vencimento em
                sábado, domingo ou feriado bancário (GET /api/fin/lancamentos/
@@ -401,7 +404,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       const desconto = Number(b.desconto || 0) + Number(b.abatimento || 0);
       const sit = b.idBaixaEstornada ? 'Estorno' : (b.estornada ? 'Estornada' : (b.compensado ? 'Compensada' : 'A compensar'));
       tr.append(Util.el('td', null, Util.data(b.data)), Util.el('td', 'numero', b.parcela), Util.el('td', null, b.conta || ''),
-        Util.el('td', null, b.forma || ''), Util.el('td', 'numero', Util.moeda(b.principal)), Util.el('td', 'numero', acrescimo ? Util.moeda(acrescimo) : ''),
+        Util.el('td', null, (/^Uso do crédito nº \d+/.exec(b.observacao || '') || [b.forma || ''])[0].replace('Uso do crédito', 'Crédito')), Util.el('td', 'numero', Util.moeda(b.principal)), Util.el('td', 'numero', acrescimo ? Util.moeda(acrescimo) : ''),
         Util.el('td', 'numero', desconto ? Util.moeda(desconto) : ''), Util.el('td', 'numero forte', Util.moeda(b.liquido)), Util.el('td', null, sit));
       const tdEstornar = Util.el('td', 'col-baixar');
       if (!pagar && Recibo.pode(acoes) && lanc && lanc.INTEGRACAO !== 'SO_CONTABIL' && !lanc.NA_LIXEIRA && Number(b.liquido) > 0 && !b.estornada && !b.idBaixaEstornada) {
@@ -561,6 +564,11 @@ document.addEventListener('DOMContentLoaded', async () => {
         + (lanc.MOTIVO_CANCELAMENTO ? '. Motivo: ' + lanc.MOTIVO_CANCELAMENTO : '') + '. A ficha abre só para consulta.';
     } else if (lanc.MES_FECHADO) {
       faixa.textContent = 'O mês deste lançamento está fechado na contabilidade: a ficha abre só para consulta.';
+    } else if (lanc.ORIGEM === 'CREDITO') {
+      faixa.append('Este lançamento guarda o que o cliente pagou a mais. Ele é criado e desfeito pelo recebimento de origem, no ');
+      const link = Util.el('a', null, 'lançamento nº ' + lanc.ID_ORIGEM);
+      link.href = '/fin/lancamento.html?tipo=R&id=' + encodeURIComponent(lanc.ID_ORIGEM) + comVoltar + '#baixas';
+      faixa.append(link, '.');
     } else if (lanc.ORIGEM && lanc.ORIGEM !== 'MANUAL' && !lanc.PODE_ALTERAR) {
       faixa.textContent = 'Este lançamento veio de outra rotina (' + String(lanc.ORIGEM).toLowerCase() + '): altere pela tela de origem.';
     } else if (temBaixa && lanc.PODE_ALTERAR) {
@@ -578,6 +586,35 @@ document.addEventListener('DOMContentLoaded', async () => {
     $('aviso-reajuste-texto').textContent = (qtd === 1 ? '1 parcela desta venda está sem os dados de reajuste e fica' : qtd + ' parcelas desta venda estão sem os dados de reajuste e ficam')
       + ' fora do reajuste do mês.' + (pode ? '' : ' Avise quem faz o reajuste das parcelas de venda.');
     $('botao-aviso-reajuste').hidden = !pode;
+  }
+
+  /** P09: crédito do cliente que nasceu, foi usado ou pode ser usado aqui. */
+  async function mostrarCreditos() {
+    const faixa = $('aviso-credito');
+    if (pagar || !idLancamento || !lanc || lanc.NA_LIXEIRA) return;
+    const lista = await Credito.doLancamento(idLancamento);
+    const de = (relacao) => lista.filter((x) => x.RELACAO === relacao);
+    const partes = [];
+    for (const x of [...de('GERADO'), ...de('PROPRIO').filter((y) => y.SITUACAO === 'ATIVO')])
+      partes.push('Crédito nº ' + x.ID_CREDITO + ', do que o cliente pagou a mais: ' + Util.moeda(x.VALOR) + (Number(x.USADO) > 0 ? ', já usados ' + Util.moeda(x.USADO) : '') + ', saldo ' + Util.moeda(x.SALDO) + '.');
+    for (const x of de('USADO')) partes.push('Crédito nº ' + x.ID_CREDITO + ' usado aqui (veja a aba Baixas).');
+    const livres = de('DISPONIVEL').concat(de('USADO').filter((x) => Number(x.SALDO) > 0));
+    if (livres.length) partes.push('O cliente tem ' + Util.moeda(Credito.soma(livres)) + ' de crédito para usar.');
+    if (!partes.length) return;
+    faixa.replaceChildren(Util.el('span', null, partes.join(' ')));
+    const usaveis = lista.filter((x) => x.PODE_USAR);
+    if (usaveis.length) {
+      const bt = Util.el('button', 'botao botao-pequeno', 'Usar crédito');
+      bt.type = 'button';
+      bt.id = 'botao-usar-credito';
+      bt.dataset.dica = 'Abate o crédito de uma parcela em aberto deste cliente, na mesma empresa. O dinheiro não entra de novo na conta.';
+      bt.addEventListener('click', async () => {
+        if (sujo && podeEditar) { await Mensagens.alerta('Há alterações na ficha que ainda não foram gravadas. Grave (ou descarte) antes de usar o crédito.', 'ATENCAO'); return; }
+        if (await Credito.usar({ creditos: usaveis, idLancamento, idParcela: marcadas.size === 1 ? [...marcadas][0] : null })) Util.recarregar(fichaUrl(idLancamento) + '#baixas');
+      });
+      faixa.append(' ', bt);
+    }
+    faixa.hidden = false;
   }
 
   if (idLancamento || idCopiar) {
@@ -603,6 +640,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       $('botao-reajuste-dados').hidden = pagar || l.NA_LIXEIRA || l.SITUACAO !== 'ATIVO' || !Layout.acoesDe('fin/reajuste.html').has('GERAR');
       $('botao-boleto-site').hidden = !l.PODE_BOLETO_SITE;
       mostrarSemReajuste();
+      mostrarCreditos();
       iniciarPendencias();
     }
   } else {

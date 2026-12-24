@@ -118,7 +118,7 @@ public static class BaixaEndpoints
             });
         });
 
-    private static bool LerData(string? texto, out DateOnly? data)
+    internal static bool LerData(string? texto, out DateOnly? data)
     {
         data = null;
         if (string.IsNullOrWhiteSpace(texto))
@@ -129,7 +129,7 @@ public static class BaixaEndpoints
         return true;
     }
 
-    private static IResult ComAvisos(Linha linha, bool conferir, object dados)
+    internal static IResult ComAvisos(Linha linha, bool conferir, object dados)
     {
         var mensagem = linha.Texto("MENSAGEM");
         if (!linha.Bool("SUCESSO"))
@@ -139,7 +139,7 @@ public static class BaixaEndpoints
         return Resposta.Ok(dados, mensagem);
     }
 
-    private static JsonElement? ComoJson(string texto)
+    internal static JsonElement? ComoJson(string texto)
     {
         if (string.IsNullOrWhiteSpace(texto))
             return null;

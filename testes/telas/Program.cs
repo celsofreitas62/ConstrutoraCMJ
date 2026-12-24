@@ -5817,6 +5817,144 @@ static string ArquivoRetorno(string cnpj, int numero, params (string Mov, string
 }
 
 UltimaSecao:
+// ---------------------------------------------------------------- Pagamento a maior e crédito do cliente (P09, 24/12/2026)
+// Conta de teste nova, 50,00 e 30,00: recebe 70,00 na 1ª (a janela separa a sobra de 20,00 e pede confirmação), usa 5,00 na 2ª pela
+// janela que se abre em seguida, confere a ficha, o estorno barrado. No fim estorna tudo e cancela a conta.
+{
+    errosJs.Clear();
+    errosApi.Clear();
+    var passo64 = "criar a conta";
+    long id64 = 0;
+    var pasta64 = config.TryGetProperty("pastaSaida", out var ps64) ? ps64.GetString()! : pastaFotos;
+    async Task Janela64(string titulo, string botao)
+    {
+        var j = pagina.Locator("dialog.janela[open]", new() { HasText = titulo }).Last;
+        await j.WaitForAsync(new() { Timeout = 15000 });
+        await j.Locator("button", new() { HasText = botao }).Last.ClickAsync();
+    }
+    async Task Avisos64(string contem)
+    {
+        var j = pagina.Locator("dialog.janela-avisos[open]");
+        await j.WaitForAsync(new() { Timeout = 15000 });
+        var texto = await j.InnerTextAsync();
+        if (!texto.Contains(contem)) throw new Exception("avisos sem \"" + contem + "\": " + texto.Replace("\n", " | "));
+        var marcas = j.Locator(".aviso-aviso input[type=checkbox]");
+        for (var i = 0; i < await marcas.CountAsync(); i++) await marcas.Nth(i).SetCheckedAsync(true);
+        if (await j.Locator("textarea").CountAsync() > 0) await j.Locator("textarea").FillAsync("Teste automatico das telas");
+        await j.Locator(".botao-principal").ClickAsync();
+    }
+    async Task Limpar64()
+    {
+        if (id64 == 0) return;
+        var falhou = await pagina.EvaluateAsync<string>("""
+            async (id) => {
+              const motivo = 'Teste automatico das telas';
+              for (let volta = 0; volta < 6; volta++) {
+                const l = (await Api.get('/api/fin/lancamentos/' + id)).dados;
+                const vivas = l.BAIXAS.filter((b) => !b.estornada && !b.idBaixaEstornada).sort((a, b) => Number(a.liquido) - Number(b.liquido));
+                if (!vivas.length) break;
+                const r = await Api.post('/api/fin/baixas/' + vivas[0].id + '/estornar', { motivo });
+                if (!r.sucesso) return 'estorno: ' + r.mensagem;
+              }
+              const c = await Api.post('/api/fin/lancamentos/' + id + '/cancelar', { motivo });
+              return c.sucesso ? '' : 'cancelar: ' + c.mensagem;
+            }
+            """, id64);
+        if (falhou.Length > 0) throw new Exception("limpeza: " + falhou);
+        id64 = 0;
+    }
+    try
+    {
+        await pagina.GotoAsync(endereco + "/fin/lancamentos.html?tipo=R", new() { WaitUntil = WaitUntilState.NetworkIdle, Timeout = 30000 });
+        var criou64 = await pagina.EvaluateAsync<string>("""
+            async () => {
+              const b = await Api.get('/api/fin/lancamentos', { tipo: 'R', visao: 'LANCAMENTO', situacao: '', texto: 'Teste automatico das telas - baixa' });
+              const m = (await Api.get('/api/fin/lancamentos/' + b.dados[0].ID_LANCAMENTO)).dados;
+              const conta = m.PARCELAS[0].idContaPrevista;
+              if (!m.ID_CENTRO_CUSTO || !m.ID_PLANO_CONTA) {   // a conta fixa de teste não tem centro: usa o de outra conta em aberto
+                const o = (await Api.get('/api/fin/lancamentos', { tipo: 'R', visao: 'LANCAMENTO', situacao: 'A_VENCER', porPagina: 50 })).dados;
+                for (const x of o) {
+                  const y = (await Api.get('/api/fin/lancamentos/' + x.ID_LANCAMENTO)).dados;
+                  if (y.ID_CENTRO_CUSTO && y.ID_PLANO_CONTA) { m.ID_CENTRO_CUSTO = y.ID_CENTRO_CUSTO; m.ID_PLANO_CONTA = y.ID_PLANO_CONTA; break; }
+                }
+              }
+              const dia = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+              const pedido = { tipo: 'R', idPessoa: m.ID_PESSOA, idCentroCusto: m.ID_CENTRO_CUSTO, idPlanoConta: m.ID_PLANO_CONTA, historico: 'Teste das telas P09', dtEmissao: dia(0), valorTotal: 80, integracao: 'COMPLETA',
+                parcelas: [{ vencimento: dia(30), valor: 50, idContaPrevista: conta }, { vencimento: dia(60), valor: 30, idContaPrevista: conta }], avisosConfirmados: [], motivo: 'Teste automatico das telas' };
+              for (let i = 0; i < 3; i++) {
+                const r = await Api.post('/api/fin/lancamentos', pedido);
+                if (r.sucesso) return String(r.dados.id);
+                const avisos = (r.dados && r.dados.avisos) || [];
+                if (!avisos.length) return 'erro: ' + r.mensagem;
+                pedido.avisosConfirmados.push(...avisos.map((a) => a.codigo));
+              }
+              return 'erro: avisos';
+            }
+            """);
+        if (!long.TryParse(criou64, out id64)) throw new Exception(criou64);
+
+        passo64 = "receber a mais";
+        await pagina.GotoAsync(endereco + "/fin/lancamento.html?tipo=R&id=" + id64 + "#parcelas", new() { WaitUntil = WaitUntilState.NetworkIdle, Timeout = 30000 });
+        await pagina.Locator("#linhas-parcelas .col-baixar .botao", new() { HasText = "Receber" }).First.ClickAsync();
+        var jb64 = pagina.Locator("dialog.janela-baixa");
+        await jb64.WaitForAsync(new() { Timeout = 10000 });
+        await pagina.WaitForFunctionAsync("() => { const c = document.querySelector('dialog.janela-baixa input.seletor-campo'); return c && c.value.trim().length > 0; }", null, new() { Timeout = 10000 });
+        var valor64 = jb64.Locator("input[aria-label^='Valor quitado']").First;
+        await valor64.FillAsync("70,00");
+        await valor64.DispatchEventAsync("change");
+        if (!(await jb64.Locator("#baixa-sobra").InnerTextAsync()).Contains("pagou 20,00 a mais")) throw new Exception("a janela não mostrou a sobra");
+        var rod64 = await jb64.Locator(".baixa-rodape").InnerTextAsync();
+        if (!rod64.Contains("Entra na conta: 70,00") || !rod64.Contains("Quitado: 50,00") || !rod64.Contains("Crédito do cliente: 20,00")) throw new Exception("totais: " + rod64);
+        await pagina.ScreenshotAsync(new() { Path = Path.Combine(pasta64, "P09_receber_a_mais.png") });
+        await jb64.Locator(".janela-botoes .botao-principal").ClickAsync();
+        await Janela64("com 20,00 de crédito para o cliente", "Receber");
+        await Avisos64("passa da parcela em 20,00");
+        await Janela64("do cliente: 20,00.", "OK");
+
+        passo64 = "usar na hora";
+        await Janela64("Usar o crédito agora?", "Usar agora");
+        var jc64 = pagina.Locator("#janela-credito");
+        await jc64.WaitForAsync(new() { Timeout = 10000 });
+        await pagina.WaitForFunctionAsync("() => !document.getElementById('credito-usar').disabled", null, new() { Timeout = 10000 });
+        var par64 = await pagina.EvaluateAsync<string>("async (id) => String((await Api.get('/api/fin/lancamentos/' + id)).dados.PARCELAS[1].id)", id64);
+        await jc64.Locator("#credito-parcela").SelectOptionAsync(par64);
+        if (await jc64.Locator("#credito-valor").InputValueAsync() != "20,00") throw new Exception("não sugeriu o saldo do crédito");
+        await jc64.Locator("#credito-valor").FillAsync("5,00");
+        var res64 = await jc64.Locator("#credito-resultado").InnerTextAsync();
+        if (!res64.Contains("fica com 25,00") || !res64.Contains("restam 15,00")) throw new Exception("resultado: " + res64);
+        await pagina.ScreenshotAsync(new() { Path = Path.Combine(pasta64, "P09_usar_credito.png") });
+        await jc64.Locator("#credito-usar").ClickAsync();
+        await Janela64("Abater 5,00 da parcela 2/2", "Usar crédito");
+        await Janela64("5,00 abatidos da parcela. Restam 15,00", "OK");
+
+        passo64 = "ficha";
+        await pagina.Locator("#aviso-credito:not([hidden])").WaitForAsync(new() { Timeout = 20000 });
+        await pagina.WaitForLoadStateAsync(LoadState.NetworkIdle);
+        var faixa64 = await pagina.Locator("#aviso-credito").InnerTextAsync();
+        if (!faixa64.Contains("saldo 15,00") || !faixa64.Contains("Usar crédito")) throw new Exception("faixa do crédito: " + faixa64);
+        if (!(await pagina.Locator("#linhas-baixas").InnerTextAsync()).Contains("Crédito nº")) throw new Exception("a aba Baixas não diz o crédito");
+        await pagina.ScreenshotAsync(new() { Path = Path.Combine(pasta64, "P09_ficha.png") });
+
+        passo64 = "estorno barrado";
+        await pagina.Locator("#linhas-baixas tr", new() { HasText = "50,00" }).Locator("button", new() { HasText = "Estornar" }).First.ClickAsync();
+        await pagina.Locator("dialog.janela", new() { HasText = "estorne primeiro o uso do crédito" }).WaitForAsync(new() { Timeout = 10000 });
+        if (!await pagina.Locator("dialog.janela .botao-perigo").IsDisabledAsync()) throw new Exception("deixou estornar com o crédito usado");
+        await pagina.Locator("dialog.janela .janela-botoes .botao", new() { HasText = "Cancelar" }).ClickAsync();
+
+        passo64 = "desfazer";
+        await Limpar64();
+        var motivo64 = errosJs.Count > 0 ? "erro de JavaScript: " + errosJs[0] : (errosApi.Count > 0 ? "API respondeu " + errosApi[0] : "");
+        Linha(motivo64.Length == 0, "pagamento a maior (P09): sobra vira crédito, usar na hora, ficha, estorno barrado, desfazer", motivo64);
+    }
+    catch (Exception erro)
+    {
+        await pagina.SetViewportSizeAsync(1366, 768);
+        await Foto("falha_rotinas_credito_p09");
+        try { await pagina.GotoAsync(endereco + "/fin/lancamentos.html?tipo=R"); await Limpar64(); } catch (Exception e2) { Console.WriteLine("       limpeza do P09: " + e2.Message.Split('\n')[0]); }
+        Linha(false, "pagamento a maior P09 (passo: " + passo64 + ")", erro.Message.Split('\n')[0]);
+    }
+}
+
 // ---------------------------------------------------------------- Conferência diária (P25b, 24/12/2026)
 // Conferir agora; casos separados pela regra, com link; ignorar pede motivo; o ignorado aparece em Ignorados e volta com Reabrir;
 // saída em Excel; celular. Termina como começou (o caso ignorado é reaberto).
