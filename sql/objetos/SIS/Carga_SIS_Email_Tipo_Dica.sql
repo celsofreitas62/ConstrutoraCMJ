@@ -56,6 +56,8 @@ FROM (VALUES
          N'Quem recebe: o grupo de e-mail do parâmetro FIN_DOCS_AVISO_GRUPO (fábrica: SISTEMA_AVISO; vazio = não manda).|Quantos dias antes do vencimento da conta: parâmetro FIN_PEND_SEM_NF_DIAS; antes da validade do anexo: FIN_DOCS_VALIDADE_DIAS.|Despesa que não tem nota: marcar "Dispensa nota fiscal" na conta, em Cadastros › Plano de contas.')
         ,('BOLETO_API', N'Boletos: falha na comunicação com o Sicredi',
          N'Quem recebe: o grupo de e-mail do parâmetro COBR_API_AVISO_GRUPO (fábrica: SISTEMA_AVISO; vazio = não avisa).|Quando avisa: depois de COBR_API_FALHAS_AVISO falhas seguidas e quando o pedido para de vez (COBR_API_TENTATIVAS_MAX).')
+        ,('CONFERENCIA_DIARIA', N'Conferência diária dos lançamentos',
+         N'Quem recebe: o grupo de e-mail do parâmetro FIN_CONF_AVISO_GRUPO (fábrica: CONFERENCIA_DIARIA; vazio = não manda).|Quando sai: só quando a conferência das 07:10 acha caso novo; cada caso sai uma vez.|Onde resolver: Financeiro › Conferência diária (FIN-0017).|O que é conferido: parâmetros FIN_CONF_A_PARTIR_DE, FIN_CONF_VENC_ANOS e as regras FIN_CONF_*, na tela Parâmetros.')
      ) v (TIPO, NOME, DICAS)
 WHERE NOT EXISTS (SELECT 1 FROM SIS.Email_Tipo_Dica d WHERE d.TIPO = v.TIPO);
 GO
@@ -77,6 +79,7 @@ LEFT JOIN (VALUES
         ('SALDO_INICIAL',         'BANCO_SALDO_INICIAL_AVISO_GRUPO'),
         ('SAUDE_DIARIA',          'SAUDE_DIARIA_GRUPO SAUDE_DIARIA_SEM_NOVIDADE'),
         ('DOCUMENTO_AVISO',       'FIN_DOCS_AVISO_GRUPO FIN_PEND_SEM_NF_DIAS FIN_DOCS_VALIDADE_DIAS'),
+        ('CONFERENCIA_DIARIA',    'FIN_CONF_AVISO_GRUPO FIN_CONF_A_PARTIR_DE'),
         ('BOLETO_API',            'COBR_API_AVISO_GRUPO COBR_API_FALHAS_AVISO COBR_API_TENTATIVAS_MAX')
      ) v (TIPO, PARAMETROS) ON v.TIPO = d.TIPO
 WHERE d.PARAMETROS <> ISNULL(v.PARAMETROS, '');

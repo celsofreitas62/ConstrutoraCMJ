@@ -34,6 +34,7 @@
     v1.9 (24/12/2026) - B7g4: LOG_LIMPEZA apaga também o histórico das
                         execuções (nome e descrição, também nos bancos já
                         instalados).
+    v2.0 (24/12/2026) - P25a: CONFERENCIA_DIARIA (todo dia às 07:10).
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -71,7 +72,10 @@ FROM (VALUES
          N'FIN.FIN_Documento_Aviso_Processar', 'FIN', 'DIARIA', 0, '07:20', '', 0, 10),
         ('BOLETO_CREDITO_BAIXAR', N'Boletos: baixar os pagos na data do crédito',
          N'Baixa no contas a receber os boletos pagos que já vieram no retorno do banco e esperavam a data do crédito. O que não puder ser baixado continua pendente no retorno, com o motivo.',
-         N'COBR.COBR_Retorno_Credito_Processar', 'COBR', 'DIARIA', 0, '05:50', '', 0, 10)
+         N'COBR.COBR_Retorno_Credito_Processar', 'COBR', 'DIARIA', 0, '05:50', '', 0, 10),
+        ('CONFERENCIA_DIARIA', N'Conferência diária dos lançamentos',
+         N'Procura erros nos lançamentos (data futura, repetidos, sem movimento, totais que não batem), guarda os casos na tela Conferência diária (FIN-0017) e manda por e-mail (FIN_CONF_AVISO_GRUPO) só os novos. Não corrige nada.',
+         N'FIN.FIN_Conferencia_Processar', 'FIN', 'DIARIA', 0, '07:10', '', 0, 10)
      ) v (CODIGO, NOME, DESCRICAO, PROCEDIMENTO, MODULO, FREQUENCIA, INTERVALO, HORARIO, DIAS, DIA_MES, LIMITE)
 INNER JOIN SIS.Modulo m ON m.CODIGO = v.MODULO
 WHERE NOT EXISTS (SELECT 1 FROM SIS.Rotina r WHERE r.CODIGO = v.CODIGO);
@@ -99,7 +103,8 @@ INNER JOIN (VALUES
         ('OCORRENCIA_GERAR',       'FIN_OCORRENCIA_AUTO_GRUPO'),
         ('LIVRO_ENTREGA_CONFERIR', 'FIN_LIVRO_AVISO_GRUPO'),
         ('SAUDE_DIARIA',           'SAUDE_DIARIA_GRUPO'),
-        ('DOCUMENTO_AVISO',        'FIN_DOCS_AVISO_GRUPO')
+        ('DOCUMENTO_AVISO',        'FIN_DOCS_AVISO_GRUPO'),
+        ('CONFERENCIA_DIARIA',     'FIN_CONF_AVISO_GRUPO')
      ) v (CODIGO, PARAMETRO) ON v.CODIGO = r.CODIGO
 WHERE r.AVISO_PARAMETRO <> v.PARAMETRO;
 GO

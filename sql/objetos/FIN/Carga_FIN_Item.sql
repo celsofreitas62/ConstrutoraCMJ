@@ -79,6 +79,9 @@
     P31a (24/12/2026)   - tela FIN_FECHAMENTO (Fechamento contábil do mês;
                         nasce desligada): VER, INCLUIR (fechar), REABRIR e
                         EXPORTAR (pacote do mês).
+    P25a (24/12/2026)   - tela FIN_CONFERENCIA (Conferência diária; nasce
+                        desligada): VER, ALTERAR (ignorar e reabrir), EXECUTAR
+                        (conferir agora) e EXPORTAR.
     AM-c1 (21/12/2026)  - ação RETORNAR no Arquivo morto (nenhum perfil recebe).
     R27c (23/12/2026)   - FIN.Reajuste_Dados nas tabelas da tela FIN_REAJUSTE.
     R1 (21/12/2026)     - ação CORRIGIR_PARCEIRO em pagar e receber (nenhum perfil recebe).
@@ -479,6 +482,21 @@ INSERT INTO SIS.Item_Acao (ID_ITEM, ID_ACAO)
 SELECT i.ID_ITEM, a.ID_ACAO
 FROM (VALUES (CAST('VER' AS VARCHAR(20))), ('INCLUIR'), ('REABRIR'), ('EXPORTAR')) v (ACAO)
 INNER JOIN SIS.Item i ON i.CODIGO = 'FIN_FECHAMENTO'
+INNER JOIN SIS.Acao a ON a.CODIGO = v.ACAO
+WHERE NOT EXISTS (SELECT 1 FROM SIS.Item_Acao ia WHERE ia.ID_ITEM = i.ID_ITEM AND ia.ID_ACAO = a.ID_ACAO);
+GO
+
+-- P25a: Conferência diária dos lançamentos
+INSERT INTO SIS.Item (ID_MODULO, ID_ITEM_PAI, CODIGO, NOME, TIPO, CAMINHO, ORDEM, EXCLUSIVO_GERAL, HABILITADO, TABELAS_DA_TELA)
+SELECT m.ID_MODULO, NULL, 'FIN_CONFERENCIA', N'Conferência diária', 'TELA', 'fin/conferencia.html', 37, 0, 0, 'FIN.Conferencia_Caso'
+FROM SIS.Modulo m
+WHERE m.CODIGO = 'FIN'
+  AND NOT EXISTS (SELECT 1 FROM SIS.Item i WHERE i.CODIGO = 'FIN_CONFERENCIA');
+
+INSERT INTO SIS.Item_Acao (ID_ITEM, ID_ACAO)
+SELECT i.ID_ITEM, a.ID_ACAO
+FROM (VALUES (CAST('VER' AS VARCHAR(20))), ('ALTERAR'), ('EXECUTAR'), ('EXPORTAR')) v (ACAO)
+INNER JOIN SIS.Item i ON i.CODIGO = 'FIN_CONFERENCIA'
 INNER JOIN SIS.Acao a ON a.CODIGO = v.ACAO
 WHERE NOT EXISTS (SELECT 1 FROM SIS.Item_Acao ia WHERE ia.ID_ITEM = i.ID_ITEM AND ia.ID_ACAO = a.ID_ACAO);
 GO

@@ -35,6 +35,7 @@
     v1.4 (19/12/2026) - R16: FIN_RECEITAS_RECEBIDAS = FIN-0014.
     v1.5 (19/12/2026) - R10: FIN_APLICACOES = FIN-0015.
     P31a (24/12/2026) - FIN_FECHAMENTO = FIN-0016.
+    P25a (24/12/2026) - FIN_CONFERENCIA = FIN-0017.
     v1.6 (22/12/2026) - B1a: COBR_BOLETO = COB-0001 e COBR_CONVENIO = COB-0002.
 *******************************************************************************/
 SET ANSI_NULLS ON;
@@ -82,6 +83,7 @@ FROM (VALUES
         ('FIN_RECEITAS_RECEBIDAS', 'FIN-0014'),
         ('FIN_APLICACOES',      'FIN-0015'),
         ('FIN_FECHAMENTO',      'FIN-0016'),
+        ('FIN_CONFERENCIA',     'FIN-0017'),
         -- Bancos
         ('BANCO_CONTA',         'BCO-0001'),
         ('BANCO_BANCO',         'BCO-0003'),

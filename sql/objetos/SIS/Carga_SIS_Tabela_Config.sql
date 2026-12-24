@@ -115,3 +115,15 @@ FROM SIS.Grupo_Email g
 WHERE g.CODIGO = 'LIXEIRA_AVISO'
   AND NOT EXISTS (SELECT 1 FROM SIS.Grupo_Email_Destinatario d WHERE d.ID_GRUPO_EMAIL = g.ID_GRUPO_EMAIL);
 GO
+
+-- P25a: grupo que recebe a conferência diária dos lançamentos (só a administração; a CMJ ajusta na tela Grupos de e-mail)
+INSERT INTO SIS.Grupo_Email (CODIGO, NOME, DESCRICAO, USUARIO_CRIACAO)
+SELECT 'CONFERENCIA_DIARIA', N'Conferência diária', N'Recebem os casos novos da conferência diária dos lançamentos (Financeiro › Conferência diária).', N'instalacao'
+WHERE NOT EXISTS (SELECT 1 FROM SIS.Grupo_Email g WHERE g.CODIGO = 'CONFERENCIA_DIARIA');
+
+IF @@ROWCOUNT = 1   -- só quando o grupo nasce: endereço retirado depois não volta
+    INSERT INTO SIS.Grupo_Email_Destinatario (ID_GRUPO_EMAIL, EMAIL, NOME, USUARIO_CRIACAO)
+    SELECT g.ID_GRUPO_EMAIL, N'construtora.m.judice@gmail.com', N'Administração do sistema', N'instalacao'
+    FROM SIS.Grupo_Email g
+    WHERE g.CODIGO = 'CONFERENCIA_DIARIA';
+GO

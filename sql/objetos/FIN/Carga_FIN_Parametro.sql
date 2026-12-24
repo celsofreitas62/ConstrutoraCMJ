@@ -14,6 +14,7 @@
                 Parâmetro NOVO: pôr também o número dele no fim da
                 Carga_SIS_Parametro_Numero.sql (P50), no mesmo pacote.
   Changelog:
+    P25a (24/12/2026) - Conferência diária: FIN_CONF_* (nº 220 a 229).
     v4.2 (21/12/2026) - AM-a: FIN_ARQ_MORTO_MAX_EXPORTAR (20000).
     v1.0 (25/11/2026) - Criação (etapa 04f).
     v1.1 (25/11/2026) - Etapa 04f2a: parâmetros da lista (dias "a vencer",
@@ -194,6 +195,26 @@ FROM (VALUES
          N'Documentos anexados com validade (certidões, alvarás, seguros, contratos): com quantos dias de antecedência aparecem no quadro Documentos da tela inicial e no e-mail de aviso. Vencidos continuam até serem trocados ou excluídos. 0 = só os já vencidos.', 1, N''),
         ('FIN_DOCS_AVISO_GRUPO', N'SISTEMA_AVISO', 'TEXTO',
          N'Aviso de documentos (rotina DOCUMENTO_AVISO, 07:20): grupo de e-mail que recebe as contas a pagar sem nota fiscal e os documentos a vencer. Só sai quando há algo a avisar. Vazio = não manda e-mail.', 1, N''),
+        ('FIN_CONF_A_PARTIR_DE', N'2026-12-21', 'DATA',
+         N'Conferência diária: confere os pagamentos, recebimentos e transferências com data a partir desta (na CMJ, o dia da virada) e tudo o que ainda está em aberto. O que é mais antigo e já está pago fica fora.', 1, N''),
+        ('FIN_CONF_AVISO_GRUPO', N'CONFERENCIA_DIARIA', 'TEXTO',
+         N'Conferência diária (rotina CONFERENCIA_DIARIA, 07:10): grupo de e-mail que recebe os casos novos. Só sai quando há caso novo. Vazio = não manda e-mail.', 1, N''),
+        ('FIN_CONF_DATA_FUTURA', N'S', 'SN',
+         N'Conferência diária: S = confere pagamento ou recebimento com data futura (cheque pré-datado ainda não compensado não entra); N = não confere.', 1, N''),
+        ('FIN_CONF_PAGTO_REPETIDO', N'S', 'SN',
+         N'Conferência diária: S = confere pagamento ou recebimento repetido (mesmo parceiro, documento, histórico, obra, conta do plano, conta bancária, dia e valor); N = não confere.', 1, N''),
+        ('FIN_CONF_TRANSF_DOBRO', N'S', 'SN',
+         N'Conferência diária: S = confere transferência com o mesmo valor do que já foi recebido ou pago na mesma conta e no mesmo dia; N = não confere.', 1, N''),
+        ('FIN_CONF_CONTA_REPETIDA', N'S', 'SN',
+         N'Conferência diária: S = confere conta em aberto repetida (mesmo parceiro, documento, histórico, obra, conta do plano, valor e vencimento); N = não confere.', 1, N''),
+        ('FIN_CONF_SEM_MOVIMENTO', N'S', 'SN',
+         N'Conferência diária: S = confere baixa que não gerou movimento no banco ou no caixa (a de lançamento "só contábil" não entra); N = não confere.', 1, N''),
+        ('FIN_CONF_VENC_EMISSAO', N'S', 'SN',
+         N'Conferência diária: S = confere conta em aberto com vencimento antes da emissão; N = não confere.', 1, N''),
+        ('FIN_CONF_VENC_ANOS', N'15', 'INTEIRO',
+         N'Conferência diária: avisa conta em aberto que vence daqui a mais de tantos anos (ano digitado errado). 0 = não confere.', 1, N''),
+        ('FIN_CONF_TOTAIS', N'S', 'SN',
+         N'Conferência diária: S = confere se os totais batem: parcelas com o lançamento, saldo com a situação da parcela, movimento com as baixas, transferência com saída e entrada, empresa com a obra; N = não confere.', 1, N''),
         ('FIN_PEND_A_PARTIR_DE', N'2022-01-01', 'DATA',
          N'As pendências automáticas só olham os lançamentos em aberto com emissão a partir desta data. 01/01/2022 (início dos dados migrados) = todos.', 1, N''),
         ('FIN_BAIXA_MULTA_PERC', N'2.00', 'DECIMAL',
