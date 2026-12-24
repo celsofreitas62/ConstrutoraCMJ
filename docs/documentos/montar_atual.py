@@ -130,6 +130,7 @@ PAINEL_CELSO = [
      "P40 renegociação de parcela; P43 envio programado "
      "de relatórios; P09 pagamento a maior da parcela; módulos Imóveis, Vendas, Compras, Cobrança, Custos de "
      "obra e Painel.", "docs\\requisitos\\Pedidos_Futuros.md"),
+    ("6", "Antes de 25/12, 9h", "Servidor da CMJ: desligar o e-mail de sexta-feira (prévia do boletim). Abrir o arquivo ao lado no SSMS e apertar F5.", "CELSO_02_Desligar_Email_de_Sexta.sql"),
 ]
 
 # Impressão digital do que o gerador gravou: arquivo mudado por outra pessoa nunca é regravado (22/12/2026).
