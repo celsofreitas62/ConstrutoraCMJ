@@ -1,6 +1,6 @@
 # B7 – Boleto pela API do Sicredi (desenho aprovado)
 
-23/12/2026. Situação: **APROVADO pelo Celso em 23/12/2026, 20h05** (a divisão e as sete regras). **B7a, B7b1 e B7b2 FEITOS no LOCAL** (23/12/2026).
+23/12/2026. Situação: **APROVADO pelo Celso em 23/12/2026, 20h05** (a divisão e as sete regras). **B7a e B7b (B7b1 a B7b3) FEITOS no LOCAL** (23/12/2026).
 
 **Decidido pelo Celso (23/12/2026, 20h07)**: a API é o canal principal; o CNAB 240 fica de reserva. A solicitação já foi enviada ao Sicredi, e a equipe técnica do banco vai passar os detalhes de testes: ajustar o que for preciso quando chegarem.
 
@@ -20,9 +20,9 @@ Só o caminho até o banco. O boleto, as telas, o PDF, o e-mail e a baixa são o
 | Módulo | O que entrega |
 |---|---|
 | **B7a** (feito) | Banco: fila de pedidos ao Sicredi, regras de envio e de repetição, parâmetros (a partir do nº 209), testes |
-| **B7b1** | Guarda das credenciais no servidor (`instalacao\configurar_sicredi.cmd`) |
+| **B7b1** (feito) | Guarda das credenciais no servidor (`instalacao\configurar_sicredi.cmd`) |
 | **B7b2** (feito) | Login, renovação automática e simulador do Sicredi, com erros de propósito |
-| **B7b3** | Botão "Testar conexão" em Convênios (COB-0002), ajuda e testes finais |
+| **B7b3** (feito) | Botão "Testar conexão" em Convênios (COB-0002), ajuda e testes finais |
 | **B7c** | Registrar o boleto, com linha digitável e QR Code; resposta incerta é consultada antes de repetir |
 | **B7d** | Pedir a baixa e confirmar com o banco |
 | **B7e** | Consulta dos pagamentos e baixa no contas a receber, pelo mesmo caminho do retorno |
@@ -57,6 +57,11 @@ Só o caminho até o banco. O boleto, as telas, o PDF, o e-mail e a baixa são o
 - `Infra/SicrediLogin.cs`: `TokenAsync(conta)` devolve o token que vale ou um novo; `DescartarAsync(conta, token)` depois de um 401 numa operação; `EntrarDeNovoAsync(conta)` é o "Testar conexão". A conta sai sempre de `SicrediConta.De(ambiente, cooperativa, posto, beneficiário)`, que no ambiente de testes troca pela conta do manual.
 - Falhas (`SicrediErro.Falha`): NaoPermitido, SemCredencial, Recusado (para até cadastrar de novo ou alguém testar a conexão), SemResposta e Banco (essas duas podem ser repetidas). Todas querem dizer que a operação **não foi enviada**.
 - `Infra/SicrediSimulador.cs`: o Sicredi de mentira, dentro do programa. Erros de propósito pelo beneficiário do convênio: 99401 código de acesso recusado, 99403 chave recusada, 99429 muitos pedidos, 99500 erro do banco, 99504 demora no banco, 99200 resposta que não se entende, 99999 nunca responde.
+
+## Como ficou o "Testar conexão" (B7b3)
+- Na janela do convênio (COB-0002), um botão por ambiente que o sistema pode usar: testes e produção no sistema oficial; só o simulador no notebook.
+- Faz só o login, com os dados já gravados. Não grava nada e não envia boleto. Serve também para liberar o login depois de uma recusa.
+- **Testes** confere só a chave de testes, porque a conta é a do manual. **Produção** confere a chave e o código de acesso da conta, e pode ser testada antes de ligar a cobrança.
 
 Perguntas preparadas para a equipe técnica: `API_Sicredi/Perguntas_Equipe_Tecnica_Sicredi.docx`.
 

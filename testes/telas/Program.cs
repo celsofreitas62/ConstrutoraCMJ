@@ -4067,6 +4067,8 @@ static string ArquivoRetorno(string cnpj, int numero, params (string Mov, string
             if (!contas49.GetProperty("mensagem").GetString()!.Contains("não tem permissão")) throw new Exception(contas49.GetProperty("mensagem").GetString());
             var rec49 = await Post49("/api/cob/convenios", new { idConvenio = 1, idConta = 1, situacao = "PRODUCAO" });
             if (rec49.GetProperty("sucesso").GetBoolean() || !rec49.GetProperty("mensagem").GetString()!.Contains("não tem permissão")) throw new Exception("gravou sem permissao");
+            rec49 = await Post49("/api/cob/convenios/1/testar-conexao", new { ambiente = "SIMULADOR" });
+            if (rec49.GetProperty("sucesso").GetBoolean() || !rec49.GetProperty("mensagem").GetString()!.Contains("não tem permissão")) throw new Exception("testou a conexao sem permissao");
             if (telas.Contains("cob/convenios.html")) throw new Exception("a tela aparece no menu com a Cobranca desligada");
             Linha(true, "convenios (B5b): Cobranca desligada, fora do menu e a API recusa");
         }
@@ -4133,6 +4135,44 @@ static string ArquivoRetorno(string cnpj, int numero, params (string Mov, string
             await Confirmar49("Gravar?", "Gravar");
             await Confirmar49("Concluído", "OK");
             await pagina.WaitForLoadStateAsync(LoadState.NetworkIdle);
+            passo49 = "testar conexao (B7b3)";
+            foreach (var amb in new[] { "PRODUCAO", "TESTE", "" })
+            {
+                var r = await Post49("/api/cob/convenios/" + idc49 + "/testar-conexao", new { ambiente = amb });
+                if (r.GetProperty("sucesso").GetBoolean() || !r.GetProperty("mensagem").GetString()!.Contains("não pode usar esse ambiente")) throw new Exception("aceitou o ambiente '" + amb + "' no LOCAL");
+            }
+            await linha49.Locator("button", new() { HasText = "Alterar" }).ClickAsync();
+            await j49.WaitForAsync(new() { Timeout = 10000 });
+            var testar49 = j49.Locator("#cv-conexao button");
+            if (await testar49.CountAsync() != 1 || await testar49.GetAttributeAsync("data-ambiente") != "SIMULADOR") throw new Exception("no LOCAL so pode haver o botao do simulador");
+            await testar49.ClickAsync();
+            await pagina.Locator("dialog.janela[open]", new() { HasText = "Conexão certa com o simulador" }).Last.WaitForAsync(new() { Timeout = 10000 });
+            await Foto("visual_convenio_conexao");
+            await Confirmar49("Concluído", "OK");
+            await j49.Locator("#cv-multa").FillAsync("1,00");
+            await testar49.ClickAsync();
+            await pagina.Locator("dialog.janela[open]", new() { HasText = "antes de testar" }).Last.WaitForAsync(new() { Timeout = 10000 });
+            await Confirmar49("Atenção", "OK");
+            await pagina.Keyboard.PressAsync("Escape");
+            await Confirmar49("Descartar alterações?", "Descartar");
+            await j49.WaitForAsync(new() { State = WaitForSelectorState.Detached, Timeout = 10000 });
+            passo49 = "testar conexao com recusa do banco (beneficiario 99401 do simulador)";
+            async Task Beneficiario49(string numero)
+            {
+                var r = await Post49("/api/cob/convenios", new { idConvenio = idc49, idConta = c49.GetProperty("ID_CONTA").GetInt32(), cooperativa = c49.GetProperty("COOPERATIVA").GetString(), posto = c49.GetProperty("POSTO").GetString(),
+                    beneficiario = numero, canal = "CNAB240", situacao = "DESLIGADO", byteCnab = 2, byteApi = 3, hibrido = true, especie = "", aceite = false, instrucao = "", chavePix = "" });
+                if (!r.GetProperty("sucesso").GetBoolean()) throw new Exception(r.GetProperty("mensagem").GetString());
+            }
+            try
+            {
+                foreach (var (numero, frase) in new[] { ("99401", "não aceitou o código de acesso"), ("99504", "Tente de novo daqui a pouco") })
+                {
+                    await Beneficiario49(numero);
+                    var r = await Post49("/api/cob/convenios/" + idc49 + "/testar-conexao", new { ambiente = "SIMULADOR" });
+                    if (r.GetProperty("sucesso").GetBoolean() || r.GetProperty("tipo").GetString() != "ATENCAO" || !r.GetProperty("mensagem").GetString()!.Contains(frase)) throw new Exception(numero + ": " + r.GetProperty("mensagem").GetString());
+                }
+            }
+            finally { await Beneficiario49(c49.GetProperty("BENEFICIARIO").GetString()!); }
             passo49 = "incluir: contas sem convenio";
             await pagina.Locator("#botao-incluir").ClickAsync();
             await j49.WaitForAsync(new() { Timeout = 10000 });
@@ -4170,7 +4210,7 @@ static string ArquivoRetorno(string cnpj, int numero, params (string Mov, string
             await Limpar49();
             if (errosJs.Count > 0) throw new Exception("erro de JavaScript: " + errosJs[0]);
             if (errosApi.Count > 0) throw new Exception("API respondeu " + errosApi[0]);
-            Linha(true, "convenios (B5b): recusa sem especie, conferir e marcar antes de ligar, ligar, historico, desligar, incluir e aviso de valor mudado na ficha");
+            Linha(true, "convenios (B5b): recusa sem especie, conferir e marcar antes de ligar, ligar, historico, desligar, testar conexao (B7b3), incluir e aviso de valor mudado na ficha");
         }
     }
     catch (Exception erro)

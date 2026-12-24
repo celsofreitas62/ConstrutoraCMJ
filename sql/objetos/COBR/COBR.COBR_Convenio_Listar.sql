@@ -12,6 +12,8 @@
     v1.2 (23/12/2026) - B5b: dados da conta, QTD_SEM_BOLETO (regra 4), JA_NUMEROU (códigos
                         travados), PODE_MARCAR_SITE, EMPRESA_COMPLETA (exigida para
                         ligar) e quem criou e alterou.
+    v1.3 (23/12/2026) - B7b3: API_AMBIENTES, os ambientes do Sicredi que este sistema pode
+                        usar, para o botão Testar conexão.
 
   Homologação (LOCAL):
     -- EXEC COBR.COBR_Convenio_Listar @IdUsuario = 2;
@@ -40,11 +42,13 @@ BEGIN
            CAST(CASE WHEN EXISTS (SELECT 1 FROM COBR.Nosso_Numero x WITH (NOLOCK) WHERE x.ID_CONVENIO = v.ID_CONVENIO AND x.ULTIMO_NUMERO > 0) THEN 1 ELSE 0 END AS BIT) AS JA_NUMEROU,
            CAST(SIS.fn_SIS_Tem_Permissao(@IdUsuario, 'COBR_BOLETO', 'INCLUIR') AS BIT) AS PODE_MARCAR_SITE,
            CAST(CASE WHEN dc.VALIDO = 1 AND LEN(e.CNPJ) = 14 AND e.LOGRADOURO <> N'' AND e.CIDADE <> N'' AND LEN(e.UF) = 2 THEN 1 ELSE 0 END AS BIT) AS EMPRESA_COMPLETA,
-           v.DT_CRIACAO, v.USUARIO_CRIACAO, v.DT_ALTERACAO, ISNULL(v.USUARIO_ALTERACAO, N'') AS USUARIO_ALTERACAO
+           v.DT_CRIACAO, v.USUARIO_CRIACAO, v.DT_ALTERACAO, ISNULL(v.USUARIO_ALTERACAO, N'') AS USUARIO_ALTERACAO,
+           CONCAT(a.HOMOLOGACAO, CASE WHEN a.PRODUCAO <> a.HOMOLOGACAO THEN ',' + a.PRODUCAO END) AS API_AMBIENTES
     FROM COBR.Convenio v WITH (NOLOCK)
     INNER JOIN BANCO.Conta c WITH (NOLOCK) ON c.ID_CONTA = v.ID_CONTA
     INNER JOIN CAD.Empresa e WITH (NOLOCK) ON e.ID_EMPRESA = c.ID_EMPRESA
     CROSS APPLY CAD.fn_CAD_Documento_Checar(e.CNPJ) dc
+    CROSS JOIN (SELECT COBR.fn_COBR_Api_Ambiente(1) AS HOMOLOGACAO, COBR.fn_COBR_Api_Ambiente(0) AS PRODUCAO) a
     LEFT  JOIN COBR.Nosso_Numero n WITH (NOLOCK) ON n.ID_CONVENIO = v.ID_CONVENIO AND n.ANO = YEAR(SYSDATETIME())
                                                 AND n.BYTE_GERACAO = CASE v.CANAL WHEN 'API' THEN v.BYTE_API ELSE v.BYTE_CNAB END
     LEFT  JOIN COBR.Remessa_Numero rn WITH (NOLOCK) ON rn.ID_CONVENIO = v.ID_CONVENIO AND rn.HOMOLOGACAO = CASE v.SITUACAO WHEN 'HOMOLOGACAO' THEN 1 ELSE 0 END

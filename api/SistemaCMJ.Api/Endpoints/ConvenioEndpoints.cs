@@ -12,6 +12,8 @@
 //                POST /api/cob/convenios/{id}/boletos-site        { parcelas: [1,2] } marca várias de uma vez
 //                POST /api/cob/convenios/{id}/nosso-numero        { ano, byte, ultimo }
 //                POST /api/cob/convenios/{id}/remessa-numero      { ultimo, homologacao }
+//                POST /api/cob/convenios/{id}/testar-conexao      { ambiente } login do começo na API do Sicredi (B7b3);
+//                     nada é gravado nem registrado no banco; a credencial nunca vem para a tela
 //              Regras e permissões ficam nas procedures COBR_Convenio_* e COBR_*_Ajustar.
 // =============================================================================
 using System.Text.Json;
@@ -24,6 +26,7 @@ public sealed record ConvenioPedido(int? IdConvenio, int? IdConta, string? Coope
 public sealed record ConvenioParcelasPedido(long[]? Parcelas);
 public sealed record ConvenioNossoNumeroPedido(int? Ano, int? Byte, int? Ultimo);
 public sealed record ConvenioRemessaPedido(int? Ultimo, bool Homologacao);
+public sealed record ConvenioConexaoPedido(string? Ambiente);
 
 public static class ConvenioEndpoints
 {
@@ -36,6 +39,7 @@ public static class ConvenioEndpoints
         app.MapPost("/api/cob/convenios/{id:int}/boletos-site", MarcarSite);
         app.MapPost("/api/cob/convenios/{id:int}/nosso-numero", NossoNumero);
         app.MapPost("/api/cob/convenios/{id:int}/remessa-numero", RemessaNumero);
+        app.MapPost("/api/cob/convenios/{id:int}/testar-conexao", TestarConexao);
     }
 
     private static Task<IResult> Lista(string procedure, int? idConvenio, HttpContext http, Banco banco, ILogger<Program> logger) =>
@@ -98,6 +102,39 @@ public static class ConvenioEndpoints
             ["Byte"] = Ate(p.Byte, 255),
             ["UltimoNumero"] = p.Ultimo
         }, http, banco, logger);
+
+    /// <summary>"Testar conexão" (B7b3): o banco diz a conta e se o ambiente pode ser usado; o login é do SicrediLogin.</summary>
+    private static Task<IResult> TestarConexao(int id, ConvenioConexaoPedido p, HttpContext http, Banco banco, ILogger<Program> logger) =>
+        Resposta.Rodar(http, banco, logger, async () =>
+        {
+            var usuario = http.Usuario();
+            var linha = await banco.ExecutarUmaLinhaAsync("COBR.COBR_Convenio_Conexao_Obter", new Dictionary<string, object?>
+            {
+                ["IdUsuario"] = usuario.IdUsuario,
+                ["IdConvenio"] = id,
+                ["Ambiente"] = Banco.Cortar(p.Ambiente, 10)
+            }, usuario);
+            if (!linha.Bool("SUCESSO")) return Resposta.DeGravacao(linha);
+
+            var ambiente = linha.Texto("AMBIENTE");
+            try
+            {
+                var conta = SicrediConta.De(ambiente, linha.Texto("COOPERATIVA"), linha.Texto("POSTO"), linha.Texto("BENEFICIARIO"));
+                await http.RequestServices.GetRequiredService<SicrediLogin>().EntrarDeNovoAsync(conta, http.RequestAborted);
+                logger.LogInformation("Sicredi: conexão testada por {Login} ({Ambiente}, convênio {Convenio}): certa", usuario.Login, ambiente, id);
+                return Resposta.Ok(null, ambiente switch
+                {
+                    SicrediConta.Producao => "Conexão certa: o Sicredi aceitou a chave e o código de acesso desta conta.",
+                    SicrediConta.Teste => "Conexão certa com o ambiente de testes do Sicredi: a chave de testes foi aceita. O código de acesso desta conta só é conferido na produção.",
+                    _ => "Conexão certa com o simulador. Nada foi enviado ao Sicredi."
+                });
+            }
+            catch (SicrediErro erro)
+            {
+                logger.LogWarning("Sicredi: conexão testada por {Login} ({Ambiente}, convênio {Convenio}): {Falha}, resposta {Http}", usuario.Login, ambiente, id, erro.Falha, erro.Http);
+                return Resposta.Atencao(erro.MensagemDoTeste);
+            }
+        });
 
     private static Task<IResult> RemessaNumero(int id, ConvenioRemessaPedido p, HttpContext http, Banco banco, ILogger<Program> logger) =>
         Gravacao("COBR.COBR_Remessa_Numero_Ajustar", new Dictionary<string, object?>

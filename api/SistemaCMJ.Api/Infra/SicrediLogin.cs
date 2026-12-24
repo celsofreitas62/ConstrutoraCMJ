@@ -57,6 +57,11 @@ public sealed class SicrediErro(SicrediFalha falha, string mensagem, int http = 
     public SicrediFalha Falha => falha;
     /// <summary>Código HTTP da resposta; 0 = não houve resposta.</summary>
     public int Http => http;
+
+    /// <summary>Fim da frase das falhas passageiras: vale para a fila, não para o teste feito por uma pessoa.</summary>
+    public const string TentaSozinho = " O sistema tenta de novo mais tarde.";
+    /// <summary>A mesma frase, para quem clicou em "Testar conexão" (B7b3).</summary>
+    public string MensagemDoTeste => Message.Replace(TentaSozinho, " Tente de novo daqui a pouco.");
 }
 
 /// <summary>Conta que fala com o Sicredi. Usar sempre o De: no ambiente de testes a conta é a do manual.</summary>
@@ -257,7 +262,7 @@ public sealed class SicrediLogin : IDisposable
             }
             catch (OperationCanceledException) when (!ct.IsCancellationRequested)
             {
-                throw new SicrediErro(SicrediFalha.SemResposta, "O Sicredi não respondeu a tempo. O sistema tenta de novo mais tarde.");
+                throw new SicrediErro(SicrediFalha.SemResposta, "O Sicredi não respondeu a tempo." + SicrediErro.TentaSozinho);
             }
             catch (HttpRequestException erro)
             {
@@ -281,7 +286,7 @@ public sealed class SicrediLogin : IDisposable
         401 => new(SicrediFalha.Recusado, "O Sicredi não aceitou o código de acesso desta conta. Gere outro no Internet Banking e cadastre pelo configurar_sicredi.cmd, no servidor; até lá o sistema não tenta de novo sozinho.", http),
         400 or 403 => new(SicrediFalha.Recusado, "O Sicredi recusou o login (resposta " + http + "). Até alguém conferir, o sistema não tenta de novo sozinho.", http),
         429 => new(SicrediFalha.Banco, "O Sicredi pediu para esperar: muitos pedidos ao mesmo tempo.", http),
-        _ => new(SicrediFalha.Banco, "O Sicredi está com problema no login (resposta " + http + "). O sistema tenta de novo mais tarde.", http)
+        _ => new(SicrediFalha.Banco, "O Sicredi está com problema no login (resposta " + http + ")." + SicrediErro.TentaSozinho, http)
     };
 
     private static bool Ler(string texto, out string acesso, out TimeSpan vale, out string renovacao, out TimeSpan renovacaoVale)

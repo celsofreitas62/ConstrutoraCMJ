@@ -127,6 +127,8 @@ public static class SicrediTestes
         antes = simulador.Logins;
         await Erro(() => login.EntrarDeNovoAsync(Conta("99401")));
         Conferir(simulador.Logins == antes + 1, "testar conexao tenta de novo");
+        e = await Erro(() => login.EntrarDeNovoAsync(Conta("99504")));
+        Conferir(e!.Message.EndsWith(SicrediErro.TentaSozinho) && !e.MensagemDoTeste.Contains("O sistema tenta") && e.MensagemDoTeste.EndsWith("Tente de novo daqui a pouco."), "frase do teste feito por uma pessoa");
 
         // 7) quem pede desiste: não vira erro do banco
         using (var desistir = new CancellationTokenSource(50))

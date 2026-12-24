@@ -8,6 +8,7 @@
                Regra 4: antes de ligar (ou de passar para a produção) a pessoa confere
                com o site do Sicredi as parcelas em aberto sem boleto e marca as que já
                têm boleto lá. A trava que vale está na COBR_Convenio_Gravar.
+               B7b3: "Testar conexão" faz só o login na API do Sicredi; nada é gravado.
    ========================================================================== */
 'use strict';
 
@@ -330,6 +331,32 @@ document.addEventListener('DOMContentLoaded', async () => {
         () => numerar('Último nosso número', 'Informe só o sequencial de 5 números, sem o ano, o byte e o dígito. O próximo boleto sai com o número seguinte.', 'Sequencial do último boleto já feito neste ano com o byte ' + byte + '. Zero se nenhum.', c.ULTIMO_NUMERO, '/nosso-numero', (n) => ({ ano, byte, ultimo: n }))));
       linha('Última remessa' + (homolog ? ' de homologação' : '') + ': ' + c.ULTIMA_REMESSA, botao('Informar', 'Número do último arquivo de remessa já enviado ao Sicredi, para continuar a sequência.', 'botao-pequeno',
         () => numerar('Última remessa', 'Informe o número do último arquivo de remessa que o Sicredi já recebeu deste beneficiário. O próximo arquivo sai com o número seguinte.', 'Zero se nunca foi enviada nenhuma remessa.', c.ULTIMA_REMESSA, '/remessa-numero', (n) => ({ ultimo: n, homologacao: homolog }))));
+      // B7b3: um botão por ambiente que este sistema pode usar (fn_COBR_Api_Ambiente)
+      if (podeAlterar) {
+        const TESTAR = { SIMULADOR: ['Testar conexão', 'Neste sistema, testa só com o simulador: nada vai ao Sicredi.'],
+          TESTE: ['Testar conexão (testes)', 'Entra no ambiente de testes do Sicredi com a chave de testes cadastrada no servidor. Não envia boleto.'],
+          PRODUCAO: ['Testar conexão (produção)', 'Entra no Sicredi com a chave e o código de acesso desta conta, cadastrados no servidor. Não envia boleto.'] };
+        const con = Util.el('div', 'convenio-numero');
+        con.id = 'cv-conexao';
+        con.append(Util.el('span', null, 'Conexão com a API do Sicredi:'));
+        for (const ambiente of (c.API_AMBIENTES || '').split(',').filter((a) => TESTAR[a])) {
+          const [nome, dica] = TESTAR[ambiente];
+          const b = botao(nome, dica, 'botao-pequeno', async () => {
+            if (ocupado) return;
+            if (sujo) { await Mensagens.alerta('Grave ou cancele as mudanças do convênio antes de testar: o teste usa os dados já gravados.', 'ATENCAO'); return; }
+            ocupado = true;
+            b.disabled = true;
+            b.textContent = 'Testando…';
+            try {
+              const r = await Api.post('/api/cob/convenios/' + c.ID_CONVENIO + '/testar-conexao', { ambiente });
+              if (await Mensagens.tratar(r)) await Mensagens.concluido(r.mensagem);
+            } finally { ocupado = false; b.disabled = false; b.textContent = nome; b.focus(); }
+          });
+          b.dataset.ambiente = ambiente;
+          con.append(b);
+        }
+        extras.append(con);
+      }
       const det = document.createElement('details');
       det.id = 'cv-historico';
       const area = Util.el('div');
