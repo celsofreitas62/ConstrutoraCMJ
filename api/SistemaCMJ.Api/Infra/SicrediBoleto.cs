@@ -2,7 +2,7 @@
 //  SistemaCMJ.Api - Infra/SicrediBoleto.cs
 //  Autor     : Celso de Freitas
 //  Refatorado: Claude
-//  Criação   : 23/12/2026 (B7c1)
+//  Criação   : 23/12/2026 (B7c1); 24/12/2026: SEM_LOGIN (B7c2)
 //  Descrição : Registrar e consultar boleto na API de Cobrança do Sicredi. Fonte:
 //              Manual da API da Cobrança 4.0 (jun/2026), cadastro e seção 7.18.
 //              Traduz a resposta do banco para os resultados da fila
@@ -58,7 +58,12 @@ public sealed class SicrediBoleto(SicrediLogin login)
         }
         catch (SicrediErro erro)
         {
-            return new(erro.Falha == SicrediFalha.Incerta ? "INCERTO" : "NAO_ENVIADO", erro.Http, erro.Message);
+            return new(erro.Falha switch
+            {
+                SicrediFalha.Incerta => "INCERTO",
+                SicrediFalha.Recusado or SicrediFalha.SemCredencial or SicrediFalha.NaoPermitido => "SEM_LOGIN",   // espera alguém agir, sem gastar tentativa
+                _ => "NAO_ENVIADO"
+            }, erro.Http, erro.Message);
         }
     }
 

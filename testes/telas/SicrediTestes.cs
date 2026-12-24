@@ -247,7 +247,7 @@ public static class SicrediTestes
             Conferir((await boleto.ConsultarAsync(orion, "263000037")).Resultado == resultado, "consulta com o erro " + codigo);
         }
         foreach (var codigo in new[] { "99401", "99504", "99999" })
-            Conferir((await boleto.RegistrarAsync(Conta(codigo), Corpo("263000053"))).Resultado == "NAO_ENVIADO" && simulador.Ver("0217", codigo, "263000053") is null, "login falhou: nada foi enviado " + codigo);
+            Conferir((await boleto.RegistrarAsync(Conta(codigo), Corpo("263000053"))).Resultado == (codigo == "99401" ? "SEM_LOGIN" : "NAO_ENVIADO") && simulador.Ver("0217", codigo, "263000053") is null, "login falhou: nada foi enviado " + codigo);
 
         // 15) token recusado no meio: renova e manda uma vez só
         simulador.EsquecerTokens();
@@ -255,7 +255,7 @@ public static class SicrediTestes
         x = await boleto.RegistrarAsync(orion, Corpo("263000061"));
         Conferir(x.Resultado == "REGISTRADO" && simulador.Registros == antes + 1, "token esquecido pelo banco: renova e registra");
         saidas = espiao.Pedidos.Count;
-        Conferir((await boleto.RegistrarAsync(Conta("73623", SicrediConta.Producao), Corpo("263000070"))).Resultado == "NAO_ENVIADO" && espiao.Pedidos.Count == saidas, "desenvolvimento nao registra no banco");
+        Conferir((await boleto.RegistrarAsync(Conta("73623", SicrediConta.Producao), Corpo("263000070"))).Resultado == "SEM_LOGIN" && espiao.Pedidos.Count == saidas, "desenvolvimento nao registra no banco");
 
         // 16) no servidor: endereço, corpo e respostas do banco
         var noServidor = new SicrediBoleto(servidor);

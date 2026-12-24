@@ -162,6 +162,7 @@ public static class BoletoEndpoints
             var mensagem = linhas[0].Texto("MENSAGEM_GERAL");
             // pedido recusado inteiro (permissão, lista vazia, erro) ou gravação que não emitiu nada
             if (linhas[0].Long("ID_PARCELA") is null || (!conferir && !linhas[0].Bool("SUCESSO_GERAL"))) return Resposta.Atencao(mensagem);
+            if (!conferir) http.RequestServices.GetService<SicrediFila>()?.Acordar();   // canal API: registra já (B7c2)
             return Resposta.Ok(new
             {
                 boletos = linhas.Select(l => new
@@ -176,12 +177,14 @@ public static class BoletoEndpoints
         Resposta.Rodar(http, banco, logger, async () =>
         {
             var usuario = http.Usuario();
-            return Resposta.DeGravacao(await banco.ExecutarUmaLinhaAsync("COBR.COBR_Boleto_Cancelar", new Dictionary<string, object?>
+            var linha = await banco.ExecutarUmaLinhaAsync("COBR.COBR_Boleto_Cancelar", new Dictionary<string, object?>
             {
                 ["IdUsuario"] = usuario.IdUsuario,
                 ["IdBoleto"] = id,
                 ["Motivo"] = Banco.Cortar(p.Motivo, 400)
-            }, usuario, http.RequestAborted));
+            }, usuario, http.RequestAborted);
+            http.RequestServices.GetService<SicrediFila>()?.Acordar();
+            return Resposta.DeGravacao(linha);
         });
 
     private static string Acao(BoletoPdfPedido p) => (p.Acao ?? "IMPRIMIR").Trim().ToUpperInvariant();

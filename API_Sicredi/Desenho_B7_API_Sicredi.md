@@ -1,6 +1,6 @@
 # B7 – Boleto pela API do Sicredi (desenho aprovado)
 
-23/12/2026. Situação: **APROVADO pelo Celso em 23/12/2026, 20h05** (a divisão e as sete regras). **B7a, B7b (B7b1 a B7b3) e B7c1 FEITOS no LOCAL** (23/12/2026).
+23/12/2026. Situação: **APROVADO pelo Celso em 23/12/2026, 20h05** (a divisão e as sete regras). **B7a, B7b (B7b1 a B7b3) e B7c (B7c1 e B7c2) FEITOS no LOCAL** (até 24/12/2026).
 
 **Decidido pelo Celso (23/12/2026, 20h07)**: a API é o canal principal; o CNAB 240 fica de reserva. A solicitação já foi enviada ao Sicredi, e a equipe técnica do banco vai passar os detalhes de testes: ajustar o que for preciso quando chegarem.
 
@@ -24,7 +24,7 @@ Só o caminho até o banco. O boleto, as telas, o PDF, o e-mail e a baixa são o
 | **B7b2** (feito) | Login, renovação automática e simulador do Sicredi, com erros de propósito |
 | **B7b3** (feito) | Botão "Testar conexão" em Convênios (COB-0002), ajuda e testes finais |
 | **B7c1** (feito) | Montar o pedido do registro, falar com o banco (registrar e consultar) e entender a resposta; simulador do boleto |
-| **B7c2** | Serviço próprio da fila: liga a captura, registra ao emitir e consulta antes de repetir; aviso de login recusado; teste do começo ao fim |
+| **B7c2** (feito) | Serviço próprio da fila: liga a captura, registra ao emitir e consulta antes de repetir; aviso de login recusado; teste do começo ao fim |
 | **B7d** | Pedir a baixa e confirmar com o banco |
 | **B7e** | Consulta dos pagamentos e baixa no contas a receber, pelo mesmo caminho do retorno |
 | **B7f** | Telas, avisos, ajudas e testes finais |
@@ -70,13 +70,21 @@ Só o caminho até o banco. O boleto, as telas, o PDF, o e-mail e a baixa são o
 | 200 ou 201 que se entende | REGISTRADO | EM_CARTEIRA, LIQUIDADO ou BAIXADO, pela situação |
 | 400 ou 422 | RECUSADO, com o motivo | NAO_ENVIADO |
 | 404 "não encontrado" | INCERTO | NAO_EXISTE |
-| 404 sem essa frase, 401, 403, 415, 429, falha no login, sem conexão | NAO_ENVIADO | NAO_ENVIADO |
+| 404 sem essa frase, 401, 403, 415, 429, problema passageiro no login, sem conexão | NAO_ENVIADO | NAO_ENVIADO |
+| Login recusado ou credencial faltando (B7c2) | SEM_LOGIN | SEM_LOGIN |
 | Demora, conexão que caiu no meio, 5xx, outra | INCERTO | INCERTO |
 
 - Situação REJEITADO ou desconhecida: INCERTO, e alguém confere com o banco (o manual não explica).
 - **Simulador**: guarda os boletos na memória (reiniciar o programa esquece). Beneficiários com erro no registro: 98422 recusa com motivo, 98201 sem QR Code, 98200 resposta que não se entende, 98504 registra e demora, 98999 registra e nunca responde, 98500 erro sem registrar, 98429 muitos pedidos.
 - **A confirmar na homologação**: o formato do texto de erro (o manual só lista as frases); o que volta para nosso número repetido; se o QR Code sai com multa e juros sem data; no exemplo do manual, o nosso número da resposta é diferente do enviado.
-- **Cuidado para o B7c2**: cada operação pode levar até 30 segundos (e mais o login). Capturar poucos por vez, para nenhum passar do nº 212 (5 minutos) e ser dado como preso.
+
+## Como ficou o serviço da fila (B7c2)
+- `Infra/SicrediFila.cs`: roda a cada minuto e logo depois de emitir ou cancelar na tela. Um pedido por vez: cada operação pode levar 30 segundos (e mais o login), e nenhum pode passar do nº 212 (5 minutos) e ser dado como preso.
+- Três falhas seguidas encerram a volta; o resto espera o minuto seguinte. Erro ou desligamento no meio do envio: INCERTO.
+- **Login recusado (SEM_LOGIN)**: não gasta as tentativas do boleto, volta em 10 minutos e manda um e-mail por empresa e dia. Credencial cadastrada de novo, ou "Testar conexão", libera.
+- **Baixa**: fica na fila até o B7d (`ComBaixa = false` no `SicrediFila.cs`).
+- Desliga junto com `Agendador:Ligado = false`; nada é enviado com o parâmetro nº 209 em N.
+- Teste do começo ao fim: `sql/local/B7c2_Fila_Do_Comeco_Ao_Fim_LOCAL.sql`.
 
 ## Como ficou o "Testar conexão" (B7b3)
 - Na janela do convênio (COB-0002), um botão por ambiente que o sistema pode usar: testes e produção no sistema oficial; só o simulador no notebook.

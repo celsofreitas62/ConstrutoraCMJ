@@ -19,7 +19,8 @@
 //                - ambiente de testes: usuário, senha e conta fixos do manual; só a
 //                  chave (x-api-key) é nossa.
 //              Qualquer SicrediErro daqui quer dizer que a operação (registrar,
-//              baixar, consultar) NÃO foi enviada: na fila, é NAO_ENVIADO. A única
+//              baixar, consultar) NÃO foi enviada: na fila, é NAO_ENVIADO, ou SEM_LOGIN
+//              quando precisa de alguém (recusado, sem credencial). A única
 //              exceção é a falha Incerta, que só o OperarAsync (B7c1) dá: o pedido
 //              saiu e a resposta não veio; na fila, é INCERTO.
 //              Nenhuma mensagem traz credencial, token ou o texto do banco.

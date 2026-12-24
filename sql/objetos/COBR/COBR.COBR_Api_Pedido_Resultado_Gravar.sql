@@ -11,7 +11,10 @@
                   RECUSADO     regra do banco (400 ou 422), com o motivo;
                   NAO_EXISTE   a consulta não achou o boleto;
                   INCERTO      sem resposta certa (tempo esgotado, erro do banco): pode ter chegado;
-                  NAO_ENVIADO  com certeza não chegou (sem internet, login, limite de pedidos).
+                  NAO_ENVIADO  com certeza não chegou (sem internet, limite de pedidos);
+                  SEM_LOGIN    o banco não aceitou o login, ou falta a credencial (regra 7): nada
+                               foi enviado. Não gasta tentativa, volta em 10 minutos e avisa por
+                               e-mail, um por empresa e dia. Repetido, não enche o log.
                 Regras aprovadas pelo Celso em 23/12/2026: sem resposta certa, consulta antes de
                 repetir; recusa mostra o motivo e libera a parcela. Recusa depois de uma tentativa
                 incerta também é conferida, porque o boleto pode ter entrado na primeira.
@@ -23,6 +26,7 @@
                 Devolve 1 linha: SUCESSO, MENSAGEM, STATUS, SITUACAO (do boleto).
   Changelog:
     v1.0 (23/12/2026) - Criação (B7a).
+    v1.1 (24/12/2026) - Resultado SEM_LOGIN (B7c2).
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -58,7 +62,7 @@ BEGIN
         SET @NossoNumero    = REPLACE(REPLACE(REPLACE(ISNULL(@NossoNumero, ''), '/', ''), '-', ''), ' ', '');
         SET @LinhaDigitavel = REPLACE(REPLACE(ISNULL(@LinhaDigitavel, ''), '.', ''), ' ', '');
         SET @PixCopiaCola   = LTRIM(RTRIM(ISNULL(@PixCopiaCola, N'')));
-        IF @Resultado NOT IN ('REGISTRADO', 'ACEITO', 'EM_CARTEIRA', 'LIQUIDADO', 'BAIXADO', 'RECUSADO', 'NAO_EXISTE', 'INCERTO', 'NAO_ENVIADO')
+        IF @Resultado NOT IN ('REGISTRADO', 'ACEITO', 'EM_CARTEIRA', 'LIQUIDADO', 'BAIXADO', 'RECUSADO', 'NAO_EXISTE', 'INCERTO', 'NAO_ENVIADO', 'SEM_LOGIN')
             THROW 50001, N'Resultado da API desconhecido.', 1;
 
         BEGIN TRANSACTION;
@@ -79,7 +83,10 @@ BEGIN
         END;
 
         INSERT INTO COBR.Api_Pedido_Log (ID_API_PEDIDO, TENTATIVA, ACAO, RESULTADO, HTTP_STATUS, MENSAGEM)
-        VALUES (@IdPedido, @Tentativas, @Acao, @Resultado, ISNULL(@HttpStatus, 0), @Mensagem);
+        SELECT @IdPedido, @Tentativas, @Acao, @Resultado, ISNULL(@HttpStatus, 0), @Mensagem
+        WHERE @Resultado <> 'SEM_LOGIN'
+           OR NOT EXISTS (SELECT 1 FROM (SELECT TOP (1) l.RESULTADO, l.MENSAGEM FROM COBR.Api_Pedido_Log l WHERE l.ID_API_PEDIDO = @IdPedido ORDER BY l.ID_API_PEDIDO_LOG DESC) u
+                          WHERE u.RESULTADO = 'SEM_LOGIN' AND u.MENSAGEM = @Mensagem);
 
         SET @EtapaAtual = 'Regras';
         -- respostas que não combinam com a pergunta não decidem nada
@@ -90,7 +97,9 @@ BEGIN
         IF @Tipo = 'BAIXAR' AND @Resultado = 'REGISTRADO' SET @Resultado = 'EM_CARTEIRA';
         IF @Tipo = 'REGISTRAR' AND @Resultado = 'REGISTRADO' AND @NossoNumero = '' AND @Homologa = 0 SET @Resultado = 'INCERTO';
 
-        IF @Resultado IN ('INCERTO', 'NAO_ENVIADO')
+        IF @Resultado = 'SEM_LOGIN'
+            SELECT @Espera = 10, @Mensagem = CASE WHEN @Mensagem = N'' THEN N'O sistema não conseguiu entrar no Sicredi.' ELSE @Mensagem END;
+        ELSE IF @Resultado IN ('INCERTO', 'NAO_ENVIADO')
         BEGIN
             SELECT @Falha = 1, @Espera = CASE WHEN @Tentativas >= 6 THEN 60 ELSE POWER(2, @Tentativas) END;
             IF @Resultado = 'INCERTO'
@@ -142,7 +151,7 @@ BEGIN
         SET @EtapaAtual = 'Gravação';
         UPDATE p
            SET p.STATUS = @Novo, p.CONSULTAR_ANTES = @Consultar, p.TEVE_INCERTO = @Teve, p.RECUSA_BANCO = @Recusa, p.DT_ACEITE = @Aceite,
-               p.TENTATIVAS = CASE WHEN @Resultado = 'ACEITO' THEN 0 WHEN @Tipo = 'BAIXAR' AND @Resultado = 'EM_CARTEIRA' AND @Aceite IS NOT NULL THEN 0 ELSE p.TENTATIVAS END,
+               p.TENTATIVAS = CASE WHEN @Resultado = 'ACEITO' THEN 0 WHEN @Resultado = 'SEM_LOGIN' AND p.TENTATIVAS > 0 THEN p.TENTATIVAS - 1 WHEN @Tipo = 'BAIXAR' AND @Resultado = 'EM_CARTEIRA' AND @Aceite IS NOT NULL THEN 0 ELSE p.TENTATIVAS END,
                p.PROXIMA_TENTATIVA = DATEADD(MINUTE, @Espera, @Agora), p.MENSAGEM = @Mensagem,
                p.DT_CONCLUSAO = CASE WHEN @Novo IN ('CONCLUIDO', 'RECUSADO', 'CANCELADO') THEN @Agora ELSE NULL END, p.DT_ALTERACAO = @Agora, p.USUARIO_ALTERACAO = N'sistema'
         FROM COBR.Api_Pedido p WHERE p.ID_API_PEDIDO = @IdPedido;
@@ -161,6 +170,8 @@ BEGIN
         SET @EtapaAtual = 'Aviso';
         IF @Parou = 1 OR (@Falha = 1 AND @Tentativas = @AvisoCom)
             EXEC COBR.COBR_Api_Pedido_Avisar @IdPedido = @IdPedido, @Parou = @Parou;
+        IF @Resultado = 'SEM_LOGIN'
+            EXEC COBR.COBR_Api_Pedido_Avisar @IdPedido = @IdPedido, @Parou = 0, @Login = 1;
 
         SELECT CAST(1 AS BIT) AS SUCESSO, CAST(@Mensagem AS NVARCHAR(400)) AS MENSAGEM, @Novo AS STATUS,
                (SELECT b.SITUACAO FROM COBR.Boleto b WHERE b.ID_BOLETO = @IdBoleto) AS SITUACAO;

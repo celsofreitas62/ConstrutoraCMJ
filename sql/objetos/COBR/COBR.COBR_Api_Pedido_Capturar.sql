@@ -15,9 +15,11 @@
                 Devolve uma linha por pedido: ACAO diz o que fazer (REGISTRAR, BAIXAR ou
                 CONSULTAR) e AMBIENTE com qual Sicredi falar. Depois, o serviço chama
                 COBR_Api_Pedido_Resultado_Gravar com o mesmo ID_REQUISICAO.
+                @ComBaixa = 0: deixa na fila os pedidos de baixa (até o serviço saber baixar, B7d).
                 @Agora só para teste.
   Changelog:
     v1.0 (23/12/2026) - Criação (B7a).
+    v1.1 (24/12/2026) - @ComBaixa (B7c2).
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -26,7 +28,8 @@ GO
 CREATE OR ALTER PROCEDURE [COBR].[COBR_Api_Pedido_Capturar]
     @Servidor    NVARCHAR(128) = N'',
     @Quantidade  INT           = 20,
-    @Agora       DATETIME2(0)  = NULL
+    @Agora       DATETIME2(0)  = NULL,
+    @ComBaixa    BIT           = 1
 AS
 BEGIN
     SET NOCOUNT ON;
@@ -73,7 +76,7 @@ BEGIN
                 SELECT TOP (@Quantidade) p.*
                 FROM COBR.Api_Pedido p WITH (UPDLOCK, READPAST, ROWLOCK)
                 INNER JOIN COBR.Boleto b ON b.ID_BOLETO = p.ID_BOLETO
-                WHERE p.STATUS = 'PENDENTE' AND p.PROXIMA_TENTATIVA <= @Agora
+                WHERE p.STATUS = 'PENDENTE' AND p.PROXIMA_TENTATIVA <= @Agora AND (p.TIPO = 'REGISTRAR' OR ISNULL(@ComBaixa, 1) = 1)
                   AND (   (p.TIPO = 'REGISTRAR' AND (p.CONSULTAR_ANTES = 1 OR b.SITUACAO <> 'BAIXA_PEDIDA'))
                        OR (p.TIPO = 'BAIXAR' AND NOT EXISTS (SELECT 1 FROM COBR.Api_Pedido r WHERE r.ID_BOLETO = p.ID_BOLETO AND r.TIPO = 'REGISTRAR' AND r.STATUS IN ('PENDENTE', 'PROCESSANDO', 'ERRO'))))
                 ORDER BY p.PROXIMA_TENTATIVA, p.ID_API_PEDIDO

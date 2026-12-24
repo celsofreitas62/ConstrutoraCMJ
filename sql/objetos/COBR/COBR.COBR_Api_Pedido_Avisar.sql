@@ -8,9 +8,12 @@
                 COBR_Api_Pedido_Resultado_Gravar.
                 @Parou = 1: o pedido parou e espera alguém (um aviso por pedido e dia).
                 @Parou = 0: falhas seguidas, ainda tentando (um aviso por empresa e dia).
+                @Login = 1: o login não entrou, e todos os boletos da empresa esperam (um aviso por
+                empresa e dia).
                 Notificação não desfaz nada: erro registra e não relança.
   Changelog:
     v1.0 (23/12/2026) - Criação (B7a).
+    v1.1 (24/12/2026) - @Login (B7c2).
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -18,7 +21,8 @@ GO
 
 CREATE OR ALTER PROCEDURE [COBR].[COBR_Api_Pedido_Avisar]
     @IdPedido  BIGINT,
-    @Parou     BIT
+    @Parou     BIT,
+    @Login     BIT = 0
 AS
 BEGIN
     SET NOCOUNT ON;
@@ -50,6 +54,17 @@ BEGIN
         FROM COBR.Api_Pedido p INNER JOIN COBR.Boleto b ON b.ID_BOLETO = p.ID_BOLETO
         WHERE p.ID_API_PEDIDO = @IdPedido;
         IF @Texto IS NULL RETURN;
+
+        IF @Login = 1
+            SELECT @Texto = N'<p>O sistema <b>não está conseguindo entrar no Sicredi</b> com a conta desta empresa. Alguém precisa acertar.</p>'
+                          + N'<p>Empresa: ' + SIS.fn_SIS_Texto_HTML(b.BENEFICIARIO_NOME) + N'<br>Cooperativa ' + b.COOPERATIVA + N', beneficiário ' + b.BENEFICIARIO
+                          + N'<br>Boletos esperando: ' + CONVERT(NVARCHAR(10), (SELECT COUNT(DISTINCT x.ID_BOLETO) FROM COBR.Api_Pedido x INNER JOIN COBR.Boleto y ON y.ID_BOLETO = x.ID_BOLETO WHERE y.ID_CONVENIO = b.ID_CONVENIO AND x.STATUS IN ('PENDENTE', 'PROCESSANDO')))
+                          + N'<br>Motivo: ' + SIS.fn_SIS_Texto_HTML(p.MENSAGEM) + N'</p>'
+                          + N'<p>Depois do acerto, use o botão Testar conexão em Convênios de cobrança (COB-0002). Os boletos que esperam seguem sozinhos em até 10 minutos.</p>',
+                   @Assunto = LEFT(@Sistema + N' - Login no Sicredi não funciona: ' + b.BENEFICIARIO_NOME, 400),
+                   @Chave = CONCAT(N'BOLETO_API_L', b.ID_CONVENIO, N'_', CONVERT(CHAR(8), SYSDATETIME(), 112))
+            FROM COBR.Api_Pedido p INNER JOIN COBR.Boleto b ON b.ID_BOLETO = p.ID_BOLETO
+            WHERE p.ID_API_PEDIDO = @IdPedido;
 
         SET @Corpo = SIS.fn_SIS_Email_HTML(N'Boletos: comunicação com o Sicredi', 'ALERTA', @Texto, @NomeProc, @Grupo, 0);
         EXEC SIS.SIS_Email_Enfileirar @Para = @Para, @Assunto = @Assunto, @CorpoHTML = @Corpo, @Tipo = 'BOLETO_API', @Origem = @NomeProc, @ChaveOrigem = @Chave, @Grupo = @Grupo, @IdEmail = @IdEmail OUTPUT;

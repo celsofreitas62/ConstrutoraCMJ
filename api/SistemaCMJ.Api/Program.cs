@@ -93,7 +93,9 @@ if (OperatingSystem.IsWindows())
         var registro = servicos.GetRequiredService<ILogger<SicrediLogin>>();
         return new SicrediLogin(cofreSicredi, builder.Environment.IsDevelopment(), texto => registro.LogInformation("{Texto}", texto));
     });
-    builder.Services.AddSingleton<SicrediBoleto>();   // registro e consulta (B7c1); quem chama é o serviço da fila (B7c2)
+    builder.Services.AddSingleton<SicrediBoleto>();   // registro e consulta (B7c1)
+    builder.Services.AddSingleton<SicrediFila>();     // serviço da fila (B7c2), separado do Agendador
+    builder.Services.AddHostedService(servicos => servicos.GetRequiredService<SicrediFila>());
 }
 
 builder.Services.AddHostedService<Agendador>();
