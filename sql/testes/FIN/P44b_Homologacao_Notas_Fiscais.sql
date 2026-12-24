@@ -29,9 +29,9 @@ INSERT @r SELECT N'tela com VER, EXPORTAR, IMPRIMIR e ENVIAR', N'4',
        CAST((SELECT COUNT(*) FROM SIS.Item_Acao ia JOIN SIS.Item i ON i.ID_ITEM = ia.ID_ITEM JOIN SIS.Acao a ON a.ID_ACAO = ia.ID_ACAO
              WHERE i.CODIGO = 'FIN_NOTAS_FISCAIS' AND a.CODIGO IN ('VER', 'EXPORTAR', 'IMPRIMIR', 'ENVIAR')) AS NVARCHAR(5));
 
--- 1) Orion nov/2026 igual ao Access
+-- 1) Orion nov/2026 igual ao Access (só no banco do ensaio, com os dados de 12/12/2026; o LOCAL tem outra carga)
 INSERT @t EXEC FIN.FIN_Nota_Fiscal_Listar @IdUsuario = @Geral, @IdCentro = @Orion, @DtDe = '20261101', @DtAte = '20261130';
-INSERT @r SELECT N'Orion nov/2026: linhas e total iguais ao Access', N'27|63134.07',
+IF DB_NAME() = N'SISTEMACMJ' INSERT @r SELECT N'Orion nov/2026: linhas e total iguais ao Access', N'27|63134.07',
        CAST((SELECT COUNT(*) FROM @t) AS NVARCHAR(5)) + N'|' + CONVERT(NVARCHAR(20), CAST((SELECT SUM(VALOR_EXATO) FROM @t) AS DECIMAL(18,2)));
 INSERT @r SELECT N'Orion nov/2026: nota da Band Gran (mov. 310340) = 424, R$ 16.380,00', N'424|16380.00',
        ISNULL((SELECT NOTA_FISCAL + N'|' + CONVERT(NVARCHAR(20), VALOR) FROM @t WHERE NUM_ACCESS = 310340), N'(não veio)');

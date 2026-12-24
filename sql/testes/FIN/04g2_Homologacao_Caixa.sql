@@ -38,7 +38,7 @@ INSERT @r SELECT N'procedures da transferência', N'3', CAST(COUNT(*) AS NVARCHA
 INSERT @r SELECT N'ação AJUSTE_CAIXA', N'1', CAST(COUNT(*) AS NVARCHAR(5)) FROM SIS.Acao WHERE CODIGO = 'AJUSTE_CAIXA';
 INSERT @r SELECT N'telas novas do módulo Bancos', N'3', CAST(COUNT(*) AS NVARCHAR(5)) FROM SIS.Item i INNER JOIN SIS.Modulo m ON m.ID_MODULO = i.ID_MODULO AND m.CODIGO = 'BANCO'
        WHERE i.CODIGO IN ('BANCO_TRANSFERENCIA', 'BANCO_EXTRATO', 'BANCO_CAIXA');
-INSERT @r SELECT N'ações das telas novas', N'12', CAST(COUNT(*) AS NVARCHAR(5)) FROM SIS.Item_Acao ia INNER JOIN SIS.Item i ON i.ID_ITEM = ia.ID_ITEM
+INSERT @r SELECT N'ações das telas novas (com as saídas da P39)', N'18', CAST(COUNT(*) AS NVARCHAR(5)) FROM SIS.Item_Acao ia INNER JOIN SIS.Item i ON i.ID_ITEM = ia.ID_ITEM
        WHERE i.CODIGO IN ('BANCO_TRANSFERENCIA', 'BANCO_EXTRATO', 'BANCO_CAIXA');
 INSERT @r SELECT N'auditoria da transferência pega as colunas novas', N'1', CAST(COUNT(*) AS NVARCHAR(5)) FROM sys.triggers t
        WHERE t.name = 'tg_FIN_Transferencia_Auditoria' AND OBJECT_DEFINITION(t.object_id) LIKE '%MOTIVO_ESTORNO%';

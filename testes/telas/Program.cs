@@ -108,6 +108,14 @@ Console.WriteLine(new string('=', 70));
 
 using var playwright = await Playwright.CreateAsync();
 await using var navegador = await playwright.Chromium.LaunchAsync(new() { Channel = "msedge", Headless = true });
+// Varredura das telas (PF3 e PF4): com testes/telas/saida/varredura.pedido, só ela. Resultado PARCIAL.
+if (config.TryGetProperty("pastaSaida", out var psv) && File.Exists(Path.Combine(psv.GetString()!, "varredura.pedido")))
+{
+    var extras = File.ReadAllLines(Path.Combine(psv.GetString()!, "varredura.pedido")).Select(l => l.Trim()).Where(l => l.Length > 0).ToArray();
+    Console.WriteLine("Varredura: " + await Varredura.RodarAsync(navegador, endereco, senha, extras, Path.Combine(psv.GetString()!, "varredura.jsonl")) + " telas em saida/varredura.jsonl");
+    Console.WriteLine("RESULTADO: PARCIAL (so a varredura)");
+    return 2;
+}
 var contexto = await navegador.NewContextAsync(new() { IgnoreHTTPSErrors = true, Locale = "pt-BR", ViewportSize = new() { Width = 1366, Height = 900 } });
 var pagina = await contexto.NewPageAsync();
 

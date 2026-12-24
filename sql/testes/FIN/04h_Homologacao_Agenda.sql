@@ -49,10 +49,10 @@ INSERT @r SELECT N'objetos novos (2 tabelas, 2 functions, 5 procedures)', N'9', 
 WHERE object_id IN (OBJECT_ID('SIS.Preferencia'), OBJECT_ID('SIS.Usuario_Preferencia'), OBJECT_ID('SIS.fn_SIS_Preferencia_Valor'), OBJECT_ID('FIN.fn_FIN_Agenda_Base'),
                     OBJECT_ID('SIS.SIS_Preferencia_Listar'), OBJECT_ID('SIS.SIS_Preferencia_Gravar'), OBJECT_ID('FIN.FIN_Agenda_Resumo'),
                     OBJECT_ID('FIN.FIN_Agenda_Periodos'), OBJECT_ID('FIN.FIN_Agenda_Listar'));
-INSERT @r SELECT N'tela FIN_AGENDA com VER, EXPORTAR e VER_TOTAIS', N'EXPORTAR,VER,VER_TOTAIS',
+INSERT @r SELECT N'tela FIN_AGENDA com VER, VER_TOTAIS e as saídas', N'ENVIAR,EXPORTAR,IMPRIMIR,VER,VER_TOTAIS',
        ISNULL(STRING_AGG(a.CODIGO, ',') WITHIN GROUP (ORDER BY a.CODIGO), N'') FROM SIS.Item i JOIN SIS.Item_Acao ia ON ia.ID_ITEM = i.ID_ITEM JOIN SIS.Acao a ON a.ID_ACAO = ia.ID_ACAO
 WHERE i.CODIGO = 'FIN_AGENDA';
-INSERT @r SELECT N'catálogo de preferências (8, com parâmetro; P02e2)', N'8', CAST(COUNT(*) AS NVARCHAR(5)) FROM SIS.Preferencia p JOIN SIS.Parametro pa ON pa.CHAVE = p.CHAVE_PARAMETRO WHERE p.ATIVO = 1;
+INSERT @r SELECT N'catálogo de preferências (9, com parâmetro; P36)', N'9', CAST(COUNT(*) AS NVARCHAR(5)) FROM SIS.Preferencia p JOIN SIS.Parametro pa ON pa.CHAVE = p.CHAVE_PARAMETRO WHERE p.ATIVO = 1;
 INSERT @r SELECT N'VER_TOTAIS não dada a perfil nenhum', N'0', CAST(COUNT(*) AS NVARCHAR(5)) FROM SIS.Perfil_Permissao pp JOIN SIS.Item_Acao ia ON ia.ID_ITEM_ACAO = pp.ID_ITEM_ACAO
 JOIN SIS.Item i ON i.ID_ITEM = ia.ID_ITEM AND i.CODIGO = 'FIN_AGENDA' JOIN SIS.Acao a ON a.ID_ACAO = ia.ID_ACAO AND a.CODIGO = 'VER_TOTAIS';
 

@@ -26,6 +26,7 @@
                         nas linhas automáticas (P02f3c), o texto da contrapartida/suprimento.
     v1.2 (12/12/2026) - P02g M2b1: linhas MIGRACAO (do Access): HISTORICO_PADRAO
                         e complemento separados do texto da linha.
+    v1.3 (24/12/2026) - PF4: leitura das linhas mais rápida (sem mudar o resultado).
 
   Homologação (LOCAL):
     -- EXEC FIN.FIN_Livro_Caixa_Listar @IdUsuario = 2, @IdEmpresa = 29, @DtDe = '2026-10-01', @DtAte = '2026-10-31';
@@ -117,7 +118,8 @@ BEGIN
         SELECT a.ID_EMPRESA, a.ID_CONTA, a.DATA, 'ABERTURA', NULL, NULL, NULL, NULL, NULL, '', NULL, NULL, NULL, N'', ISNULL(a.HISTORICO, N''),
                ISNULL(a.VALOR, 0), 0, '', NULL, 0, 0, 1
         FROM FIN.fn_FIN_Livro_Aberturas(@IdEmpresa, @DtAte, @Modo) a
-        WHERE (@IdConta IS NULL OR a.ID_CONTA = @IdConta);
+        WHERE (@IdConta IS NULL OR a.ID_CONTA = @IdConta)
+        OPTION (RECOMPILE);   -- PF4: com os valores à vista, o plano fica 5 vezes mais rápido
 
         SET @EtapaAtual = 'Saldo anterior';
         SELECT l.ID_EMPRESA, l.ID_CONTA, CAST(SUM(l.VALOR) AS DECIMAL(18,2)) AS SALDO

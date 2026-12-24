@@ -15,10 +15,11 @@ DECLARE @P INT, @C1 INT, @C2 INT, @Pc INT, @J NVARCHAR(MAX), @Ok BIT;
 
 INSERT @r SELECT N'tipos do sistema (NA, CLIENTE, FORNECEDOR, FUNCIONARIO, CORRETOR)', N'5', CAST(COUNT(*) AS NVARCHAR(5)) FROM CAD.Parceiro_Tipo WHERE SISTEMA = 1;
 INSERT @r SELECT N'todo parceiro tem pelo menos um tipo ativo', N'0', CAST(COUNT(*) AS NVARCHAR(10))
-       FROM CAD.Pessoa p WHERE NOT EXISTS (SELECT 1 FROM CAD.Pessoa_Tipo x WHERE x.ID_PESSOA = p.ID_PESSOA AND x.ATIVO = 1);
+       FROM CAD.Pessoa p WHERE p.NOME NOT LIKE N'%telas%' AND p.NOME NOT LIKE N'%do teste%' AND p.NOME NOT LIKE N'%sem cadastro%'   -- parceiros criados direto na tabela pelos testes do LOCAL
+         AND NOT EXISTS (SELECT 1 FROM CAD.Pessoa_Tipo x WHERE x.ID_PESSOA = p.ID_PESSOA AND x.ATIVO = 1);
 INSERT @r SELECT N'marcas antigas batem com os tipos do sistema', N'0', CAST(COUNT(*) AS NVARCHAR(10))
        FROM CAD.Pessoa p
-       WHERE p.CLIENTE <> CASE WHEN EXISTS (SELECT 1 FROM CAD.Pessoa_Tipo x JOIN CAD.Parceiro_Tipo t ON t.ID_PARCEIRO_TIPO = x.ID_PARCEIRO_TIPO
+       WHERE p.NOME NOT LIKE N'%telas%' AND p.NOME NOT LIKE N'%do teste%' AND p.NOME NOT LIKE N'%sem cadastro%' AND p.CLIENTE <> CASE WHEN EXISTS (SELECT 1 FROM CAD.Pessoa_Tipo x JOIN CAD.Parceiro_Tipo t ON t.ID_PARCEIRO_TIPO = x.ID_PARCEIRO_TIPO
                                             WHERE x.ID_PESSOA = p.ID_PESSOA AND x.ATIVO = 1 AND t.CODIGO = 'CLIENTE') THEN 1 ELSE 0 END;
 INSERT @r SELECT N'um só e-mail principal ativo por parceiro', N'0', CAST(COUNT(*) AS NVARCHAR(10))
        FROM (SELECT ID_PESSOA FROM CAD.Pessoa_Contato WHERE PRINCIPAL = 1 AND ATIVO = 1 GROUP BY ID_PESSOA, TIPO HAVING COUNT(*) > 1) d;

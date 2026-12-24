@@ -281,6 +281,9 @@ dialog.janela::backdrop { background: rgba(30, 30, 30, .55); }
   .grade, .grade-6 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .s-3, .s-4 { grid-column: span 2; }
   .conteudo { padding: 16px; }
+  /* PF4: no celular, o que passava alguns pontos da largura fazia a página rolar para o lado */
+  .navegar-periodo { flex-wrap: wrap; }
+  .tabela-edicao { display: block; overflow-x: auto; }
 }
 
 /* ---------- Dica ao passar o mouse (componente único, js/dicas.js) ---------- */

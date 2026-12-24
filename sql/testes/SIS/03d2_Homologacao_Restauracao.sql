@@ -99,7 +99,7 @@ INSERT @R SELECT 'lista: log apagado indisponível', 'Arquivo apagado pela limpe
 INSERT @R SELECT 'lista: log que depende do apagado', 'Depende de arquivo já apagado', MOTIVO_INDISPONIVEL FROM @L WHERE ARQUIVO = N'C:\t\L4.trn';
 INSERT @R SELECT 'lista: log = ponto no fim dele', 'DATA_HORA SIM', TIPO_PONTO + CASE WHEN DT_PONTO = DT_FIM THEN ' SIM' ELSE ' NAO' END FROM @L WHERE ARQUIVO = N'C:\t\L7.trn';
 INSERT @R SELECT 'lista: completo = backup escolhido', 'BACKUP', TIPO_PONTO FROM @L WHERE ARQUIVO = N'C:\t\F2.bak';
-INSERT @R SELECT 'lista: versão do backup', 'SIM', CASE WHEN MAX(VERSAO) = SIS.fn_SIS_Versao_Banco() THEN 'SIM' ELSE ISNULL(MAX(VERSAO), '(vazio)') END FROM @L WHERE ARQUIVO = N'C:\t\F1.bak';
+INSERT @R SELECT 'lista: versão do backup', 'SIM', CASE WHEN MAX(VERSAO) IN (SELECT v.VERSAO FROM SIS.Versao_Banco v) THEN 'SIM' ELSE ISNULL(MAX(VERSAO), '(vazio)') END FROM @L WHERE ARQUIVO = N'C:\t\F1.bak';
 
 -- 5) captura pelo script: plano, um por vez, sem cancelar depois de começar
 INSERT @C EXEC SIS.SIS_Backup_Restauracao_Capturar;

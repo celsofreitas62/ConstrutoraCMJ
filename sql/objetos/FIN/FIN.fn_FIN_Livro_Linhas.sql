@@ -60,7 +60,9 @@
     v1.5 (24/12/2026) - PF1: no modo REAL a linha da baixa usa a data do
                         movimento (o estorno de baixa anterior ao saldo inicial
                         fica na data do original), para o livro continuar com
-                        a mesma soma do BANCO.Movimento.
+                        a mesma soma do BANCO.Movimento. Mais rápido: as baixas do
+                        período migrado são cortadas logo na leitura e os
+                        parâmetros são lidos uma vez só.
 
   Homologação (LOCAL):
     -- SELECT TOP 50 * FROM FIN.fn_FIN_Livro_Linhas(29, '2026-10-31', 'INTEGRADOS', N'Caixa contábil', 1, 1) ORDER BY DATA DESC;
@@ -81,16 +83,31 @@ CREATE OR ALTER FUNCTION [FIN].[fn_FIN_Livro_Linhas]
 RETURNS TABLE
 AS
 RETURN
-    WITH Regras AS
+    -- os parâmetros lidos de uma vez (v1.5): função escalar aqui era chamada de novo a cada linha
+    WITH Valores AS
     (
-        SELECT TRY_CONVERT(DATE, NULLIF(LTRIM(RTRIM(SIS.fn_SIS_Parametro('FIN_LIVRO_AUTO_DESDE'))), N''), 23) AS DESDE,
-               CAST(CASE WHEN UPPER(ISNULL(SIS.fn_SIS_Parametro('FIN_LIVRO_CONTRAPARTIDA'), N'S')) = N'S' THEN 1 ELSE 0 END AS BIT) AS CONTRAPARTIDA,
-               CAST(CASE WHEN UPPER(ISNULL(SIS.fn_SIS_Parametro('FIN_LIVRO_SUPRIMENTO'), N'S')) = N'S' THEN 1 ELSE 0 END AS BIT) AS SUPRIMENTO,
-               CAST(N',' + REPLACE(UPPER(ISNULL(SIS.fn_SIS_Parametro('FIN_LIVRO_SUPRIMENTO_FORMAS'), N'CHEQUE,CARTAO')), N' ', N'') + N',' AS NVARCHAR(200)) AS FORMAS,
-               CAST(ISNULL(NULLIF(SIS.fn_SIS_Parametro('FIN_LIVRO_CONTRAPARTIDA_TEXTO'), N''), N'Pagamento pelo banco') AS NVARCHAR(100)) AS TEXTO_CONTRAPARTIDA,
-               CAST(ISNULL(NULLIF(SIS.fn_SIS_Parametro('FIN_LIVRO_SUPRIMENTO_TEXTO'), N''), N'Suprimento de caixa') AS NVARCHAR(100)) AS TEXTO_SUPRIMENTO,
-               TRY_CONVERT(DATE, NULLIF(LTRIM(RTRIM(SIS.fn_SIS_Parametro('FIN_LIVRO_MIGRADO_ATE'))), N''), 23) AS MIGRADO_ATE,
-               CAST(CASE WHEN UPPER(ISNULL(SIS.fn_SIS_Parametro('FIN_LIVRO_CONTRAPARTIDA_SO_PADRAO'), N'S')) = N'S' THEN 1 ELSE 0 END AS BIT) AS SO_PADRAO
+        SELECT ISNULL(MAX(CASE WHEN p.CHAVE = 'FIN_LIVRO_AUTO_DESDE' THEN p.VALOR END), N'') AS AUTO_DESDE,
+               ISNULL(MAX(CASE WHEN p.CHAVE = 'FIN_LIVRO_CONTRAPARTIDA' THEN p.VALOR END), N'') AS CONTRAPARTIDA,
+               ISNULL(MAX(CASE WHEN p.CHAVE = 'FIN_LIVRO_SUPRIMENTO' THEN p.VALOR END), N'') AS SUPRIMENTO,
+               ISNULL(MAX(CASE WHEN p.CHAVE = 'FIN_LIVRO_SUPRIMENTO_FORMAS' THEN p.VALOR END), N'') AS SUPRIMENTO_FORMAS,
+               ISNULL(MAX(CASE WHEN p.CHAVE = 'FIN_LIVRO_CONTRAPARTIDA_TEXTO' THEN p.VALOR END), N'') AS CONTRAPARTIDA_TEXTO,
+               ISNULL(MAX(CASE WHEN p.CHAVE = 'FIN_LIVRO_SUPRIMENTO_TEXTO' THEN p.VALOR END), N'') AS SUPRIMENTO_TEXTO,
+               ISNULL(MAX(CASE WHEN p.CHAVE = 'FIN_LIVRO_MIGRADO_ATE' THEN p.VALOR END), N'') AS MIGRADO_ATE,
+               ISNULL(MAX(CASE WHEN p.CHAVE = 'FIN_LIVRO_CONTRAPARTIDA_SO_PADRAO' THEN p.VALOR END), N'') AS CONTRAPARTIDA_SO_PADRAO
+        FROM SIS.Parametro p WITH (NOLOCK)
+        WHERE p.CHAVE IN ('FIN_LIVRO_AUTO_DESDE', 'FIN_LIVRO_CONTRAPARTIDA', 'FIN_LIVRO_SUPRIMENTO', 'FIN_LIVRO_SUPRIMENTO_FORMAS', 'FIN_LIVRO_CONTRAPARTIDA_TEXTO', 'FIN_LIVRO_SUPRIMENTO_TEXTO', 'FIN_LIVRO_MIGRADO_ATE', 'FIN_LIVRO_CONTRAPARTIDA_SO_PADRAO')
+    ),
+    Regras AS
+    (
+        SELECT TRY_CONVERT(DATE, NULLIF(LTRIM(RTRIM(v.AUTO_DESDE)), N''), 23) AS DESDE,
+               CAST(CASE WHEN UPPER(ISNULL(v.CONTRAPARTIDA, N'S')) = N'S' THEN 1 ELSE 0 END AS BIT) AS CONTRAPARTIDA,
+               CAST(CASE WHEN UPPER(ISNULL(v.SUPRIMENTO, N'S')) = N'S' THEN 1 ELSE 0 END AS BIT) AS SUPRIMENTO,
+               CAST(N',' + REPLACE(UPPER(ISNULL(v.SUPRIMENTO_FORMAS, N'CHEQUE,CARTAO')), N' ', N'') + N',' AS NVARCHAR(200)) AS FORMAS,
+               CAST(ISNULL(NULLIF(v.CONTRAPARTIDA_TEXTO, N''), N'Pagamento pelo banco') AS NVARCHAR(100)) AS TEXTO_CONTRAPARTIDA,
+               CAST(ISNULL(NULLIF(v.SUPRIMENTO_TEXTO, N''), N'Suprimento de caixa') AS NVARCHAR(100)) AS TEXTO_SUPRIMENTO,
+               TRY_CONVERT(DATE, NULLIF(LTRIM(RTRIM(v.MIGRADO_ATE)), N''), 23) AS MIGRADO_ATE,
+               CAST(CASE WHEN UPPER(ISNULL(v.CONTRAPARTIDA_SO_PADRAO, N'S')) = N'S' THEN 1 ELSE 0 END AS BIT) AS SO_PADRAO
+        FROM Valores v
     ),
     Base AS
     (
@@ -116,12 +133,15 @@ RETURN
                CAST(1 AS TINYINT)                                           AS ORDEM,
                b.ID_BAIXA                                                   AS ID_ORDEM
         FROM FIN.Baixa b WITH (NOLOCK)
+        CROSS JOIN Regras r
         INNER JOIN FIN.Parcela p     WITH (NOLOCK) ON p.ID_PARCELA = b.ID_PARCELA
         INNER JOIN FIN.Lancamento l  WITH (NOLOCK) ON l.ID_LANCAMENTO = p.ID_LANCAMENTO
         INNER JOIN BANCO.Conta k     WITH (NOLOCK) ON k.ID_CONTA = b.ID_CONTA
         LEFT  JOIN BANCO.Movimento m WITH (NOLOCK) ON m.ID_MOVIMENTO = b.ID_MOVIMENTO
         LEFT  JOIN CAD.Centro_Custo cc WITH (NOLOCK) ON cc.ID_CENTRO_CUSTO = l.ID_CENTRO_CUSTO
         WHERE CASE WHEN @Modo = 'REAL' THEN ISNULL(m.DT_MOVIMENTO, b.DT_PAGAMENTO) ELSE b.DT_PAGAMENTO END <= @DtAte
+          -- v1.5: no período migrado valem só as linhas do Access (ver o fim); cortar já aqui é mais rápido
+          AND (@Modo = 'REAL' OR r.MIGRADO_ATE IS NULL OR b.DT_PAGAMENTO > r.MIGRADO_ATE)
           AND (   (@Modo = 'REAL' AND b.ID_MOVIMENTO IS NOT NULL AND (@IdEmpresa IS NULL OR k.ID_EMPRESA = @IdEmpresa))
                OR (@Modo <> 'REAL'
                    AND (@IdEmpresa IS NULL OR l.ID_EMPRESA = @IdEmpresa)
@@ -165,6 +185,7 @@ RETURN
         WHERE @Modo <> 'REAL'
           AND r.DESDE IS NOT NULL
           AND b.DT_PAGAMENTO >= r.DESDE
+          AND (r.MIGRADO_ATE IS NULL OR b.DT_PAGAMENTO > r.MIGRADO_ATE)
           AND b.DT_PAGAMENTO <= @DtAte
           AND l.TIPO = 'P'
           AND k.TIPO IN ('CORRENTE', 'POUPANCA', 'APLICACAO')

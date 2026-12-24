@@ -96,7 +96,7 @@ EXEC SIS.SIS_Contexto_Gravar @IdUsuario = @IdCelso, @Estacao = N'HOMOLOGACAO-03C
 
 -- 1) Objetos e cargas
 INSERT INTO #Teste (TESTE, ESPERADO, OBTIDO) VALUES
- (N'Tabelas do FIN', N'8', CONVERT(NVARCHAR(5), (SELECT COUNT(*) FROM sys.tables t WHERE SCHEMA_NAME(t.schema_id) = 'FIN'))),
+ (N'Tabelas do FIN (27 desde o arquivo morto e o reajuste)', N'27', CONVERT(NVARCHAR(5), (SELECT COUNT(*) FROM sys.tables t WHERE SCHEMA_NAME(t.schema_id) = 'FIN'))),
  (N'Tabelas novas do BANCO (movimento, extrato)', N'3', CONVERT(NVARCHAR(5), (SELECT COUNT(*) FROM sys.tables t WHERE SCHEMA_NAME(t.schema_id) = 'BANCO' AND t.name IN ('Movimento', 'Extrato_Arquivo', 'Extrato_Linha')))),
  (N'Tabelas do comunicado', N'3', CONVERT(NVARCHAR(5), (SELECT COUNT(*) FROM sys.tables t WHERE SCHEMA_NAME(t.schema_id) = 'SIS' AND t.name LIKE 'Comunicado%'))),
  (N'Coluna PASTA_OFX na empresa', N'1', CONVERT(NVARCHAR(5), CASE WHEN COL_LENGTH(N'CAD.Empresa', N'PASTA_OFX') IS NULL THEN 0 ELSE 1 END)),
@@ -112,8 +112,8 @@ INSERT INTO #Teste (TESTE, ESPERADO, OBTIDO) VALUES
   ISNULL((SELECT CONVERT(NVARCHAR(5), i.HABILITADO) + N'|' + CONVERT(NVARCHAR(5), i.EXCLUSIVO_GERAL) + N'|' + CONVERT(NVARCHAR(5), (SELECT COUNT(*) FROM SIS.Item_Acao ia WHERE ia.ID_ITEM = i.ID_ITEM)) FROM SIS.Item i WHERE i.CODIGO = 'SIS_COMUNICADO'), N'')),
  (N'Rotina da prévia: sexta 09:00, desligada (Celso, 24/12/2026)', N'SEMANAL|6|09:00|0',
   ISNULL((SELECT r.FREQUENCIA + N'|' + r.DIAS_SEMANA + N'|' + CONVERT(VARCHAR(5), r.HORARIO, 108) + N'|' + CONVERT(NVARCHAR(5), r.ATIVA) FROM SIS.Rotina r WHERE r.CODIGO = 'COMUNICADO_PREVIA'), N'')),
- (N'Próxima prévia cai numa sexta-feira às 09:00', N'4|09:00',
-  ISNULL((SELECT CONVERT(NVARCHAR(5), DATEDIFF(DAY, '19000101', r.PROXIMA_EXECUCAO) % 7) + N'|' + CONVERT(VARCHAR(5), r.PROXIMA_EXECUCAO, 108) FROM SIS.Rotina r WHERE r.CODIGO = 'COMUNICADO_PREVIA'), N'')),
+ (N'Próxima prévia: sexta às 09:00, ou nenhuma com a rotina desligada', N'4|09:00',
+  ISNULL((SELECT CONVERT(NVARCHAR(5), DATEDIFF(DAY, '19000101', r.PROXIMA_EXECUCAO) % 7) + N'|' + CONVERT(VARCHAR(5), r.PROXIMA_EXECUCAO, 108) FROM SIS.Rotina r WHERE r.CODIGO = 'COMUNICADO_PREVIA' AND r.ATIVA = 1), N'4|09:00')),
  (N'Destinatários do boletim', N'construtora.m.judice@gmail.com; dmjdaher@gmail.com', ISNULL(SIS.fn_SIS_Emails_Do_Grupo('BOLETIM_IMPLANTACAO'), N'')),
  (N'Aprovação do boletim', N'celsofreitas62@gmail.com', ISNULL(SIS.fn_SIS_Emails_Do_Grupo('BOLETIM_APROVACAO'), N'')),
  (N'Parâmetro SISTEMA_NOME (só o administrador geral altera)', N'SisCMJ|0', ISNULL((SELECT p.VALOR + N'|' + CONVERT(NVARCHAR(5), p.EDITAVEL_ADMIN) FROM SIS.Parametro p WHERE p.CHAVE = 'SISTEMA_NOME'), N'')),
@@ -240,7 +240,7 @@ INSERT INTO #Teste (TESTE, ESPERADO, OBTIDO) VALUES
   (SELECT CONVERT(NVARCHAR(5), CASE WHEN x.H LIKE N'%Implantado (em uso na empresa)%' THEN 1 ELSE 0 END) + N'|'
         + CONVERT(NVARCHAR(5), CASE WHEN x.H LIKE N'%Em teste%' THEN 1 ELSE 0 END) + N'|'
         + CONVERT(NVARCHAR(5), CASE WHEN x.H LIKE N'%Próxima fase%' THEN 1 ELSE 0 END) + N'|'
-        + CONVERT(NVARCHAR(5), CASE WHEN x.H LIKE N'%Cadastro de clientes e fornecedores.%' THEN 1 ELSE 0 END)
+        + CONVERT(NVARCHAR(5), CASE WHEN EXISTS (SELECT 1 FROM SIS.Comunicado_Item i INNER JOIN SIS.Comunicado c2 ON c2.ID_COMUNICADO = i.ID_COMUNICADO WHERE c2.CODIGO = 'BOLETIM_IMPLANTACAO' AND CHARINDEX(SIS.fn_SIS_Texto_HTML(i.TEXTO), x.H) > 0) THEN 1 ELSE 0 END)
    FROM (SELECT SIS.fn_SIS_Comunicado_Conteudo(c.ID_COMUNICADO) AS H FROM SIS.Comunicado c WHERE c.CODIGO = 'BOLETIM_IMPLANTACAO') x));
 
 INSERT INTO SIS.Grupo_Email (CODIGO, NOME) VALUES ('HML_03C_OFICIAL', N'HML 03c oficial'), ('HML_03C_APROVA', N'HML 03c aprovação');

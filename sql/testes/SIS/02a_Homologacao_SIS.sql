@@ -62,7 +62,7 @@ FROM sys.schemas s
 WHERE s.name IN (N'CAD', N'BANCO', N'IMOB', N'VENDA', N'FIN', N'COBR', N'OBRA', N'GER', N'SIS');
 
 INSERT INTO #Teste (TESTE, ESPERADO, OBTIDO)
-SELECT N'Carga: módulos', N'9', CONVERT(NVARCHAR(10), COUNT(*)) FROM SIS.Modulo;
+SELECT N'Carga: módulos (10 desde o GER)', N'10', CONVERT(NVARCHAR(10), COUNT(*)) FROM SIS.Modulo;
 
 INSERT INTO #Teste (TESTE, ESPERADO, OBTIDO)
 SELECT N'Carga: parâmetros da 02a', N'10', CONVERT(NVARCHAR(10), COUNT(*)) FROM SIS.Parametro p

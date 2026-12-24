@@ -27,20 +27,20 @@ INSERT @r SELECT N'colunas NATUREZA, PERMUTA e VALOR_EXATO; parâmetro de permut
        + CAST(CASE WHEN COL_LENGTH(N'FIN.Custo_Linha_Migrada', N'VALOR_EXATO') IS NULL THEN 0 ELSE 1 END AS NVARCHAR(1)) + N'|'
        + CAST((SELECT COUNT(*) FROM SIS.Parametro WHERE CHAVE = 'FIN_CUSTO_PERMUTA_CONTAS') AS NVARCHAR(5));
 
--- 1) Orion nov/2026 igual ao Access (somando com 4 casas, como o Access)
+-- 1) Orion nov/2026 igual ao Access (só no banco do ensaio, com os dados de 12/12/2026; o LOCAL tem outra carga) (somando com 4 casas, como o Access)
 INSERT @q
 SELECT x.NATUREZA,
        SUM(CASE WHEN x.TIPO_LINHA = 'SALDO_INICIAL' OR x.DT_PAGAMENTO < @I THEN x.VALOR_EXATO ELSE 0 END),
        SUM(CASE WHEN x.TIPO_LINHA = 'MOVIMENTO' AND x.DT_PAGAMENTO >= @I THEN x.VALOR_EXATO ELSE 0 END)
 FROM FIN.fn_FIN_Custo_Linhas(NULL, @Orion, @F) x
 GROUP BY x.NATUREZA;
-INSERT @r SELECT N'Orion nov/2026: receitas (acumulada|período|total)', N'9447244.65|207984.15|9655228.80',
+IF DB_NAME() = N'SISTEMACMJ' INSERT @r SELECT N'Orion nov/2026: receitas (acumulada|período|total)', N'9447244.65|207984.15|9655228.80',
        (SELECT CONVERT(NVARCHAR(20), CAST(ACUM AS DECIMAL(18,2))) + N'|' + CONVERT(NVARCHAR(20), CAST(PER AS DECIMAL(18,2))) + N'|'
                + CONVERT(NVARCHAR(20), CAST(ACUM + PER AS DECIMAL(18,2))) FROM @q WHERE NATUREZA = 'R');
-INSERT @r SELECT N'Orion nov/2026: despesas (acumulada|período|total)', N'6877460.42|291606.06|7169066.48',
+IF DB_NAME() = N'SISTEMACMJ' INSERT @r SELECT N'Orion nov/2026: despesas (acumulada|período|total)', N'6877460.42|291606.06|7169066.48',
        (SELECT CONVERT(NVARCHAR(20), CAST(ACUM AS DECIMAL(18,2))) + N'|' + CONVERT(NVARCHAR(20), CAST(PER AS DECIMAL(18,2))) + N'|'
                + CONVERT(NVARCHAR(20), CAST(ACUM + PER AS DECIMAL(18,2))) FROM @q WHERE NATUREZA = 'D');
-INSERT @r SELECT N'Orion nov/2026: saldo (acumulado|período|total)', N'2569784.22|-83621.91|2486162.31',
+IF DB_NAME() = N'SISTEMACMJ' INSERT @r SELECT N'Orion nov/2026: saldo (acumulado|período|total)', N'2569784.22|-83621.91|2486162.31',
        CONVERT(NVARCHAR(20), CAST((SELECT ACUM FROM @q WHERE NATUREZA = 'R') - (SELECT ACUM FROM @q WHERE NATUREZA = 'D') AS DECIMAL(18,2))) + N'|'
        + CONVERT(NVARCHAR(20), CAST((SELECT PER FROM @q WHERE NATUREZA = 'R') - (SELECT PER FROM @q WHERE NATUREZA = 'D') AS DECIMAL(18,2))) + N'|'
        + CONVERT(NVARCHAR(20), CAST((SELECT ACUM + PER FROM @q WHERE NATUREZA = 'R') - (SELECT ACUM + PER FROM @q WHERE NATUREZA = 'D') AS DECIMAL(18,2)));

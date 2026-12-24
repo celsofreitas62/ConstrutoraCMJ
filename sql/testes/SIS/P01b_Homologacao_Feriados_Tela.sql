@@ -27,7 +27,7 @@ INSERT @r SELECT N'procedures novas', N'6',
        CAST((SELECT COUNT(*) FROM sys.procedures p WHERE p.object_id IN (OBJECT_ID(N'SIS.SIS_Feriado_Listar'), OBJECT_ID(N'SIS.SIS_Feriado_Gravar'),
              OBJECT_ID(N'SIS.SIS_Calendario_Situacao_Obter'), OBJECT_ID(N'SIS.SIS_Calendario_Refazer'), OBJECT_ID(N'SIS.SIS_Calendario_Processar'),
              OBJECT_ID(N'SIS.SIS_Calendario_Gerar'))) AS NVARCHAR(5));
-INSERT @r SELECT N'tela CAD_FERIADO com 6 ações', N'6',
+INSERT @r SELECT N'tela CAD_FERIADO com 8 ações (saídas da P39)', N'8',
        CAST((SELECT COUNT(*) FROM SIS.Item_Acao ia JOIN SIS.Item i ON i.ID_ITEM = ia.ID_ITEM WHERE i.CODIGO = 'CAD_FERIADO' AND ia.ATIVO = 1) AS NVARCHAR(5));
 INSERT @r SELECT N'rotina mensal CALENDARIO_ESTENDER dia 1, ativa, próxima marcada', N'MENSAL|1|1|S',
        (SELECT FREQUENCIA + N'|' + CAST(DIA_MES AS NVARCHAR(2)) + N'|' + CAST(CAST(ATIVA AS INT) AS NVARCHAR(1)) + N'|' + CASE WHEN PROXIMA_EXECUCAO IS NOT NULL THEN N'S' ELSE N'N' END

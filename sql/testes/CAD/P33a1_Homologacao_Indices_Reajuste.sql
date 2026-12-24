@@ -19,7 +19,7 @@ DECLARE @Geral INT = (SELECT TOP 1 u.ID_USUARIO FROM SIS.Usuario u JOIN SIS.Perf
 DECLARE @Incc INT = (SELECT ID_INDICE FROM CAD.Indice WHERE CODIGO = 'INCC-M'), @Igpm INT = (SELECT ID_INDICE FROM CAD.Indice WHERE CODIGO = 'IGP-M');
 DECLARE @MesAtual DATE = DATEFROMPARTS(YEAR(SYSDATETIME()), MONTH(SYSDATETIME()), 1);
 
-INSERT @r SELECT N'estrutura: 3 tabelas, função, 2 procedures, tela CAD_INDICE com 5 ações, histórico nas 3 tabelas', N'3|1|2|5|3',
+INSERT @r SELECT N'estrutura: 3 tabelas, função, 2 procedures, tela CAD_INDICE com 7 ações, histórico nas 3 tabelas', N'3|1|2|7|3',
        CAST((SELECT COUNT(*) FROM sys.tables WHERE object_id IN (OBJECT_ID(N'CAD.Indice'), OBJECT_ID(N'CAD.Indice_Valor'), OBJECT_ID(N'FIN.Parcela_Reajuste'))) AS NVARCHAR(5)) + N'|'
      + CAST((SELECT COUNT(*) FROM sys.objects WHERE object_id = OBJECT_ID(N'CAD.fn_CAD_Indice_Numero')) AS NVARCHAR(5)) + N'|'
      + CAST((SELECT COUNT(*) FROM sys.procedures WHERE object_id IN (OBJECT_ID(N'CAD.CAD_Indice_Valor_Gravar'), OBJECT_ID(N'CAD.CAD_Indice_Valor_Listar'))) AS NVARCHAR(5)) + N'|'
@@ -39,6 +39,7 @@ UPDATE SIS.Item SET HABILITADO = 1 WHERE CODIGO = 'CAD_INDICE';
 UPDATE SIS.Modulo SET HABILITADO = 1, LIBERADO_LICENCA = 1 WHERE CODIGO IN ('CAD', 'FIN');
 DELETE FROM CAD.Indice_Valor WHERE ID_INDICE = @Incc AND MES >= '2026-12-01';
 
+UPDATE CAD.Indice SET CASAS_CALCULO = 2 WHERE ID_INDICE = @Incc;   -- as contas deste teste são em 2 casas
 -- 1) Prévia de dez/26 pela variação 0,25%: 4.531,86 × 1,0025 = 4.543,19; nada gravado
 INSERT @g EXEC CAD.CAD_Indice_Valor_Gravar @IdUsuario = @Geral, @IdIndice = @Incc, @Mes = '2026-12-01', @VariacaoPerc = 0.25, @SomenteConferir = 1;
 INSERT @r SELECT N'prévia dez/26 0,25%: 4.543,19 calculado, nada gravado', N'1|4543.190000|CALCULADO|0',
