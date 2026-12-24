@@ -123,7 +123,7 @@ PAINEL_CELSO = [
      "programa. Sugestão do Claude para aprovar: restaurar uma vez o backup oficial num banco separado (o Claude prepara).", "—"),
     ("3", "Com a CMJ", "Servidor: senha do Windows, nobreak e tela 1280×720 (emulador de HDMI).", "—"),
     ("4", "Versão 3.6", "Pronto no notebook: P49 (Renata corrige o saldo inicial da conta) e P50 (número único nos "
-     "parâmetros, nos campos, na ajuda e nos e-mails), correção do botão \"?\" em 5 telas e Arquivo morto completo (consulta, Excel, PDF, e-mail e \"Retornar ao movimento\"), Corrigir parceiro e o Voltar da movimentação (dúvidas da Renata) e contatos da empresa no fim dos e-mails (P11), aviso de falta de nota fiscal e de anexos que vencem (P37 e P38), recibo de recebimento com impressão, PDF e e-mail ao cliente (P29), cheque em trânsito (R24). Boleto Sicredi: os módulos B1 (banco de dados e travas), B2 (PDF), B3 (remessa), B4 (retorno), B5 (telas), B6 (e-mail ao cliente) e B7 (API) estão prontos; faltam B8 (homologação) e os dados do banco, que a Renata está pedindo (itens 8a a 8l do painel dela). Ícone da CMJ já embutido no preparar_computador_usuario e no _externo (o _externo passa a criar atalho .lnk, não .url). Você ainda vai passar "
+     "parâmetros, nos campos, na ajuda e nos e-mails), correção do botão \"?\" em 5 telas e Arquivo morto completo (consulta, Excel, PDF, e-mail e \"Retornar ao movimento\"), Corrigir parceiro e o Voltar da movimentação (dúvidas da Renata) e contatos da empresa no fim dos e-mails (P11), aviso de falta de nota fiscal e de anexos que vencem (P37 e P38), recibo de recebimento com impressão, PDF e e-mail ao cliente (P29), cheque em trânsito (R24). Boleto Sicredi: os módulos B1 (banco de dados e travas), B2 (PDF), B3 (remessa), B4 (retorno), B5 (telas), B6 (e-mail ao cliente) e B7 (API) estão prontos; faltam B8 (conferência com o Sicredi, preparada em 24/12, à espera da chave) e os dados do banco, que a Renata está pedindo (itens 8a a 8l do painel dela). Ícone da CMJ já embutido no preparar_computador_usuario e no _externo (o _externo passa a criar atalho .lnk, não .url). Você ainda vai passar "
      "mais instruções.", "—"),
     ("5", "Depois (a decidir)", "Pedidos guardados: P35 pagamentos sem nota e caixa em dinheiro; "
      "P40 renegociação de parcela; P43 envio programado "
@@ -131,11 +131,11 @@ PAINEL_CELSO = [
      "obra e Painel.", "docs\\requisitos\\Pedidos_Futuros.md"),
     ("6", "Antes de 25/12, 9h", "Servidor da CMJ: desligar o e-mail de sexta-feira (prévia do boletim). Abrir o arquivo ao lado no SSMS e apertar F5.", "CELSO_02_Desligar_Email_de_Sexta.sql"),
     ("7", "Boleto Sicredi (B8)", "A conta no portal e a aplicação da OPERA já foram criadas, e o chamado nº 259891 pede a chave de testes (24/12, 12h16). "
-     "Falta: 1) quando a chave chegar, avisar o Claude SEM escrever a chave na conversa, em documento, em imagem nem no Google Drive; "
+     "Falta: 1) quando a chave chegar, dois cliques no arquivo ao lado, colar a chave (aparece como ***) e avisar o Claude; NÃO escrever a chave na conversa, em documento, em imagem nem no Google Drive; "
      "2) com a versão 3.6 no servidor, digitar a chave no configurar_sicredi.cmd, escolhendo a Opera; "
      "3) Orion e Music: uma aplicação para cada CNPJ, depois que a cooperativa liberar. "
      "O código de acesso é gerado pelo usuário master no internet banking da Opera (Cobrança › Código de Acesso › Gerar) e só será usado na produção. "
-     "Dúvidas: pjtech@sicredi.com.br ou 51 3358-8000, opção PJ Tech, com o número do chamado que está no assunto do e-mail.", "API_Sicredi\\API Cobrança resposta do Sicredi (Google Docs)"),
+     "Dúvidas: pjtech@sicredi.com.br ou 51 3358-8000, opção PJ Tech, com o número do chamado que está no assunto do e-mail.", "CELSO_03_Conferir_Sicredi.cmd"),
 ]
 
 # Impressão digital do que o gerador gravou: arquivo mudado por outra pessoa nunca é regravado (22/12/2026).

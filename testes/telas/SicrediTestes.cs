@@ -150,6 +150,26 @@ public static class SicrediTestes
         }
         Conferir(espiao.Pedidos.Count == 0, "nada saiu para o banco");
 
+        // 8b) homologação (B8a): alcança só o ambiente de testes, e o resultado não mostra chave nem token
+        credenciais.ChaveDaOpera = "chave-inventada-opera";
+        var banco = new Espiao();
+        banco.Responder = () => banco.Pedidos[^1].Endereco is var alvo && alvo.EndsWith("/token") ? Espiao.Json(200, """{"access_token":"t-secreto","expires_in":300}""")
+            : alvo.StartsWith("PATCH") ? Espiao.Json(202, """{"nossoNumero":"1","statusComando":"MOVIMENTO_ENVIADO"}""")
+            : alvo.Contains("/liquidados/dia") ? Espiao.Json(200, """{"items":[],"hasNext":false}""")
+            : alvo.StartsWith("GET") ? Espiao.Json(200, """{"nossoNumero":"1","situacao":"EM CARTEIRA","eco":"t-secreto"}""")
+            : Espiao.Json(201, """{"nossoNumero":"1","linhaDigitavel":"2","qrCode":"3"}""");
+        var gravador = new HomologacaoSicredi.Gravador(banco);
+        using (var homologar = new SicrediLogin(credenciais, true, registro.Add, simulador, gravador, relogio) { SomenteTestes = true })
+        {
+            var linhas = new List<string>();
+            Conferir(await HomologacaoSicredi.ConversarAsync(homologar, new DateTime(2026, 12, 24), 3, linhas.Add) == 0 && linhas.Count(l => l.StartsWith("OK ")) == 5, "homologacao: " + string.Join(" / ", linhas));
+            Conferir(banco.Pedidos.Count == 9 && banco.Pedidos.All(p => p.Endereco.Contains(" https://api-parceiro.sicredi.com.br/sb/") && p.Chave == "chave-inventada-opera"), "homologacao so usa o endereco de testes");
+            Conferir(!linhas.Concat(gravador.Conversa).Any(t => t.Contains("t-secreto") || t.Contains("inventada")), "homologacao nao mostra chave nem token");
+            Conferir((await Erro(() => homologar.TokenAsync(Conta("77315", SicrediConta.Producao))))?.Falha == SicrediFalha.NaoPermitido && banco.Pedidos.Count == 9, "homologacao recusa a producao");
+        }
+        Conferir(HomologacaoSicredi.NossoNumero("0165", "02", "00623", 2007, 3) == "072000031", "nosso numero do manual");
+        credenciais.ChaveDaOpera = "";
+
         // 9) no servidor: endereço, cabeçalhos e campos do manual
         using var servidor = new SicrediLogin(credenciais, false, registro.Add, simulador, espiao, relogio) { Prazo = TimeSpan.FromMilliseconds(300) };
         var producao = Conta("73623", SicrediConta.Producao);

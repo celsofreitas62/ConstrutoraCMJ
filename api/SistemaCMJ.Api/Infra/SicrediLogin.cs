@@ -15,7 +15,9 @@
 //                  banco bloqueia). Volta quando a credencial é cadastrada de novo
 //                  ou pelo EntrarDeNovoAsync ("Testar conexão", B7b3);
 //                - no desenvolvimento só existe o simulador (regra 6 do B7): o
-//                  pedido ao banco de verdade é recusado antes de sair;
+//                  pedido ao banco de verdade é recusado antes de sair. A exceção
+//                  é o teste de homologação (SomenteTestes, B8a), que só alcança o
+//                  ambiente de testes do Sicredi e nunca a produção;
 //                - ambiente de testes: usuário, senha e conta fixos do manual; só a
 //                  chave (x-api-key) é nossa, e é a da empresa do convênio (B7g1:
 //                  o Sicredi exige uma aplicação, e portanto uma chave, por CNPJ).
@@ -128,6 +130,9 @@ public sealed class SicrediLogin : IDisposable
     /// <summary>Quanto esperar pela resposta do login.</summary>
     public TimeSpan Prazo { get; init; } = TimeSpan.FromSeconds(30);
 
+    /// <summary>B8a: só o teste de homologação liga (testes/telas/HomologacaoSicredi.cs). Alcança o ambiente de testes e nada mais.</summary>
+    public bool SomenteTestes { get; init; }
+
     /// <summary>saidaBanco e relogio só mudam nos testes.</summary>
     public SicrediLogin(ICredenciaisSicredi credenciais, bool desenvolvimento, Action<string>? registrar = null,
         SicrediSimulador? simulador = null, HttpMessageHandler? saidaBanco = null, TimeProvider? relogio = null)
@@ -209,6 +214,11 @@ public sealed class SicrediLogin : IDisposable
     // -------------------------------------------------------------- interno
     private void Permitir(SicrediConta conta)
     {
+        if (SomenteTestes)
+        {
+            if (conta.Ambiente != SicrediConta.Teste) throw new SicrediErro(SicrediFalha.NaoPermitido, "Este teste só fala com o ambiente de testes do Sicredi.");
+            return;
+        }
         if (desenvolvimento && conta.Ambiente != SicrediSimulador.Ambiente)
             throw new SicrediErro(SicrediFalha.NaoPermitido, "Este é o sistema de desenvolvimento: ele só fala com o simulador do Sicredi.");
     }

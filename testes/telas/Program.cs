@@ -88,6 +88,11 @@ var pastaFotos = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolde
 Directory.CreateDirectory(pastaFotos);
 foreach (var antiga in Directory.GetFiles(pastaFotos, "*.png")) File.Delete(antiga);
 
+// Teste com o ambiente de testes do Sicredi (B8a): pelo CELSO_03_Conferir_Sicredi.cmd ou por saida/homologar_sicredi.pedido. Não abre tela nenhuma.
+if (OperatingSystem.IsWindows() && config.TryGetProperty("pastaSaida", out var psh)
+    && (args.Contains("homologar-sicredi") || File.Exists(Path.Combine(psh.GetString()!, "homologar_sicredi.pedido"))))
+    return await HomologacaoSicredi.RodarAsync(Path.GetFullPath(Path.Combine(psh.GetString()!, "..", "..", "..", "API_Sicredi")));
+
 var falhas = 0;
 var total = 0;
 void Linha(bool ok, string oque, string detalhe = "")

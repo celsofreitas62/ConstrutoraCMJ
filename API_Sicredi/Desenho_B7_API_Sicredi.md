@@ -136,7 +136,7 @@ Sem webhook: exigiria abrir o servidor da CMJ para a internet.
 - O pedido de baixa é aceito na hora e concluído depois: o boleto só muda para "Baixado" quando a consulta confirmar.
 - O login vale cerca de 5 minutos e é renovado pelo sistema. Não precisa de certificado digital.
 - Limites do banco: 20 registros e 15 consultas por segundo.
-- O ambiente de testes devolve dados prontos nas consultas: não prova o pagamento. A prova final é um boleto real de valor baixo (B8).
+- O ambiente de testes devolve dados prontos nas consultas: não prova o pagamento. A prova final são os primeiros boletos de cliente em produção (decisão do Celso, 24/12).
 - A busca por seu número só alcança 48 horas; a consulta principal será pelo nosso número, que é gerado pelo SisCMJ.
 
 ## Resposta do Sicredi (recebida em 24/12/2026)
@@ -144,7 +144,7 @@ Texto completo: `API_Sicredi/API Cobrança resposta do Sicredi.gdoc` (Google Doc
 - **Só a Opera** foi aberta (0217, posto 55, beneficiário 77315, com boleto híbrido). Orion e Music: pedir à cooperativa.
 - Os dados da Opera batem com os que já temos.
 - Etapas em sequência: **validação** (testes) e depois **produção**. Portal indicado no e-mail: https://sicredi.sensedia-devportal.com/pt. A documentação pública confirma que a API de Cobrança continua no portal anterior.
-- **Teste em produção com boleto real**: pagar e dar baixa nos boletos usados é por nossa conta. Já era o plano do B8 (boleto de valor baixo).
+- **Teste em produção com boleto real**: pagar e dar baixa nos boletos usados é por nossa conta. O Celso decidiu não fazer (24/12, 12h32).
 - Código de acesso: usuário master, no internet banking, um por conta.
 - Webhook: oferecido no e-mail, opcional. Continua fora (exige abrir o servidor para a internet).
 - A x-api-key identifica a aplicação, não o beneficiário (documentação): uma só talvez sirva às três empresas. O programa já guarda uma chave por ambiente e um código de acesso por empresa. **Confirmar com o PJ Tech.**
@@ -169,7 +169,21 @@ Os efeitos no programa são leitura do Claude; **aprovados pelo Celso em 24/12, 
 
 ## Andamento no portal do Sicredi
 - **24/12/2026, 12h16**: aplicação da Opera criada e chamado **nº 259891** aberto (Solicitar Access Token, ambiente Sandbox), em `Solicitação Token.png`. No chamado, CNPJ do associado e código do beneficiário (77315) ficaram em branco: o banco pode pedir.
-- Quando a chave chegar: B8. A chave nunca vai para esta pasta, que está no Google Drive e no GitHub.
+- Quando a chave chegar: B8 (abaixo). A chave nunca vai para esta pasta, que está no Google Drive e no GitHub.
+
+## B8: homologação (divisão aprovada pelo Celso, 24/12/2026, 12h32)
+**Sem boleto real de prova** (decisão do Celso): basta o teste de envio e resposta com o ambiente de testes. O primeiro boleto de cliente, em produção, serve de conferência no dia a dia.
+| Módulo | O que entrega |
+|---|---|
+| **B8a** (feito, 24/12) | Teste com o ambiente de testes do Sicredi, no notebook |
+| **B8b e B8c** (esperam a chave) | Rodar o teste com a chave da Opera e acertar o que vier diferente do manual |
+
+- **Como rodar**: `Documentos_SisCMJ\ATUAL\CELSO_03_Conferir_Sicredi.cmd` (notebook do Celso). Na primeira vez, colar a chave de testes; ela fica cifrada pelo Windows em `%LOCALAPPDATA%\SisCMJ\sicredi_testes.cofre`. Depois disso o Claude repete sozinho: `testes\telas\saida\homologar_sicredi.pedido` e `executor_sql\entrada\testar_telas.pedido` (apagar o primeiro no fim).
+- **O que faz** (`testes/telas/HomologacaoSicredi.cs`, com o mesmo código do sistema): login, registro, consulta, baixa e pagos do dia, que precisam dar certo; e, só para conhecer a resposta, número repetido, boleto vencido, boleto que não existe e consulta depois da baixa. Pagador inventado; não usa o banco de dados.
+- **Resultado**: `API_Sicredi\Homologacao_Resultado.txt`, sem chave nem token.
+- **Travas**: `SicrediLogin.SomenteTestes` só alcança o ambiente de testes e recusa a produção; o sistema do notebook continua só no simulador.
+- **Só se confere em produção, nos primeiros boletos de cliente**: tempo da baixa, previsão de crédito contra o extrato, QR Code com multa e juros, e se a lista de pagos traz os boletos do site.
+- **Antes de ligar a API em produção** continua valendo: confirmar se os boletos feitos no site convivem com a API no mesmo beneficiário (item 8e da Renata).
 
 ## O que depende de fora (não trava B7a a B7f, que usam o simulador)
 1. **Cooperativa** (itens 8d e 8f do painel da Renata): contratar a Cobrança na modalidade API para Orion, Opera e Music, assinar o termo e habilitar o boleto com PIX.
