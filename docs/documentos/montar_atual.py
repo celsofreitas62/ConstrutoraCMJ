@@ -119,6 +119,10 @@ PAINEL_RENATA = [
     ("18", "Conferir", "Riber Bond, parcela 6/6 de R$ 9.784,17, com vencimento em 20/05/2027: depois do seu estorno ela ficou em aberto no contas a pagar. "
      "Se foi paga no cartão, como você escreveu no estorno, cancele esse lançamento; se ainda vai ser paga, deixe como está. "
      "Confira também se as parcelas 2/6 a 5/6 estão certas.", "Contas a pagar"),
+    ("19", "Conferir", "O saldo de duas contas foi corrigido em 24/12, às 18h40: Sicredi Opera passou de R$ 3.567,77 para R$ 33.567,77 e Sicredi Orion de "
+     "R$ 22.822,12 para R$ 3.253,78. O motivo foi o erro do item 15: os seus estornos de 21/12 (Riber Bond) e de 23/12 (Carlos Augusto), de pagamentos e recebimentos "
+     "anteriores a 21/12, tinham mudado o saldo por engano. Compare o saldo das duas contas com o extrato do banco. Se não bater, não faça lançamento de ajuste nem mude o saldo inicial: "
+     "escreva aqui a conta e a diferença.", "Bancos › Extrato e saldos (BCO-0005)"),
 ]
 # O que ela já escreveu na coluna Situação: volta igual em cada geração, até o item sair da lista.
 SITUACAO_RENATA = {   # painel salvo por ela em 22/12/2026, 14h48
