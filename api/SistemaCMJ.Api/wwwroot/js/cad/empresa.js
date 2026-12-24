@@ -183,6 +183,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     $('subtitulo').textContent = ['Código ' + String(e.ID_EMPRESA).padStart(4, '0'), Rotulos.de('empresaTipo', e.TIPO), e.CNPJ_FORMATADO,
       e.ATIVO ? 'Ativa' : 'Inativa'].filter(Boolean).join(' · ');
     const partes = [];
+    Api.marcarLido('/api/cad/empresas', 'EMPRESA', e.ID_EMPRESA, e.DT_ALTERACAO || e.DT_CRIACAO);
     if (e.DT_CRIACAO) partes.push('Criada em ' + Util.dataHora(e.DT_CRIACAO) + (e.USUARIO_CRIACAO ? ' por ' + e.USUARIO_CRIACAO : ''));
     if (e.DT_ALTERACAO) partes.push('Alterada em ' + Util.dataHora(e.DT_ALTERACAO) + (e.USUARIO_ALTERACAO ? ' por ' + e.USUARIO_ALTERACAO : ''));
     if (e.CODIGO_ACCESS) partes.push('Código no Access: ' + e.CODIGO_ACCESS);

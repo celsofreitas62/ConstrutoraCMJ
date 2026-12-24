@@ -41,6 +41,8 @@
                 dos percentuais usados em todas as linhas).
   Changelog:
     v1.0 (13/12/2026) - Criação (P44e).
+    v1.1 (24/12/2026) - PF1: vencimento em dia sem banco, até o próximo dia
+                        útil, não é atraso (mesma regra da baixa e do boleto).
 
   Homologação (ensaio SISTEMACMJ):
     -- EXEC FIN.FIN_Valor_Atualizado_Listar @IdUsuario = 1, @IdLancamento = 32007, @DtCalculo = '20261213';
@@ -129,7 +131,7 @@ BEGIN
                              WHEN i.IDX_PARTIDA IS NULL THEN N'Sem número-índice do mês de partida: sem correção.'
                              WHEN i.MES_PARTIDA >= i.MES_DESTINO THEN N'Já corrigida até o índice da data.'
                              ELSE N'' END AS NVARCHAR(120)) AS OBS,
-                   CASE WHEN @DtCalculo > i.DT_VENCIMENTO THEN DATEDIFF(DAY, i.DT_VENCIMENTO, @DtCalculo) ELSE 0 END AS DIAS_ATRASO
+                   CASE WHEN @DtCalculo > SIS.fn_SIS_Dia_Util_Ajustar(i.DT_VENCIMENTO, 'BANCO', 'PROXIMO') THEN DATEDIFF(DAY, i.DT_VENCIMENTO, @DtCalculo) ELSE 0 END AS DIAS_ATRASO
             FROM I i),
         C AS (
             SELECT f.*, CAST(ROUND(f.SALDO * f.FATOR, 2) AS DECIMAL(18,2)) AS SALDO_CORRIGIDO

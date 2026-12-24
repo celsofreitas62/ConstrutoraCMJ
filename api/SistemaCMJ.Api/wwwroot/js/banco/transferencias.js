@@ -13,6 +13,8 @@
                "Concluído") e Estornar (data, motivo, prévia pelo
                /estornar/conferir). Endereço: ?idConta=&de=&ate=&destacar=ID
                (vem do extrato) e ?transferir=1[&origem=ID].
+               PF1 (24/12/2026): estorno mostra os avisos do banco e o botão que usa
+               a data da própria transferência (Mensagens.previaEstorno).
                P39d (13/12/2026): menu Saídas (imprimir, PDF, Excel, e-mail) no lugar do Exportar CSV.
    ========================================================================== */
 'use strict';
@@ -333,8 +335,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         previa = true;
         const partes = ['Valor estornado: ' + Util.moeda(t.VALOR) + ', nas duas contas.'];
         if (avisos.some((a) => a.nivel === 'MOTIVO')) partes.push('A data está fora da trava de datas: o motivo do estorno fica registrado também como justificativa.');
-        info.textContent = partes.join(' ');
-        info.hidden = false;
+        Mensagens.previaEstorno(info, partes, avisos, dt, conferir);
         ok.disabled = false;
       }
       dt.addEventListener('change', conferir);
@@ -349,7 +350,7 @@ document.addEventListener('DOMContentLoaded', async () => {
           const r = await Api.post('/api/banco/transferencias/' + t.ID_TRANSFERENCIA + '/estornar', { motivo: m, dtEstorno: dt.value });
           if (!r.sucesso) {
             const avisos = r.dados && Array.isArray(r.dados.avisos) ? r.dados.avisos : [];
-            if (avisos.length) { erro.textContent = avisos.map((a) => a.mensagem).join(' '); erro.hidden = false; }
+            if (avisos.length) { erro.textContent = avisos.filter((a) => a.nivel !== 'INFO').map((a) => a.mensagem).join(' '); erro.hidden = false; }
             else await Mensagens.tratar(r);
             return;
           }

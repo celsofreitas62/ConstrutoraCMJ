@@ -140,6 +140,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     const r = await Api.get('/api/fin/ocorrencias/' + id);
     if (!(await Mensagens.tratar(r))) { location.replace('/fin/ocorrencias.html'); return; }
     atual = r.dados;
+    Api.marcarLido('/api/fin/ocorrencias', 'OCORRENCIA', id, atual.DT_ALTERACAO || atual.DT_CRIACAO);
     const o = atual;
     $('tipo').value = o.TIPO; $('descricao').value = o.DESCRICAO; $('historico').value = o.HISTORICO || ''; $('documento').value = o.DOCUMENTO || '';
     $('integracao').value = o.INTEGRACAO; $('valor').value = Util.moeda(o.VALOR).replace('R$', '').trim(); $('valorEstimado').checked = !!o.VALOR_ESTIMADO;

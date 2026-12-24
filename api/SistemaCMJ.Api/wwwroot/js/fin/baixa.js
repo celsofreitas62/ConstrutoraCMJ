@@ -27,6 +27,8 @@
                motivo obrigatório; prévia pelo /estornar/conferir: quantas
                baixas e o valor; pagamento em lote estorna inteiro, com a
                tarifa; bloqueio aparece na janela e não deixa confirmar).
+               PF1: os avisos do banco aparecem na prévia, com o botão que usa
+               a data da própria baixa (Mensagens.previaEstorno).
                P29c: conta a receber com a ação IMPRIMIR ou EXPORTAR ganha o
                botão Recibo na janela "Concluído" (js/fin/recibo.js).
    Uso       : const gravou = await Baixa.abrir({ parcelas: [12, 13], acoes });
@@ -411,8 +413,7 @@ const Baixa = (() => {
         if (previa.qtd > 1) partes.push('Esta baixa foi paga junto com outras (pagamento em lote): as ' + previa.qtd + ' baixas do mesmo pagamento, inclusive de outros lançamentos, e a tarifa serão estornadas juntas.');
         partes.push('Valor estornado: ' + Util.moeda(previa.valor) + '.');
         if (previa.motivoRetro) partes.push('A data está fora da trava de datas: o motivo do estorno fica registrado também como justificativa.');
-        info.textContent = partes.join(' ');
-        info.hidden = false;
+        Mensagens.previaEstorno(info, partes, avisos, dt, conferir);
         ok.disabled = false;
       }
       dt.addEventListener('change', conferir);
@@ -429,7 +430,7 @@ const Baixa = (() => {
           const r = await Api.post('/api/fin/baixas/' + idBaixa + '/estornar', { motivo: m, dtEstorno: dt.value });
           if (!r.sucesso) {
             const avisos = r.dados && Array.isArray(r.dados.avisos) ? r.dados.avisos : [];
-            if (avisos.length) { erro.textContent = avisos.map((a) => a.mensagem).join(' '); erro.hidden = false; }
+            if (avisos.length) { erro.textContent = avisos.filter((a) => a.nivel !== 'INFO').map((a) => a.mensagem).join(' '); erro.hidden = false; }
             else await Mensagens.tratar(r);
             return;
           }

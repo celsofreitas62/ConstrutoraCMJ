@@ -407,6 +407,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     const papeis = (p.TIPOS || []).map((t) => t.descricao).join(', ');
     $('subtitulo').textContent = ['Código ' + String(p.ID_PESSOA).padStart(6, '0'), papeis, p.ATIVO ? 'Ativo' : 'Inativo'].filter(Boolean).join(' · ');
     const partes = [];
+    Api.marcarLido('/api/cad/pessoas', 'PARCEIRO', p.ID_PESSOA, p.DT_ALTERACAO || p.DT_CRIACAO);
     if (p.DT_CRIACAO) partes.push('Criado em ' + Util.dataHora(p.DT_CRIACAO) + (p.USUARIO_CRIACAO ? ' por ' + p.USUARIO_CRIACAO : ''));
     if (p.DT_ALTERACAO) partes.push('Alterado em ' + Util.dataHora(p.DT_ALTERACAO) + (p.USUARIO_ALTERACAO ? ' por ' + p.USUARIO_ALTERACAO : ''));
     if (p.CODIGO_ACCESS) partes.push('Código no Access: ' + p.CODIGO_ACCESS);

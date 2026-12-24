@@ -538,6 +538,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     $('subtitulo').textContent = [lanc.PESSOA_NOME, lanc.EMPRESA_NOME, sit, lanc.PREVISAO ? 'previsão' : '',
       lanc.ORIGEM && lanc.ORIGEM !== 'MANUAL' ? 'origem: ' + String(lanc.ORIGEM).toLowerCase() : ''].filter(Boolean).join(' · ');
     const partes = [];
+    Api.marcarLido('/api/fin/lancamentos', 'LANCAMENTO', idLancamento, lanc.DT_ALTERACAO || lanc.DT_CRIACAO);
     if (lanc.DT_CRIACAO) partes.push('Incluído em ' + Util.dataHora(lanc.DT_CRIACAO) + (lanc.USUARIO_CRIACAO ? ' por ' + lanc.USUARIO_CRIACAO : ''));
     if (lanc.DT_ALTERACAO) partes.push('Alterado em ' + Util.dataHora(lanc.DT_ALTERACAO) + (lanc.USUARIO_ALTERACAO ? ' por ' + lanc.USUARIO_ALTERACAO : ''));
     if (lanc.ID_LOTE) partes.push('Lote ' + lanc.ID_LOTE);

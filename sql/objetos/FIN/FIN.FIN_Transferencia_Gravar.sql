@@ -18,7 +18,9 @@
                   AVISO     entre empresas do grupo (ENTRE_EMPRESAS, com
                             FIN_TRANSF_ENTRE_EMPRESAS = AVISO); saldo da
                             origem na data, mais o limite, menor que o valor
-                            (SALDO_INSUFICIENTE).
+                            (SALDO_INSUFICIENTE); transferência igual já gravada
+                            (TRANSF_REPETIDA); data antes do saldo inicial de
+                            uma das contas (TRANSF_ANTES_SALDO).
                 Avisos e motivos em SIS.Aviso_Confirmado (TABELA
                 FIN.Transferencia).
                 Permissão: INCLUIR em BANCO_TRANSFERENCIA.
@@ -28,6 +30,8 @@
     v1.0 (27/11/2026) - Criação (etapa 04g2).
     v1.1 (06/12/2026) - DROP das #temp no CATCH só com XACT_STATE() <> -1 (regra
                         19; a transação condenada não aceita escrita).
+    v1.2 (24/12/2026) - PF2: avisos TRANSF_REPETIDA (mesmas contas, data e valor:
+                        clique duplo ou internet que caiu) e TRANSF_ANTES_SALDO.
 
   Homologação (LOCAL):
     -- EXEC FIN.FIN_Transferencia_Gravar @IdUsuario = 2, @DtTransferencia = '2026-11-27', @IdContaOrigem = 1,
@@ -163,6 +167,24 @@ BEGIN
                     N'O saldo da conta ' + @NomeOrigem + N' em ' + CONVERT(NVARCHAR(10), @DtTransferencia, 103) + N' é de '
                     + FORMAT(@Saldo, 'N2', 'pt-BR') + CASE WHEN ISNULL(@Limite, 0) > 0 THEN N' (limite ' + FORMAT(@Limite, 'N2', 'pt-BR') + N')' ELSE N'' END
                     + N', menor que o valor transferido. A conta ficará negativa.', @IdContaOrigem, 'valor');
+
+        -- PF2: a mesma transferência de novo
+        INSERT INTO #Regra (CODIGO, NIVEL, MENSAGEM, ID_REFERENCIA, CAMPO)
+        SELECT TOP 1 'TRANSF_REPETIDA', 'AVISO',
+               N'Já existe uma transferência de ' + FORMAT(@Valor, 'N2', 'pt-BR') + N' entre estas contas nesta data, feita por ' + t.USUARIO_CRIACAO + N' em '
+               + FORMAT(t.DT_CRIACAO, 'dd/MM/yyyy HH:mm') + N'. Confira se não é a mesma, gravada duas vezes.', t.ID_TRANSFERENCIA, 'valor'
+        FROM FIN.Transferencia t
+        WHERE t.SITUACAO = 'ATIVA' AND t.ID_CONTA_ORIGEM = @IdContaOrigem AND t.ID_CONTA_DESTINO = @IdContaDestino
+          AND t.DT_TRANSFERENCIA = @DtTransferencia AND t.VALOR = @Valor
+        ORDER BY t.ID_TRANSFERENCIA DESC;
+
+        -- PF2: data anterior ao saldo inicial: o saldo daquela conta não muda
+        INSERT INTO #Regra (CODIGO, NIVEL, MENSAGEM, CAMPO)
+        SELECT 'TRANSF_ANTES_SALDO', 'AVISO',
+               N'A data ' + CONVERT(NVARCHAR(10), @DtTransferencia, 103) + N' é anterior ao saldo inicial de ' + STRING_AGG(c.DESCRICAO + N' (' + CONVERT(NVARCHAR(10), c.DT_SALDO_INICIAL, 103) + N')', N' e ')
+               + N': o saldo de hoje não muda nessa conta.', 'dtTransferencia'
+        FROM BANCO.Conta c WHERE c.ID_CONTA IN (@IdContaOrigem, @IdContaDestino) AND @DtTransferencia < c.DT_SALDO_INICIAL
+        HAVING COUNT(*) > 0;
 
         SET @Avisos = ISNULL((SELECT r.CODIGO AS codigo, r.NIVEL AS nivel, r.MENSAGEM AS mensagem, r.ID_REFERENCIA AS idReferencia, r.CAMPO AS campo
                               FROM #Regra r

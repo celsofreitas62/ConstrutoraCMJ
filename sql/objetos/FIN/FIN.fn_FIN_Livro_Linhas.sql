@@ -57,6 +57,10 @@
                         por outra conta (ex.: caixa físico de outra empresa)
                         a despesa fica no livro paga pelo caixa. Parâmetro
                         FIN_LIVRO_CONTRAPARTIDA_SO_PADRAO (S; N = como antes).
+    v1.5 (24/12/2026) - PF1: no modo REAL a linha da baixa usa a data do
+                        movimento (o estorno de baixa anterior ao saldo inicial
+                        fica na data do original), para o livro continuar com
+                        a mesma soma do BANCO.Movimento.
 
   Homologação (LOCAL):
     -- SELECT TOP 50 * FROM FIN.fn_FIN_Livro_Linhas(29, '2026-10-31', 'INTEGRADOS', N'Caixa contábil', 1, 1) ORDER BY DATA DESC;
@@ -93,7 +97,7 @@ RETURN
         -- Baixas (os dois modos)
         SELECT CASE WHEN @Modo = 'REAL' THEN k.ID_EMPRESA ELSE l.ID_EMPRESA END AS ID_EMPRESA,
                b.ID_CONTA,
-               b.DT_PAGAMENTO                                               AS DATA,
+               CAST(CASE WHEN @Modo = 'REAL' THEN ISNULL(m.DT_MOVIMENTO, b.DT_PAGAMENTO) ELSE b.DT_PAGAMENTO END AS DATE) AS DATA,
                CAST('BAIXA' AS VARCHAR(15))                                 AS ORIGEM,
                b.ID_BAIXA, l.ID_LANCAMENTO, b.ID_PARCELA,
                CAST(NULL AS BIGINT)                                         AS ID_TRANSFERENCIA,
@@ -117,7 +121,7 @@ RETURN
         INNER JOIN BANCO.Conta k     WITH (NOLOCK) ON k.ID_CONTA = b.ID_CONTA
         LEFT  JOIN BANCO.Movimento m WITH (NOLOCK) ON m.ID_MOVIMENTO = b.ID_MOVIMENTO
         LEFT  JOIN CAD.Centro_Custo cc WITH (NOLOCK) ON cc.ID_CENTRO_CUSTO = l.ID_CENTRO_CUSTO
-        WHERE b.DT_PAGAMENTO <= @DtAte
+        WHERE CASE WHEN @Modo = 'REAL' THEN ISNULL(m.DT_MOVIMENTO, b.DT_PAGAMENTO) ELSE b.DT_PAGAMENTO END <= @DtAte
           AND (   (@Modo = 'REAL' AND b.ID_MOVIMENTO IS NOT NULL AND (@IdEmpresa IS NULL OR k.ID_EMPRESA = @IdEmpresa))
                OR (@Modo <> 'REAL'
                    AND (@IdEmpresa IS NULL OR l.ID_EMPRESA = @IdEmpresa)

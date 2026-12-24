@@ -28,6 +28,9 @@
                                             (mínimo 5 letras); extra(aviso) pode
                                             devolver o texto de uma marcação a mais
                                             -> {confirmados, motivo, extras} ou null
+     Mensagens.previaEstorno(faixa, textos, avisos, campoData, conferir)  prévia da
+                                            janela de estorno, com o botão da data
+                                            do original (PF1, 24/12/2026)
      P34b (07/12/2026): a janela de erro mostra o código curto da tela
                                             (document.body.dataset.codigoTela).
    ========================================================================== */
@@ -343,5 +346,21 @@ const Mensagens = (() => {
     }));
   }
 
-  return { alerta, confirmar, concluido, sucesso, tratar, pedirTexto, avisos };
+  // PF1: prévia do estorno (baixa e transferência): os avisos do banco e, quando ele sugere a data do original, o botão para usar essa data
+  function previaEstorno(info, partes, avisos, dt, conferir) {
+    const textos = avisos.filter((a) => a.nivel === 'INFO' && a.codigo !== 'ESTORNO_LOTE').map((a) => a.mensagem);
+    info.replaceChildren(Util.el('span', null, partes.concat(textos).join(' ')));
+    const sugestao = avisos.find((a) => a.dataSugerida);
+    if (sugestao) {
+      const dia = String(sugestao.dataSugerida).slice(0, 10);
+      const bt = Util.el('button', 'botao botao-pequeno', 'Usar ' + dia.split('-').reverse().join('/'));
+      bt.type = 'button';
+      bt.dataset.dica = 'Põe no estorno a mesma data do registro original: o saldo volta ao que era em todos os dias.';
+      bt.addEventListener('click', () => { dt.value = dia; conferir(); });
+      info.append(' ', bt);
+    }
+    info.hidden = false;
+  }
+
+  return { alerta, confirmar, concluido, sucesso, tratar, pedirTexto, avisos, previaEstorno };
 })();

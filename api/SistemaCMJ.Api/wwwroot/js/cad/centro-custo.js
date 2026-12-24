@@ -91,6 +91,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       qtdLancamentos ? qtdLancamentos.toLocaleString('pt-BR') + ' lançamento(s)' : 'sem lançamentos',
       !c.ATIVO ? 'Inativo' : (c.ENCERRADO ? 'Encerrado' : 'Em uso')].join(' · ');
     const partes = [];
+    Api.marcarLido('/api/cad/centros-custo', 'CENTRO', idCentro, c.DT_ALTERACAO || c.DT_CRIACAO);
     if (c.DT_CRIACAO) partes.push('Criado em ' + Util.dataHora(c.DT_CRIACAO) + (c.USUARIO_CRIACAO ? ' por ' + c.USUARIO_CRIACAO : ''));
     if (c.DT_ALTERACAO) partes.push('Alterado em ' + Util.dataHora(c.DT_ALTERACAO) + (c.USUARIO_ALTERACAO ? ' por ' + c.USUARIO_ALTERACAO : ''));
     if (c.CODIGO_ACCESS) partes.push('Código no Access: ' + c.CODIGO_ACCESS);

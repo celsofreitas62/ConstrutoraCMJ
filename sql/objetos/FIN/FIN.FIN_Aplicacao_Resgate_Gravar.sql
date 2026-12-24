@@ -41,6 +41,8 @@
   Changelog:
     v1.0 (19/12/2026) - Criação (R10, M9a).
     v1.1 (23/12/2026) - R31: @Creditado (o valor do extrato), com o principal calculado.
+    v1.2 (24/12/2026) - PF1: linha do extrato conciliada por outra pessoa no meio
+                        desfaz o resgate (antes ficavam dois movimentos na linha).
   Homologação (LOCAL): ver sql/testes/FIN/R10_Homologacao_Aplicacoes.sql.
 *******************************************************************************/
 SET ANSI_NULLS ON;
@@ -100,6 +102,7 @@ BEGIN
     DECLARE @Agora        DATETIME2(0) = SYSDATETIME();
     DECLARE @TranEntrada  INT = @@TRANCOUNT;
     DECLARE @Trava        INT;
+    DECLARE @LinhaOk      INT = 0;
     DECLARE @NomeTrava    NVARCHAR(255);
 
     DROP TABLE IF EXISTS #RgRegra; DROP TABLE IF EXISTS #RgLanc; DROP TABLE IF EXISTS #RgBaixa; DROP TABLE IF EXISTS #RgTransf;
@@ -270,9 +273,10 @@ BEGIN
             UPDATE l SET l.SITUACAO = 'CONCILIADA', l.MOTIVO = N'Resgate de aplicação lançado pela conciliação.',
                          l.DT_SITUACAO = @Agora, l.USUARIO_SITUACAO = @Usuario, l.DT_ALTERACAO = @Agora, l.USUARIO_ALTERACAO = @Usuario
             FROM BANCO.Extrato_Linha l WHERE l.ID_EXTRATO_LINHA = @IdExtratoLinha AND l.SITUACAO = 'PENDENTE';
+            SET @LinhaOk = @@ROWCOUNT;
             UPDATE m SET m.CONCILIADO = 1, m.ID_EXTRATO_LINHA = @IdExtratoLinha, m.DT_ALTERACAO = @Agora, m.USUARIO_ALTERACAO = @Usuario
             FROM BANCO.Movimento m WHERE m.ID_MOVIMENTO = @IdMovimento AND m.CONCILIADO = 0;
-            IF @Trava < 0 OR @@ROWCOUNT <> 1
+            IF @@ROWCOUNT <> 1 OR @Trava < 0 OR @LinhaOk <> 1
             BEGIN
                 IF @TranEntrada = 0 ROLLBACK TRANSACTION; ELSE ROLLBACK TRANSACTION RgResgate;
                 SELECT @Mensagem = N'Não foi possível conciliar a linha do extrato. Nada foi gravado.', @IdTransf = NULL, @IdLancRend = NULL, @IdLancIr = NULL;

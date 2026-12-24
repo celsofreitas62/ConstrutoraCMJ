@@ -11,6 +11,10 @@
                Cabeçalhos: X-CMJ (proteção contra envio de outro site) e
                X-Tela (tela de origem, gravada na auditoria e no log) e
                X-Tela-Codigo (código curto da tela, P34, no registro de erros).
+               PF2 (24/12/2026): Api.marcarLido(url, registro, id, data) guarda a
+               data da última alteração que a ficha leu; o POST nesse endereço
+               leva a data (X-Registro-Lido) e, se outra pessoa mudou o registro
+               no meio (tipo CONFLITO), pergunta antes de gravar por cima.
                P39a: Api.baixar(url, corpo) = POST que devolve um arquivo (menu Saídas).
    ========================================================================== */
 'use strict';
@@ -20,6 +24,19 @@ const Api = (() => {
     sucesso: false, tipo: 'ERRO', dados: null,
     mensagem: 'Sem comunicação com o servidor do sistema. Confira a rede e tente de novo.'
   };
+
+  // Gravação sem resposta: pode ter sido gravada antes de a conexão cair (PF2)
+  const SEM_RESPOSTA_GRAVACAO = {
+    ...SEM_COMUNICACAO,
+    mensagem: 'Sem comunicação com o servidor do sistema. Se você estava gravando, confira na lista se já foi gravado antes de tentar de novo.'
+  };
+
+  const lidos = new Map(); // url -> { valor: 'REGISTRO|id|data', porCima }
+  /** PF2: a ficha avisa o que leu; sem id ou sem data, a gravação segue sem conferência. */
+  function marcarLido(url, registro, id, data) {
+    if (id && data) lidos.set(url, { valor: registro + '|' + id + '|' + data, porCima: false });
+    else lidos.delete(url);
+  }
 
   function irParaLogin() {
     const volta = location.pathname + location.search;
@@ -39,15 +56,29 @@ const Api = (() => {
       opcoes.body = JSON.stringify(corpo);
     }
 
+    const lido = metodo === 'POST' ? lidos.get(url) : null;
+    if (lido) {
+      opcoes.headers['X-Registro-Lido'] = lido.valor;
+      if (lido.porCima) opcoes.headers['X-Registro-Por-Cima'] = '1';
+    }
+
     let resposta;
     try {
       resposta = await fetch(url, opcoes);
     } catch {
-      return SEM_COMUNICACAO;
+      return metodo === 'POST' ? SEM_RESPOSTA_GRAVACAO : SEM_COMUNICACAO;
     }
 
     let json = null;
     try { json = await resposta.json(); } catch { /* resposta sem JSON */ }
+
+    if (json && json.tipo === 'CONFLITO' && lido) {
+      if (!(await Mensagens.confirmar('A ficha mudou', json.mensagem, 'Gravar por cima'))) {
+        return { sucesso: false, tipo: 'ATENCAO', dados: null, mensagem: 'Nada foi gravado. Para ver o que mudou, abra a ficha de novo (as suas alterações desta tela não ficam guardadas).' };
+      }
+      lido.porCima = true;
+      return chamar(metodo, url, corpo);
+    }
 
     if (json && json.tipo === 'SESSAO' && !document.body.dataset.publica) {
       irParaLogin();
@@ -102,7 +133,8 @@ const Api = (() => {
     get: (url, parametros) => chamar('GET', montarUrl(url, parametros)),
     post: (url, corpo) => chamar('POST', url, corpo ?? {}),
     enviarArquivo: (url, formulario) => chamar('POST', url, formulario),
-    irParaLogin
+    irParaLogin,
+    marcarLido
   };
 })();
 

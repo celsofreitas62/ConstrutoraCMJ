@@ -20,6 +20,12 @@
     v1.1 (06/12/2026) - DROP das #temp no CATCH só com XACT_STATE() <> -1 (regra
                         19; a transação condenada não aceita escrita).
     v1.2 (22/12/2026) - R24: o inverso herda a marca de cheque em trânsito.
+    v1.3 (24/12/2026) - PF1: na conta em que o movimento é anterior ao saldo
+                        inicial (e fora do trânsito), o inverso fica na data do
+                        original, para o saldo não mudar (aviso ANTERIOR_SALDO).
+                        Data do estorno nunca antes da transferência (BLOQUEIO
+                        ESTORNO_ANTES). Aviso DATA_ORIGINAL, com dataSugerida:
+                        a data da transferência, para erro de digitação (R36).
 
   Homologação (LOCAL):
     -- EXEC FIN.FIN_Transferencia_Estornar @IdUsuario = 2, @IdTransferencia = 1, @Motivo = N'Conta errada', @SomenteConferir = 1;
@@ -48,14 +54,15 @@ BEGIN
     DECLARE @IdLote      BIGINT;
     DECLARE @Avisos      NVARCHAR(MAX) = N'[]';
     DECLARE @Linhas      INT;
+    DECLARE @DtTransf    DATE;
 
-    CREATE TABLE #M (ID_MOVIMENTO BIGINT NOT NULL PRIMARY KEY, ID_CONTA INT NOT NULL, ID_EMPRESA INT NOT NULL, DESCRICAO NVARCHAR(60) NOT NULL, CONCILIADO BIT NOT NULL);
+    CREATE TABLE #M (ID_MOVIMENTO BIGINT NOT NULL PRIMARY KEY, ID_CONTA INT NOT NULL, ID_EMPRESA INT NOT NULL, DESCRICAO NVARCHAR(60) NOT NULL, CONCILIADO BIT NOT NULL,
+                     DT_MOVIMENTO DATE NOT NULL, FORA_SALDO BIT NOT NULL, DT_SALDO_INICIAL DATE NULL);
     CREATE TABLE #Regra (ORDEM INT IDENTITY(1,1), CODIGO VARCHAR(40) NOT NULL, NIVEL VARCHAR(12) NOT NULL,
-                         MENSAGEM NVARCHAR(400) NOT NULL, ID_REFERENCIA BIGINT NULL, CAMPO VARCHAR(40) NOT NULL DEFAULT (''));
+                         MENSAGEM NVARCHAR(400) NOT NULL, ID_REFERENCIA BIGINT NULL, CAMPO VARCHAR(40) NOT NULL DEFAULT (''), DATA_SUGERIDA DATE NULL);
 
     BEGIN TRY
         SET @Motivo    = LTRIM(RTRIM(ISNULL(@Motivo, N'')));
-        SET @DtEstorno = ISNULL(@DtEstorno, CONVERT(DATE, SYSDATETIME()));
 
         SELECT @Situacao = t.SITUACAO, @Valor = t.VALOR FROM FIN.Transferencia t WHERE t.ID_TRANSFERENCIA = @IdTransferencia;
 
@@ -69,8 +76,9 @@ BEGIN
             SET @Recusa = N'Informe o motivo do estorno.';
 
         IF @Recusa = N''
-            INSERT INTO #M (ID_MOVIMENTO, ID_CONTA, ID_EMPRESA, DESCRICAO, CONCILIADO)
-            SELECT m.ID_MOVIMENTO, m.ID_CONTA, c.ID_EMPRESA, c.DESCRICAO, m.CONCILIADO
+            INSERT INTO #M (ID_MOVIMENTO, ID_CONTA, ID_EMPRESA, DESCRICAO, CONCILIADO, DT_MOVIMENTO, FORA_SALDO, DT_SALDO_INICIAL)
+            SELECT m.ID_MOVIMENTO, m.ID_CONTA, c.ID_EMPRESA, c.DESCRICAO, m.CONCILIADO, m.DT_MOVIMENTO,
+                   CASE WHEN m.EM_TRANSITO = 0 AND m.DT_MOVIMENTO < c.DT_SALDO_INICIAL THEN 1 ELSE 0 END, c.DT_SALDO_INICIAL
             FROM BANCO.Movimento m
             INNER JOIN BANCO.Conta c ON c.ID_CONTA = m.ID_CONTA
             WHERE m.ID_TRANSFERENCIA = @IdTransferencia AND m.SITUACAO = 'ATIVO';
@@ -90,6 +98,25 @@ BEGIN
         -- Regras na data do estorno, nas duas contas
         ---------------------------------------------------------------------
         SET @EtapaAtual = 'Regras';
+        SELECT @DtTransf = MAX(m.DT_MOVIMENTO) FROM #M m;
+        SET @DtEstorno = ISNULL(@DtEstorno, CASE WHEN @DtTransf > CONVERT(DATE, SYSDATETIME()) THEN @DtTransf ELSE CONVERT(DATE, SYSDATETIME()) END);
+
+        -- PF1: estorno antes da própria transferência deixaria os saldos errados entre as duas datas
+        IF @DtEstorno < @DtTransf
+            INSERT INTO #Regra (CODIGO, NIVEL, MENSAGEM, CAMPO)
+            VALUES ('ESTORNO_ANTES', 'BLOQUEIO', N'A data do estorno não pode ser anterior à da transferência (' + CONVERT(NVARCHAR(10), @DtTransf, 103) + N').', 'dtEstorno');
+
+        -- PF1: movimento anterior ao saldo inicial (e fora do trânsito) nunca entrou no saldo da conta
+        INSERT INTO #Regra (CODIGO, NIVEL, MENSAGEM, ID_REFERENCIA, CAMPO)
+        SELECT 'ANTERIOR_SALDO', 'INFO', N'Na conta ' + m.DESCRICAO + N' a transferência (' + CONVERT(NVARCHAR(10), m.DT_MOVIMENTO, 103) + N') é anterior ao saldo inicial ('
+               + CONVERT(NVARCHAR(10), m.DT_SALDO_INICIAL, 103) + N'): o estorno não muda o saldo de hoje.', m.ID_CONTA, ''
+        FROM #M m WHERE m.FORA_SALDO = 1;
+
+        IF @DtEstorno > @DtTransf AND EXISTS (SELECT 1 FROM #M m WHERE m.FORA_SALDO = 0)
+           AND FIN.fn_FIN_Data_Recusa('BAIXA', @DtTransf) = N''
+           AND NOT EXISTS (SELECT 1 FROM #M m WHERE BANCO.fn_BANCO_Caixa_Recusa(m.ID_CONTA, @DtTransf) <> N'')
+            INSERT INTO #Regra (CODIGO, NIVEL, MENSAGEM, CAMPO, DATA_SUGERIDA)
+            VALUES ('DATA_ORIGINAL', 'INFO', N'A transferência é de ' + CONVERT(NVARCHAR(10), @DtTransf, 103) + N'. Se ela foi erro de digitação, use essa mesma data no estorno: com data diferente, o saldo das contas fica alterado nos dias entre as duas.', 'dtEstorno', @DtTransf);
 
         INSERT INTO #Regra (CODIGO, NIVEL, MENSAGEM, ID_REFERENCIA, CAMPO)
         SELECT 'CONCILIADO', 'BLOQUEIO', N'O movimento na conta ' + m.DESCRICAO + N' já foi conciliado com o extrato do banco: desfaça a conciliação antes de estornar.',
@@ -114,7 +141,8 @@ BEGIN
                     CASE WHEN SIS.fn_SIS_Tem_Permissao(@IdUsuario, 'BANCO_TRANSFERENCIA', 'LANCAR_RETROATIVO') = 1 THEN 'MOTIVO' ELSE 'BLOQUEIO' END,
                     REPLACE(FIN.fn_FIN_Data_Recusa('BAIXA', @DtEstorno), N'de pagamento', N'do estorno'), 'dtEstorno');
 
-        SET @Avisos = ISNULL((SELECT r.CODIGO AS codigo, r.NIVEL AS nivel, r.MENSAGEM AS mensagem, r.ID_REFERENCIA AS idReferencia, r.CAMPO AS campo
+        SET @Avisos = ISNULL((SELECT r.CODIGO AS codigo, r.NIVEL AS nivel, r.MENSAGEM AS mensagem, r.ID_REFERENCIA AS idReferencia, r.CAMPO AS campo,
+                                     r.DATA_SUGERIDA AS dataSugerida
                               FROM #Regra r ORDER BY CASE r.NIVEL WHEN 'BLOQUEIO' THEN 0 WHEN 'MOTIVO' THEN 1 ELSE 2 END, r.ORDEM
                               FOR JSON PATH, INCLUDE_NULL_VALUES), N'[]');
 
@@ -166,7 +194,7 @@ BEGIN
         UPDATE t SET t.ID_LOTE_ESTORNO = @IdLote FROM FIN.Transferencia t WHERE t.ID_TRANSFERENCIA = @IdTransferencia;
 
         INSERT INTO BANCO.Movimento (ID_CONTA, DT_MOVIMENTO, VALOR, TIPO, HISTORICO, DOCUMENTO, ID_TRANSFERENCIA, SITUACAO, ID_LOTE, USUARIO_CRIACAO, EM_TRANSITO)
-        SELECT m.ID_CONTA, @DtEstorno, -m.VALOR, m.TIPO, LEFT(N'Estorno: ' + m.HISTORICO, 200), m.DOCUMENTO, m.ID_TRANSFERENCIA, 'ESTORNADO', @IdLote, @Usuario, m.EM_TRANSITO
+        SELECT m.ID_CONTA, CASE WHEN x.FORA_SALDO = 1 THEN m.DT_MOVIMENTO ELSE @DtEstorno END, -m.VALOR, m.TIPO, LEFT(N'Estorno: ' + m.HISTORICO, 200), m.DOCUMENTO, m.ID_TRANSFERENCIA, 'ESTORNADO', @IdLote, @Usuario, m.EM_TRANSITO
         FROM BANCO.Movimento m INNER JOIN #M x ON x.ID_MOVIMENTO = m.ID_MOVIMENTO;
 
         UPDATE m

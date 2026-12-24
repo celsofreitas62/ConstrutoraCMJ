@@ -196,6 +196,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     $('botao-historico').hidden = novo;
     $('historico').hidden = true;
     $('historico').replaceChildren();
+    Api.marcarLido('/api/cad/plano-contas', 'PLANO_' + n.NIVEL, novo ? null : n.ID, n.DT_ALTERACAO);
     $('rodape').textContent = !novo && n.DT_ALTERACAO ? 'Alterado em ' + Util.dataHora(n.DT_ALTERACAO) + (n.USUARIO_ALTERACAO ? ' por ' + n.USUARIO_ALTERACAO : '') : '';
     desenhar();
     if (pode) $('descricao').focus();

@@ -93,6 +93,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     $('subtitulo').textContent = [c.EMPRESA_NOME_FANTASIA || c.EMPRESA_RAZAO_SOCIAL, Rotulos.de('contaTipo', c.TIPO),
       c.PADRAO_DA_EMPRESA ? 'Conta padrão da empresa' : '', c.ATIVO ? 'Ativa' : 'Inativa'].filter(Boolean).join(' · ');
     const partes = [];
+    Api.marcarLido('/api/banco/contas', 'CONTA', idConta, c.DT_ALTERACAO || c.DT_CRIACAO);
     if (c.DT_CRIACAO) partes.push('Criada em ' + Util.dataHora(c.DT_CRIACAO) + (c.USUARIO_CRIACAO ? ' por ' + c.USUARIO_CRIACAO : ''));
     if (c.DT_ALTERACAO) partes.push('Alterada em ' + Util.dataHora(c.DT_ALTERACAO) + (c.USUARIO_ALTERACAO ? ' por ' + c.USUARIO_ALTERACAO : ''));
     if (c.CODIGO_ACCESS) partes.push('Código no Access: ' + c.CODIGO_ACCESS);

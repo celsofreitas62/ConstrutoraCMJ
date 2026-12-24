@@ -153,6 +153,7 @@ app.UseStaticFiles(new StaticFileOptions
 });
 
 app.UseMiddleware<SessaoMiddleware>();
+app.UseMiddleware<ConflitoMiddleware>();   // PF2: dois usuários no mesmo registro
 
 AcessoEndpoints.Mapear(app);
 SistemaEndpoints.Mapear(app);

@@ -22,6 +22,11 @@
                 @Principal NULL = o saldo da parcela.
   Changelog:
     v1.0 (26/11/2026) - Criação (etapa 04g).
+    v1.1 (24/12/2026) - PF1: vencimento em dia sem banco (fim de semana,
+                        feriado) pago até o próximo dia útil não é atraso: sem
+                        multa e sem juros (mesma regra do boleto, em
+                        COBR.fn_COBR_Boleto_Encargos). Depois disso, os dias
+                        contam desde o vencimento.
   Homologação (LOCAL):
     -- SELECT * FROM FIN.fn_FIN_Baixa_Sugerir(1, '2026-11-26', NULL);
 *******************************************************************************/
@@ -47,7 +52,7 @@ RETURN
     (
         SELECT p.ID_PARCELA, l.TIPO, p.DT_VENCIMENTO, p.SALDO,
                CAST(ISNULL(@Principal, p.SALDO) AS DECIMAL(18,2)) AS PRINCIPAL,
-               CASE WHEN @DtPagamento > p.DT_VENCIMENTO THEN DATEDIFF(DAY, p.DT_VENCIMENTO, @DtPagamento) ELSE 0 END AS DIAS_ATRASO,
+               CASE WHEN @DtPagamento > SIS.fn_SIS_Dia_Util_Ajustar(p.DT_VENCIMENTO, 'BANCO', 'PROXIMO') THEN DATEDIFF(DAY, p.DT_VENCIMENTO, @DtPagamento) ELSE 0 END AS DIAS_ATRASO,
                CASE WHEN EXISTS (SELECT 1 FROM FIN.Baixa b WHERE b.ID_PARCELA = p.ID_PARCELA GROUP BY b.ID_PARCELA HAVING SUM(b.MULTA) > 0)
                     THEN 1 ELSE 0 END AS JA_PAGOU_MULTA,
                x.MULTA_PERC, x.JUROS_PERC, x.CARENCIA, x.DESC_PERC,

@@ -1033,6 +1033,17 @@ foreach (var (rota, oque) in new[] { ("/api/cad/consulta/cep/37701000", "consult
             await janela.Locator("textarea").FillAsync("Teste automatico das telas");
             var botao = janela.Locator(".botao-perigo");
             await pagina.WaitForFunctionAsync("() => { const b = document.querySelector('dialog.janela .botao-perigo'); return b && !b.disabled; }", null, new() { Timeout = 10000 });
+            // PF1: data antes da baixa é recusada na própria janela; volta para hoje e libera o botão
+            await janela.Locator("input[type=date]").FillAsync(DateTime.Today.AddDays(-1).ToString("yyyy-MM-dd"));
+            await janela.Locator("input[type=date]").DispatchEventAsync("change");
+            await janela.GetByText("não pode ser anterior à da baixa").WaitForAsync(new() { Timeout = 8000 });
+            if (!await botao.IsDisabledAsync()) throw new Exception("estorno com data antes da baixa deixou o botao ligado");
+            await janela.Locator("input[type=date]").FillAsync(DateTime.Today.ToString("yyyy-MM-dd"));
+            await janela.Locator("input[type=date]").DispatchEventAsync("change");
+            await pagina.WaitForFunctionAsync("() => { const b = document.querySelector('dialog.janela .botao-perigo'); return b && !b.disabled; }", null, new() { Timeout = 10000 });
+            // PF1: a prévia com data sugerida mostra o botão, e ele põe a data no campo
+            var previa12 = await pagina.EvaluateAsync<string>("() => { const f = document.createElement('div'); const d = document.createElement('input'); d.type = 'date'; let n = 0; Mensagens.previaEstorno(f, ['Valor.'], [{ codigo: 'DATA_ORIGINAL', nivel: 'INFO', mensagem: 'Aviso.', dataSugerida: '2026-12-21' }], d, () => { n += 1; }); const b = f.querySelector('button'); if (!b) return 'sem botao'; b.click(); return f.textContent + '|' + d.value + '|' + n; }");
+            if (previa12 != "Valor. Aviso. Usar 21/12/2026|2026-12-21|1") throw new Exception("previa do estorno: " + previa12);
             await botao.ClickAsync();
             await pagina.WaitForFunctionAsync("() => { const d = [...document.querySelectorAll('dialog.janela')].pop(); return d && d.querySelector('h2').textContent === 'Estornar?'; }", null, new() { Timeout = 5000 });
             await pagina.Locator("dialog.janela").Last.Locator(".botao-principal").ClickAsync();
@@ -5447,7 +5458,6 @@ static string ArquivoRetorno(string cnpj, int numero, params (string Mov, string
     try { await pagina.SetViewportSizeAsync(1366, 900); await pagina.GotoAsync("about:blank"); await pagina.GotoAsync(endereco + "/"); } catch { }
 }
 
-UltimaSecao:
 // ---------------------------------------------------------------- 59) Rotinas automáticas (P52a e P52b, 24/12/2026)
 // O usuário dos testes é nível 1: a API recusa de verdade a lista e a gravação. A tela (só do nível 2) é conferida com o menu e as
 // rotinas inventados aqui, no navegador: nada chega ao banco e nenhuma rotina de verdade muda.
@@ -5793,6 +5803,68 @@ UltimaSecao:
         Linha(false, "grupos de e-mail P53 (passo: " + passo60 + ")", erro.Message.Split('\n')[0]);
     }
     try { await pagina.SetViewportSizeAsync(1366, 900); await pagina.GotoAsync(endereco + "/"); } catch { }
+}
+
+UltimaSecao:
+// ---------------------------------------------------------------- Dois usuários na mesma ficha (PF2, 24/12/2026)
+// Ficha do "Cliente Teste telas": a data lida é trocada por uma antiga (como se outra pessoa tivesse gravado no meio):
+// pergunta quem mudou; cancelar não grava nada; "Gravar por cima" grava. Sem mudança no meio, grava direto.
+{
+    var passo61 = "achar o cliente de teste";
+    try
+    {
+        errosJs.Clear(); errosApi.Clear();
+        async Task Janela61(string titulo, string botao, string trecho = "")
+        {
+            var d = pagina.Locator("dialog.janela[open]", new() { HasText = titulo }).Last;
+            await d.WaitForAsync(new() { Timeout = 10000 });
+            if (trecho.Length > 0 && !(await d.InnerTextAsync()).Contains(trecho)) throw new Exception("janela " + titulo + " sem: " + trecho + " -> " + await d.InnerTextAsync());
+            await d.GetByRole(AriaRole.Button, new() { Name = botao, Exact = true }).ClickAsync();
+        }
+        var achado61 = (await Api("/api/cad/pessoas?busca=" + Uri.EscapeDataString("Cliente Teste telas"))).GetProperty("dados").GetRawText();
+        var m61 = System.Text.RegularExpressions.Regex.Match(achado61, "\"ID_PESSOA\":\\s*(\\d+)");
+        if (!m61.Success) throw new Exception("cliente de teste nao encontrado: " + achado61[..Math.Min(200, achado61.Length)]);
+        var id61 = m61.Groups[1].Value;
+        var ficha61 = "/cad/pessoa.html?id=" + id61;
+        string Marca61(string n) => "Teste PF2 " + n + " " + DateTime.Now.ToString("HHmmss");
+        async Task Mudar61(string texto) { await pagina.Locator("#observacao").FillAsync(texto); await pagina.Locator("#botao-gravar").ClickAsync(); await Janela61("Gravar?", "Gravar"); }
+        async Task<string> Gravado61() => (await Api("/api/cad/pessoas/" + id61)).GetProperty("dados").GetProperty("OBSERVACAO").GetString() ?? "";
+
+        passo61 = "sem mudanca no meio grava direto";
+        await pagina.GotoAsync(endereco + ficha61, new() { WaitUntil = WaitUntilState.NetworkIdle, Timeout = 30000 });
+        if (!await pagina.Locator("#observacao").IsVisibleAsync()) await pagina.EvaluateAsync("() => { const p = document.getElementById('observacao').closest('[role=tabpanel]'); if (p) document.getElementById(p.getAttribute('aria-labelledby')).click(); }");
+        var a61 = Marca61("A");
+        await Mudar61(a61);
+        await Janela61("Concluído", "OK");
+        await pagina.WaitForLoadStateAsync(LoadState.NetworkIdle);
+        if (await Gravado61() != a61) throw new Exception("a gravacao direta nao entrou");
+
+        passo61 = "outra pessoa mudou: cancelar";
+        await pagina.GotoAsync(endereco + ficha61, new() { WaitUntil = WaitUntilState.NetworkIdle, Timeout = 30000 });
+        if (!await pagina.Locator("#observacao").IsVisibleAsync()) await pagina.EvaluateAsync("() => { const p = document.getElementById('observacao').closest('[role=tabpanel]'); if (p) document.getElementById(p.getAttribute('aria-labelledby')).click(); }");
+        await pagina.EvaluateAsync("(id) => Api.marcarLido('/api/cad/pessoas', 'PARCEIRO', id, '2020-01-01T00:00:00')", id61);
+        var b61 = Marca61("B");
+        await Mudar61(b61);
+        await Janela61("A ficha mudou", "Cancelar", "alterada por");
+        await Janela61("Nada foi gravado", "OK");
+        if (await Gravado61() != a61) throw new Exception("cancelar gravou mesmo assim");
+
+        passo61 = "gravar por cima";
+        await Mudar61(b61);
+        await Foto("visual_ficha_mudou");
+        await Janela61("A ficha mudou", "Gravar por cima");
+        await Janela61("Concluído", "OK");
+        await pagina.WaitForLoadStateAsync(LoadState.NetworkIdle);
+        if (await Gravado61() != b61) throw new Exception("gravar por cima nao gravou");
+        if (errosJs.Count > 0) throw new Exception("erro de JavaScript: " + errosJs[0]);
+        if (errosApi.Count > 0) throw new Exception("API respondeu " + errosApi[0]);
+        Linha(true, "dois usuarios na mesma ficha (PF2): grava direto, avisa quem mudou, cancelar e gravar por cima");
+    }
+    catch (Exception erro)
+    {
+        await Foto("falha_ficha_mudou");
+        Linha(false, "dois usuarios na mesma ficha PF2 (passo: " + passo61 + ")", erro.Message.Split('\n')[0]);
+    }
 }
 
 // ---------------------------------------------------------------- Fim

@@ -29,6 +29,7 @@
   Changelog:
     v1.0 (23/12/2026) - Criação (B4c).
     v1.1 (24/12/2026) - B7e: vale também para os pagamentos trazidos pela API do Sicredi (NOME nos textos).
+    v1.2 (24/12/2026) - PF2: os avisos novos da baixa (repetida, antes do saldo) não seguram o que o banco confirmou.
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -60,7 +61,7 @@ BEGIN
     DECLARE @TranEntrada  INT           = @@TRANCOUNT;
     DECLARE @Dias         INT           = ISNULL(TRY_CONVERT(INT, SIS.fn_SIS_Parametro('BANCO_CONCILIA_DIAS_TOLERANCIA')), 3);
     -- o banco é a fonte: estes avisos da baixa são confirmados e ficam registrados em SIS.Aviso_Confirmado
-    DECLARE @Avisos       NVARCHAR(200) = N'ENCARGO_AJUSTADO,PAGTO_ANTES_EMISSAO,CONTA_OUTRA_EMPRESA,BOLETO_ATIVO';
+    DECLARE @Avisos       NVARCHAR(200) = N'ENCARGO_AJUSTADO,PAGTO_ANTES_EMISSAO,CONTA_OUTRA_EMPRESA,BOLETO_ATIVO,BAIXA_REPETIDA,BAIXA_ANTES_SALDO';
     DECLARE @Trava        INT;
     DECLARE @Ordem        INT = 0, @IdItem BIGINT, @IdBoleto BIGINT, @IdParcela BIGINT, @IdConta INT, @Credito DATE, @Pago DECIMAL(18,2), @Valor DECIMAL(18,2);
     DECLARE @Codigo       VARCHAR(40), @Texto NVARCHAR(400), @Aviso NVARCHAR(400), @Resultado VARCHAR(10), @IdBaixa BIGINT;

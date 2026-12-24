@@ -31,7 +31,10 @@
                             grava só com @Motivo;
                   AVISO     encargo diferente do calculado (ENCARGO_AJUSTADO),
                             conta de outra empresa (CONTA_OUTRA_EMPRESA),
-                            pagamento antes da emissão (PAGTO_ANTES_EMISSAO):
+                            pagamento antes da emissão (PAGTO_ANTES_EMISSAO),
+                            baixa igual já gravada na parcela (BAIXA_REPETIDA),
+                            data antes do saldo inicial da conta
+                            (BAIXA_ANTES_SALDO: não muda o saldo de hoje):
                             grava só com o código em @AvisosConfirmados.
                 Avisos e motivos ficam em SIS.Aviso_Confirmado (TABELA
                 FIN.Baixa).
@@ -53,6 +56,9 @@
                         paga várias parcelas). A tarifa continua num movimento
                         só, pela soma. ID_MOVIMENTO devolvido = o da 1ª baixa.
     v1.3 (22/12/2026) - B1c (P16): aviso BOLETO_ATIVO no recebimento por fora.
+    v1.4 (24/12/2026) - PF2: avisos BAIXA_REPETIDA (mesma parcela, data, conta e
+                        valor: clique duplo ou internet que caiu na gravação)
+                        e BAIXA_ANTES_SALDO.
 
   Homologação (LOCAL):
     -- EXEC FIN.FIN_Baixa_Gravar @IdUsuario = 2, @DtPagamento = '2026-11-26', @IdConta = 1, @Forma = 'PIX',
@@ -269,6 +275,23 @@ BEGIN
                N'A data ' + CASE @Tipo WHEN 'P' THEN N'do pagamento' ELSE N'do recebimento' END + N' é anterior à emissão do lançamento ('
                + CONVERT(NVARCHAR(10), i.DT_EMISSAO, 103) + N').', i.ID_PARCELA, 'dtPagamento'
         FROM #I i WHERE @DtPagamento < i.DT_EMISSAO ORDER BY i.ORDEM;
+
+        -- PF2: a mesma baixa de novo (parcial repetida por clique duplo ou por queda da internet)
+        INSERT INTO #Regra (CODIGO, NIVEL, MENSAGEM, ID_REFERENCIA, CAMPO)
+        SELECT 'BAIXA_REPETIDA', 'AVISO',
+               N'Parcela ' + CONVERT(NVARCHAR(5), i.NUMERO) + N'/' + CONVERT(NVARCHAR(5), i.QTD) + N': já existe uma baixa de ' + FORMAT(i.PRINCIPAL, 'N2', 'pt-BR')
+               + N' nesta data e nesta conta. Confira se não é a mesma, gravada duas vezes.', i.ID_PARCELA, 'itens'
+        FROM #I i
+        WHERE EXISTS (SELECT 1 FROM FIN.fn_FIN_Parcela_Baixa_Viva(i.ID_PARCELA) v
+                      INNER JOIN FIN.Baixa b ON b.ID_BAIXA = v.ID_BAIXA
+                      WHERE b.DT_PAGAMENTO = @DtPagamento AND b.ID_CONTA = @IdConta AND b.VALOR_PRINCIPAL = i.PRINCIPAL);
+
+        -- PF2: data anterior ao saldo inicial da conta: vale para a parcela, não para o saldo
+        INSERT INTO #Regra (CODIGO, NIVEL, MENSAGEM, CAMPO)
+        SELECT 'BAIXA_ANTES_SALDO', 'AVISO',
+               N'A data ' + CONVERT(NVARCHAR(10), @DtPagamento, 103) + N' é anterior ao saldo inicial da conta (' + CONVERT(NVARCHAR(10), c.DT_SALDO_INICIAL, 103)
+               + N'): a parcela fica paga, mas o saldo de hoje não muda. Se for cheque ainda não compensado, marque-o em trânsito no extrato da conta.', 'dtPagamento'
+        FROM BANCO.Conta c WHERE c.ID_CONTA = @IdConta AND @DtPagamento < c.DT_SALDO_INICIAL;
 
         -- P16: recebimento por fora de um boleto ativo (a tg_FIN_Baixa_Boleto acerta o boleto)
         IF @Tipo = 'R'

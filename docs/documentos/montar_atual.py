@@ -109,6 +109,8 @@ PAINEL_RENATA = [
      "valor, data). Diga também, por conta, se o saldo inicial que você informou era o do extrato do banco (sem abater os cheques) ou já "
      "com os cheques abatidos. Na 3.6 haverá o botão \"Cheque em trânsito\" para eles entrarem no saldo e na conciliação, sem mudar a data. "
      "Se o cheque já estava abatido do saldo inicial, não marque. Até lá, não estorne essas baixas.", "Bancos › Extrato e saldos (BCO-0005)"),
+    ("15", "Atenção", "Até a versão 3.6: não estornar pagamento, recebimento nem transferência com data anterior a 21/12/2026. "
+     "O estorno muda por engano o saldo de hoje da conta (corrigido na 3.6). Se precisar muito, avise o Celso antes.", "Contas a pagar, a receber e Transferências"),
 ]
 # O que ela já escreveu na coluna Situação: volta igual em cada geração, até o item sair da lista.
 SITUACAO_RENATA = {   # painel salvo por ela em 22/12/2026, 14h48
@@ -129,7 +131,7 @@ PAINEL_CELSO = [
      "P40 renegociação de parcela; P43 envio programado "
      "de relatórios; P09 pagamento a maior da parcela; módulos Imóveis, Vendas, Compras, Cobrança, Custos de "
      "obra e Painel.", "docs\\requisitos\\Pedidos_Futuros.md"),
-    ("6", "Quando estiver no servidor", "Pente fino: ver o que deu erro na CMJ desde a virada. Abrir o arquivo ao lado no SSMS do servidor, apertar F5, copiar o resultado e colar na conversa. Só consulta, não muda nada.", "CELSO_02_Erros_do_Servidor.sql"),
+    ("6", "Quando estiver no servidor", "Pente fino: ver se algum estorno de pagamento ou transferência antiga (de antes de 21/12) mudou o saldo de hoje. Abrir o arquivo ao lado no SSMS do servidor, apertar F5 e mandar a imagem na conversa. Só consulta, não muda nada.", "CELSO_02_Estornos_Antigos.sql"),
     ("7", "Boleto Sicredi (B8)", "A conferência com o Sicredi foi feita em 24/12, às 13h10, com a chave de testes da OPERA, e deu certo. "
      "Falta: 1) a chave de PRODUÇÃO da Opera, que você já pediu ao Sicredi (24/12); NÃO escrever chave na conversa, em documento, em imagem nem no Google Drive; "
      "2) com a versão 3.6 no servidor, digitar a chave no configurar_sicredi.cmd, escolhendo a Opera; "

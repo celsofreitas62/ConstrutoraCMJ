@@ -9,6 +9,7 @@
 //                    "ATENCAO"       recusa de regra de negócio (SUCESSO = 0 ou erro 50001)
 //                    "ERRO"          falha técnica (texto técnico só no SIS.Log_Erro)
 //                    "SESSAO"        sessão expirada/encerrada (volta ao login)
+//                    "CONFLITO"      outra pessoa mudou o registro depois da leitura (PF2)
 //                    "TROCAR_SENHA"  precisa trocar a senha antes de continuar
 // =============================================================================
 using Microsoft.Data.SqlClient;
@@ -24,6 +25,9 @@ public static class Resposta
 
     public static IResult Atencao(string mensagem) =>
         Results.Json(new { sucesso = false, tipo = "ATENCAO", mensagem, dados = (object?)null });
+
+    public static IResult Conflito(string mensagem) =>
+        Results.Json(new { sucesso = false, tipo = "CONFLITO", mensagem, dados = (object?)null });
 
     public static IResult Erro() =>
         Results.Json(new { sucesso = false, tipo = "ERRO", mensagem = MensagemErroTecnico, dados = (object?)null });

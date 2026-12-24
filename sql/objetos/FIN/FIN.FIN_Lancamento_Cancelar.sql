@@ -24,6 +24,8 @@
     v1.4 (23/12/2026) - B5c2 (regra 7, decisão do Celso): cancela normalmente, mas a
                         MENSAGEM avisa quando há boleto feito no site do Sicredi, e
                         o aviso fica registrado (BOLETO_SITE_CANCELADO).
+    v1.5 (24/12/2026) - PF2: confere as baixas de novo com as parcelas travadas
+                        (baixa gravada por outra pessoa no mesmo instante).
 
   Homologação (LOCAL):
     -- EXEC FIN.FIN_Lancamento_Cancelar @IdUsuario = 2, @IdLancamento = 1, @Motivo = N'Lançado em dobro';
@@ -89,6 +91,14 @@ BEGIN
 
         SET @EtapaAtual = 'Gravação';
         BEGIN TRANSACTION;
+
+        -- PF2: a baixa trava a parcela antes de gravar; aqui a trava é a mesma, e a conferência é repetida
+        IF EXISTS (SELECT 1 FROM FIN.Parcela p WITH (UPDLOCK, HOLDLOCK) WHERE p.ID_LANCAMENTO = @IdLancamento AND EXISTS (SELECT 1 FROM FIN.fn_FIN_Parcela_Baixa_Viva(p.ID_PARCELA)))
+        BEGIN
+            ROLLBACK TRANSACTION;
+            SELECT CAST(0 AS BIT) AS SUCESSO, CAST(N'O lançamento acabou de receber uma baixa de outra pessoa. Abra a ficha de novo.' AS NVARCHAR(400)) AS MENSAGEM, @IdLancamento AS ID;
+            RETURN;
+        END;
 
         UPDATE l
            SET l.SITUACAO = 'CANCELADO', l.DT_CANCELAMENTO = SYSDATETIME(), l.USUARIO_CANCELAMENTO = @Usuario,
