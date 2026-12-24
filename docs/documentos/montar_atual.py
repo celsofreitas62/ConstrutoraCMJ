@@ -139,7 +139,6 @@ PAINEL_CELSO = [
      "P40 renegociação de parcela; P43 envio programado "
      "de relatórios; P09 pagamento a maior da parcela; módulos Imóveis, Vendas, Compras, Cobrança, Custos de "
      "obra e Painel.", "docs\\requisitos\\Pedidos_Futuros.md"),
-    ("6", "Quando estiver no servidor", "Pente fino: a consulta de 24/12 achou 4 estornos que mudaram o saldo de hoje (Sicredi Opera e Sicredi Orion), já conferidos. Falta corrigir. Abrir o arquivo ao lado no SSMS do servidor, apertar F5 e mandar a imagem na conversa. Este CORRIGE o saldo das duas contas, com conferência antes de gravar.", "CELSO_02_Estornos_Corrigir.sql"),
     ("7", "Boleto Sicredi (B8)", "A conferência com o Sicredi foi feita em 24/12, às 13h10, com a chave de testes da OPERA, e deu certo. "
      "Falta: 1) a chave de PRODUÇÃO da Opera, que você já pediu ao Sicredi (24/12); NÃO escrever chave na conversa, em documento, em imagem nem no Google Drive; "
      "2) com a versão 3.6 no servidor, digitar a chave no configurar_sicredi.cmd, escolhendo a Opera; "
