@@ -1,6 +1,6 @@
 # B7 – Boleto pela API do Sicredi (desenho aprovado)
 
-23/12/2026. Situação: **APROVADO pelo Celso em 23/12/2026, 20h05** (a divisão e as sete regras). **B7a, B7b (B7b1 a B7b3), B7c (B7c1 e B7c2) B7d e B7e FEITOS no LOCAL** (até 24/12/2026).
+23/12/2026. Situação: **APROVADO pelo Celso em 23/12/2026, 20h05** (a divisão e as sete regras). **B7a, B7b (B7b1 a B7b3), B7c (B7c1 e B7c2) B7d, B7e e B7f FEITOS no LOCAL** (até 24/12/2026). Falta o B8 (homologação), que depende do banco.
 
 **Decidido pelo Celso (23/12/2026, 20h07)**: a API é o canal principal; o CNAB 240 fica de reserva. A solicitação já foi enviada ao Sicredi, e a equipe técnica do banco vai passar os detalhes de testes: ajustar o que for preciso quando chegarem.
 
@@ -27,7 +27,7 @@ Só o caminho até o banco. O boleto, as telas, o PDF, o e-mail e a baixa são o
 | **B7c2** (feito) | Serviço próprio da fila: liga a captura, registra ao emitir e consulta antes de repetir; aviso de login recusado; teste do começo ao fim |
 | **B7d** (feito) | Pedir a baixa e confirmar com o banco |
 | **B7e** (feito) | Consulta dos pagamentos e baixa no contas a receber, pelo mesmo caminho do retorno |
-| **B7f** | Telas, avisos, ajudas e testes finais |
+| **B7f** (feito) | Telas, avisos, ajudas e testes finais |
 
 ## Regras aprovadas
 1. **Emitir já registra**: na empresa que usa a API, a confirmação da emissão manda o boleto ao Sicredi. Recusa mostra o motivo e libera a parcela.
@@ -112,6 +112,13 @@ Só o caminho até o banco. O boleto, as telas, o PDF, o e-mail e a baixa são o
 - Falha: tenta de novo em 10, 20, 30... até 60 minutos; na 3ª seguida (nº 211), um e-mail por empresa e dia. Nenhum pagamento se perde.
 - **Simulador**, pelo beneficiário: 96001 paga sozinho o boleto registrado (valor com centavos ,02: crédito no dia seguinte), 96500, 96200 e 96999 erros na lista.
 - **A confirmar na homologação e no primeiro pagamento real**: se a previsão de crédito bate com o extrato; se a primeira página é 0 ou 1 (o sistema aceita as duas); se `dadosLiquidacao.valor` é o total pago (se não for, o pago com atraso cai em Conferir); se a lista traz os boletos feitos no site; o PIX de fim de semana, que o manual diz aparecer com a data do dia útil seguinte.
+
+## Como ficaram as telas (B7f)
+- **Boletos (COB-0001) › API do Sicredi**: pedidos que ainda não terminaram e a consulta dos pagos de cada empresa. O botão só aparece se alguma empresa usa a API.
+- Situação de cada pedido: Parou (espera alguém: **Reenviar**), Sem acesso ao Sicredi, Tentando de novo, Falta confirmar, Enviando, Na fila, Desligada. Só as duas primeiras pedem ação.
+- **Consultar agora**: adianta a consulta dos pagos, dentro do horário dos parâmetros nº 216 e 217.
+- Aviso no alto da tela quando algo parou; a mesma situação aparece na janela do boleto.
+- Teste pela tela, com o simulador: seção 58 do teste das telas, preparada pelo `sql/local/B7f_Api_Das_Telas_LOCAL.sql`.
 
 ## Como ficou o "Testar conexão" (B7b3)
 - Na janela do convênio (COB-0002), um botão por ambiente que o sistema pode usar: testes e produção no sistema oficial; só o simulador no notebook.
