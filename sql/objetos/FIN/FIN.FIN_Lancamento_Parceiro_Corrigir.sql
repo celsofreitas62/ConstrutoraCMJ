@@ -27,6 +27,9 @@
   Changelog:
     v1.0 (21/12/2026) - Criação (R1).
     v1.1 (22/12/2026) - B1c (P16): recusa com boleto ativo em outra parcela.
+    v1.2 (24/12/2026) - P09a: o crédito gerado no lançamento acompanha o novo
+                        cliente; recusa se há crédito já usado (o que ele gerou
+                        ou o que ele recebeu).
 
   Homologação (LOCAL):
     -- EXEC FIN.FIN_Lancamento_Parceiro_Corrigir @IdUsuario = 2, @IdLancamento = 1, @IdPessoa = 1, @SomenteConferir = 1;
@@ -97,6 +100,16 @@ BEGIN
 
         IF @Recusa = N''
             SELECT TOP 1 @Recusa = b.MENSAGEM FROM COBR.fn_COBR_Lancamento_Boletos(@IdLancamento) b ORDER BY b.ID_BOLETO;   -- P16
+
+        -- P09: crédito usado entre lançamentos do mesmo cliente
+        IF @Recusa = N''
+            SELECT TOP 1 @Recusa = N'O crédito nº ' + CONVERT(NVARCHAR(10), c.ID_CREDITO) + N' do cliente já foi usado e envolve este lançamento: estorne antes o uso do crédito.'
+            FROM FIN.Credito_Uso u
+            INNER JOIN FIN.Credito c     ON c.ID_CREDITO = u.ID_CREDITO
+            INNER JOIN FIN.Lancamento lc ON lc.ID_LANCAMENTO = c.ID_LANCAMENTO
+            INNER JOIN FIN.Parcela pu    ON pu.ID_PARCELA = u.ID_PARCELA
+            WHERE u.SITUACAO = 'ATIVO' AND (pu.ID_LANCAMENTO = @IdLancamento OR (lc.ORIGEM = 'CREDITO' AND lc.ID_ORIGEM = @IdLancamento))
+            ORDER BY c.ID_CREDITO;
 
         IF @Recusa = N'' AND @IdPessoa IS NULL
             SET @Recusa = N'Escolha o parceiro certo (' + LOWER(@Rotulo) + N').';
@@ -207,6 +220,12 @@ BEGIN
                 SET @Recusa = N'O lançamento foi alterado por outra pessoa. Abra a ficha de novo.';
             ELSE
             BEGIN
+                -- P09: o crédito gerado aqui é do mesmo cliente
+                UPDATE lc
+                   SET lc.ID_PESSOA = @IdPessoa, lc.DT_ALTERACAO = SYSDATETIME(), lc.USUARIO_ALTERACAO = @Usuario
+                FROM FIN.Lancamento lc
+                WHERE lc.ORIGEM = 'CREDITO' AND lc.ID_ORIGEM = @IdLancamento AND lc.SITUACAO = 'ATIVO';
+
                 -- "Pagamento - NOME - parc. 1/2": troca só o nome (também em "Estorno: " e "Tarifa - ")
                 UPDATE m
                    SET m.HISTORICO = LEFT(STUFF(m.HISTORICO, i.INICIO, f.FIM - i.INICIO, @NomeNovo), 200),

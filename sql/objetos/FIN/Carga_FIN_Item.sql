@@ -82,6 +82,9 @@
     P25a (24/12/2026)   - tela FIN_CONFERENCIA (Conferência diária; nasce
                         desligada): VER, ALTERAR (ignorar e reabrir), EXECUTAR
                         (conferir agora) e EXPORTAR.
+    P09a (24/12/2026)   - tela FIN_CREDITO (Créditos de clientes; nasce
+                        desligada): VER e EXPORTAR. Usar o crédito = BAIXAR e
+                        desfazer = ESTORNAR em Contas a receber.
     AM-c1 (21/12/2026)  - ação RETORNAR no Arquivo morto (nenhum perfil recebe).
     R27c (23/12/2026)   - FIN.Reajuste_Dados nas tabelas da tela FIN_REAJUSTE.
     R1 (21/12/2026)     - ação CORRIGIR_PARCEIRO em pagar e receber (nenhum perfil recebe).
@@ -497,6 +500,21 @@ INSERT INTO SIS.Item_Acao (ID_ITEM, ID_ACAO)
 SELECT i.ID_ITEM, a.ID_ACAO
 FROM (VALUES (CAST('VER' AS VARCHAR(20))), ('ALTERAR'), ('EXECUTAR'), ('EXPORTAR')) v (ACAO)
 INNER JOIN SIS.Item i ON i.CODIGO = 'FIN_CONFERENCIA'
+INNER JOIN SIS.Acao a ON a.CODIGO = v.ACAO
+WHERE NOT EXISTS (SELECT 1 FROM SIS.Item_Acao ia WHERE ia.ID_ITEM = i.ID_ITEM AND ia.ID_ACAO = a.ID_ACAO);
+GO
+
+-- P09a: Créditos de clientes (pagamento a maior)
+INSERT INTO SIS.Item (ID_MODULO, ID_ITEM_PAI, CODIGO, NOME, TIPO, CAMINHO, ORDEM, EXCLUSIVO_GERAL, HABILITADO, TABELAS_DA_TELA)
+SELECT m.ID_MODULO, NULL, 'FIN_CREDITO', N'Créditos de clientes', 'TELA', 'fin/creditos.html', 26, 0, 0, 'FIN.Credito,FIN.Credito_Uso'
+FROM SIS.Modulo m
+WHERE m.CODIGO = 'FIN'
+  AND NOT EXISTS (SELECT 1 FROM SIS.Item i WHERE i.CODIGO = 'FIN_CREDITO');
+
+INSERT INTO SIS.Item_Acao (ID_ITEM, ID_ACAO)
+SELECT i.ID_ITEM, a.ID_ACAO
+FROM (VALUES (CAST('VER' AS VARCHAR(20))), ('EXPORTAR')) v (ACAO)
+INNER JOIN SIS.Item i ON i.CODIGO = 'FIN_CREDITO'
 INNER JOIN SIS.Acao a ON a.CODIGO = v.ACAO
 WHERE NOT EXISTS (SELECT 1 FROM SIS.Item_Acao ia WHERE ia.ID_ITEM = i.ID_ITEM AND ia.ID_ACAO = a.ID_ACAO);
 GO

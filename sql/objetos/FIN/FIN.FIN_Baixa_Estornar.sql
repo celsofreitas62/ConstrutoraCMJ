@@ -39,6 +39,10 @@
                         (BLOQUEIO ESTORNO_ANTES; sem data = a maior entre hoje
                         e a da baixa). Aviso DATA_ORIGINAL, com dataSugerida:
                         a data da baixa, para erro de digitação (R36).
+    v1.6 (24/12/2026) - P09a: recebimento que gerou crédito leva o crédito
+                        junto (o lançamento dele é cancelado); crédito já usado
+                        = BLOQUEIO CREDITO_USADO. Estornar a baixa do uso
+                        desfaz o uso e devolve o valor ao crédito.
 
   Homologação (LOCAL):
     -- EXEC FIN.FIN_Baixa_Estornar @IdUsuario = 2, @IdBaixa = 1, @Motivo = N'Baixa em dobro', @SomenteConferir = 1;
@@ -78,6 +82,8 @@ BEGIN
     DECLARE @DtBaixa      DATE;
     DECLARE @DtSaldoIni   DATE;
     DECLARE @ForaSaldo    BIT = 0;
+    DECLARE @QtdCredito   INT = 0;
+    DECLARE @Trava        INT;
 
     CREATE TABLE #B (ID_BAIXA BIGINT NOT NULL PRIMARY KEY, ID_EMPRESA INT NULL, ID_PLANO_CONTA INT NULL, LIQUIDO DECIMAL(18,2) NOT NULL);
     CREATE TABLE #M (ID_MOVIMENTO BIGINT NOT NULL PRIMARY KEY);
@@ -141,6 +147,7 @@ BEGIN
                                      AND NOT EXISTS (SELECT 1 FROM #B bb WHERE bb.ID_BAIXA = o.ID_BAIXA))));
 
         SELECT @Qtd = COUNT(*), @Valor = SUM(LIQUIDO) FROM #B;
+        SELECT @QtdCredito = COUNT(*) FROM #B b INNER JOIN FIN.Credito c ON c.ID_BAIXA = b.ID_BAIXA;   -- P09
 
         -- regras na data do estorno
         SET @PodeRetro = SIS.fn_SIS_Tem_Permissao(@IdUsuario, @Item, 'LANCAR_RETROATIVO');
@@ -182,7 +189,25 @@ BEGIN
             INSERT INTO #Regra (CODIGO, NIVEL, MENSAGEM, CAMPO, DATA_SUGERIDA)
             VALUES ('DATA_ORIGINAL', 'INFO', N'A baixa é de ' + CONVERT(NVARCHAR(10), @DtBaixa, 103) + N'. Se ela foi erro de digitação, use essa mesma data no estorno: com data diferente, o saldo da conta fica alterado nos dias entre as duas.', 'dtEstorno', @DtBaixa);
 
-        IF @Qtd > 1
+        -- P09: crédito do cliente gerado neste recebimento, ou usado por esta baixa
+        INSERT INTO #Regra (CODIGO, NIVEL, MENSAGEM, CAMPO)
+        SELECT TOP 1 'CREDITO_USADO', 'BLOQUEIO',
+               N'O crédito nº ' + CONVERT(NVARCHAR(10), c.ID_CREDITO) + N' deste recebimento já foi usado (' + FORMAT(u.VALOR, 'N2', 'pt-BR') + N', lançamento nº ' + CONVERT(NVARCHAR(20), p.ID_LANCAMENTO)
+               + N'): estorne primeiro o uso do crédito, na aba Baixas daquele lançamento.', ''
+        FROM #B b
+        INNER JOIN FIN.Credito c     ON c.ID_BAIXA = b.ID_BAIXA
+        INNER JOIN FIN.Credito_Uso u ON u.ID_CREDITO = c.ID_CREDITO AND u.SITUACAO = 'ATIVO'
+        INNER JOIN FIN.Parcela p     ON p.ID_PARCELA = u.ID_PARCELA
+        ORDER BY u.ID_CREDITO_USO;
+
+        INSERT INTO #Regra (CODIGO, NIVEL, MENSAGEM, CAMPO)
+        SELECT 'CREDITO_SAI', 'INFO', N'O crédito nº ' + CONVERT(NVARCHAR(10), c.ID_CREDITO) + N' do cliente (' + FORMAT(c.VALOR, 'N2', 'pt-BR') + N'), gerado neste recebimento, sai junto.', ''
+        FROM #B b INNER JOIN FIN.Credito c ON c.ID_BAIXA = b.ID_BAIXA
+        UNION ALL
+        SELECT 'CREDITO_VOLTA', 'INFO', N'Esta baixa é o uso do crédito nº ' + CONVERT(NVARCHAR(10), u.ID_CREDITO) + N': ' + FORMAT(u.VALOR, 'N2', 'pt-BR') + N' voltam para o crédito do cliente e a parcela reabre.', ''
+        FROM #B b INNER JOIN FIN.Credito_Uso u ON u.ID_BAIXA = b.ID_BAIXA;
+
+        IF @Qtd - @QtdCredito > 1
             INSERT INTO #Regra (CODIGO, NIVEL, MENSAGEM, CAMPO)
             VALUES ('ESTORNO_LOTE', 'INFO', N'Esta baixa faz parte de um pagamento em lote: as ' + CONVERT(NVARCHAR(10), @Qtd)
                     + N' baixas do mesmo movimento serão estornadas juntas (' + FORMAT(@Valor, 'N2', 'pt-BR') + N').', '');
@@ -230,6 +255,20 @@ BEGIN
             RETURN;
         END;
 
+        -- P09: o crédito usado enquanto a janela estava aberta
+        IF @QtdCredito > 0
+        BEGIN
+            SELECT @Trava = COUNT(*) FROM FIN.Credito c WITH (UPDLOCK, HOLDLOCK) INNER JOIN #B b ON b.ID_BAIXA = c.ID_BAIXA;
+            IF EXISTS (SELECT 1 FROM #B b INNER JOIN FIN.Credito c ON c.ID_BAIXA = b.ID_BAIXA INNER JOIN FIN.Credito_Uso u ON u.ID_CREDITO = c.ID_CREDITO AND u.SITUACAO = 'ATIVO')
+            BEGIN
+                ROLLBACK TRANSACTION;
+                SELECT CAST(0 AS BIT) AS SUCESSO, CAST(N'O crédito deste recebimento acabou de ser usado por outra pessoa. Abra a ficha de novo.' AS NVARCHAR(400)) AS MENSAGEM,
+                       @IdBaixa AS ID, 0 AS QTD_BAIXAS, CAST(0 AS DECIMAL(18,2)) AS VALOR, CAST(0 AS BIT) AS PENDENTE, CAST(@Avisos AS NVARCHAR(MAX)) AS AVISOS;
+                DROP TABLE IF EXISTS #B; DROP TABLE IF EXISTS #M; DROP TABLE IF EXISTS #Regra;
+                RETURN;
+            END;
+        END;
+
         DECLARE @Mov TABLE (ID_ORIGINAL BIGINT NOT NULL, ID_INVERSO BIGINT NOT NULL);
 
         MERGE BANCO.Movimento AS t
@@ -254,6 +293,21 @@ BEGIN
         FROM FIN.Baixa b
         INNER JOIN #B x ON x.ID_BAIXA = b.ID_BAIXA
         LEFT  JOIN @Mov mv ON mv.ID_ORIGINAL = b.ID_MOVIMENTO;
+
+        -- P09: o crédito sai com o recebimento (o lançamento dele não pode ficar em aberto); o uso desfeito volta para o crédito
+        IF @QtdCredito > 0
+        BEGIN
+            UPDATE c SET c.SITUACAO = 'ESTORNADO', c.DT_ALTERACAO = SYSDATETIME(), c.USUARIO_ALTERACAO = @Usuario
+            FROM FIN.Credito c INNER JOIN #B b ON b.ID_BAIXA = c.ID_BAIXA;
+            UPDATE p SET p.SITUACAO = 'CANCELADA', p.DT_ALTERACAO = SYSDATETIME(), p.USUARIO_ALTERACAO = @Usuario
+            FROM FIN.Parcela p INNER JOIN FIN.Credito c ON c.ID_LANCAMENTO = p.ID_LANCAMENTO INNER JOIN #B b ON b.ID_BAIXA = c.ID_BAIXA;
+            UPDATE l SET l.SITUACAO = 'CANCELADO', l.DT_CANCELAMENTO = SYSDATETIME(), l.USUARIO_CANCELAMENTO = @Usuario,
+                         l.MOTIVO_CANCELAMENTO = LEFT(N'Recebimento estornado: ' + @Motivo, 400), l.DT_ALTERACAO = SYSDATETIME(), l.USUARIO_ALTERACAO = @Usuario
+            FROM FIN.Lancamento l INNER JOIN FIN.Credito c ON c.ID_LANCAMENTO = l.ID_LANCAMENTO INNER JOIN #B b ON b.ID_BAIXA = c.ID_BAIXA;
+        END;
+        UPDATE u SET u.SITUACAO = 'DESFEITO', u.DT_ALTERACAO = SYSDATETIME(), u.USUARIO_ALTERACAO = @Usuario
+        FROM FIN.Credito_Uso u INNER JOIN #B b ON b.ID_BAIXA = u.ID_BAIXA
+        WHERE u.SITUACAO = 'ATIVO';
 
         INSERT INTO SIS.Aviso_Confirmado (TABELA, ID_REGISTRO, CODIGO_REGRA, NIVEL, MENSAGEM, MOTIVO, ID_REFERENCIA, ID_USUARIO, USUARIO_CRIACAO)
         SELECT N'FIN.Baixa', b.ID_BAIXA, 'ESTORNO', 'MOTIVO', N'Baixa estornada em ' + CONVERT(NVARCHAR(10), @DtEstorno, 103) + N'.', @Motivo, NULL, @IdUsuario, ISNULL(@Usuario, N'sistema')

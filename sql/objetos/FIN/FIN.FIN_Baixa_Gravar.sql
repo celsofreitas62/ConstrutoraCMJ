@@ -15,6 +15,11 @@
                 quando o líquido é zero, ex.: só abatimento) e um movimento
                 TARIFA pela soma das tarifas. Cheque nasce não compensado (a
                 compensação entra com a conciliação).
+                "credito" no item (P09): a sobra do valor recebido, que vira
+                crédito do cliente (FIN.Credito): um lançamento próprio (origem
+                CREDITO) já baixado no mesmo movimento, que entra pelo total.
+                Só a receber, uma parcela por vez e quitada (BLOQUEIO CREDITO);
+                o aviso CREDITO_GERAR pede a confirmação do valor.
                 Regras (mesmo contrato do FIN_Lancamento_Gravar: BLOQUEIO,
                 MOTIVO, AVISO; @SomenteConferir = 1 é a prévia):
                   BLOQUEIO  parcela inexistente/repetida/cancelada/sem saldo,
@@ -59,6 +64,7 @@
     v1.4 (24/12/2026) - PF2: avisos BAIXA_REPETIDA (mesma parcela, data, conta e
                         valor: clique duplo ou internet que caiu na gravação)
                         e BAIXA_ANTES_SALDO.
+    v1.5 (24/12/2026) - P09a: pagamento a maior ("credito" no item).
 
   Homologação (LOCAL):
     -- EXEC FIN.FIN_Baixa_Gravar @IdUsuario = 2, @DtPagamento = '2026-11-26', @IdConta = 1, @Forma = 'PIX',
@@ -103,11 +109,15 @@ BEGIN
     DECLARE @N           INT;
     DECLARE @Historico   NVARCHAR(200);
     DECLARE @PorParcela  BIT;
+    DECLARE @Credito     DECIMAL(18,2);
+    DECLARE @IdLancCred  BIGINT;
+    DECLARE @IdParcCred  BIGINT;
+    DECLARE @IdCredito   INT;
     DECLARE @MovI TABLE (ORDEM INT NOT NULL, ID_MOVIMENTO BIGINT NOT NULL);
 
     CREATE TABLE #I (ORDEM INT NOT NULL, ID_PARCELA BIGINT NULL, PRINCIPAL DECIMAL(18,2) NULL, JUROS DECIMAL(18,2) NULL, MULTA DECIMAL(18,2) NULL,
                      CORRECAO DECIMAL(18,2) NULL, DESCONTO DECIMAL(18,2) NULL, ABATIMENTO DECIMAL(18,2) NULL, RETENCAO DECIMAL(18,2) NULL,
-                     TARIFA DECIMAL(18,2) NULL, ID_LANCAMENTO BIGINT NULL, TIPO CHAR(1) NULL, ID_EMPRESA INT NULL, ID_PLANO_CONTA INT NULL,
+                     TARIFA DECIMAL(18,2) NULL, CREDITO DECIMAL(18,2) NOT NULL DEFAULT (0), ID_LANCAMENTO BIGINT NULL, TIPO CHAR(1) NULL, ID_EMPRESA INT NULL, ID_PLANO_CONTA INT NULL,
                      NUMERO SMALLINT NULL, QTD SMALLINT NULL, SALDO DECIMAL(18,2) NULL, SITUACAO VARCHAR(10) NULL, SITUACAO_LANC VARCHAR(10) NULL,
                      PREVISAO BIT NULL, DT_EMISSAO DATE NULL, PESSOA NVARCHAR(150) NULL, DOCUMENTO NVARCHAR(40) NULL,
                      SUG_JUROS DECIMAL(18,2) NULL, SUG_MULTA DECIMAL(18,2) NULL, CALCULA BIT NULL, DESC_LIMITE DECIMAL(18,2) NULL,
@@ -126,13 +136,14 @@ BEGIN
         -- 1) Itens
         ---------------------------------------------------------------------
         IF ISJSON(ISNULL(@Itens, N'')) = 1
-            INSERT INTO #I (ORDEM, ID_PARCELA, PRINCIPAL, JUROS, MULTA, CORRECAO, DESCONTO, ABATIMENTO, RETENCAO, TARIFA)
+            INSERT INTO #I (ORDEM, ID_PARCELA, PRINCIPAL, JUROS, MULTA, CORRECAO, DESCONTO, ABATIMENTO, RETENCAO, TARIFA, CREDITO)
             SELECT CONVERT(INT, j.[key]) + 1, x.idParcela, x.principal, ISNULL(x.juros, 0), ISNULL(x.multa, 0), ISNULL(x.correcao, 0),
-                   ISNULL(x.desconto, 0), ISNULL(x.abatimento, 0), ISNULL(x.retencao, 0), ISNULL(x.tarifa, 0)
+                   ISNULL(x.desconto, 0), ISNULL(x.abatimento, 0), ISNULL(x.retencao, 0), ISNULL(x.tarifa, 0), ISNULL(x.credito, 0)
             FROM OPENJSON(@Itens) j
             CROSS APPLY OPENJSON(j.[value]) WITH (idParcela BIGINT '$.idParcela', principal DECIMAL(18,2) '$.principal', juros DECIMAL(18,2) '$.juros',
                                                   multa DECIMAL(18,2) '$.multa', correcao DECIMAL(18,2) '$.correcao', desconto DECIMAL(18,2) '$.desconto',
-                                                  abatimento DECIMAL(18,2) '$.abatimento', retencao DECIMAL(18,2) '$.retencao', tarifa DECIMAL(18,2) '$.tarifa') x;
+                                                  abatimento DECIMAL(18,2) '$.abatimento', retencao DECIMAL(18,2) '$.retencao', tarifa DECIMAL(18,2) '$.tarifa',
+                                                  credito DECIMAL(18,2) '$.credito') x;
 
         UPDATE i
            SET i.ID_LANCAMENTO = l.ID_LANCAMENTO, i.TIPO = l.TIPO, i.ID_EMPRESA = l.ID_EMPRESA, i.ID_PLANO_CONTA = l.ID_PLANO_CONTA,
@@ -213,6 +224,29 @@ BEGIN
                OR i.JUROS < 0 OR i.MULTA < 0 OR i.CORRECAO < 0 OR i.DESCONTO < 0 OR i.ABATIMENTO < 0 OR i.RETENCAO < 0 OR i.TARIFA < 0
                OR i.PRINCIPAL + i.JUROS + i.MULTA + i.CORRECAO - i.DESCONTO - i.ABATIMENTO - i.RETENCAO < 0);
 
+        -- P09: a sobra do recebimento vira crédito do cliente
+        INSERT INTO #Regra (CODIGO, NIVEL, MENSAGEM, ID_REFERENCIA, CAMPO)
+        SELECT TOP 1 'CREDITO', 'BLOQUEIO', m.MENSAGEM, i.ID_PARCELA, 'itens'
+        FROM #I i
+        INNER JOIN FIN.Lancamento l ON l.ID_LANCAMENTO = i.ID_LANCAMENTO
+        CROSS APPLY (SELECT CAST(CASE
+                    WHEN @Tipo <> 'R' THEN N'Crédito por pagamento a maior é só para contas a receber.'
+                    WHEN i.CREDITO < 0 THEN N'O valor do crédito não pode ser negativo.'
+                    WHEN SIS.fn_SIS_Parametro_SN('FIN_CREDITO_CLIENTE') = 0 THEN N'O crédito do cliente está desligado (parâmetro FIN_CREDITO_CLIENTE): o valor recebido não pode passar do saldo mais juros e multa.'
+                    WHEN (SELECT COUNT(*) FROM #I) > 1 THEN N'Para gerar crédito, receba uma parcela por vez.'
+                    WHEN l.ID_PESSOA IS NULL THEN N'O lançamento está sem o cliente. Informe o parceiro antes de gerar o crédito.'
+                    WHEN l.INTEGRACAO = 'SO_CONTABIL' THEN N'Lançamento só contábil não gera crédito: não houve entrada de dinheiro.'
+                    WHEN i.PRINCIPAL < i.SALDO THEN N'Só há crédito quando a parcela fica quitada: o saldo dela é ' + FORMAT(i.SALDO, 'N2', 'pt-BR') + N'.'
+                    WHEN i.DESCONTO > 0 OR i.ABATIMENTO > 0 THEN N'Não dá para dar desconto e gerar crédito no mesmo recebimento. Tire o desconto.'
+                    -- juros e multa primeiro; no boleto pago no banco (COBR), o banco é a fonte dos encargos
+                    WHEN i.CALCULA = 1 AND i.JUROS + i.MULTA < i.SUG_JUROS + i.SUG_MULTA
+                         AND NOT EXISTS (SELECT 1 FROM COBR.Retorno_Item r INNER JOIN COBR.Boleto b ON b.ID_BOLETO = r.ID_BOLETO
+                                         WHERE @Forma = 'BOLETO' AND b.ID_PARCELA = i.ID_PARCELA AND r.ACAO = 'PAGAR' AND r.SITUACAO = 'PENDENTE' AND r.CODIGO = '')
+                         THEN N'A parcela está em atraso: o que sobra paga primeiro os juros e a multa (' + FORMAT(i.SUG_JUROS + i.SUG_MULTA, 'N2', 'pt-BR') + N'). Só o que passar disso vira crédito.'
+                    END AS NVARCHAR(400)) AS MENSAGEM) m
+        WHERE i.CREDITO <> 0 AND m.MENSAGEM IS NOT NULL
+        ORDER BY i.ORDEM;
+
         -- mês fechado (conta contábil; regime de caixa: mês do pagamento)
         INSERT INTO #Regra (CODIGO, NIVEL, MENSAGEM, CAMPO)
         SELECT TOP 1 'MES_FECHADO', 'BLOQUEIO',
@@ -258,6 +292,12 @@ BEGIN
         WHERE i.DESC_LIMITE IS NOT NULL AND i.DESCONTO > i.DESC_LIMITE;
 
         -- avisos
+        INSERT INTO #Regra (CODIGO, NIVEL, MENSAGEM, ID_REFERENCIA, CAMPO)
+        SELECT TOP 1 'CREDITO_GERAR', 'AVISO',
+               N'O valor recebido passa da parcela em ' + FORMAT(i.CREDITO, 'N2', 'pt-BR') + N'. Essa sobra fica como crédito de ' + ISNULL(i.PESSOA, N'') + N', para usar em outra parcela. Confira se o valor recebido está certo.',
+               i.ID_PARCELA, 'itens'
+        FROM #I i WHERE i.CREDITO > 0 ORDER BY i.ORDEM;
+
         INSERT INTO #Regra (CODIGO, NIVEL, MENSAGEM, ID_REFERENCIA, CAMPO)
         SELECT 'ENCARGO_AJUSTADO', 'AVISO',
                N'Parcela ' + CONVERT(NVARCHAR(5), i.NUMERO) + N'/' + CONVERT(NVARCHAR(5), i.QTD) + N': juros e multa informados ('
@@ -347,7 +387,8 @@ BEGIN
         ---------------------------------------------------------------------
         SET @Usuario = SIS.fn_SIS_Usuario_Login(@IdUsuario);
         SET @N       = (SELECT COUNT(*) FROM #I);
-        SELECT @Liquido = SUM(i.PRINCIPAL + i.JUROS + i.MULTA + i.CORRECAO - i.DESCONTO - i.ABATIMENTO - i.RETENCAO), @Tarifa = SUM(i.TARIFA) FROM #I i;
+        SELECT @Liquido = SUM(i.PRINCIPAL + i.JUROS + i.MULTA + i.CORRECAO - i.DESCONTO - i.ABATIMENTO - i.RETENCAO), @Tarifa = SUM(i.TARIFA), @Credito = SUM(i.CREDITO) FROM #I i;
+        SET @Liquido = @Liquido + @Credito;   -- P09: um movimento só, pelo total recebido
         SET @Historico = LEFT(CASE @Tipo WHEN 'P' THEN N'Pagamento' ELSE N'Recebimento' END
                          + CASE WHEN @N = 1 THEN (SELECT N' - ' + ISNULL(i.PESSOA, N'') + N' - parc. ' + CONVERT(NVARCHAR(5), i.NUMERO) + N'/' + CONVERT(NVARCHAR(5), i.QTD)
                                                   + CASE WHEN i.DOCUMENTO <> N'' THEN N' - doc. ' + i.DOCUMENTO ELSE N'' END FROM #I i)
@@ -424,6 +465,31 @@ BEGIN
         IF @PorParcela = 1
             SELECT TOP 1 @IdMovimento = mi.ID_MOVIMENTO FROM @MovI mi ORDER BY mi.ORDEM;
 
+        -- P09: a sobra num lançamento próprio, já baixado no mesmo movimento
+        IF @Credito > 0
+        BEGIN
+            SET @EtapaAtual = 'Crédito do cliente';
+            INSERT INTO FIN.Lancamento (TIPO, ID_EMPRESA, ID_CENTRO_CUSTO, ID_PESSOA, ID_PLANO_CONTA, ID_HISTORICO_PADRAO, DT_EMISSAO, DT_COMPETENCIA, HISTORICO, VALOR_TOTAL,
+                                        ORIGEM, ID_ORIGEM, ID_LOTE, INTEGRACAO, USUARIO_CRIACAO)
+            SELECT 'R', l.ID_EMPRESA, l.ID_CENTRO_CUSTO, l.ID_PESSOA, l.ID_PLANO_CONTA, l.ID_HISTORICO_PADRAO, @DtPagamento, DATEFROMPARTS(YEAR(@DtPagamento), MONTH(@DtPagamento), 1),
+                   LEFT(N'Crédito do cliente: pago a mais na parc. ' + CONVERT(NVARCHAR(5), i.NUMERO) + N'/' + CONVERT(NVARCHAR(5), i.QTD) + CASE WHEN l.HISTORICO <> N'' THEN N' - ' + l.HISTORICO ELSE N'' END, 200),
+                   @Credito, 'CREDITO', l.ID_LANCAMENTO, @IdLote, l.INTEGRACAO, ISNULL(@Usuario, N'sistema')
+            FROM #I i INNER JOIN FIN.Lancamento l ON l.ID_LANCAMENTO = i.ID_LANCAMENTO;
+            SET @IdLancCred = SCOPE_IDENTITY();
+
+            INSERT INTO FIN.Parcela (ID_LANCAMENTO, NUMERO, QTD_PARCELAS, DT_VENCIMENTO, VALOR, ID_LOTE, USUARIO_CRIACAO)
+            VALUES (@IdLancCred, 1, 1, @DtPagamento, @Credito, @IdLote, ISNULL(@Usuario, N'sistema'));
+            SET @IdParcCred = SCOPE_IDENTITY();
+
+            INSERT INTO FIN.Baixa (ID_PARCELA, DT_PAGAMENTO, ID_CONTA, FORMA, VALOR_PRINCIPAL, ID_MOVIMENTO, COMPENSADO, OBSERVACAO, ID_LOTE, USUARIO_CRIACAO)
+            VALUES (@IdParcCred, @DtPagamento, @IdConta, @Forma, @Credito, @IdMovimento, CASE WHEN @Forma = 'CHEQUE' THEN 0 ELSE 1 END, @Observacao, @IdLote, ISNULL(@Usuario, N'sistema'));
+
+            INSERT INTO FIN.Credito (ID_LANCAMENTO, ID_BAIXA, ID_BAIXA_ORIGEM, DT_CREDITO, VALOR, USUARIO_CRIACAO)
+            SELECT @IdLancCred, b.ID_BAIXA, @IdPrimeira, @DtPagamento, @Credito, ISNULL(@Usuario, N'sistema')
+            FROM FIN.Baixa b WHERE b.ID_PARCELA = @IdParcCred;
+            SET @IdCredito = SCOPE_IDENTITY();
+        END;
+
         -- avisos confirmados e motivos (na baixa da parcela citada; os gerais na primeira)
         INSERT INTO SIS.Aviso_Confirmado (TABELA, ID_REGISTRO, CODIGO_REGRA, NIVEL, MENSAGEM, MOTIVO, ID_REFERENCIA, ID_USUARIO, USUARIO_CRIACAO)
         SELECT N'FIN.Baixa', ISNULL(i.ID_BAIXA, @IdPrimeira), r.CODIGO, r.NIVEL, r.MENSAGEM,
@@ -438,7 +504,8 @@ BEGIN
 
         SELECT CAST(1 AS BIT) AS SUCESSO,
                CAST(CASE WHEN @N = 1 THEN CASE @Tipo WHEN 'P' THEN N'Pagamento gravado.' ELSE N'Recebimento gravado.' END
-                         ELSE CONVERT(NVARCHAR(10), @N) + CASE @Tipo WHEN 'P' THEN N' pagamentos gravados.' ELSE N' recebimentos gravados.' END END AS NVARCHAR(400)) AS MENSAGEM,
+                         ELSE CONVERT(NVARCHAR(10), @N) + CASE @Tipo WHEN 'P' THEN N' pagamentos gravados.' ELSE N' recebimentos gravados.' END END
+                    + CASE WHEN @IdCredito IS NOT NULL THEN N' Crédito nº ' + CONVERT(NVARCHAR(10), @IdCredito) + N' do cliente: ' + FORMAT(@Credito, 'N2', 'pt-BR') + N'.' ELSE N'' END AS NVARCHAR(400)) AS MENSAGEM,
                @IdPrimeira AS ID, @IdMovimento AS ID_MOVIMENTO, @IdLote AS ID_LOTE, CAST(0 AS BIT) AS PENDENTE, CAST(@Avisos AS NVARCHAR(MAX)) AS AVISOS;
 
         DROP TABLE IF EXISTS #I;

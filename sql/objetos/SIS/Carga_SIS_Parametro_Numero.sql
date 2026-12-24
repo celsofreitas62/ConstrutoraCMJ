@@ -281,7 +281,8 @@ FROM (VALUES
         ('FIN_CONF_SEM_MOVIMENTO', 226),
         ('FIN_CONF_VENC_EMISSAO', 227),
         ('FIN_CONF_VENC_ANOS', 228),
-        ('FIN_CONF_TOTAIS', 229)
+        ('FIN_CONF_TOTAIS', 229),
+        ('FIN_CREDITO_CLIENTE', 230)
      ) v (CHAVE, NUMERO);
 
 DECLARE @Erro NVARCHAR(2000) = N'';
