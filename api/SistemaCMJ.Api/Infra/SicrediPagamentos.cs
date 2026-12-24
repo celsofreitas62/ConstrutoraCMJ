@@ -18,6 +18,7 @@
 //                   mesma rotina das 05h50);
 //                5) COBR_Api_Pagos_Concluir marca a próxima consulta, ou a falha e o aviso.
 //              Só pergunta: nada muda no banco. Repetir não faz mal.
+//              "Consultar agora" (B7f): COBR_Api_Pagos_Agora adianta a hora e Acordar() não espera o minuto.
 // =============================================================================
 using System.Globalization;
 using System.Text.Encodings.Web;
@@ -28,13 +29,20 @@ namespace SistemaCMJ.Api.Infra;
 public sealed class SicrediPagamentos(Banco banco, SicrediBoleto boleto, VersaoBanco versao, LicencaServico licenca, IConfiguration configuracao, ILogger<SicrediPagamentos> logger) : BackgroundService
 {
     private static readonly JsonSerializerOptions json = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+    private readonly SemaphoreSlim sinal = new(0, 1);
+
+    /// <summary>Alguém pediu a consulta: não espera o próximo minuto.</summary>
+    public void Acordar()
+    {
+        try { sinal.Release(); }
+        catch (SemaphoreFullException) { }   // já foi chamado
+    }
 
     protected override async Task ExecuteAsync(CancellationToken ct)
     {
         if (string.Equals(configuracao["Agendador:Ligado"], "false", StringComparison.OrdinalIgnoreCase)) return;
 
         await Task.Delay(TimeSpan.FromSeconds(20), ct);   // deixa o sistema terminar de subir
-        using var relogio = new PeriodicTimer(TimeSpan.FromMinutes(1));
         do
         {
             try
@@ -47,8 +55,9 @@ public sealed class SicrediPagamentos(Banco banco, SicrediBoleto boleto, VersaoB
                 logger.LogError(erro, "Falha na consulta dos boletos pagos no Sicredi");
                 await banco.RegistrarErroAsync("API Sicredi", "Pagos", erro);
             }
+            await sinal.WaitAsync(TimeSpan.FromMinutes(1), ct);
         }
-        while (await relogio.WaitForNextTickAsync(ct));
+        while (!ct.IsCancellationRequested);
     }
 
     /// <summary>Um convênio que está na hora. Falso = nenhum.</summary>

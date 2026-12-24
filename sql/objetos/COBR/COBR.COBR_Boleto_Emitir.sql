@@ -29,6 +29,7 @@
                         mudou, recusa tudo. NULL não compara; a API sempre manda.
     v1.3 (23/12/2026) - B6a: convênio sem instrução própria usa a do parâmetro
                         COBR_BOLETO_INSTRUCAO (fica gravada no boleto).
+    v1.4 (24/12/2026) - B7f: a mensagem diz o próximo passo de cada canal (remessa ou API).
 
   Homologação (LOCAL):
     -- EXEC COBR.COBR_Boleto_Emitir @IdUsuario = 2, @Parcelas = N'[1]';
@@ -240,7 +241,12 @@ BEGIN
                                    WHEN @SomenteConferir = 1 THEN CONVERT(NVARCHAR(10), @Qtd) + N' boleto(s) prontos para emitir.'
                                    ELSE CONVERT(NVARCHAR(10), @Qtd) + N' boleto(s) emitido(s).' END
                             + CASE WHEN @Qtd > 0 AND EXISTS (SELECT 1 FROM #B WHERE SITUACAO IN ('RECUSA', 'AVISO'))
-                                   THEN N' ' + CONVERT(NVARCHAR(10), (SELECT COUNT(*) FROM #B WHERE SITUACAO IN ('RECUSA', 'AVISO'))) + N' de fora: veja o motivo.' ELSE N'' END;
+                                   THEN N' ' + CONVERT(NVARCHAR(10), (SELECT COUNT(*) FROM #B WHERE SITUACAO IN ('RECUSA', 'AVISO'))) + N' de fora: veja o motivo.' ELSE N'' END
+                            + CASE WHEN @SomenteConferir = 0 AND EXISTS (SELECT 1 FROM #B b INNER JOIN COBR.Convenio v ON v.ID_CONVENIO = b.ID_CONVENIO WHERE b.SITUACAO = 'EMITIDO' AND v.CANAL = 'API')
+                                   THEN N' O sistema já está registrando no Sicredi, pela API: acompanhe a situação na lista.' ELSE N'' END
+                            + CASE WHEN @SomenteConferir = 0 AND EXISTS (SELECT 1 FROM #B b INNER JOIN COBR.Convenio v ON v.ID_CONVENIO = b.ID_CONVENIO WHERE b.SITUACAO = 'EMITIDO' AND v.CANAL <> 'API')
+                                   THEN N' O próximo passo é a remessa.' ELSE N'' END
+                            + CASE WHEN @SomenteConferir = 0 AND @Qtd > 0 THEN N' O cliente só pode pagar depois que o banco registrar.' ELSE N'' END;
         END;
     END TRY
     BEGIN CATCH

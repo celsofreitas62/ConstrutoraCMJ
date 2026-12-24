@@ -15,6 +15,7 @@
                 @Agora só para teste.
   Changelog:
     v1.0 (24/12/2026) - Criação (B7e).
+    v1.1 (24/12/2026) - B7f: os convênios vêm da fn_COBR_Api_Pagos_Convenios (mesma regra).
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -54,10 +55,8 @@ BEGIN
 
         SELECT TOP (1) @IdConvenio = a.ID_CONVENIO
         FROM COBR.Api_Pagos a WITH (UPDLOCK, READPAST, ROWLOCK)
-        INNER JOIN COBR.Convenio v ON v.ID_CONVENIO = a.ID_CONVENIO
         WHERE a.DT_PROXIMA <= @Agora
-          AND ((v.CANAL = 'API' AND v.SITUACAO = 'PRODUCAO')
-               OR EXISTS (SELECT 1 FROM COBR.Boleto b WHERE b.ID_CONVENIO = v.ID_CONVENIO AND b.CANAL = 'API' AND b.HOMOLOGACAO = 0 AND b.SITUACAO IN ('ENVIADO', 'REGISTRADO', 'BAIXA_PEDIDA')))
+          AND EXISTS (SELECT 1 FROM COBR.fn_COBR_Api_Pagos_Convenios() q WHERE q.ID_CONVENIO = a.ID_CONVENIO)
         ORDER BY a.DT_PROXIMA, a.ID_CONVENIO;
 
         UPDATE a SET a.ID_REQUISICAO = NEWID(), a.DT_CAPTURA = @Agora, a.SERVIDOR = LEFT(ISNULL(@Servidor, N''), 128), a.DT_PROXIMA = DATEADD(MINUTE, 30, @Agora), a.DT_ALTERACAO = @Agora

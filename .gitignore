@@ -90,3 +90,6 @@ testes/telas/saida/
 *Chave_NetBird*
 
 __pycache__/
+# pastas temporarias do Google Drive
+.tmp.drivedownload/
+.tmp.driveupload/

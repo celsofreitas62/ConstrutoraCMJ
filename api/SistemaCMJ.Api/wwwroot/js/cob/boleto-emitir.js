@@ -240,7 +240,7 @@ const BoletoEmitir = (() => {
               + (homologacao ? '\n\n' + plural(homologacao, 'boleto é', 'boletos são') + ' de homologação: só para o Sicredi conferir.' : ''), 'Emitir'))) return;
             const r = await Api.post('/api/cob/boletos/emitir', { parcelas: v.map((b) => b.idParcela), avisos: aceitos.size ? 'REAJUSTE_PENDENTE' : '', somenteConferir: false, qtdPrevia: v.length, totalPrevia: valor });
             if (!(await Mensagens.tratar(r))) return;
-            await Mensagens.concluido(r.mensagem + ' O próximo passo é a remessa: o cliente só pode pagar depois que o banco registrar.');
+            await Mensagens.concluido(r.mensagem);
             fechar(true);
           } finally { ocupado = false; contarPrevia(); }
         }
