@@ -75,6 +75,7 @@
                         SAIDA_EMAIL_MAX_DESTINATARIOS e SAIDA_EMAIL_CONTA.
     v3.0 (19/12/2026) - Versão 3.5: SAUDE_DIARIA_GRUPO (SISTEMA_AVISO) e
                         SAUDE_DIARIA_SEM_NOVIDADE (S) do resumo diário.
+    v3.1 (24/12/2026) - B7g4: ROTINA_HISTORICO_DIAS (90, decisão do Celso).
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -248,7 +249,9 @@ FROM (VALUES
         ('SAUDE_DIARIA_GRUPO', N'SISTEMA_AVISO', 'TEXTO',
          N'Resumo diário do sistema (rotina SAUDE_DIARIA, 07:30): grupo de e-mail que recebe (erros, rotinas, e-mails com erro e conciliação pendente).', 'SIS', 1),
         ('SAUDE_DIARIA_SEM_NOVIDADE', N'S', 'SN',
-         N'Resumo diário do sistema: S = manda todo dia, mesmo sem erro ("tudo certo"); N = só quando houver erro.', 'SIS', 1)
+         N'Resumo diário do sistema: S = manda todo dia, mesmo sem erro ("tudo certo"); N = só quando houver erro.', 'SIS', 1),
+        ('ROTINA_HISTORICO_DIAS', N'90', 'INTEIRO',
+         N'Dias que o histórico das execuções das rotinas automáticas é guardado (mínimo 7). A limpeza é feita pela rotina LOG_LIMPEZA.', 'SIS', 1)
      ) v (CHAVE, VALOR, TIPO, DESCRICAO, MODULO, EDITAVEL_ADMIN)
 INNER JOIN SIS.Modulo m ON m.CODIGO = v.MODULO
 WHERE NOT EXISTS (SELECT 1 FROM SIS.Parametro p WHERE p.CHAVE = v.CHAVE);

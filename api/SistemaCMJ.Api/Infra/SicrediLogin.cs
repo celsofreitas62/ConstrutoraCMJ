@@ -17,7 +17,8 @@
 //                - no desenvolvimento só existe o simulador (regra 6 do B7): o
 //                  pedido ao banco de verdade é recusado antes de sair;
 //                - ambiente de testes: usuário, senha e conta fixos do manual; só a
-//                  chave (x-api-key) é nossa.
+//                  chave (x-api-key) é nossa, e é a da empresa do convênio (B7g1:
+//                  o Sicredi exige uma aplicação, e portanto uma chave, por CNPJ).
 //              Qualquer SicrediErro daqui quer dizer que a operação (registrar,
 //              baixar, consultar) NÃO foi enviada: na fila, é NAO_ENVIADO, ou SEM_LOGIN
 //              quando precisa de alguém (recusado, sem credencial). A única
@@ -35,9 +36,9 @@ namespace SistemaCMJ.Api.Infra;
 /// <summary>De onde vêm as credenciais (no servidor, o CofreSicredi).</summary>
 public interface ICredenciaisSicredi
 {
-    string Chave(string ambiente);
+    string Chave(string ambiente, string cooperativa, string beneficiario);
     string CodigoAcesso(string ambiente, string cooperativa, string beneficiario);
-    DateTime? ChaveEm(string ambiente);
+    DateTime? ChaveEm(string ambiente, string cooperativa, string beneficiario);
     DateTime? CodigoAcessoEm(string ambiente, string cooperativa, string beneficiario);
 }
 
@@ -81,17 +82,21 @@ public sealed record SicrediConta
     public string Posto { get; }
     public string Beneficiario { get; }
 
-    private SicrediConta(string ambiente, string cooperativa, string posto, string beneficiario) =>
-        (Ambiente, Cooperativa, Posto, Beneficiario) = (ambiente, cooperativa, posto, beneficiario);
+    /// <summary>De quem é a chave (x-api-key): a conta do convênio, mesmo no ambiente de testes, em que a operação usa a do manual.</summary>
+    public (string Cooperativa, string Beneficiario) Dona { get; }
+
+    private SicrediConta(string ambiente, string cooperativa, string posto, string beneficiario, (string, string) dona) =>
+        (Ambiente, Cooperativa, Posto, Beneficiario, Dona) = (ambiente, cooperativa, posto, beneficiario, dona);
 
     public static SicrediConta De(string ambiente, string cooperativa, string posto, string beneficiario)
     {
-        if (ambiente == SicrediConta.Teste) return new(ambiente, "6789", "03", "12345");
-        if (ambiente is not (SicrediConta.Producao or SicrediSimulador.Ambiente))
+        if (ambiente is not (SicrediConta.Teste or SicrediConta.Producao or SicrediSimulador.Ambiente))
             throw new SicrediErro(SicrediFalha.NaoPermitido, "Ambiente do Sicredi inválido.");
         if (!Numeros(cooperativa, 4) || !Numeros(posto, 2) || !Numeros(beneficiario, 5))
             throw new SicrediErro(SicrediFalha.SemCredencial, "Dados do convênio incompletos: a cooperativa tem 4 números, o posto tem 2 e o beneficiário tem 5.");
-        return new(ambiente, cooperativa, posto, beneficiario);
+        return ambiente == SicrediConta.Teste
+            ? new(ambiente, "6789", "03", "12345", (cooperativa, beneficiario))
+            : new(ambiente, cooperativa, posto, beneficiario, (cooperativa, beneficiario));
     }
 
     private static bool Numeros(string texto, int tamanho) => texto.Length == tamanho && texto.All(char.IsAsciiDigit);
@@ -258,14 +263,14 @@ public sealed class SicrediLogin : IDisposable
         try
         {
             var teste = conta.Ambiente == SicrediConta.Teste;
-            var chave = credenciais.Chave(conta.Ambiente);
+            var chave = credenciais.Chave(conta.Ambiente, conta.Dona.Cooperativa, conta.Dona.Beneficiario);
             var senha = teste ? "teste123" : credenciais.CodigoAcesso(conta.Ambiente, conta.Cooperativa, conta.Beneficiario);
             if (chave.Length == 0 || senha.Length == 0)
                 throw new SicrediErro(SicrediFalha.SemCredencial, (chave.Length == 0
                     ? "Falta cadastrar a chave do Sicredi (" + (teste ? "ambiente de testes" : "produção") + ")"
-                    : "Falta cadastrar o código de acesso da cooperativa " + conta.Cooperativa + ", beneficiário " + conta.Beneficiario)
+                    : "Falta cadastrar o código de acesso") + " da cooperativa " + conta.Dona.Cooperativa + ", beneficiário " + conta.Dona.Beneficiario
                     + ": no servidor, pelo configurar_sicredi.cmd.");
-            var marca = credenciais.ChaveEm(conta.Ambiente)?.Ticks + "|" + (teste ? null : credenciais.CodigoAcessoEm(conta.Ambiente, conta.Cooperativa, conta.Beneficiario)?.Ticks);
+            var marca = credenciais.ChaveEm(conta.Ambiente, conta.Dona.Cooperativa, conta.Dona.Beneficiario)?.Ticks + "|" + (teste ? null : credenciais.CodigoAcessoEm(conta.Ambiente, conta.Cooperativa, conta.Beneficiario)?.Ticks);
             return (chave, teste ? "123456789" : conta.Beneficiario + conta.Cooperativa, senha, marca);
         }
         catch (CofreSicrediErro erro) { throw new SicrediErro(SicrediFalha.SemCredencial, erro.Message); }
@@ -319,7 +324,7 @@ public sealed class SicrediLogin : IDisposable
     {
         // O texto do banco só serve para escolher a frase; nunca é mostrado nem registrado.
         401 when texto.Contains("x-api-key", StringComparison.OrdinalIgnoreCase) =>
-            new(SicrediFalha.Recusado, "O Sicredi não aceitou a chave do sistema. Confira a chave no configurar_sicredi.cmd, no servidor; até lá o sistema não tenta de novo sozinho.", http),
+            new(SicrediFalha.Recusado, "O Sicredi não aceitou a chave desta empresa. Confira a chave no configurar_sicredi.cmd, no servidor; até lá o sistema não tenta de novo sozinho.", http),
         401 => new(SicrediFalha.Recusado, "O Sicredi não aceitou o código de acesso desta conta. Gere outro no Internet Banking e cadastre pelo configurar_sicredi.cmd, no servidor; até lá o sistema não tenta de novo sozinho.", http),
         400 or 403 => new(SicrediFalha.Recusado, "O Sicredi recusou o login (resposta " + http + "). Até alguém conferir, o sistema não tenta de novo sozinho.", http),
         429 => new(SicrediFalha.Banco, "O Sicredi pediu para esperar: muitos pedidos ao mesmo tempo.", http),
@@ -354,5 +359,5 @@ public sealed class SicrediLogin : IDisposable
         return long.TryParse(texto, NumberStyles.None, CultureInfo.InvariantCulture, out var s) ? TimeSpan.FromSeconds(Math.Min(s, 86400)) : TimeSpan.Zero;
     }
 
-    private static string Nome(SicrediConta conta) => conta.Ambiente + ", cooperativa " + conta.Cooperativa + ", beneficiário " + conta.Beneficiario;
+    private static string Nome(SicrediConta conta) => conta.Ambiente + ", cooperativa " + conta.Dona.Cooperativa + ", beneficiário " + conta.Dona.Beneficiario;
 }

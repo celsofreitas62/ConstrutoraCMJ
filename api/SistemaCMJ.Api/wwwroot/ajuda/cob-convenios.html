@@ -19,9 +19,9 @@
   <ul>
     <li><strong>Arquivo (CNAB 240)</strong>: alguém leva a remessa e traz o retorno pelo site do Sicredi.</li>
     <li><strong>API</strong>: o sistema registra, consulta os pagos e pede a baixa sozinho, direto com o banco.</li>
-    <li>Cada empresa usa um canal por vez. Só muda quando não há boleto a caminho do banco.</li>
+    <li>Cada empresa usa um canal só: o Sicredi não aceita arquivo e API no mesmo beneficiário. Para ter os dois, a cooperativa teria de abrir outro beneficiário. Só muda quando não há boleto a caminho do banco.</li>
     <li>O boleto já emitido segue até o fim no canal em que nasceu.</li>
-    <li>Se a API parar por muito tempo, passe a empresa para o arquivo: os boletos novos saem pela remessa.</li>
+    <li>Se a API parar, não troque o canal: os boletos esperam na fila e seguem sozinhos quando ela voltar. Avise o administrador geral se demorar.</li>
     <li>O canal API só liga com a comunicação ligada (parâmetro COBR_API_LIGADA).</li>
   </ul>
   <h2>Situação do convênio</h2>
@@ -41,7 +41,7 @@
   <h2>Testar a conexão com o Sicredi</h2>
   <ul>
     <li>Na janela do convênio, <strong>Testar conexão</strong> confere se o SisCMJ consegue entrar na API do Sicredi. Não envia boleto e não muda nada.</li>
-    <li><strong>Testes</strong>: confere só a chave de testes. <strong>Produção</strong>: confere a chave e o código de acesso desta conta; dá para testar antes de ligar a cobrança.</li>
+    <li><strong>Testes</strong>: confere só a chave de testes desta empresa. <strong>Produção</strong>: confere a chave e o código de acesso desta conta; dá para testar antes de ligar a cobrança.</li>
     <li>Se faltar cadastrar a chave ou o código de acesso, ou se o Sicredi não aceitar, avise o administrador geral: as credenciais ficam só no servidor e nunca aparecem aqui.</li>
     <li>Depois de uma recusa, o sistema para de tentar sozinho. Corrigida a credencial, teste de novo por aqui.</li>
     <li>Se o Sicredi não responder, espere um pouco e repita.</li>

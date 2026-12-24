@@ -10,7 +10,7 @@ DECLARE @o TABLE (SEQ INT NULL, CODIGO VARCHAR(10), MENSAGEM NVARCHAR(400), CORP
 DECLARE @Hoje DATE = SYSDATETIME(), @T DATETIME2(0) = DATEADD(MINUTE, 1, SYSDATETIME()), @E INT, @K1 INT, @V INT, @C1 INT, @Banco INT = (SELECT ID_BANCO FROM BANCO.Banco WHERE CODIGO = '748');
 DECLARE @P BIGINT, @Q UNIQUEIDENTIFIER, @Seq INT, @Outra UNIQUEIDENTIFIER = NEWID(), @Venc DATE = DATEADD(DAY, 30, SYSDATETIME()), @Depois DATE = DATEADD(DAY, 31, SYSDATETIME());
 
-INSERT @r SELECT N'parâmetro 214: validade do QR Code, de fábrica 0', N'214:0', CONCAT(NUMERO, ':', VALOR_PADRAO) FROM SIS.Parametro WHERE CHAVE = 'COBR_API_QRCODE_DIAS';
+INSERT @r SELECT N'parâmetro 214 aposentado: não existe mais, nem o número foi reaproveitado (B7g2)', N'0', CONVERT(VARCHAR(5), COUNT(*)) FROM SIS.Parametro WHERE CHAVE = 'COBR_API_QRCODE_DIAS' OR NUMERO = 214;
 
 BEGIN TRAN;
 UPDATE SIS.Parametro SET VALOR = VALOR_PADRAO WHERE CHAVE LIKE 'COBR[_]API[_]%';
@@ -50,10 +50,9 @@ INSERT @r SELECT N'sem encargos e sem QR Code: os campos nem vão; textos com 40
 INSERT @r SELECT N'datas de início da multa e dos juros nunca vão (tirariam o QR Code)', N'0', CONVERT(VARCHAR(5), COUNT(*)) FROM @o WHERE CORPO LIKE '%dataInicio%';
 INSERT @r SELECT N'os que não têm como ir: motivo, sem corpo', N'3:RECUSA:Venceu em,4:RECUSA:Multa ou j,5:RECUSA:CPF ou CNP,6:RECUSA:Nome, ende', STRING_AGG(CONCAT(SEQ, ':', CODIGO, ':', LEFT(MENSAGEM, 10 - CASE SEQ WHEN 3 THEN 1 ELSE 0 END), CORPO), ',') WITHIN GROUP (ORDER BY SEQ) FROM @o WHERE SEQ > 2;
 
-DELETE @o; UPDATE SIS.Parametro SET VALOR = N'59' WHERE CHAVE = 'COBR_API_QRCODE_DIAS';
+INSERT @r SELECT N'validade do QR Code depois do vencimento nunca vai (B7g2)', N'0', CONVERT(VARCHAR(5), COUNT(*)) FROM @o WHERE CORPO LIKE '%validade%';
+DELETE @o;
 SELECT @P = c.ID_API_PEDIDO, @Q = c.ID_REQUISICAO FROM @c c JOIN COBR.Boleto b ON b.ID_BOLETO = c.ID_BOLETO WHERE b.PARCELA = 1;
-INSERT @o (CODIGO, MENSAGEM, CORPO) EXEC COBR.COBR_Api_Registro_Obter @P, @Q;
-INSERT @r SELECT N'validade do QR Code pelo parâmetro', N'59', JSON_VALUE(CORPO, '$.validadeAposVencimento') FROM @o; DELETE @o;
 INSERT @o (CODIGO, MENSAGEM, CORPO) EXEC COBR.COBR_Api_Registro_Obter @P, @Q, @Venc;
 INSERT @o (CODIGO, MENSAGEM, CORPO) EXEC COBR.COBR_Api_Registro_Obter @P, @Q, @Depois;
 INSERT @r SELECT N'no dia do vencimento ainda vai; no dia seguinte não', N',RECUSA', STRING_AGG(CODIGO, ',') WITHIN GROUP (ORDER BY CODIGO) FROM @o; DELETE @o;

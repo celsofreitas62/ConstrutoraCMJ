@@ -183,7 +183,8 @@ public static class BoletoPdf
         y += h + 4;
 
         // ---- PIX à direita (só boleto que já se pode pagar); instruções e aviso à esquerda
-        var pix = b.PixCopiaCola != "" && b.Registrado;
+        // o vencido já vem sem o código PIX (vw_COBR_Boleto_Documento); a segunda via confere de novo (B7g2)
+        var pix = b.PixCopiaCola != "" && b.Registrado && b.SegundaVia is null;
         var fim = pix ? 137 : Dir;
         const double altoInstrucoes = 28, altoAviso = 34, vao = 4;
         if (pix) Pix(g, b.PixCopiaCola, fim + 4, y, Dir, altoInstrucoes + vao + altoAviso, principal);
@@ -224,7 +225,7 @@ public static class BoletoPdf
         }
         Texto(g, "(=) Total", Fonte(7, true), total, y + 11.5, XStringFormats.BaseLineLeft);
         TextoAjustado(g, Moeda(s.Total), 15, true, total, y + 17.3, Dir - total - 2.5);
-        TextoAjustado(g, "Pague com este mesmo boleto. Quem cobra o valor certo é o banco, na hora do pagamento. Em outro dia, os juros mudam.", 8.5, false, Esq + 2.5, y + 24.5, Dir - Esq - 5);
+        TextoAjustado(g, "Pague pelo código de barras deste mesmo boleto. Quem cobra o valor certo é o banco, na hora. Em outro dia, os juros mudam.", 8.5, false, Esq + 2.5, y + 24.5, Dir - Esq - 5);
     }
 
     private static void Pix(XGraphics g, string codigo, double x1, double y, double x2, double h, XColor principal)

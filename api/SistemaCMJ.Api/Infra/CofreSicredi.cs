@@ -3,6 +3,8 @@
 //  Autor     : Celso de Freitas
 //  Refatorado: Claude
 //  Criação   : 23/12/2026 (B7b1)
+//  Revisão   : 24/12/2026 (B7g1) - chave do sistema (x-api-key) por empresa: o
+//              Sicredi exige uma aplicação por CNPJ.
 //  Descrição : Guarda das credenciais da API do Sicredi (regra 5 aprovada pelo
 //              Celso: só no servidor, protegidas pelo Windows; nunca no banco,
 //              nas telas, no Git ou no registro).
@@ -15,8 +17,8 @@
 //                          pessoa, porque quem digita (Celso) e quem usa (serviço)
 //                          são contas diferentes do Windows: por isso a permissão
 //                          do arquivo faz parte da proteção.
-//                Conteúdo: a chave do sistema (x-api-key), uma por ambiente, e o
-//                          código de acesso de cada conta (cooperativa + beneficiário).
+//                Conteúdo: de cada empresa (cooperativa + beneficiário), a chave do
+//                          sistema (x-api-key), uma por ambiente, e o código de acesso.
 //              O arquivo é lido de novo quando muda: trocar uma credencial não
 //              pede reiniciar o serviço. Quem grava é o Ferramentas/CredenciaisSicredi.cs.
 //              Nenhuma mensagem de erro daqui traz credencial.
@@ -66,28 +68,28 @@ public sealed class CofreSicredi(string arquivo, string? contaServico = null, Se
             : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "SisCMJ", "sicredi.cofre");
 
     // ------------------------------------------------------------------ leitura
-    /// <summary>Chave do sistema (x-api-key) do ambiente; vazio = não cadastrada.</summary>
-    public string Chave(string ambiente) => Valor(NomeChave(ambiente));
+    /// <summary>Chave do sistema (x-api-key) da empresa no ambiente; vazio = não cadastrada.</summary>
+    public string Chave(string ambiente, string cooperativa, string beneficiario) => Valor(NomeChave(ambiente, cooperativa, beneficiario));
 
     /// <summary>Código de acesso da conta; vazio = não cadastrado.</summary>
     public string CodigoAcesso(string ambiente, string cooperativa, string beneficiario) => Valor(NomeCodigo(ambiente, cooperativa, beneficiario));
 
-    public DateTime? ChaveEm(string ambiente) => Em(NomeChave(ambiente));
+    public DateTime? ChaveEm(string ambiente, string cooperativa, string beneficiario) => Em(NomeChave(ambiente, cooperativa, beneficiario));
     public DateTime? CodigoAcessoEm(string ambiente, string cooperativa, string beneficiario) => Em(NomeCodigo(ambiente, cooperativa, beneficiario));
 
-    /// <summary>Contas com código de acesso guardado no ambiente (sem os códigos).</summary>
-    public IReadOnlyList<(string Cooperativa, string Beneficiario, DateTime Em)> Contas(string ambiente)
+    /// <summary>Contas com alguma credencial guardada (sem as credenciais).</summary>
+    public IReadOnlyList<(string Cooperativa, string Beneficiario)> Contas()
     {
-        var inicio = "CODIGO|" + Ambiente(ambiente) + "|";
         lock (trava)
-            return Ler().Itens.Where(i => i.Key.StartsWith(inicio, StringComparison.Ordinal))
-                .Select(i => { var p = i.Key.Split('|'); return (p[2], p[3], i.Value.Em); })
+            return Ler().Itens.Keys.Select(nome => nome.Split('|')).Where(p => p.Length == 4)
+                .Select(p => (p[2], p[3])).Distinct()
                 .OrderBy(c => c.Item1, StringComparer.Ordinal).ThenBy(c => c.Item2, StringComparer.Ordinal).ToList();
     }
 
     // ----------------------------------------------------------------- gravação
-    /// <summary>Guarda a chave do ambiente; vazio apaga. Devolve aviso (vazio = tudo certo).</summary>
-    public string GuardarChave(string ambiente, string valor) => Guardar(NomeChave(ambiente), valor);
+    /// <summary>Guarda a chave da empresa no ambiente; vazio apaga. Devolve aviso (vazio = tudo certo).</summary>
+    public string GuardarChave(string ambiente, string cooperativa, string beneficiario, string valor) =>
+        Guardar(NomeChave(ambiente, cooperativa, beneficiario), valor);
 
     /// <summary>Guarda o código de acesso da conta; vazio apaga. Devolve aviso (vazio = tudo certo).</summary>
     public string GuardarCodigoAcesso(string ambiente, string cooperativa, string beneficiario, string valor) =>
@@ -104,11 +106,13 @@ public sealed class CofreSicredi(string arquivo, string? contaServico = null, Se
     private static string Ambiente(string ambiente) =>
         ambiente is Teste or Producao ? ambiente : throw new CofreSicrediErro("Ambiente do Sicredi inválido.");
 
-    private static string NomeChave(string ambiente) => "CHAVE|" + Ambiente(ambiente);
+    private static string NomeChave(string ambiente, string cooperativa, string beneficiario) => Nome("CHAVE", ambiente, cooperativa, beneficiario);
 
-    private static string NomeCodigo(string ambiente, string cooperativa, string beneficiario) =>
+    private static string NomeCodigo(string ambiente, string cooperativa, string beneficiario) => Nome("CODIGO", ambiente, cooperativa, beneficiario);
+
+    private static string Nome(string tipo, string ambiente, string cooperativa, string beneficiario) =>
         cooperativa.Length == 4 && beneficiario.Length == 5 && (cooperativa + beneficiario).All(char.IsAsciiDigit)
-            ? "CODIGO|" + Ambiente(ambiente) + "|" + cooperativa + "|" + beneficiario
+            ? tipo + "|" + Ambiente(ambiente) + "|" + cooperativa + "|" + beneficiario
             : throw new CofreSicrediErro("Cooperativa tem 4 números e beneficiário tem 5.");
 
     private string Valor(string nome) { lock (trava) return Ler().Itens.TryGetValue(nome, out var i) ? i.Valor : ""; }

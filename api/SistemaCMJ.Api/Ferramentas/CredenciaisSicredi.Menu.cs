@@ -3,6 +3,8 @@
 //  Autor     : Celso de Freitas
 //  Refatorado: Claude
 //  Criação   : 23/12/2026 (B7b1)
+//  Revisão   : 24/12/2026 (B7g1) - as chaves também são por empresa: o Sicredi
+//              exige uma aplicação por CNPJ.
 //  Descrição : Menu do cadastro das credenciais do Sicredi (ver
 //              CredenciaisSicredi.cs). Só depende do cofre: os testes
 //              (testes/telas/CofreTestes.cs) respondem no lugar da pessoa.
@@ -14,37 +16,51 @@ namespace SistemaCMJ.Api.Ferramentas;
 
 public sealed record ContaSicredi(string Empresa, string Cooperativa, string Beneficiario);
 
+/// <summary>Uma das três credenciais de cada empresa: como se chama, quando foi guardada e como guardar (vazio apaga).</summary>
+internal sealed record TipoCredencial(string Nome, Func<CofreSicredi, ContaSicredi, DateTime?> Em, Func<CofreSicredi, ContaSicredi, string, string> Guardar);
+
 [SupportedOSPlatform("windows")]
 public static partial class CredenciaisSicredi
 {
+    private static readonly TipoCredencial ChaveTeste = new("chave de testes",
+        (cofre, c) => cofre.ChaveEm(CofreSicredi.Teste, c.Cooperativa, c.Beneficiario),
+        (cofre, c, valor) => cofre.GuardarChave(CofreSicredi.Teste, c.Cooperativa, c.Beneficiario, valor));
+    private static readonly TipoCredencial ChaveProducao = new("chave de produção",
+        (cofre, c) => cofre.ChaveEm(CofreSicredi.Producao, c.Cooperativa, c.Beneficiario),
+        (cofre, c, valor) => cofre.GuardarChave(CofreSicredi.Producao, c.Cooperativa, c.Beneficiario, valor));
+    private static readonly TipoCredencial CodigoAcesso = new("código de acesso",
+        (cofre, c) => cofre.CodigoAcessoEm(CofreSicredi.Producao, c.Cooperativa, c.Beneficiario),
+        (cofre, c, valor) => cofre.GuardarCodigoAcesso(CofreSicredi.Producao, c.Cooperativa, c.Beneficiario, valor));
+
     public static int Menu(CofreSicredi cofre, IReadOnlyList<ContaSicredi> contas, string computador,
                            Func<string, string?> ler, Func<string, string> lerSegredo, Action<string> escrever, Action<string> registrar)
     {
         escrever("");
         escrever("Credenciais do Sicredi - computador " + computador);
         escrever("Use só no servidor oficial. Não mande chave nem código por mensagem, e-mail ou foto.");
+        escrever("No portal do Sicredi, cada empresa (CNPJ) tem a sua aplicação e as suas chaves.");
         while (true)
         {
             try
             {
                 Situacao(cofre, contas, escrever);
                 escrever("");
-                escrever("  1  Chave de TESTES (portal do desenvolvedor)");
-                escrever("  2  Chave de PRODUÇÃO (portal do desenvolvedor)");
+                escrever("  1  Chave de TESTES de uma empresa (portal do desenvolvedor)");
+                escrever("  2  Chave de PRODUÇÃO de uma empresa (portal do desenvolvedor)");
                 escrever("  3  Código de acesso de uma empresa (internet banking)");
                 escrever("  4  Apagar uma credencial");
                 escrever("  0  Sair");
                 switch (ler("Escolha: ")?.Trim())
                 {
-                    case "1": Chave(cofre, CofreSicredi.Teste, false, ler, lerSegredo, escrever, registrar); break;
-                    case "2": Chave(cofre, CofreSicredi.Producao, false, ler, lerSegredo, escrever, registrar); break;
-                    case "3": Codigo(cofre, contas, false, ler, lerSegredo, escrever, registrar); break;
+                    case "1": Credencial(cofre, contas, ChaveTeste, false, ler, lerSegredo, escrever, registrar); break;
+                    case "2": Credencial(cofre, contas, ChaveProducao, false, ler, lerSegredo, escrever, registrar); break;
+                    case "3": Credencial(cofre, contas, CodigoAcesso, false, ler, lerSegredo, escrever, registrar); break;
                     case "4":
-                        switch (ler("Apagar: 1 = chave de testes, 2 = chave de produção, 3 = código de uma empresa, Enter = voltar: ")?.Trim())
+                        switch (ler("Apagar: 1 = chave de testes, 2 = chave de produção, 3 = código de acesso, Enter = voltar: ")?.Trim())
                         {
-                            case "1": Chave(cofre, CofreSicredi.Teste, true, ler, lerSegredo, escrever, registrar); break;
-                            case "2": Chave(cofre, CofreSicredi.Producao, true, ler, lerSegredo, escrever, registrar); break;
-                            case "3": Codigo(cofre, contas, true, ler, lerSegredo, escrever, registrar); break;
+                            case "1": Credencial(cofre, contas, ChaveTeste, true, ler, lerSegredo, escrever, registrar); break;
+                            case "2": Credencial(cofre, contas, ChaveProducao, true, ler, lerSegredo, escrever, registrar); break;
+                            case "3": Credencial(cofre, contas, CodigoAcesso, true, ler, lerSegredo, escrever, registrar); break;
                         }
                         break;
                     case "0" or null: return 0;
@@ -64,29 +80,22 @@ public static partial class CredenciaisSicredi
 
     private static void Situacao(CofreSicredi cofre, IReadOnlyList<ContaSicredi> contas, Action<string> escrever)
     {
-        static string Quando(DateTime? em) => em is { } d ? "guardada em " + d.ToString("dd/MM/yyyy HH:mm") : "falta";
+        // As contas dos convênios e as que só existem no arquivo (digitadas, ou de convênio que mudou)
+        var todas = contas.Concat(cofre.Contas().Where(g => !contas.Any(c => c.Cooperativa == g.Cooperativa && c.Beneficiario == g.Beneficiario))
+            .Select(g => new ContaSicredi("Conta", g.Cooperativa, g.Beneficiario))).ToList();
         escrever("");
-        escrever("Chave de testes  : " + Quando(cofre.ChaveEm(CofreSicredi.Teste)));
-        escrever("Chave de produção: " + Quando(cofre.ChaveEm(CofreSicredi.Producao)));
-        escrever("Códigos de acesso (produção):");
-        foreach (var c in contas)
-            escrever("  " + Nome(c) + ": " + (cofre.CodigoAcessoEm(CofreSicredi.Producao, c.Cooperativa, c.Beneficiario) is { } em ? "guardado em " + em.ToString("dd/MM/yyyy HH:mm") : "falta"));
-        var fora = cofre.Contas(CofreSicredi.Producao).Where(g => !contas.Any(c => c.Cooperativa == g.Cooperativa && c.Beneficiario == g.Beneficiario)).ToList();
-        foreach (var g in fora)
-            escrever("  cooperativa " + g.Cooperativa + ", beneficiário " + g.Beneficiario + ": guardado em " + g.Em.ToString("dd/MM/yyyy HH:mm"));
-        if (contas.Count == 0 && fora.Count == 0) escrever("  nenhum");
+        if (todas.Count == 0) escrever("Nenhuma credencial guardada.");
+        foreach (var c in todas)
+        {
+            escrever(Nome(c));
+            foreach (var tipo in new[] { ChaveTeste, ChaveProducao, CodigoAcesso })
+                escrever("  " + tipo.Nome.PadRight(17) + ": " + (tipo.Em(cofre, c) is { } em ? "cadastro de " + em.ToString("dd/MM/yyyy HH:mm") : "falta"));
+        }
     }
 
     private static string Nome(ContaSicredi c) => c.Empresa + " (cooperativa " + c.Cooperativa + ", beneficiário " + c.Beneficiario + ")";
 
-    private static void Chave(CofreSicredi cofre, string ambiente, bool apagar, Func<string, string?> ler, Func<string, string> lerSegredo, Action<string> escrever, Action<string> registrar)
-    {
-        var nome = ambiente == CofreSicredi.Teste ? "chave de testes" : "chave de produção";
-        if (Valor(nome, apagar, cofre.ChaveEm(ambiente) is not null, ler, lerSegredo, escrever) is not { } valor) return;
-        Concluir(cofre.GuardarChave(ambiente, valor), nome, apagar, escrever, registrar);
-    }
-
-    private static void Codigo(CofreSicredi cofre, IReadOnlyList<ContaSicredi> contas, bool apagar, Func<string, string?> ler, Func<string, string> lerSegredo, Action<string> escrever, Action<string> registrar)
+    private static void Credencial(CofreSicredi cofre, IReadOnlyList<ContaSicredi> contas, TipoCredencial tipo, bool apagar, Func<string, string?> ler, Func<string, string> lerSegredo, Action<string> escrever, Action<string> registrar)
     {
         for (var i = 0; i < contas.Count; i++) escrever("  " + (i + 1) + "  " + Nome(contas[i]));
         ContaSicredi conta;
@@ -107,10 +116,9 @@ public static partial class CredenciaisSicredi
             }
             conta = new ContaSicredi("Conta", cooperativa, beneficiario);
         }
-        var nome = "código de acesso de " + Nome(conta);
-        var tem = cofre.CodigoAcessoEm(CofreSicredi.Producao, conta.Cooperativa, conta.Beneficiario) is not null;
-        if (Valor(nome, apagar, tem, ler, lerSegredo, escrever) is not { } valor) return;
-        Concluir(cofre.GuardarCodigoAcesso(CofreSicredi.Producao, conta.Cooperativa, conta.Beneficiario, valor), nome, apagar, escrever, registrar);
+        var nome = tipo.Nome + " de " + Nome(conta);
+        if (Valor(nome, apagar, tipo.Em(cofre, conta) is not null, ler, lerSegredo, escrever) is not { } valor) return;
+        Concluir(tipo.Guardar(cofre, conta, valor), nome, apagar, escrever, registrar);
     }
 
     /// <summary>O valor a guardar; vazio = apagar; nulo = desistiu ou não serve.</summary>

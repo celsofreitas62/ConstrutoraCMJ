@@ -36,15 +36,16 @@ public static class CofreTestes
         {
             // 1) vazio, guardar, ler por outra instância (como o serviço faz)
             var cofre = Abrir();
-            Conferir(cofre.Chave(CofreSicredi.Producao) == "" && cofre.ChaveEm(CofreSicredi.Producao) is null, "sem arquivo, sem credencial");
-            Conferir(cofre.GuardarChave(CofreSicredi.Producao, chave) == "", "guardar a chave sem aviso");
+            Conferir(cofre.Chave(CofreSicredi.Producao, "0217", "73623") == "" && cofre.ChaveEm(CofreSicredi.Producao, "0217", "73623") is null, "sem arquivo, sem credencial");
+            Conferir(cofre.GuardarChave(CofreSicredi.Producao, "0217", "73623", chave) == "", "guardar a chave sem aviso");
             Conferir(cofre.GuardarCodigoAcesso(CofreSicredi.Producao, "0217", "73623", codigo) == "", "guardar o codigo sem aviso");
             var servico = Abrir();
-            Conferir(servico.Chave(CofreSicredi.Producao) == chave, "ler a chave");
+            Conferir(servico.Chave(CofreSicredi.Producao, "0217", "73623") == chave, "ler a chave");
             Conferir(servico.CodigoAcesso(CofreSicredi.Producao, "0217", "73623") == codigo, "ler o codigo");
-            Conferir(servico.Chave(CofreSicredi.Teste) == "", "ambiente de testes separado");
+            Conferir(servico.Chave(CofreSicredi.Teste, "0217", "73623") == "", "ambiente de testes separado");
             Conferir(servico.CodigoAcesso(CofreSicredi.Producao, "0217", "77315") == "", "outra empresa nao tem o codigo");
-            Conferir(servico.Contas(CofreSicredi.Producao) is [{ Cooperativa: "0217", Beneficiario: "73623" }], "lista das contas");
+            Conferir(servico.Chave(CofreSicredi.Producao, "0217", "77315") == "" && servico.ChaveEm(CofreSicredi.Producao, "0217", "77315") is null, "outra empresa nao tem a chave (B7g1)");
+            Conferir(servico.Contas() is [("0217", "73623")], "lista das contas");
 
             // 2) nada legível no arquivo, e nenhum resto ao lado
             var bytes = File.ReadAllBytes(arquivo);
@@ -60,21 +61,21 @@ public static class CofreTestes
             Conferir(regras.All(r => !r.IsInherited), "nao herda a permissao da pasta");
             Conferir(regras.Select(r => (SecurityIdentifier)r.IdentityReference).ToHashSet().SetEquals([admin, system, local, eu]), "so as contas previstas");
             Conferir(regras.Where(r => r.IdentityReference.Equals(local)).All(r => (r.FileSystemRights & (FileSystemRights.WriteData | FileSystemRights.Delete | FileSystemRights.ChangePermissions)) == 0), "servico so le");
-            Conferir(Abrir(@"NT SERVICE\SisCMJ_nao_existe").GuardarChave(CofreSicredi.Teste, "chave-de-teste").Contains("não existe"), "avisa se a conta do servico nao existe");
+            Conferir(Abrir(@"NT SERVICE\SisCMJ_nao_existe").GuardarChave(CofreSicredi.Teste, "0217", "73623", "chave-de-teste").Contains("não existe"), "avisa se a conta do servico nao existe");
 
             // 4) trocar e apagar não mexem nas outras; quem já estava aberto vê a mudança
-            Conferir(servico.Chave(CofreSicredi.Teste) == "chave-de-teste", "ve a mudanca sem reabrir");
-            cofre.GuardarChave(CofreSicredi.Producao, "outra-chave-inventada");
-            Conferir(servico.Chave(CofreSicredi.Producao) == "outra-chave-inventada" && servico.CodigoAcesso(CofreSicredi.Producao, "0217", "73623") == codigo, "trocar uma so");
-            cofre.GuardarChave(CofreSicredi.Teste, "");
-            Conferir(servico.Chave(CofreSicredi.Teste) == "" && servico.Chave(CofreSicredi.Producao).Length > 0, "apagar uma so");
+            Conferir(servico.Chave(CofreSicredi.Teste, "0217", "73623") == "chave-de-teste", "ve a mudanca sem reabrir");
+            cofre.GuardarChave(CofreSicredi.Producao, "0217", "73623", "outra-chave-inventada");
+            Conferir(servico.Chave(CofreSicredi.Producao, "0217", "73623") == "outra-chave-inventada" && servico.CodigoAcesso(CofreSicredi.Producao, "0217", "73623") == codigo, "trocar uma so");
+            cofre.GuardarChave(CofreSicredi.Teste, "0217", "73623", "");
+            Conferir(servico.Chave(CofreSicredi.Teste, "0217", "73623") == "" && servico.Chave(CofreSicredi.Producao, "0217", "73623").Length > 0, "apagar uma so");
 
             // 5) recusas
-            Conferir(Recusa(() => cofre.GuardarChave(CofreSicredi.Producao, "com espaço no meio")).Length > 0, "recusa espaco e acento");
-            Conferir(Recusa(() => cofre.GuardarChave(CofreSicredi.Producao, "abc")).Length > 0, "recusa curta");
-            Conferir(Recusa(() => cofre.GuardarChave("SIMULADOR", chave)).Length > 0, "recusa ambiente");
+            Conferir(Recusa(() => cofre.GuardarChave(CofreSicredi.Producao, "0217", "73623", "com espaço no meio")).Length > 0, "recusa espaco e acento");
+            Conferir(Recusa(() => cofre.GuardarChave(CofreSicredi.Producao, "0217", "73623", "abc")).Length > 0, "recusa curta");
+            Conferir(Recusa(() => cofre.GuardarChave("SIMULADOR", "0217", "73623", chave)).Length > 0, "recusa ambiente");
             Conferir(Recusa(() => cofre.GuardarCodigoAcesso(CofreSicredi.Producao, "217", "73623", codigo)).Length > 0, "recusa cooperativa sem o zero");
-            Conferir(servico.Chave(CofreSicredi.Producao) == "outra-chave-inventada", "recusa nao muda nada");
+            Conferir(servico.Chave(CofreSicredi.Producao, "0217", "73623") == "outra-chave-inventada", "recusa nao muda nada");
 
             // 6) menu, respondendo no lugar da pessoa
             var contas = new[] { new ContaSicredi("Orion", "0217", "73623"), new ContaSicredi("Opera", "0217", "77315") };
@@ -91,22 +92,25 @@ public static class CofreTestes
                 return fim;
             }
             Conferir(Menu(["3", "2", "0"], "  codigo-inventado-opera  ") == 0 && servico.CodigoAcesso(CofreSicredi.Producao, "0217", "77315") == "codigo-inventado-opera", "menu guarda pelo numero, sem os espacos das pontas");
-            Menu(["2", "NAO", "0"]);
-            Conferir(servico.Chave(CofreSicredi.Producao) == "outra-chave-inventada", "menu so troca com SIM");
-            Menu(["2", "SIM", "1", "0"], "chave-producao-nova", "");
-            Conferir(servico.Chave(CofreSicredi.Producao) == "chave-producao-nova" && servico.Chave(CofreSicredi.Teste) == "", "menu troca com SIM; Enter desiste");
+            Menu(["2", "1", "NAO", "0"]);
+            Conferir(servico.Chave(CofreSicredi.Producao, "0217", "73623") == "outra-chave-inventada", "menu so troca com SIM");
+            Menu(["2", "1", "SIM", "1", "1", "0"], "chave-producao-nova", "");
+            Conferir(servico.Chave(CofreSicredi.Producao, "0217", "73623") == "chave-producao-nova" && servico.Chave(CofreSicredi.Teste, "0217", "73623") == "", "menu troca com SIM; Enter desiste");
+            Menu(["1", "2", "0"], "chave-inventada-opera");
+            Conferir(servico.Chave(CofreSicredi.Teste, "0217", "77315") == "chave-inventada-opera" && servico.Chave(CofreSicredi.Teste, "0217", "73623") == ""
+                  && servico.Chave(CofreSicredi.Producao, "0217", "73623") == "chave-producao-nova", "menu guarda a chave so da empresa escolhida (B7g1)");
             Menu(["3", "", "0217", "94652", "0"], "codigo-inventado-music");
             Conferir(servico.CodigoAcesso(CofreSicredi.Producao, "0217", "94652") == "codigo-inventado-music", "menu aceita os codigos digitados");
             Menu(["4", "3", "2", "SIM", "9", "0"]);
             Conferir(servico.CodigoAcesso(CofreSicredi.Producao, "0217", "77315") == "", "menu apaga");
             Conferir(!tela.Concat(registro).Any(t => t.Contains("inventad") || t.Contains("producao-nova")), "tela e registro sem credencial");
-            Conferir(registro.Count == 4, "cada mudanca fica no registro");
+            Conferir(registro.Count == 5, "cada mudanca fica no registro");
 
             // 7) arquivo estragado ou de outro computador: frase clara, sem detalhe técnico
             File.WriteAllBytes(arquivo, [1, 2, 3, 4, 5]);
-            Conferir(Recusa(() => servico.Chave(CofreSicredi.Producao)).Contains("outro computador"), "arquivo que nao abre");
+            Conferir(Recusa(() => servico.Chave(CofreSicredi.Producao, "0217", "73623")).Contains("outro computador"), "arquivo que nao abre");
             Conferir(Menu(["NAO"]) == 1 && File.Exists(arquivo), "sem SIM, nao mexe no arquivo que nao abre");
-            Conferir(Menu(["SIM", "0"]) == 0 && File.Exists(arquivo + ".antigo") && servico.Chave(CofreSicredi.Producao) == "", "com SIM, separa e comeca outro");
+            Conferir(Menu(["SIM", "0"]) == 0 && File.Exists(arquivo + ".antigo") && servico.Chave(CofreSicredi.Producao, "0217", "73623") == "", "com SIM, separa e comeca outro");
         }
         finally
         {

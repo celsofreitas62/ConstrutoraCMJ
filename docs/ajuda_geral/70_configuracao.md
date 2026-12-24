@@ -14,7 +14,7 @@
 ## Credenciais do Sicredi (API de Cobrança)
 
 - No servidor, na pasta `instalacao\` do pacote: botão direito em **`configurar_sicredi.cmd`** › Executar como administrador.
-- O menu guarda a **chave de testes** e a **chave de produção** (Portal do Desenvolvedor do Sicredi) e o **código de acesso** de cada empresa (internet banking, usuário master). O que for colado aparece como `***`.
+- O menu guarda, **de cada empresa**, a **chave de testes** e a **chave de produção** (Portal do Desenvolvedor do Sicredi: uma aplicação por CNPJ) e o **código de acesso** (internet banking, usuário master). O que for colado aparece como `***`.
 - Ficam em `C:\ProgramData\SisCMJ\sicredi.cofre`, cifradas pelo Windows: o arquivo **só abre neste servidor**. Não tem cópia de segurança, de propósito: trocou o servidor ou reinstalou o Windows, cadastre de novo.
 - Trocar uma credencial vale na hora, sem reiniciar o sistema. O registro guarda quem mudou e quando, nunca a credencial.
 - No notebook o sistema só fala com o simulador: ali não se cadastra credencial.

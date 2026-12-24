@@ -278,8 +278,8 @@ document.addEventListener('DOMContentLoaded', async () => {
       lista([['DESLIGADO', 'Desligado'], ['HOMOLOGACAO', 'Homologação'], ['PRODUCAO', 'Produção']], c?.SITUACAO ?? 'DESLIGADO'));
     const homologado = campo('homologacao', 'Homologado em', 'Dia em que o Sicredi aprovou a homologação. Obrigatório para passar para a produção.', texto(Util.dataIso(c?.DT_HOMOLOGACAO), 10));
     homologado.type = 'date';
-    campo('canal', 'Canal *', 'Por onde o boleto vai ao banco: arquivo (CNAB 240), levado ao site do Sicredi, ou API, em que o sistema fala direto com o banco. Só muda sem boleto a caminho do banco. O boleto já emitido segue no canal em que nasceu.',
-      lista([['CNAB240', 'Arquivo (CNAB 240)'], ['API', 'API']], c?.CANAL ?? 'CNAB240'));
+    campo('canal', 'Canal *', 'Por onde o boleto vai ao banco: arquivo (CNAB 240), levado ao site do Sicredi, ou API, em que o sistema fala direto com o banco. O Sicredi aceita um canal só por beneficiário. Só muda sem boleto a caminho do banco. O boleto já emitido segue no canal em que nasceu.',
+      lista([['CNAB240', 'Arquivo (CNAB 240)'], ['API', 'API']], c?.CANAL ?? 'API'));
     campo('chavePix', 'Chave PIX da conta', 'Chave aleatória da conta no Sicredi, 36 letras e números com os traços. Necessária para o boleto com QR Code.', texto(c?.CHAVE_PIX, 36));
     campo('multa', 'Multa (%)', 'Multa por atraso, de 0 a 20. Em branco: vale o parâmetro FIN_BAIXA_MULTA_PERC' + (c ? ' (hoje ' + perc(c.MULTA_EFETIVA) + ')' : '') + '.', texto(perc(c?.MULTA_PERC), 6, 'decimal'), { parametro: 'FIN_BAIXA_MULTA_PERC' });
     campo('juros', 'Juros ao mês (%)', 'Juros por mês de atraso, de 0 a 20. Em branco: vale o parâmetro FIN_BAIXA_JUROS_MES_PERC' + (c ? ' (hoje ' + perc(c.JUROS_EFETIVO) + ')' : '') + '.', texto(perc(c?.JUROS_MES_PERC), 6, 'decimal'), { parametro: 'FIN_BAIXA_JUROS_MES_PERC' });
@@ -334,7 +334,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       // B7b3: um botão por ambiente que este sistema pode usar (fn_COBR_Api_Ambiente)
       if (podeAlterar) {
         const TESTAR = { SIMULADOR: ['Testar conexão', 'Neste sistema, testa só com o simulador: nada vai ao Sicredi.'],
-          TESTE: ['Testar conexão (testes)', 'Entra no ambiente de testes do Sicredi com a chave de testes cadastrada no servidor. Não envia boleto.'],
+          TESTE: ['Testar conexão (testes)', 'Entra no ambiente de testes do Sicredi com a chave de testes desta empresa, cadastrada no servidor. Não envia boleto.'],
           PRODUCAO: ['Testar conexão (produção)', 'Entra no Sicredi com a chave e o código de acesso desta conta, cadastrados no servidor. Não envia boleto.'] };
         const con = Util.el('div', 'convenio-numero');
         con.id = 'cv-conexao';

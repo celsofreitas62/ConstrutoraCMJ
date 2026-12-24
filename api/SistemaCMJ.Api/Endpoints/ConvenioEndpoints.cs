@@ -125,7 +125,7 @@ public static class ConvenioEndpoints
                 return Resposta.Ok(null, ambiente switch
                 {
                     SicrediConta.Producao => "Conexão certa: o Sicredi aceitou a chave e o código de acesso desta conta.",
-                    SicrediConta.Teste => "Conexão certa com o ambiente de testes do Sicredi: a chave de testes foi aceita. O código de acesso desta conta só é conferido na produção.",
+                    SicrediConta.Teste => "Conexão certa com o ambiente de testes do Sicredi: a chave de testes desta empresa foi aceita. O código de acesso desta conta só é conferido na produção.",
                     _ => "Conexão certa com o simulador. Nada foi enviado ao Sicredi."
                 });
             }

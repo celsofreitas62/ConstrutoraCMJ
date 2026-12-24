@@ -74,7 +74,7 @@ static class BoletoAmostras
         var id = new SaidaIdentidade("Construtora Amostra Ltda", "11.222.333/0001-81", "teste", "Boletos", "COB-0001", "SisCMJ", "#D43414", logo, false);
         if (CampoLivre("072000031")[^1] != '8') throw new Exception("conta do exemplo do manual (item 10.4) nao bate");
 
-        var simples = Boleto(1, 1234.56m, new DateTime(2027, 1, 22), instrucao: "Pague em qualquer banco ou aplicativo.|Depois do vencimento, use este mesmo boleto: o banco calcula a multa e os juros."); // texto do parâmetro nº 208 (B6a)
+        var simples = Boleto(1, 1234.56m, new DateTime(2027, 1, 22), instrucao: "Pague em qualquer banco ou aplicativo.|Depois do vencimento, use este mesmo boleto, só pelo código de barras: o banco calcula a multa e os juros."); // texto do parâmetro nº 208 (B6a)
         var amostras = new Dictionary<string, BoletoDados[]>
         {
             ["simples"] = new[] { simples },
@@ -88,7 +88,7 @@ static class BoletoAmostras
             ["homologacao"] = new[] { Boleto(7, 1234.56m, new DateTime(2027, 1, 22), registrado: false, homologacao: true, pix: "") },
             ["ambiente_teste"] = new[] { Boleto(8, 1234.56m, new DateTime(2027, 1, 22)), Boleto(9, 1234.56m, new DateTime(2027, 1, 22), registrado: false) },
             ["sem_encargos"] = new[] { Boleto(3, 0.01m, new DateTime(2026, 12, 22), multa: 0, juros: 0, bairro: "", referente: "") },
-            ["segunda_via"] = new[] { Segunda(Boleto(30, 1234.56m, new DateTime(2026, 12, 10), instrucao: "Pague em qualquer banco ou aplicativo.|Depois do vencimento, use este mesmo boleto: o banco calcula a multa e os juros."), new DateTime(2026, 12, 23)),
+            ["segunda_via"] = new[] { Segunda(Boleto(30, 1234.56m, new DateTime(2026, 12, 10), instrucao: "Pague em qualquer banco ou aplicativo.|Depois do vencimento, use este mesmo boleto, só pelo código de barras: o banco calcula a multa e os juros."), new DateTime(2026, 12, 23)),
                                       Segunda(Boleto(31, 99999999.99m, new DateTime(2026, 11, 3), pix: ""), new DateTime(2027, 12, 23)) },
             ["varios"] = Enumerable.Range(1, 12).Select(i => Boleto(10 + i, 1500 + i, new DateTime(2027, 1, 10).AddMonths(i - 1))).ToArray()
         };

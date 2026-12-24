@@ -6,7 +6,8 @@
                 (docs/requisitos/Regras_Venda_Cobranca.md, seção 3), pela conta
                 corrente do Sicredi. Rodar também na CMJ, na instalação da 3.6.
                 Idempotente: não mexe no que já existe.
-                Canal API: decisão do Celso (23/12/2026, B7), o CNAB 240 fica de reserva.
+                Canal API, o único da CMJ: decisão do Celso (24/12/2026, B7g). O Sicredi não
+                aceita CNAB 240 e API no mesmo beneficiário.
 *******************************************************************************/
 SET NOCOUNT ON;
 INSERT INTO COBR.Convenio (ID_CONTA, COOPERATIVA, POSTO, BENEFICIARIO, CANAL, USUARIO_CRIACAO)

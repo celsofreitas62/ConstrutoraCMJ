@@ -29,9 +29,11 @@ public static class SicrediTestes
     {
         public string AChave = "", OCodigo = "", Problema = "";
         public DateTime? Em = new DateTime(2026, 12, 23);
-        public string Chave(string ambiente) => Problema.Length > 0 ? throw new CofreSicrediErro(Problema) : AChave;
+        public string ChaveDaOpera = "";   // B7g1: cada empresa tem a sua
+        public string Chave(string ambiente, string cooperativa, string beneficiario) =>
+            Problema.Length > 0 ? throw new CofreSicrediErro(Problema) : beneficiario == "77315" ? ChaveDaOpera : AChave;
         public string CodigoAcesso(string ambiente, string cooperativa, string beneficiario) => OCodigo;
-        public DateTime? ChaveEm(string ambiente) => Em;
+        public DateTime? ChaveEm(string ambiente, string cooperativa, string beneficiario) => Em;
         public DateTime? CodigoAcessoEm(string ambiente, string cooperativa, string beneficiario) => Em;
     }
 
@@ -161,6 +163,17 @@ public static class SicrediTestes
         await servidor.TokenAsync(teste);
         Conferir(teste is { Cooperativa: "6789", Posto: "03", Beneficiario: "12345" } && espiao.Pedidos[2].Endereco == "POST https://api-parceiro.sicredi.com.br/sb/auth/openapi/token"
             && espiao.Pedidos[2].Corpo == "grant_type=password&username=123456789&password=teste123&scope=cobranca", "ambiente de testes com a conta do manual");
+
+        // 9b) uma chave por empresa (B7g1), também no ambiente de testes, em que a conta é a mesma do manual
+        var jaForam = espiao.Pedidos.Count;
+        var operaTeste = Conta("77315", SicrediConta.Teste);
+        Conferir(operaTeste is { Cooperativa: "6789", Beneficiario: "12345" } && operaTeste != teste, "nos testes, a conta e a do manual e a dona da chave e a empresa");
+        Conferir(await Erro(() => servidor.TokenAsync(operaTeste)) is { Falha: SicrediFalha.SemCredencial } falta && falta.Message.Contains("77315") && espiao.Pedidos.Count == jaForam, "a chave de uma empresa nao serve a outra");
+        credenciais.ChaveDaOpera = "chave-inventada-opera";
+        await servidor.TokenAsync(operaTeste);
+        await servidor.TokenAsync(Conta("77315", SicrediConta.Producao));
+        Conferir(espiao.Pedidos.Count == jaForam + 2 && espiao.Pedidos[jaForam].Chave == "chave-inventada-opera" && espiao.Pedidos[jaForam + 1].Chave == "chave-inventada-opera", "cada empresa entra com a sua chave");
+        espiao.Pedidos.RemoveRange(jaForam, 2);
 
         // 10) recusa no servidor: para, e volta quando a credencial é cadastrada de novo
         espiao.Responder = () => Espiao.Json(401, """{"error":"Invalid user credentials"}""");

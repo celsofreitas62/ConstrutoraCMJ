@@ -27,7 +27,7 @@ A faixa vermelha no alto junta o que precisa de atenção: atrasada, com erro ou
 
 ## Execuções: o histórico
 
-**Execuções**, na coluna Última vez, mostra as vezes em que aquela rotina rodou; o botão do alto da tela, as de todas. Cada linha diz quando foi, se rodou **pela agenda** ou **pedida por** alguém, quanto demorou e o resultado, com o motivo quando deu erro. Aparecem as 200 mais recentes; marque **Só as que deram erro** para achar as falhas mais antigas.
+**Execuções**, na coluna Última vez, mostra as vezes em que aquela rotina rodou; o botão do alto da tela, as de todas. Cada linha diz quando foi, se rodou **pela agenda** ou **pedida por** alguém, quanto demorou e o resultado, com o motivo quando deu erro. Aparecem as 200 mais recentes; marque **Só as que deram erro** para achar as falhas mais antigas. O histórico é guardado por 90 dias (parâmetro `ROTINA_HISTORICO_DIAS`, mínimo 7); a rotina **Limpeza do log e do histórico das rotinas** apaga o que passou disso.
 
 ## Mudar dia e horário
 

@@ -31,6 +31,9 @@
     v1.8 (24/12/2026) - P52a: AVISO_PARAMETRO (quem recebe o e-mail de cada
                         rotina). Rotina nova que manda e-mail entra também na
                         lista do fim. A do backup fica na Carga_SIS_Backup.
+    v1.9 (24/12/2026) - B7g4: LOG_LIMPEZA apaga também o histórico das
+                        execuções (nome e descrição, também nos bancos já
+                        instalados).
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -41,8 +44,8 @@ INSERT INTO SIS.Rotina (CODIGO, NOME, DESCRICAO, PROCEDIMENTO, ID_MODULO, FREQUE
 SELECT v.CODIGO, v.NOME, v.DESCRICAO, v.PROCEDIMENTO, m.ID_MODULO, v.FREQUENCIA, v.INTERVALO, v.HORARIO, v.DIAS, v.DIA_MES,
        v.LIMITE, 1, SIS.fn_SIS_Rotina_Proxima(v.FREQUENCIA, v.INTERVALO, v.HORARIO, v.DIAS, v.DIA_MES, SYSDATETIME()), N'instalacao'
 FROM (VALUES
-        (CAST('LOG_LIMPEZA' AS VARCHAR(40)), CAST(N'Limpeza do log passo a passo' AS NVARCHAR(80)),
-         CAST(N'Apaga o log passo a passo das rotinas mais antigo que o parâmetro LOG_PASSO_DIAS_RETENCAO. O log de erros não é apagado.' AS NVARCHAR(400)),
+        (CAST('LOG_LIMPEZA' AS VARCHAR(40)), CAST(N'Limpeza do log e do histórico das rotinas' AS NVARCHAR(80)),
+         CAST(N'Apaga o log passo a passo das rotinas mais antigo que o parâmetro LOG_PASSO_DIAS_RETENCAO e o histórico das execuções mais antigo que o ROTINA_HISTORICO_DIAS. O log de erros não é apagado.' AS NVARCHAR(400)),
          CAST(N'SIS.SIS_Log_Limpar_Processar' AS NVARCHAR(256)), CAST('SIS' AS VARCHAR(10)), CAST('DIARIA' AS VARCHAR(10)),
          CAST(0 AS INT), CAST('03:10' AS TIME(0)), CAST('' AS VARCHAR(20)), CAST(0 AS TINYINT), CAST(60 AS INT)),
         ('EMAIL_PRESOS', N'Liberar e-mails presos',
@@ -72,6 +75,16 @@ FROM (VALUES
      ) v (CODIGO, NOME, DESCRICAO, PROCEDIMENTO, MODULO, FREQUENCIA, INTERVALO, HORARIO, DIAS, DIA_MES, LIMITE)
 INNER JOIN SIS.Modulo m ON m.CODIGO = v.MODULO
 WHERE NOT EXISTS (SELECT 1 FROM SIS.Rotina r WHERE r.CODIGO = v.CODIGO);
+GO
+
+/* B7g4: a limpeza passou a apagar também o histórico das execuções. */
+UPDATE SIS.Rotina
+   SET NOME              = N'Limpeza do log e do histórico das rotinas',
+       DESCRICAO         = N'Apaga o log passo a passo das rotinas mais antigo que o parâmetro LOG_PASSO_DIAS_RETENCAO e o histórico das execuções mais antigo que o ROTINA_HISTORICO_DIAS. O log de erros não é apagado.',
+       DT_ALTERACAO      = SYSDATETIME(),
+       USUARIO_ALTERACAO = N'instalacao'
+WHERE CODIGO = 'LOG_LIMPEZA'
+  AND NOME = N'Limpeza do log passo a passo';
 GO
 
 /* Quem recebe o e-mail de cada rotina (P52a). Aqui a carga é a dona: acerta também as linhas que já existem. */

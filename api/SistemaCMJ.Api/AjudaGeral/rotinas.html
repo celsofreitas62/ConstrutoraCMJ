@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <title>Rotinas automáticas</title>
   <meta name="gerado-por" content="api/ferramentas/montar_ajuda.py a partir de docs/ajuda_geral/77_rotinas.md (NÃO EDITAR)">
-  <meta name="fonte-hash" content="3ac7fa37d16b7720">
+  <meta name="fonte-hash" content="9428e7725b37b94a">
 </head>
 <body>
 <p>Tela <strong>Sistema › Configuração › Rotinas automáticas</strong> (SIS-0005), só do administrador geral. Mostra tudo o que o sistema faz sozinho.</p>
@@ -31,7 +31,7 @@
 <li>Se passar de alguns minutos sem rodar, veja "Se tudo aparece atrasado", no fim desta página.</li>
 </ul>
 <h2>Execuções: o histórico</h2>
-<p><strong>Execuções</strong>, na coluna Última vez, mostra as vezes em que aquela rotina rodou; o botão do alto da tela, as de todas. Cada linha diz quando foi, se rodou <strong>pela agenda</strong> ou <strong>pedida por</strong> alguém, quanto demorou e o resultado, com o motivo quando deu erro. Aparecem as 200 mais recentes; marque <strong>Só as que deram erro</strong> para achar as falhas mais antigas.</p>
+<p><strong>Execuções</strong>, na coluna Última vez, mostra as vezes em que aquela rotina rodou; o botão do alto da tela, as de todas. Cada linha diz quando foi, se rodou <strong>pela agenda</strong> ou <strong>pedida por</strong> alguém, quanto demorou e o resultado, com o motivo quando deu erro. Aparecem as 200 mais recentes; marque <strong>Só as que deram erro</strong> para achar as falhas mais antigas. O histórico é guardado por 90 dias (parâmetro <code>ROTINA_HISTORICO_DIAS</code>, mínimo 7); a rotina <strong>Limpeza do log e do histórico das rotinas</strong> apaga o que passou disso.</p>
 <h2>Mudar dia e horário</h2>
 <p>Botão <strong>Alterar</strong>. As frequências são: a cada X minutos, todo dia, dias da semana e uma vez por mês (dia 31 = último dia do mês). O <strong>tempo limite</strong> é quanto a rotina pode levar: passou disso, o sistema dá como erro e marca a próxima. O <strong>Histórico das mudanças</strong> mostra quem mudou, quando e de quanto para quanto.</p>
 <h2>Mudar quem recebe</h2>

@@ -22,6 +22,8 @@
     v1.0 (23/12/2026) - Criação (B6a).
     v1.1 (23/12/2026) - B6c: @DataPagamento (NULL = hoje); o vencido leva a linha "Valor para pagar
                         em" no texto, e pagarEm e pagar no JSON BOLETOS (fn_COBR_Boleto_Segunda_Via).
+    v1.2 (24/12/2026) - B7g2: o vencido vai sem o PIX copia e cola (vw_COBR_Boleto_Documento) e o que
+                        tinha PIX diz para pagar pela linha digitável.
 
   Homologação (LOCAL):
     -- EXEC COBR.COBR_Boleto_Email_Listar @IdUsuario = 2, @Boletos = N'[1]';
@@ -94,7 +96,9 @@ BEGIN
                                                 WHEN sv.JUROS > 0 THEN N' (com juros de ' + SIS.fn_SIS_Formatar_Moeda(sv.JUROS) + N')'
                                                 ELSE N'' END END
                              + @LF + N'Linha digitável: ' + b.LINHA_DIGITAVEL_TEXTO
-                             + CASE WHEN b.PIX_COPIA_COLA <> N'' THEN @LF + N'PIX copia e cola: ' + b.PIX_COPIA_COLA ELSE N'' END
+                             + CASE WHEN b.PIX_COPIA_COLA <> N'' THEN @LF + N'PIX copia e cola: ' + b.PIX_COPIA_COLA
+                                    WHEN b.HIBRIDO = 1 AND b.DT_VENCIMENTO < CONVERT(DATE, SYSDATETIME()) THEN @LF + N'O PIX deste boleto só valia até o vencimento: pague pela linha digitável.'
+                                    ELSE N'' END
             FROM #B t
             INNER JOIN COBR.vw_COBR_Boleto_Documento b ON b.ID_BOLETO = t.ID_BOLETO
             CROSS APPLY COBR.fn_COBR_Boleto_Encargos(b.ID_BOLETO, NULL) e

@@ -1,6 +1,7 @@
 ﻿/*******************************************************************************
   Teste       : B6c - segunda via do boleto vencido: quem tem, conta na data escolhida,
-                recusa da data, janela (Obter), PDF (Impressao_Listar) e e-mail (Email_Listar)
+                recusa da data, janela (Obter), PDF (Impressao_Listar) e e-mail (Email_Listar);
+                o PIX só até o vencimento (B7g2)
   Autor       : Celso de Freitas / Refatorado: Claude
   Criação     : 23/12/2026. Não deixa nada gravado (ROLLBACK no fim) nem manda e-mail.
 *******************************************************************************/
@@ -30,12 +31,12 @@ INSERT INTO CAD.Pessoa (TIPO_PESSOA, NOME, CPF_CNPJ, CLIENTE, ATIVO) VALUES ('F'
 INSERT INTO CAD.Pessoa_Contato (ID_PESSOA, TIPO, VALOR, PRINCIPAL, RECEBE_COBRANCA) VALUES (@C1, 'EMAIL', N'ana@x.com', 1, 1);
 -- vencido há 20 dias; a vencer; vencido só com juros; vencido sem encargos; vencido pago no banco; vencidos que o cliente não pode pagar
 INSERT @b (SEQ, SITUACAO, HOMOLOGACAO, VENC, VALOR, MULTA, JUROS) VALUES (1, 'REGISTRADO', 0, @Antigo, 1000, 2, 1), (2, 'REGISTRADO', 0, @Futuro, 500, 2, 1), (3, 'REGISTRADO', 0, @Antigo, 300, 0, 1), (4, 'REGISTRADO', 0, @Antigo, 200, 0, 0),
-       (5, 'REGISTRADO', 0, @Antigo, 100, 2, 1), (6, 'ENVIADO', 0, @Antigo, 100, 2, 1), (7, 'LIQUIDADO', 0, @Antigo, 100, 2, 1), (8, 'REGISTRADO', 1, @Antigo, 100, 2, 1), (9, 'BAIXA_PEDIDA', 0, @Antigo, 100, 2, 1);
+       (5, 'REGISTRADO', 0, @Antigo, 100, 2, 1), (6, 'ENVIADO', 0, @Antigo, 100, 2, 1), (7, 'LIQUIDADO', 0, @Antigo, 100, 2, 1), (8, 'REGISTRADO', 1, @Antigo, 100, 2, 1), (9, 'BAIXA_PEDIDA', 0, @Antigo, 100, 2, 1), (10, 'REGISTRADO', 0, @Hoje, 100, 2, 1);
 INSERT INTO COBR.Boleto (ID_CONVENIO, ID_PARCELA, ID_LANCAMENTO, ID_EMPRESA, ID_PESSOA, CANAL, HOMOLOGACAO, SITUACAO, NOSSO_NUMERO, PARCELA, QTD_PARCELAS, REFERENTE, DT_EMISSAO, DT_VENCIMENTO, VALOR,
        MULTA_PERC, JUROS_MES_PERC, ESPECIE, COOPERATIVA, POSTO, BENEFICIARIO, BENEFICIARIO_NOME, BENEFICIARIO_CNPJ, BENEFICIARIO_ENDERECO, PAGADOR_NOME, PAGADOR_CPF_CNPJ, PAGADOR_ENDERECO, PAGADOR_CEP, PAGADOR_CIDADE, PAGADOR_UF,
        CODIGO_BARRAS, LINHA_DIGITAVEL, PIX_COPIA_COLA)
 SELECT @V, -9700 - b.SEQ, -1, @E, @C1, 'CNAB240', b.HOMOLOGACAO, b.SITUACAO, n.NN, 1, 1, N'Boleto ' + CONVERT(NVARCHAR(3), b.SEQ), DATEADD(DAY, -60, @Hoje), b.VENC, b.VALOR,
-       b.MULTA, b.JUROS, 'DMI', '0999', '11', '12345', N'Empresa B6c Ltda', '11222333000181', N'Rua Um, 10', N'Ana B6c', '52998224725', N'Rua Dois, 20', '37701004', N'Poços de Caldas', 'MG', c.CODIGO_BARRAS, c.LINHA_DIGITAVEL, N''
+       b.MULTA, b.JUROS, 'DMI', '0999', '11', '12345', N'Empresa B6c Ltda', '11222333000181', N'Rua Um, 10', N'Ana B6c', '52998224725', N'Rua Dois, 20', '37701004', N'Poços de Caldas', 'MG', c.CODIGO_BARRAS, c.LINHA_DIGITAVEL, CASE WHEN b.SEQ IN (1, 2, 10) THEN N'PIXB6C' ELSE N'' END
 FROM @b b
 CROSS APPLY (SELECT COBR.fn_COBR_Nosso_Numero('0999', '11', '12345', YEAR(@Hoje), 9, b.SEQ) AS NN) n
 CROSS APPLY COBR.fn_COBR_Boleto_Codigo(n.NN, '0999', '11', '12345', b.VALOR, b.VENC) c;
@@ -51,6 +52,10 @@ INSERT @r SELECT N'conta de hoje: 20 dias, multa uma vez, juros por dia', CONCAT
 INSERT @r SELECT N'conta daqui a 10 dias: 30 dias de juros', N'30|20.00|10.00|1030.00', CONCAT(DIAS_ATRASO, '|', MULTA, '|', JUROS, '|', TOTAL) FROM COBR.fn_COBR_Boleto_Segunda_Via(@B1, @Futuro);
 INSERT @r SELECT N'a vencer, com data depois do vencimento: continua sem segunda via', N'0', CONVERT(NVARCHAR(5), COUNT(*)) FROM @b b CROSS APPLY COBR.fn_COBR_Boleto_Segunda_Via(b.ID_BOLETO, DATEADD(DAY, 60, @Hoje)) s WHERE b.SEQ = 2;
 
+-- o PIX só vale até o vencimento (B7g2)
+INSERT @r SELECT N'PIX: vencido sai sem, a vencer e no dia do vencimento saem com', N'1:,2:PIXB6C,10:PIXB6C', STRING_AGG(CONCAT(b.SEQ, ':', d.PIX_COPIA_COLA), ',') WITHIN GROUP (ORDER BY b.SEQ) FROM @b b JOIN COBR.vw_COBR_Boleto_Documento d ON d.ID_BOLETO = b.ID_BOLETO WHERE b.SEQ IN (1, 2, 10);
+INSERT @r SELECT N'PIX: o código que o banco devolveu continua guardado', N'PIXB6C', PIX_COPIA_COLA FROM COBR.Boleto WHERE ID_BOLETO = @B1;
+
 -- janela do boleto
 INSERT @o EXEC COBR.COBR_Boleto_Obter @IdUsuario = @Geral, @IdBoleto = @B1;
 INSERT @r SELECT N'janela: JSON com a conta de hoje', CONCAT(CONVERT(CHAR(10), @Hoje, 23), '|20|1000.00|20.00|6.67|1026.67|'), CONCAT(JSON_VALUE(SEGUNDA_VIA, '$.data'), '|', JSON_VALUE(SEGUNDA_VIA, '$.dias'), '|', JSON_VALUE(SEGUNDA_VIA, '$.valor'), '|', JSON_VALUE(SEGUNDA_VIA, '$.multa'), '|', JSON_VALUE(SEGUNDA_VIA, '$.juros'), '|', JSON_VALUE(SEGUNDA_VIA, '$.total'), '|', RECUSA_DATA) FROM @o; DELETE @o;
@@ -61,6 +66,8 @@ INSERT @r SELECT N'janela: data que já passou diz o motivo', N'S', CASE WHEN RE
 SELECT @N = ID_BOLETO FROM @b WHERE SEQ = 2;
 INSERT @o EXEC COBR.COBR_Boleto_Obter @IdUsuario = @Geral, @IdBoleto = @N;
 INSERT @r SELECT N'janela: a vencer vem vazio, com a data limite', N'|S', CONCAT(SEGUNDA_VIA, '|', CASE WHEN DT_LIMITE IS NOT NULL THEN 'S' ELSE 'N' END) FROM @o; DELETE @o;
+INSERT @o EXEC COBR.COBR_Boleto_Obter @IdUsuario = @Geral, @IdBoleto = @B1;
+INSERT @r SELECT N'janela: vencido vem sem o PIX', N'', PIX_COPIA_COLA FROM @o; DELETE @o;
 
 -- PDF
 SELECT @J = N'[' + STRING_AGG(CONVERT(NVARCHAR(20), ID_BOLETO), N',') WITHIN GROUP (ORDER BY SEQ) + N']' FROM @b WHERE SEQ IN (1, 2, 5);
@@ -69,7 +76,8 @@ INSERT @r SELECT N'PDF: data que já passou recusa tudo', N'1|0|S', CONCAT(COUNT
 INSERT @i EXEC COBR.COBR_Boleto_Impressao_Listar @IdUsuario = @Geral, @Boletos = @J, @DataPagamento = @Futuro;
 INSERT @r SELECT N'PDF: só o vencido leva o quadro (o a vencer e o já pago, não)', N'20.00/10.00/1030.00,-,-', STRING_AGG(ISNULL(SEGUNDA_VIA_MULTA + '/' + SEGUNDA_VIA_JUROS + '/' + SEGUNDA_VIA_TOTAL, '-'), ',') WITHIN GROUP (ORDER BY SEQ) FROM @i;
 INSERT @r SELECT N'PDF: o aviso diz o valor e o dia', N'S|S|S', STRING_AGG(CASE WHEN SEQ1 = 1 AND AVISO LIKE N'Vencido em %O PDF mostra o valor para pagar em ' + CONVERT(NVARCHAR(10), @Futuro, 103) + N': R$ 1.030,00.' THEN 'S' WHEN SEQ1 = 2 AND AVISO NOT LIKE N'%valor para pagar%' THEN 'S' WHEN SEQ1 = 3 AND AVISO LIKE N'Já foi pago%' THEN 'S' ELSE 'N' END, '|') WITHIN GROUP (ORDER BY SEQ1)
-FROM (SELECT ROW_NUMBER() OVER (ORDER BY SEQ) AS SEQ1, AVISO FROM @i) x; DELETE @i;
+FROM (SELECT ROW_NUMBER() OVER (ORDER BY SEQ) AS SEQ1, AVISO FROM @i) x;
+INSERT @r SELECT N'PDF: só o a vencer leva o PIX; o aviso do vencido diz por quê', N',PIXB6C,|S', CONCAT(STRING_AGG(PIX_COPIA_COLA, ',') WITHIN GROUP (ORDER BY SEQ), '|', MAX(CASE WHEN AVISO LIKE N'Vencido em % Sai sem o QR Code PIX, que só vale até o vencimento%' THEN 'S' ELSE '' END)) FROM @i; DELETE @i;
 
 -- e-mail
 SET @J = CONCAT('[', @B1, ']');
@@ -77,7 +85,7 @@ INSERT @m EXEC COBR.COBR_Boleto_Email_Listar @IdUsuario = @Geral, @Boletos = @J,
 INSERT @r SELECT N'e-mail: data que já passou recusa', N'1|0|S', CONCAT(COUNT(*), '|', MAX(CONVERT(INT, SUCESSO_GERAL)), '|', CASE WHEN MAX(MENSAGEM_GERAL) LIKE N'A data do pagamento já passou%' THEN 'S' ELSE 'N' END) FROM @m; DELETE @m;
 INSERT @m EXEC COBR.COBR_Boleto_Email_Listar @IdUsuario = @Geral, @Boletos = @J, @DataPagamento = @Futuro;
 INSERT @r SELECT N'e-mail do vencido: a mensagem inteira', N'Olá, Ana B6c.' + @LF + @LF + N'Ainda não identificamos este pagamento:' + @LF + @LF + N'Referente: Boleto 1' + @LF + N'Valor: R$ 1.000,00' + @LF + N'Vencimento: ' + CONVERT(NVARCHAR(10), @Antigo, 103) + N' (vencido)' + @LF
-       + N'Valor para pagar em ' + CONVERT(NVARCHAR(10), @Futuro, 103) + N': R$ 1.030,00 (com multa de R$ 20,00 e juros de R$ 10,00)' + @LF + N'Linha digitável: ' + (SELECT d.LINHA_DIGITAVEL_TEXTO FROM COBR.vw_COBR_Boleto_Documento d WHERE d.ID_BOLETO = @B1) + @LF + @LF
+       + N'Valor para pagar em ' + CONVERT(NVARCHAR(10), @Futuro, 103) + N': R$ 1.030,00 (com multa de R$ 20,00 e juros de R$ 10,00)' + @LF + N'Linha digitável: ' + (SELECT d.LINHA_DIGITAVEL_TEXTO FROM COBR.vw_COBR_Boleto_Documento d WHERE d.ID_BOLETO = @B1) + @LF + N'O PIX deste boleto só valia até o vencimento: pague pela linha digitável.' + @LF + @LF
        + N'O boleto em anexo continua valendo. O banco soma a multa e os juros na hora do pagamento.' + @LF + N'Se já pagou, desconsidere este e-mail.', EMAIL_TEXTO FROM @m;
 INSERT @r SELECT N'e-mail: o JSON leva o dia e o total, para o PDF sair igual ao texto', CONCAT(CONVERT(CHAR(10), @Futuro, 23), '|1030.00'), CONCAT(JSON_VALUE(BOLETOS, '$[0].pagarEm'), '|', JSON_VALUE(BOLETOS, '$[0].pagar')) FROM @m; DELETE @m;
 SELECT @J = N'[' + STRING_AGG(CONVERT(NVARCHAR(20), ID_BOLETO), N',') + N']' FROM @b WHERE SEQ <= 5;

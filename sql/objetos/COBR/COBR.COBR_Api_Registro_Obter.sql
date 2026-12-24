@@ -13,13 +13,13 @@
                 - juros: percentual ao mês; multa: percentual;
                 - nome, endereço e cidade com as mesmas letras do CNAB 240 (o manual da API não diz
                   quais aceita), até 40;
-                - validadeAposVencimento: parâmetro COBR_API_QRCODE_DIAS (0 = não vai, e vale o prazo
-                  do cadastro no Sicredi).
+                - validadeAposVencimento não vai: o Sicredi só aceita o PIX até o vencimento (B7g2).
                 Devolve 1 linha. CODIGO: vazio = pode enviar CORPO; NAO_VALE = o pedido não está mais
                 esperando este envio (não fazer nada); RECUSA = o boleto não tem como ser registrado,
                 com o motivo em MENSAGEM (gravar como RECUSADO, sem falar com o banco).
   Changelog:
     v1.0 (23/12/2026) - Criação (B7c1).
+    v1.1 (24/12/2026) - B7g2: sem validadeAposVencimento (parâmetro nº 214 aposentado).
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -36,7 +36,6 @@ BEGIN
 
     DECLARE @NomeProc   NVARCHAR(128)  = N'[COBR].[COBR_Api_Registro_Obter]';
     DECLARE @EtapaAtual VARCHAR(100)   = 'Conferência';
-    DECLARE @Dias       INT            = ISNULL(SIS.fn_SIS_Parametro_Inteiro('COBR_API_QRCODE_DIAS'), 0);
     DECLARE @Codigo     VARCHAR(10)    = 'NAO_VALE';
     DECLARE @Mensagem   NVARCHAR(400)  = N'Este pedido não está mais esperando este envio.';
     DECLARE @Corpo      NVARCHAR(4000) = N'';
@@ -85,7 +84,6 @@ BEGIN
                        CASE WHEN b.JUROS_MES_PERC > 0 THEN CAST(b.JUROS_MES_PERC AS DECIMAL(5,2)) END AS juros,
                        CASE WHEN b.MULTA_PERC > 0 THEN 'PERCENTUAL' END                             AS tipoMulta,
                        CASE WHEN b.MULTA_PERC > 0 THEN CAST(b.MULTA_PERC AS DECIMAL(5,2)) END       AS multa,
-                       CASE WHEN b.HIBRIDO = 1 AND @Dias BETWEEN 1 AND 9999 THEN @Dias END          AS validadeAposVencimento,
                        CASE LEN(b.PAGADOR_CPF_CNPJ) WHEN 11 THEN 'PESSOA_FISICA' ELSE 'PESSOA_JURIDICA' END AS [pagador.tipoPessoa],
                        b.PAGADOR_CPF_CNPJ                                                           AS [pagador.documento],
                        @Nome                                                                        AS [pagador.nome],

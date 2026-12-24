@@ -20,6 +20,7 @@
     v1.2 (23/12/2026) - B6a: com ENVIAR, o já pago no banco não sai (fn_COBR_Boleto_Saida_Regra).
     v1.3 (23/12/2026) - B6c: @DataPagamento (NULL = hoje) e a segunda via do vencido, no fim das
                         colunas (SEGUNDA_VIA_*; NULL = não há) e no AVISO.
+    v1.4 (24/12/2026) - B7g2: o vencido sai sem o PIX (vw_COBR_Boleto_Documento), e o AVISO diz por quê.
 
   Homologação (LOCAL):
     -- EXEC COBR.COBR_Boleto_Impressao_Listar @IdUsuario = 2, @Boletos = N'[1]', @Conferencia = 1;
@@ -102,7 +103,10 @@ BEGIN
                CAST(CASE WHEN i.CODIGO <> '' THEN N''
                          WHEN pg.TEXTO IS NOT NULL THEN LEFT(N'Já foi pago: não mande ao cliente. ' + pg.TEXTO, 400)
                          ELSE CASE WHEN b.DT_VENCIMENTO < @Hoje THEN N'Vencido em ' + CONVERT(NVARCHAR(10), b.DT_VENCIMENTO, 103) + N'. ' ELSE N'' END
-                              + CASE WHEN b.REGISTRADO = 1 AND b.HOMOLOGACAO = 0 AND b.HIBRIDO = 1 AND b.PIX_COPIA_COLA = N'' THEN N'Sai sem o QR Code PIX: o banco não devolveu o código. ' ELSE N'' END
+                              + CASE WHEN b.REGISTRADO = 1 AND b.HOMOLOGACAO = 0 AND b.HIBRIDO = 1 AND b.PIX_COPIA_COLA = N''
+                                     THEN CASE WHEN b.DT_VENCIMENTO < @Hoje THEN N'Sai sem o QR Code PIX, que só vale até o vencimento: o cliente paga pelo código de barras. '
+                                               ELSE N'Sai sem o QR Code PIX: o banco não devolveu o código. ' END
+                                     ELSE N'' END
                               + CASE WHEN sv.TOTAL IS NOT NULL THEN N'O PDF mostra o valor para pagar em ' + CONVERT(NVARCHAR(10), sv.DT_PAGAMENTO, 103) + N': ' + SIS.fn_SIS_Formatar_Moeda(sv.TOTAL) + N'.' ELSE N'' END
                     END AS NVARCHAR(400)) AS AVISO,
                CAST(CASE WHEN b.HOMOLOGACAO = 1 OR b.REGISTRADO = 0 THEN 1 ELSE 0 END AS BIT) AS VIA_CONFERENCIA,

@@ -245,7 +245,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     campo.append(data);
     const conta = Util.el('div', 'segunda-via-conta');
     conta.setAttribute('role', 'status');
-    const nota = Util.el('p', 'segunda-via-nota', 'É o mesmo boleto. Quem cobra o valor certo é o banco, na hora do pagamento.');
+    const nota = Util.el('p', 'segunda-via-nota', 'É o mesmo boleto, só pelo código de barras: o PIX vale até o vencimento. Quem cobra o valor certo é o banco, na hora do pagamento.');
     function desenhar() {
       const dias = atual.dias === 1 ? '1 dia' : atual.dias + ' dias';
       conta.replaceChildren(...[['Boleto', atual.valor], ['Multa', atual.multa], ['Juros (' + dias + ')', atual.juros], ['Total', atual.total]].map(([rotulo, v]) => {

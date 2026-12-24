@@ -58,7 +58,7 @@ INSERT @i EXEC COBR.COBR_Boleto_Impressao_Listar @IdUsuario = @Geral, @Boletos =
 INSERT @r SELECT N'limite 0 = sem limite; cliente: 2 saem', N'1|2 boletos prontos. 9 de fora: veja o motivo.|11', CONCAT(MAX(SUCESSO_GERAL), '|', MAX(MENSAGEM_GERAL), '|', COUNT(*)) FROM @i;
 INSERT @r SELECT N'cliente: motivo de cada um, na ordem', N',,NAO_REGISTRADO,NAO_REGISTRADO,HOMOLOGACAO,LIQUIDADO,BAIXA_PEDIDA,BAIXADO,CANCELADO,RECUSADO,NAO_ENCONTRADO', STRING_AGG(CODIGO, ',') WITHIN GROUP (ORDER BY SEQ) FROM @i;
 INSERT @r SELECT N'todo motivo tem a frase', N'0', CAST(COUNT(*) AS NVARCHAR(5)) FROM @i WHERE (CODIGO <> '' AND MENSAGEM = N'') OR (CODIGO = '' AND MENSAGEM <> N'');
-INSERT @r SELECT N'vencido sai, com aviso; sem o PIX também avisa', N'S|S', CONCAT(MAX(CASE WHEN SEQ = m.S AND AVISO LIKE N'Sai sem o QR Code PIX%' THEN 'S' END), '|', MAX(CASE WHEN SEQ = m.S + 1 AND AVISO LIKE N'Vencido em __/__/____. Sai sem%' THEN 'S' END))
+INSERT @r SELECT N'vencido sai, com aviso; sem o PIX também avisa', N'S|S', CONCAT(MAX(CASE WHEN SEQ = m.S AND AVISO LIKE N'Sai sem o QR Code PIX%' THEN 'S' END), '|', MAX(CASE WHEN SEQ = m.S + 1 AND AVISO LIKE N'Vencido em __/__/____. Sai sem o QR Code PIX, que só vale até o vencimento%' THEN 'S' END))
 FROM @i CROSS JOIN (SELECT MIN(SEQ) AS S FROM @i) m; DELETE @i;
 -- e-mail ao cliente: conferência não vai
 INSERT @i EXEC COBR.COBR_Boleto_Impressao_Listar @IdUsuario = @Geral, @Boletos = @J, @Acao = 'ENVIAR', @Conferencia = 1;
