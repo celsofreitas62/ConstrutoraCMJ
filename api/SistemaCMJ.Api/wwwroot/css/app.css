@@ -878,6 +878,17 @@ dialog.janela-boleto-site { width: min(860px, calc(100vw - 32px)); max-width: no
 .barra-lista .botoes-parcelas { display: flex; flex-wrap: wrap; gap: 8px; }
 .janela-boleto-site summary { cursor: pointer; font-weight: 600; margin-bottom: 8px; }
 .janela-boleto-site details { margin-bottom: 8px; }
+/* P53: grupos de e-mail (js/sis/grupos-email.js) */
+.tabela-grupos th { position: relative; }
+.tabela-grupos .grupo-nome { min-width: 230px; max-width: 380px; }
+.tabela-grupos .grupo-uso { min-width: 200px; max-width: 320px; }
+.tabela-grupos .grupo-emails { overflow-wrap: anywhere; min-width: 260px; }
+.tabela-grupos .situacao { white-space: nowrap; }
+dialog.janela-grupo { width: min(760px, calc(100vw - 32px)); max-width: none; }
+.janela-grupo .grade { margin: 12px 0; }
+.janela-grupo summary { cursor: pointer; font-weight: 600; margin-bottom: 8px; }
+.janela-grupo details { margin-bottom: 12px; }
+.janela-grupo textarea { overflow-wrap: anywhere; }
 /* P52a: rotinas automáticas (js/sis/rotinas.js) */
 .tabela-rotinas .rotina-nome { min-width: 260px; max-width: 420px; }
 .tabela-rotinas th { position: relative; }   /* o texto só para leitor de tela rola junto, sem alargar a página no celular */

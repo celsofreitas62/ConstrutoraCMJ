@@ -10,6 +10,7 @@
                vem do parâmetro da rotina, citado pelo número.
                P52b (24/12/2026): "Executar agora" (a tela acompanha até
                terminar) e o histórico das execuções.
+               P53 (24/12/2026): o nome do grupo abre a tela Grupos de e-mail.
    ========================================================================== */
 'use strict';
 
@@ -20,6 +21,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   const podeExecutar = acoes.has('EXECUTAR');
   const DIAS = [['2', 'seg'], ['3', 'ter'], ['4', 'qua'], ['5', 'qui'], ['6', 'sex'], ['7', 'sáb'], ['1', 'dom']];
   const semAcento = (t) => (t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const abreGrupo = Layout.telasDoUsuario().some((t) => t.caminho === 'sis/grupos-email.html');
   let rotinas = [];
 
   function botao(texto, dica, classe, clicar) {
@@ -87,7 +89,17 @@ document.addEventListener('DOMContentLoaded', async () => {
     else {
       for (const e of (r.AVISO_PARA || '').split(';').map((x) => x.trim()).filter(Boolean)) email.append(Util.el('div', null, e));
       if (!r.AVISO_PARA) email.append(Util.el('span', 'situacao ' + (r.ATIVA ? 'situacao-revisar' : 'situacao-inativo'), 'Ninguém'));
-      const de = Util.el('div', 'subtitulo', r.AVISO_GRUPO ? 'Grupo ' + r.AVISO_GRUPO : r.AVISO_PARA ? 'Endereço do parâmetro' : r.AVISO_PARAMETRO ? 'Sem destino no parâmetro' : 'Sem grupo de aprovação');
+      const de = Util.el('div', 'subtitulo', r.AVISO_GRUPO ? 'Grupo ' : r.AVISO_PARA ? 'Endereço do parâmetro' : r.AVISO_PARAMETRO ? 'Sem destino no parâmetro' : 'Sem grupo de aprovação');
+      (r.AVISO_GRUPO || '').split(',').map((g) => g.trim()).filter(Boolean).forEach((g, i) => {
+        if (i) de.append(', ');
+        if (!abreGrupo) { de.append(g); return; }
+        const a = Util.el('a', null, g);
+        a.href = '/sis/grupos-email.html?grupo=' + encodeURIComponent(g);
+        a.target = '_blank';
+        a.rel = 'noopener';
+        a.dataset.dica = 'Abre o grupo em outra aba, para ver ou mudar os endereços.';
+        de.append(a);
+      });
       if (r.AVISO_PARAMETRO) de.dataset.parametro = r.AVISO_PARAMETRO;
       email.append(de);
     }

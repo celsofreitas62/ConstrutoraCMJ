@@ -199,6 +199,7 @@ ComunicadoEndpoints.Mapear(app);
 ComunicadoEndpoints.MapearLogo(app);
 MigracaoEndpoints.Mapear(app);
 BackupEndpoints.Mapear(app);
+GrupoEmailEndpoints.Mapear(app);
 SaudeEndpoints.Mapear(app);
 InstalacaoEndpoints.Mapear(app);
 AjudaGeralEndpoints.Mapear(app, telasEmbutidas);

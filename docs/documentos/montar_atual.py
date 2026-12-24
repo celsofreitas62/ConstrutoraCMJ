@@ -129,7 +129,6 @@ PAINEL_CELSO = [
      "P40 renegociação de parcela; P43 envio programado "
      "de relatórios; P09 pagamento a maior da parcela; módulos Imóveis, Vendas, Compras, Cobrança, Custos de "
      "obra e Painel.", "docs\\requisitos\\Pedidos_Futuros.md"),
-    ("6", "Antes de 25/12, 9h", "Servidor da CMJ: desligar o e-mail de sexta-feira (prévia do boletim). Abrir o arquivo ao lado no SSMS e apertar F5.", "CELSO_02_Desligar_Email_de_Sexta.sql"),
     ("7", "Boleto Sicredi (B8)", "A conferência com o Sicredi foi feita em 24/12, às 13h10, com a chave de testes da OPERA, e deu certo. "
      "Falta: 1) pedir a chave de PRODUÇÃO da Opera no portal (cartilha do PJ Tech); NÃO escrever chave na conversa, em documento, em imagem nem no Google Drive; "
      "2) com a versão 3.6 no servidor, digitar a chave no configurar_sicredi.cmd, escolhendo a Opera; "

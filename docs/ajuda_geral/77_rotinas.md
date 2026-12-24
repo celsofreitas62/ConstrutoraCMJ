@@ -35,7 +35,7 @@ Botão **Alterar**. As frequências são: a cada X minutos, todo dia, dias da se
 
 ## Mudar quem recebe
 
-O destino é um grupo de e-mail (ou um endereço, no caso do backup) escrito no parâmetro da rotina: clique no número ao lado do grupo para abrir o parâmetro. A prévia dos comunicados vai para o grupo de aprovação do comunicado.
+O destino é um grupo de e-mail (ou um endereço, no caso do backup) escrito no parâmetro da rotina: clique no **nome do grupo** para ver ou mudar os endereços (tela Grupos de e-mail), ou no **número** ao lado para abrir o parâmetro e trocar de grupo. A prévia dos comunicados vai para o grupo de aprovação do comunicado.
 
 ## Se tudo aparece atrasado
 

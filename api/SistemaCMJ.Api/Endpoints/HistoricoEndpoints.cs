@@ -39,7 +39,8 @@ public static class HistoricoEndpoints
         ["CAD.Pessoa_Vinculo"] = "Vínculo",
         ["CAD.Pessoa_Dado_Bancario"] = "Dado bancário",
         ["SIS.Usuario_Permissao"] = "Permissão individual",
-        ["SIS.Perfil_Permissao"] = "Permissão"
+        ["SIS.Perfil_Permissao"] = "Permissão",
+        ["SIS.Grupo_Email_Destinatario"] = "Endereço"
     };
 
     public static void Mapear(WebApplication app)

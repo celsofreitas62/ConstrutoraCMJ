@@ -5529,6 +5529,7 @@ UltimaSecao:
         foreach (var t in new[] { "Atrasada", "Deu erro", "Erro inventado <b>do teste</b>", "Ninguém" }) if (!tb59.Contains(t)) throw new Exception("backup sem \"" + t + "\": " + tb59);
         var tr59 = await Linha59("SAUDE_DIARIA").InnerTextAsync();
         foreach (var t in new[] { "Ligada", "Diária às 07:30", "a@exemplo.com.br", "b@exemplo.com.br", "Grupo SISTEMA_AVISO", "nº 177" }) if (!tr59.Contains(t)) throw new Exception("resumo sem \"" + t + "\": " + tr59);
+        if (await Linha59("SAUDE_DIARIA").Locator("a[href='/sis/grupos-email.html?grupo=SISTEMA_AVISO']").CountAsync() != 1) throw new Exception("o grupo nao abre a tela Grupos de e-mail (P53)");
         if (tr59.Contains("SAUDE_DIARIA_GRUPO")) throw new Exception("a descricao mostra a chave do parametro");
         var faixa59 = await pagina.Locator("#aviso-rotinas").InnerTextAsync();
         if (!faixa59.Contains("Passou da hora") || !faixa59.Contains("Deu erro") || !faixa59.Contains("ninguém recebe")) throw new Exception("faixa: " + faixa59);
@@ -5662,6 +5663,136 @@ UltimaSecao:
         await pagina.GotoAsync(endereco + "/");
     }
     catch { }
+}
+
+// ---------------------------------------------------------------- 60) Grupos de e-mail (P53, 24/12/2026)
+// O nível 1 usa a tela de verdade. Grava só no grupo TESTE_AUTOMATICO (desativado, só LOCAL); os outros grupos não mudam.
+{
+    errosJs.Clear();
+    errosApi.Clear();
+    var passo60 = "abrir a tela";
+    try
+    {
+        await pagina.GotoAsync(endereco + "/sis/grupos-email.html", new() { WaitUntil = WaitUntilState.NetworkIdle, Timeout = 30000 });
+        ILocator Linha60(string codigo) => pagina.Locator("#linhas tr[data-codigo='" + codigo + "']");
+        await Linha60("SISTEMA_AVISO").WaitForAsync(new() { Timeout = 10000 });
+        var antes60 = (await Api("/api/sis/grupos-email")).GetProperty("dados").EnumerateArray().Where(g => g.GetProperty("CODIGO").GetString() != "TESTE_AUTOMATICO").Select(g => g.GetProperty("CODIGO").GetString() + "|" + g.GetProperty("ATIVO").GetBoolean() + "|" + g.GetProperty("DESTINATARIOS").GetString()).ToList();
+        var aviso60 = await Linha60("SISTEMA_AVISO").InnerTextAsync();
+        if (!aviso60.Contains("@") || !aviso60.Contains("Resumo diário")) throw new Exception("grupo de avisos: " + aviso60);
+        await Foto("visual_rotinas_grupos_lista");
+
+        async Task Confirmar60(string titulo, string botao, params string[] textos)
+        {
+            await pagina.WaitForFunctionAsync("(t) => { const d = [...document.querySelectorAll('dialog.janela[open]')].pop(); const h = d && d.querySelector('h2'); return h && h.textContent.startsWith(t); }", titulo, new() { Timeout = 10000 });
+            var d = pagina.Locator("dialog.janela[open]").Last;
+            var texto = await d.InnerTextAsync();
+            foreach (var t in textos) if (!texto.Contains(t)) throw new Exception("pergunta sem \"" + t + "\": " + texto);
+            await d.Locator(".janela-botoes .botao-principal", new() { HasText = botao }).ClickAsync();
+        }
+        async Task Aviso60(string texto)
+        {
+            var d = pagina.Locator("dialog.janela[open]", new() { HasText = texto }).Last;
+            await d.WaitForAsync(new() { Timeout = 10000 });
+            await d.Locator(".janela-botoes .botao").First.ClickAsync();
+        }
+        var j60 = pagina.Locator("#janela-grupo[open]");
+
+        passo60 = "preparar o grupo de teste";
+        if (await Linha60("TESTE_AUTOMATICO").CountAsync() == 0)
+        {
+            await pagina.Locator("#botao-incluir").ClickAsync();
+            await j60.Locator("#ge-nome").FillAsync("Teste automático");
+            await j60.Locator("#ge-codigo").FillAsync("teste_automatico");
+            await j60.Locator("#ge-descricao").FillAsync("Usado só pelos testes das telas.");
+            await j60.Locator("#ge-gravar").ClickAsync();
+            await Aviso60("Informe ao menos um endereço.");
+        }
+        else
+        {
+            await Linha60("TESTE_AUTOMATICO").Locator("button").ClickAsync();
+            if (!await j60.Locator("#ge-codigo").IsDisabledAsync()) throw new Exception("o codigo pode ser mudado");
+        }
+        await j60.Locator("#ge-ativo").SelectOptionAsync("N");
+        await j60.Locator("#ge-emails").FillAsync("um@exemplo.com.br\ndois@exemplo.com.br");
+        await j60.Locator("#ge-gravar").ClickAsync();
+        await Confirmar60("Gravar?", "Gravar");
+        await Confirmar60("Concluído", "OK", "2 destinatário(s)");
+        await j60.WaitForAsync(new() { State = WaitForSelectorState.Detached, Timeout = 10000 });
+
+        passo60 = "trocar os enderecos";
+        await Linha60("TESTE_AUTOMATICO").Locator("button").ClickAsync();
+        await j60.Locator("#ge-emails").FillAsync("um@exemplo.com.br\ntres exemplo");
+        await j60.Locator("#ge-gravar").ClickAsync();
+        await Aviso60("Confira este endereço: tres exemplo");
+        await j60.Locator("#ge-emails").FillAsync("UM@exemplo.com.br; tres@exemplo.com.br, tres@exemplo.com.br");
+        await Foto("visual_rotinas_grupos_janela");
+        await j60.Locator("#ge-gravar").ClickAsync();
+        await Confirmar60("Gravar?", "Gravar", "Passam a receber: tres@exemplo.com.br.", "Deixam de receber: dois@exemplo.com.br.");
+        await Confirmar60("Concluído", "OK");
+        await j60.WaitForAsync(new() { State = WaitForSelectorState.Detached, Timeout = 10000 });
+        await Linha60("TESTE_AUTOMATICO").Locator("div", new() { HasText = "tres@exemplo.com.br" }).First.WaitForAsync(new() { Timeout = 10000 });
+        if ((await Linha60("TESTE_AUTOMATICO").InnerTextAsync()).Contains("dois@")) throw new Exception("o endereco retirado continua na lista");
+
+        passo60 = "ativo nao fica sem endereco, e descartar";
+        await Linha60("TESTE_AUTOMATICO").Locator("button").ClickAsync();
+        await j60.Locator("#ge-ativo").SelectOptionAsync("S");
+        await j60.Locator("#ge-emails").FillAsync("");
+        await j60.Locator("#ge-gravar").ClickAsync();
+        await Aviso60("Deixe ao menos um endereço");
+        await pagina.Keyboard.PressAsync("Escape");
+        await Confirmar60("Descartar", "Descartar");
+        await j60.WaitForAsync(new() { State = WaitForSelectorState.Detached, Timeout = 10000 });
+
+        passo60 = "historico com os enderecos";
+        await Linha60("TESTE_AUTOMATICO").Locator("button").ClickAsync();
+        await j60.Locator("#ge-historico summary").ClickAsync();
+        await j60.Locator("#ge-historico td", new() { HasText = "dois@exemplo.com.br" }).First.WaitForAsync(new() { Timeout = 10000 });
+        await Foto("visual_rotinas_grupos_historico");
+        await pagina.Keyboard.PressAsync("Escape");
+        await j60.WaitForAsync(new() { State = WaitForSelectorState.Detached, Timeout = 10000 });
+
+        passo60 = "filtros";
+        await pagina.Locator("#busca").FillAsync("tres@exemplo");
+        await pagina.WaitForFunctionAsync("() => document.querySelectorAll('#linhas tr').length === 1", null, new() { Timeout = 5000 });
+        await pagina.Locator("#situacao").SelectOptionAsync("S");
+        if (!(await pagina.Locator("#linhas").InnerTextAsync()).Contains("Nenhum grupo com esses filtros")) throw new Exception("filtro da situacao");
+
+        passo60 = "abrir pelo endereco, ajuda, tema escuro e celular";
+        await pagina.GotoAsync(endereco + "/sis/grupos-email.html?grupo=SISTEMA_AVISO", new() { WaitUntil = WaitUntilState.NetworkIdle, Timeout = 30000 });
+        await j60.WaitForAsync(new() { Timeout = 10000 });
+        if (await j60.Locator("#ge-codigo").InputValueAsync() != "SISTEMA_AVISO") throw new Exception("abriu outro grupo");
+        var uso60 = await j60.Locator("#ge-uso").InnerTextAsync();
+        if (!uso60.Contains("nº ") || uso60.Contains("_GRUPO")) throw new Exception("numeros dos parametros: " + uso60);
+        await Foto("visual_rotinas_grupos_aviso");
+        await pagina.Keyboard.PressAsync("Escape");
+        await j60.WaitForAsync(new() { State = WaitForSelectorState.Detached, Timeout = 10000 });
+        await pagina.Locator("#botao-ajuda").ClickAsync();
+        await pagina.Locator("#ajuda", new() { HasText = "Parar os e-mails de um grupo" }).WaitForAsync(new() { Timeout = 10000 });
+        await pagina.Locator("#botao-ajuda").ClickAsync();
+        await pagina.EvaluateAsync("() => { document.documentElement.dataset.tema = 'escuro'; }");
+        await Foto("visual_rotinas_grupos_escuro");
+        foreach (var (l60, a) in new[] { (1280, 720), (390, 800) })
+        {
+            await pagina.SetViewportSizeAsync(l60, a);
+            if (await pagina.EvaluateAsync<bool>("() => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1")) throw new Exception("a pagina rola para o lado em " + l60);
+        }
+        await Linha60("SISTEMA_AVISO").Locator("button").ClickAsync();
+        await j60.WaitForAsync(new() { Timeout = 10000 });
+        await Foto("visual_rotinas_grupos_celular");
+        if (await pagina.EvaluateAsync<bool>("() => { const d = document.getElementById('janela-grupo'); return d.scrollWidth > d.clientWidth + 1; }")) throw new Exception("a janela rola para o lado no celular");
+        await pagina.Keyboard.PressAsync("Escape");
+        var depois60 = (await Api("/api/sis/grupos-email")).GetProperty("dados").EnumerateArray().Where(g => g.GetProperty("CODIGO").GetString() != "TESTE_AUTOMATICO").Select(g => g.GetProperty("CODIGO").GetString() + "|" + g.GetProperty("ATIVO").GetBoolean() + "|" + g.GetProperty("DESTINATARIOS").GetString()).ToList();
+        if (!antes60.SequenceEqual(depois60)) throw new Exception("um grupo de verdade mudou");
+        if (errosJs.Count > 0) throw new Exception("erro de JavaScript: " + errosJs[0]);
+        if (errosApi.Count > 0) throw new Exception("API respondeu " + errosApi[0]);
+        Linha(true, "grupos de e-mail (P53): lista, incluir ou alterar, recusas, historico, filtros, abrir pelo endereco");
+    }
+    catch (Exception erro)
+    {
+        await Foto("falha_rotinas_grupos");
+        Linha(false, "grupos de e-mail P53 (passo: " + passo60 + ")", erro.Message.Split('\n')[0]);
+    }
+    try { await pagina.SetViewportSizeAsync(1366, 900); await pagina.GotoAsync(endereco + "/"); } catch { }
 }
 
 // ---------------------------------------------------------------- Fim

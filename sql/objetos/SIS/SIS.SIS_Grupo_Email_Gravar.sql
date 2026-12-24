@@ -12,11 +12,16 @@
                 Recusa com a lista dos endereços inválidos (nada é gravado).
                 Código: letras maiúsculas, números e "_" (ex.: FIN_PAGAR);
                 não muda depois de criado (as rotinas usam o código).
+                Grupo ativo que tem endereços não pode ficar sem nenhum: para
+                os e-mails pararem, o grupo é desativado. (Grupo vazio volta a
+                receber os endereços de fábrica na atualização do sistema.)
                 Permissão: INCLUIR ou ALTERAR em SIS_GRUPO_EMAIL.
                 Devolve SUCESSO, MENSAGEM, ID.
 
   Changelog:
     v1.0 (16/11/2026) - Criação (etapa 02d).
+    v1.1 (24/12/2026) - P53 (tela pronta): recusa esvaziar grupo ativo e
+                        endereço comprido demais (dava erro técnico).
 
   Homologação (LOCAL):
     -- EXEC SIS.SIS_Grupo_Email_Gravar @IdUsuario = 2, @IdGrupoEmail = NULL, @Codigo = 'FIN_PAGAR',
@@ -71,6 +76,10 @@ BEGIN
         IF @Recusa = N'' AND @IdGrupoEmail IS NULL AND EXISTS (SELECT 1 FROM SIS.Grupo_Email g WHERE g.CODIGO = @Codigo)
             SET @Recusa = N'Já existe um grupo com este código.';
 
+        IF @Recusa = N'' AND EXISTS (SELECT 1 FROM STRING_SPLIT(REPLACE(REPLACE(REPLACE(ISNULL(@Destinatarios, N''), NCHAR(13), N';'), NCHAR(10), N';'), N',', N';'), N';') s
+                                      WHERE LEN(LTRIM(RTRIM(s.value))) > 200)
+            SET @Recusa = N'Há um endereço comprido demais. Escreva um endereço por linha.';
+
         IF @Recusa = N''
         BEGIN
             INSERT INTO @Lista (EMAIL)
@@ -84,6 +93,9 @@ BEGIN
 
             IF ISNULL(@Invalidos, N'') <> N''
                 SET @Recusa = LEFT(N'Endereço(s) inválido(s): ' + @Invalidos, 400);
+            ELSE IF @Ativo = 1 AND NOT EXISTS (SELECT 1 FROM @Lista)
+                    AND EXISTS (SELECT 1 FROM SIS.Grupo_Email_Destinatario d WHERE d.ID_GRUPO_EMAIL = @IdGrupoEmail AND d.ATIVO = 1)
+                SET @Recusa = N'Deixe ao menos um endereço. Para os e-mails deste grupo pararem, mude a situação para Desativado.';
         END;
 
         IF @Recusa <> N''

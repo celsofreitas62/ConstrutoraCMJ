@@ -17,6 +17,9 @@
                         do banco de teste (_LOCAL), para o servidor não mandar um
                         segundo boletim enquanto o notebook manda; o Celso liga
                         na virada (decisão de 20/11/2026).
+    v1.2 (24/12/2026) - P53: os endereços de fábrica só entram no grupo que não tem
+                        nenhum. Antes, a atualização do sistema recolocava o
+                        endereço retirado pela tela Grupos de e-mail.
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -40,7 +43,7 @@ FROM (VALUES
         ('BOLETIM_APROVACAO',   N'celsofreitas62@gmail.com', N'Celso de Freitas')
      ) v (GRUPO, EMAIL, NOME)
 INNER JOIN SIS.Grupo_Email g ON g.CODIGO = v.GRUPO
-WHERE NOT EXISTS (SELECT 1 FROM SIS.Grupo_Email_Destinatario d WHERE d.ID_GRUPO_EMAIL = g.ID_GRUPO_EMAIL AND d.EMAIL = v.EMAIL);
+WHERE NOT EXISTS (SELECT 1 FROM SIS.Grupo_Email_Destinatario d WHERE d.ID_GRUPO_EMAIL = g.ID_GRUPO_EMAIL);
 GO
 
 INSERT INTO SIS.Comunicado (CODIGO, TITULO, INTRODUCAO, ID_GRUPO_EMAIL, ID_GRUPO_EMAIL_APROVACAO, EXIGE_APROVACAO, USUARIO_CRIACAO)
