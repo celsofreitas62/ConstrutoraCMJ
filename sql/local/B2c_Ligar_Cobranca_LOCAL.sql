@@ -3,7 +3,7 @@
                 das telas, seção 41
   Autor       : Celso de Freitas / Refatorado: Claude
   Criação     : 22/12/2026. SÓ NO LOCAL. B5b (23/12/2026): liga também a tela
-                Convênios. Depois do teste, rodar de novo com @Ligar = 0.
+                Convênios. 24/12/2026: a Cobrança fica ligada no LOCAL (decisão do Celso).
 *******************************************************************************/
 IF DB_NAME() <> N'SISTEMACMJ_LOCAL'
     THROW 50001, N'Este script só roda no SISTEMACMJ_LOCAL.', 1;
