@@ -63,24 +63,23 @@ PAINEL_RENATA = [
     ("6", "Primeira semana, todo dia", "Conferir o saldo de cada banco com o extrato e, no fim do dia, a aba Baixas automáticas.", "Bancos › Extrato e saldos (BCO-0005) e Bancos › Conciliação (BCO-0007)"),
     ("7", "Sem pressa", "53 lançamentos que vieram do Access já baixados, mas com data futura. Anote na "
      "coluna \"O que fazer\" (data certa, estornar ou está certo).", "RENATA_04_Lancamentos_com_Data_Futura.xlsx"),
-    ("8", "Para o boleto (versão 3.6): já pode adiantar", "BOLETO SICREDI: peça ao gerente da cooperativa os itens 8a a 8g, 8l e 8m "
+    ("8", "Para o boleto (versão 3.6): já pode adiantar", "BOLETO SICREDI: peça ao gerente da cooperativa os itens 8a a 8g e 8l "
      "(há uma mensagem pronta no fim deste documento) e escreva a resposta na coluna Situação, por empresa. Não escreva senhas "
      "nem chaves de acesso aqui: anote só \"recebido\" e passe direto ao Celso.", "Cooperativa Sicredi 0217"),
     ("8a", "Boleto: cooperativa", "Confirmar os dados de cobrança. Orion: posto 55, beneficiário 73623, conta 73623-5. Opera: posto 55, "
      "beneficiário 77315, conta 77315-4. Music: posto 55, beneficiário 94652, conta 94652-1. Alguma outra empresa (Construtora, Holding) "
      "também vai emitir boleto? Se sim, os mesmos dados dela.", "—"),
     ("8b", "Boleto: cooperativa", "Último nosso número usado por cada empresa em 2026 e quais \"bytes de geração\" (de 2 a 9) já foram usados. "
-     "Vamos usar o byte 2 para arquivo (CNAB 240) e o 3 para a API: a cooperativa confirma que estão livres?", "—"),
+     "Vamos usar o byte 3, só pela API: a cooperativa confirma que está livre?", "—"),
     ("8c", "Boleto: cooperativa", "Quem imprime e entrega o boleto é a CMJ (não o banco). Confirmar que o cadastro de cada empresa está assim.", "—"),
     ("8d", "Boleto: cooperativa", "Boleto com QR Code PIX (boleto híbrido): está liberado para cada empresa? Se não, pedir a liberação.", "—"),
-    ("8e", "Boleto: cooperativa", "Homologação do CNAB 240 (obrigatória antes do primeiro boleto): pedir o acesso ao Portal de Homologação do "
-     "Sicredi para cada empresa. O Celso é quem envia os arquivos.", "—"),
+    ("8e", "Boleto: cooperativa", "Boletos já feitos no site do Sicredi: quando ligarmos a API na mesma conta de cobrança, eles continuam valendo até "
+     "serem pagos? E ainda dá para emitir pelo site? (O pedido anterior deste item, sobre CNAB 240, não é mais necessário.)", "—"),
     ("8f", "Boleto: cooperativa", "API de Cobrança do Sicredi: a da Opera já foi aberta pelo Sicredi (24/12). Falta pedir a mesma liberação para a Orion e a Music.", "—"),
     ("8g", "Boleto: cooperativa", "Tarifas: quanto custa cada boleto registrado, liquidado e baixado, e se o boleto vencido é baixado sozinho "
      "pelo banco (depois de quantos dias).", "—"),
     ("8l", "Boleto: cooperativa", "Chave PIX aleatória da conta Sicredi de cada empresa (36 letras e números, com traços; não serve CNPJ, telefone nem "
      "e-mail). Sem ela o boleto não sai com QR Code. Ela só serve para receber: não é senha e pode escrever aqui.", "—"),
-    ("8m", "Boleto: cooperativa", "Número do último arquivo de remessa de cobrança CNAB 240 já enviado por cada empresa. Se nunca enviou nenhum, escreva \"nenhum\".", "—"),
     ("8h", "Boleto: arquivos", "O arquivo de retorno NÃO é mais pedido: você avisou que os boletos são feitos dentro do site do Sicredi. "
      "Se puder, salve só um boleto já emitido no site, em PDF, de cada empresa. Salve nesta mesma pasta, com o nome "
      "começando por RENATA_05_ (ex.: RENATA_05_Boleto_Orion.pdf).", "Site do Sicredi: Cobrança, imprimir boletos"),
@@ -124,7 +123,7 @@ PAINEL_CELSO = [
      "programa. Sugestão do Claude para aprovar: restaurar uma vez o backup oficial num banco separado (o Claude prepara).", "—"),
     ("3", "Com a CMJ", "Servidor: senha do Windows, nobreak e tela 1280×720 (emulador de HDMI).", "—"),
     ("4", "Versão 3.6", "Pronto no notebook: P49 (Renata corrige o saldo inicial da conta) e P50 (número único nos "
-     "parâmetros, nos campos, na ajuda e nos e-mails), correção do botão \"?\" em 5 telas e Arquivo morto completo (consulta, Excel, PDF, e-mail e \"Retornar ao movimento\"), Corrigir parceiro e o Voltar da movimentação (dúvidas da Renata) e contatos da empresa no fim dos e-mails (P11), aviso de falta de nota fiscal e de anexos que vencem (P37 e P38), recibo de recebimento com impressão, PDF e e-mail ao cliente (P29), cheque em trânsito (R24). Boleto Sicredi: os módulos B1 (banco de dados e travas), B2 (PDF), B3 (remessa), B4 (retorno) e B5 (telas) estão prontos; faltam B6 (e-mail ao cliente, em andamento), B7 (API) e B8 (homologação) e os dados do banco, que a Renata está pedindo (itens 8a a 8m do painel dela). Ícone da CMJ já embutido no preparar_computador_usuario e no _externo (o _externo passa a criar atalho .lnk, não .url). Você ainda vai passar "
+     "parâmetros, nos campos, na ajuda e nos e-mails), correção do botão \"?\" em 5 telas e Arquivo morto completo (consulta, Excel, PDF, e-mail e \"Retornar ao movimento\"), Corrigir parceiro e o Voltar da movimentação (dúvidas da Renata) e contatos da empresa no fim dos e-mails (P11), aviso de falta de nota fiscal e de anexos que vencem (P37 e P38), recibo de recebimento com impressão, PDF e e-mail ao cliente (P29), cheque em trânsito (R24). Boleto Sicredi: os módulos B1 (banco de dados e travas), B2 (PDF), B3 (remessa), B4 (retorno), B5 (telas), B6 (e-mail ao cliente) e B7 (API) estão prontos; faltam B8 (homologação) e os dados do banco, que a Renata está pedindo (itens 8a a 8l do painel dela). Ícone da CMJ já embutido no preparar_computador_usuario e no _externo (o _externo passa a criar atalho .lnk, não .url). Você ainda vai passar "
      "mais instruções.", "—"),
     ("5", "Depois (a decidir)", "Pedidos guardados: P35 pagamentos sem nota e caixa em dinheiro; "
      "P40 renegociação de parcela; P43 envio programado "
@@ -133,7 +132,7 @@ PAINEL_CELSO = [
     ("6", "Antes de 25/12, 9h", "Servidor da CMJ: desligar o e-mail de sexta-feira (prévia do boletim). Abrir o arquivo ao lado no SSMS e apertar F5.", "CELSO_02_Desligar_Email_de_Sexta.sql"),
     ("7", "Boleto Sicredi (B8)", "O Sicredi abriu a homologação da API para a OPERA (beneficiário 77315). Passos: "
      "1) criar a conta em https://sicredi.sensedia-devportal.com/pt; "
-     "2) criar a aplicação, marcando API de Cobrança e API de Autenticação de Parceiros; "
+     "2) criar a aplicação da OPERA (o Sicredi exige uma por CNPJ; Orion e Music terão as delas depois), marcando API de Cobrança e API de Autenticação de Parceiros; "
      "3) no portal, Suporte › Abrir chamado, pedindo a liberação da aplicação (informar o Client ID); "
      "4) liberada, a chave de testes aparece em Minhas Apps › Ver detalhes; "
      "5) avisar o Claude que a chave de testes chegou, SEM escrever a chave na conversa. "
@@ -191,21 +190,19 @@ def painel(nome, para, itens, combinado, final=(), situacao={}):
     json.dump(marcas, open(MARCAS, "w", encoding="utf-8"), indent=1)
 
 MENSAGEM_SICREDI = (
-    "Mensagem pronta para o gerente do Sicredi (itens 8a a 8g, 8l e 8m)",
+    "Mensagem pronta para o gerente do Sicredi (itens 8a a 8g e 8l)",
     "Olá! Vamos passar a emitir os boletos das nossas empresas pelo nosso próprio sistema, e para isso precisamos da ajuda da cooperativa. "
     "São a Orion Incorporadora (beneficiário 73623), a Opera Incorporadora (77315) e a Music Incorporadora (94652), todas na cooperativa 0217, posto 55.",
     "Para cada uma, você pode nos informar:",
     "1. Se os dados acima estão certos e se o cadastro está como \"boleto emitido e entregue pelo beneficiário\".",
-    "2. O último nosso número usado em 2026 e se os bytes de geração 2 e 3 estão livres.",
+    "2. O último nosso número usado em 2026 e se o byte de geração 3 está livre.",
     "3. Se o boleto híbrido, com QR Code PIX, está liberado (se não, pedimos a liberação).",
-    "4. O acesso ao Portal de Homologação, para testarmos o CNAB 240.",
-    "5. Como liberar a API de Cobrança e receber as credenciais.",
-    "6. As tarifas de registro, liquidação e baixa, e se o boleto vencido é baixado automaticamente (e em quantos dias).",
-    "7. Como gerar a chave PIX aleatória da conta de cada empresa, para o QR Code do boleto.",
-    "8. O número do último arquivo de remessa CNAB 240 enviado por cada empresa (ou se nunca foi enviado nenhum).",
-    "9. Hoje os boletos são feitos dentro do site do Sicredi. Quando passarmos a trocar arquivos, os pagamentos dos boletos já feitos no site "
-    "também virão no arquivo de retorno? E o arquivo de retorno precisa ser liberado para cada empresa?",
-    "Não conseguimos emitir o primeiro boleto antes da homologação, por isso o item 4 é o mais urgente. Obrigada!",
+    "4. A liberação da API de Cobrança para a Orion e a Music (a da Opera já foi aberta). Cada empresa terá a sua aplicação no portal do Sicredi.",
+    "5. As tarifas de registro, liquidação e baixa, e se o boleto vencido é baixado automaticamente (e em quantos dias).",
+    "6. Como gerar a chave PIX aleatória da conta de cada empresa, para o QR Code do boleto.",
+    "7. Hoje os boletos são feitos dentro do site do Sicredi. Quando ligarmos a API no mesmo beneficiário, os boletos já feitos no site continuam "
+    "valendo até serem pagos? E ainda poderemos emitir pelo site?",
+    "O item 7 é o mais importante: precisamos da resposta antes de ligar a API. Obrigada!",
 )
 
 if __name__ == "__main__":

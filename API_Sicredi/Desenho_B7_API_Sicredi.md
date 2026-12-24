@@ -1,8 +1,8 @@
 # B7 – Boleto pela API do Sicredi (desenho aprovado)
 
-23/12/2026. Situação: **APROVADO pelo Celso em 23/12/2026, 20h05** (a divisão e as sete regras). **B7a, B7b (B7b1 a B7b3), B7c (B7c1 e B7c2) B7d, B7e e B7f FEITOS no LOCAL** (até 24/12/2026). Falta o B8 (homologação), que depende do banco.
+23/12/2026. Situação: **APROVADO pelo Celso em 23/12/2026, 20h05** (a divisão e as sete regras). **B7a a B7g FEITOS no LOCAL** (até 24/12/2026). Falta o B8 (homologação), que depende do banco.
 
-**Decidido pelo Celso (23/12/2026, 20h07)**: a API é o canal principal; o CNAB 240 fica de reserva. A solicitação já foi enviada ao Sicredi, e a equipe técnica do banco vai passar os detalhes de testes: ajustar o que for preciso quando chegarem.
+**Decidido pelo Celso (24/12/2026, 11h47)**: a API é o único canal da CMJ; o CNAB 240 não fica de reserva (muda a decisão de 23/12). A solicitação já foi enviada ao Sicredi, e a equipe técnica do banco vai passar os detalhes de testes: ajustar o que for preciso quando chegarem.
 
 Fonte: documentação oficial em https://developers.sicredi.com.br (guias da API Cobrança e referência dos endereços), lida em 23/12/2026 por resumo automático de cada página. O manual em PDF v4.0 (jun/2026) foi localizado no B7b2: https://www.sicredi.com.br/media/produtos/filer_public/2026/06/26/media_produtos_filer_public_2026_06_26_manual_da_api_da_cobranca_-_40.pdf (lidos o login, no B7b2, e o cadastro e a consulta por nosso número, no B7c1; a baixa, seção 7.4, no B7d; os liquidados por dia, seção 7.19, e a consulta 7.18 de novo, no B7e). Conferir cada campo na página original antes de programar.
 
@@ -33,7 +33,7 @@ Só o caminho até o banco. O boleto, as telas, o PDF, o e-mail e a baixa são o
 1. **Emitir já registra**: na empresa que usa a API, a confirmação da emissão manda o boleto ao Sicredi. Recusa mostra o motivo e libera a parcela.
 2. **Sem resposta certa, não repete às cegas**: o boleto fica "Aguardando o banco"; o sistema consulta pelo nosso número e só manda de novo se ele não existir lá.
 3. **Pagamentos baixam sozinhos**: consulta de hora em hora em horário comercial (parâmetro), repetindo os últimos dias. Baixa sozinho só o que fecha certo, na data do crédito; o resto vai para a lista de pendentes que a Renata já terá na tela Boletos.
-4. **Troca de canal**: só sem boleto a caminho do banco. O boleto já emitido segue até o fim no canal em que nasceu. Se a API parar, a empresa passa para o CNAB 240, e os boletos novos saem por arquivo.
+4. **Troca de canal**: só sem boleto a caminho do banco. O boleto já emitido segue até o fim no canal em que nasceu. Se a API parar, os boletos esperam na fila (mudou no B7g: antes, a empresa passaria para o CNAB 240, o que o Sicredi não aceita no mesmo beneficiário).
 5. **Credenciais** só no servidor, protegidas pelo Windows, digitadas pelo Celso. Nunca no banco de dados, nas telas, no Git ou no log.
 6. **Banco LOCAL nunca fala com o Sicredi de verdade**: só com o simulador ou o ambiente de testes deles.
 7. **Falha seguida** (parâmetro) avisa por e-mail o Celso e a Renata.
@@ -62,7 +62,7 @@ Só o caminho até o banco. O boleto, as telas, o PDF, o e-mail e a baixa são o
 ## Como ficou o registro e a consulta (B7c1)
 - **`COBR.COBR_Api_Registro_Obter(@IdPedido, @IdRequisicao)`**: devolve o corpo do pedido em JSON (CORPO). CODIGO vazio = enviar; NAO_VALE = não fazer nada; RECUSA = gravar RECUSADO com a MENSAGEM, sem falar com o banco (vencido, encargo com mais de 2 casas, CPF/CNPJ com letras, nome sem letra aceita).
 - Vai: tipo (HIBRIDO ou NORMAL), nosso número, seu número, espécie, vencimento, valor, juros em percentual ao mês, multa em percentual e o pagador, com as mesmas letras do CNAB 240 e até 40 por campo. **Não vão** as datas de início da multa e dos juros.
-- **Validade do QR Code**: parâmetro nº 214 (`COBR_API_QRCODE_DIAS`); 0 = o prazo do cadastro no Sicredi.
+- **Validade do QR Code**: não vai no pedido; o PIX só vale até o vencimento (B7g2; parâmetro nº 214 aposentado).
 - **`Infra/SicrediBoleto.cs`**: `RegistrarAsync(conta, corpo)` e `ConsultarAsync(conta, nossoNumero)` devolvem `SicrediResposta`, com o Resultado que a `COBR_Api_Pedido_Resultado_Gravar` aceita. O token, os cabeçalhos e a renovação no 401 ficam no `SicrediLogin.OperarAsync`.
 
 | Resposta do banco | Registro | Consulta |
@@ -123,7 +123,7 @@ Só o caminho até o banco. O boleto, as telas, o PDF, o e-mail e a baixa são o
 ## Como ficou o "Testar conexão" (B7b3)
 - Na janela do convênio (COB-0002), um botão por ambiente que o sistema pode usar: testes e produção no sistema oficial; só o simulador no notebook.
 - Faz só o login, com os dados já gravados. Não grava nada e não envia boleto. Serve também para liberar o login depois de uma recusa.
-- **Testes** confere só a chave de testes, porque a conta é a do manual. **Produção** confere a chave e o código de acesso da conta, e pode ser testada antes de ligar a cobrança.
+- **Testes** confere só a chave de testes da empresa, porque a conta é a do manual. **Produção** confere a chave e o código de acesso da conta, e pode ser testada antes de ligar a cobrança.
 
 Perguntas preparadas para a equipe técnica: `API_Sicredi/Perguntas_Equipe_Tecnica_Sicredi.docx`.
 
@@ -160,7 +160,7 @@ Texto completo: `API_Sicredi/API Cobrança resposta do Sicredi.gdoc` (Google Doc
 O que ficar sem resposta se confere na homologação e no primeiro boleto real.
 
 ### Respostas do PJ Tech (Paulo Mattos, 24/12/2026; imagem `Sicredi - Paulo resposta.png`)
-Os efeitos no programa são leitura do Claude; **aprovados pelo Celso em 24/12, 11h47; ainda não programados (B7g, abaixo)**.
+Os efeitos no programa são leitura do Claude; **aprovados pelo Celso em 24/12, 11h47, e programados no B7g (abaixo)**.
 1. **Uma aplicação por CNPJ.** Efeito: o cofre guarda uma x-api-key por ambiente; passa a guardar **uma por empresa** e por ambiente (`CofreSicredi.cs`, `SicrediLogin.cs`, `configurar_sicredi.cmd`). Só depois da Opera isso faz diferença.
 2. **Chave de produção**: seguir a cartilha do banco (`Portal_do_Desenvolvedor_Access_Token_PJ TECH_V2.pdf`, nesta pasta). Prazo não respondido.
 3. **O mesmo beneficiário é por CNAB ou por API, nunca os dois.** Para ter os dois, um beneficiário para cada. Efeito: o CNAB 240 de reserva (decisão de 21/12 e 23/12) exige **um segundo beneficiário por empresa** na cooperativa. Rever também a remessa só de baixas no convênio que passou do CNAB para a API (B7d). Bytes do nosso número: não respondido. Não ficou claro o que acontece com os boletos feitos no site no mesmo beneficiário.
@@ -173,7 +173,14 @@ Os efeitos no programa são leitura do Claude; **aprovados pelo Celso em 24/12, 
 3. **Usuário master do Internet Banking**, em cada uma das três contas: Cobrança › Código de Acesso › Gerar. Quem gera passa direto ao Celso, sem escrever em documento nem na conversa.
 4. **Confirmar com a cooperativa**: bytes 2 e 3 do nosso número livres (item 8b; a documentação não fala de dois canais juntos), e se a consulta de pagos traz também os boletos feitos no site.
 
-## B7g: ajustes depois das respostas do banco (APROVADO pelo Celso, 24/12/2026, 11h47)
+## B7g: ajustes depois das respostas do banco (APROVADO pelo Celso, 24/12/2026, 11h47; FEITO no LOCAL no mesmo dia)
+### Como ficou
+- **B7g1**: cada empresa tem a sua chave de testes, a sua chave de produção e o seu código de acesso, identificados por **cooperativa e beneficiário** (como o código já era; não precisou mudar o banco de dados). `SicrediConta.Dona` diz de quem é a chave: no ambiente de testes a conta é a do manual, mas a chave é a da empresa do convênio. No `configurar_sicredi.cmd`, as três credenciais pedem a empresa. Não há o que converter: o cofre antigo nunca foi usado.
+- **B7g2**: a partir do dia seguinte ao vencimento, o PIX sai vazio na `vw_COBR_Boleto_Documento` (regra única: janela, PDF e e-mail leem dela); o código do banco continua em `COBR.Boleto`. No dia do vencimento ainda sai. Vencimento em dia sem expediente: o PIX também some no dia seguinte, e o cliente paga pelo código de barras até o próximo dia útil. O registro não manda mais `validadeAposVencimento`; o nº 214 foi aposentado. Texto do nº 208 mudado; o do nº 207 continua certo.
+- **B7g3**: convênio novo já abre no canal API; ajuda e dica dizem que é um canal só por beneficiário; os pedidos sobre CNAB saíram do painel da Renata, e entrou a pergunta sobre os boletos do site.
+- **B7g4**: parâmetro nº 219 (`ROTINA_HISTORICO_DIAS`, 90, mínimo 7); quem apaga é a rotina LOG_LIMPEZA, sem tocar na que está rodando.
+
+### O que foi pedido
 Decisão do Celso: **o CNAB 240 não fica mais de reserva**; a API é o único canal da CMJ. O que já foi feito do CNAB continua no programa, sem uso (pode servir a outra empresa), e não se pede segundo beneficiário à cooperativa.
 1. **B7g1, chave por empresa**: o cofre (`Infra/CofreSicredi.cs`) guarda hoje a x-api-key por ambiente (`CHAVE|ambiente`); passa a guardar por empresa e ambiente. Mudar junto `Infra/SicrediLogin.cs`, `Ferramentas/CredenciaisSicredi.cs` e `.Menu.cs`, a ajuda da Configuração e os testes `testes/telas/CofreTestes.cs` e `SicrediTestes.cs`. Decidir a identificação da empresa (CNPJ da aplicação, ou cooperativa e beneficiário, como o código de acesso já faz).
 2. **B7g2, boleto vencido sem PIX**: depois do vencimento, tirar o QR Code do PDF e o copia e cola da janela e do e-mail, com aviso curto de pagar pelo código de barras. Regra única no banco. Rever o parâmetro nº 214 (`COBR_API_QRCODE_DIAS`), que perde a função, os textos 207 e 208 e as ajudas.

@@ -59,6 +59,8 @@ Situações: RESPONDIDA · AGUARDA CELSO · APROVADA · FEITA NO LOCAL (falta ir
 | R32 | 23/12/2026 | Dúvida | Conciliação: cheque compensado "sem par" | Roteiro: (1) "Procurar outros movimentos" (30 dias antes e depois) e marcar a baixa; (2) se não aparece, ver a baixa em BCO-0005: "Histórico" (antes do saldo inicial) = deixar pendente até a 3.6 (cheque em trânsito, R24); baixa junto com outras = um movimento pelo total; baixa por outra conta = estornar e baixar pela conta do banco; (3) conta ainda em aberto = baixar pela conta bancária, forma Cheque, nº do cheque, e confirmar a sugestão. Não usar "Lançar" (duplicaria a despesa). | RESPONDIDA |
 | R34 | 23/12/2026 | Dúvida | Cheque 317, R$ 4.900,00, compensado em 21/12, sem par | É a parcela 2/8 do "pós Obra - Amado" (Maui), baixada pela Sicredi Opera em **16/12**, antes do saldo inicial da conta (21/12): fica "Histórico" e fora da conciliação. Deixar pendente até a 3.6 (Cheque em trânsito, R24). Atenção ao achado R33. | RESPONDIDA |
 | R36 | 23/12/2026 | Dúvida | BCO-0005, Sicredi Opera: os estornos de hoje parecem alterar o saldo | A transferência errada (3.418,89) entrou na data do resgate e o estorno saiu na data do estorno (23/12): o saldo fica 3.418,89 maior nos dias entre as duas datas e volta ao certo no dia do estorno; o saldo final está certo. "Esconder estornados" só esconde as linhas. Na próxima vez, estornar com a mesma data da transferência errada. | RESPONDIDA |
+| R37 | 24/12/2026 | Dúvida | Portal do desenvolvedor do Sicredi (developer.sicredi.com.br), cadastro pedido pela cooperativa: "Conta Profissional" ou "Conta Pessoal"? | Sugestão: **Profissional**, porque o acesso é para a CMJ (credenciais da API de cobrança/Pix), com o e-mail da empresa (construtora.m.judice@gmail.com) e não o pessoal, para não depender de uma pessoa; guardar a senha com a CMJ e avisar o Celso, que faz a integração. Na dúvida, confirmar com a cooperativa. | RESPONDIDA |
+| R38 | 24/12/2026 | Dúvida | Portal do desenvolvedor do Sicredi: quais APIs marcar ao criar a aplicação (`API_Sicredi/Opções de API.png`) | Pela cartilha do PJ Tech (`Portal_do_Desenvolvedor_Access_Token_PJ TECH_V2.pdf`): só **"Open API - OAuth"** (autenticação no contexto de Parcerias) e **"Open API - Cobrança"** (boletos); não o "OAuth 2.0" nem as demais. Uma aplicação por CNPJ: começar pela **Opera** (única liberada), nome da aplicação = CNPJ ou nome da Opera. Depois: copiar o Client ID e passar ao Celso; chamado: Produto API Cobrança \| Boletos, Solicitar Access Token, ambiente Sandbox primeiro (validação), Client ID. Credenciais nunca na conversa. Confirma a R37: a cartilha manda Conta Profissional. | RESPONDIDA |
 
 ## Observações
 - R01 a R08 foram reunidas em 17/12/2026 a partir do diário de decisões (14 e 15/12/2026), que guardou o resumo e não as palavras exatas dela. Daqui em diante, guardar o texto original na seção abaixo.
@@ -66,7 +68,7 @@ Situações: RESPONDIDA · AGUARDA CELSO · APROVADA · FEITA NO LOCAL (falta ir
 - O que ela mandou **por documento** (roteiros, questionários, "Duvidas…") continua em `Pedidos_Futuros.md` (P33, P35, P37 a P41, P45 a P48) e no diário.
 
 ## Textos originais da Renata (a partir de 17/12/2026)
-(próximo número: R37)
+(próximo número: R39)
 
 ### R09 (17/12/2026)
 > Duvida: BCO 0007 Na conciliação bancária, quando crio uma Regra de Classificação por exemplo para crédito na conta de Resgate de investimento, não tem no plano de contas algo sobre isso. Como proceder?
@@ -178,3 +180,9 @@ Situações: RESPONDIDA · AGUARDA CELSO · APROVADA · FEITA NO LOCAL (falta ir
 > Posso alterar a data agora?
 
 (R36: não; a tela Transferências (BCO-0004) só tem incluir e estornar, e estorno não se altera. Deixar como está: o saldo final está certo e o histórico mostra o que aconteceu.)
+
+### R37 (24/12/2026)
+> No portal do desenvolvedor, do Sicredi, estou criando uma conta conforme solicitação deles. E preciso definir Conta Profissional ou Conta Pessoal, não entendi
+
+### R38 (24/12/2026)
+> coloquei na pasta as opções de API que o bnco disponibiliza pode me falar qual usaremos ?
