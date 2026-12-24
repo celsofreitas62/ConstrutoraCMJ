@@ -160,9 +160,9 @@ Texto completo: `API_Sicredi/API Cobrança resposta do Sicredi.gdoc` (Google Doc
 O que ficar sem resposta se confere na homologação e no primeiro boleto real.
 
 ### Respostas do PJ Tech (Paulo Mattos, 24/12/2026; imagem `Sicredi - Paulo resposta.png`)
-Os efeitos no programa são leitura do Claude; **nada foi programado, esperam o OK do Celso**.
+Os efeitos no programa são leitura do Claude; **aprovados pelo Celso em 24/12, 11h47; ainda não programados (B7g, abaixo)**.
 1. **Uma aplicação por CNPJ.** Efeito: o cofre guarda uma x-api-key por ambiente; passa a guardar **uma por empresa** e por ambiente (`CofreSicredi.cs`, `SicrediLogin.cs`, `configurar_sicredi.cmd`). Só depois da Opera isso faz diferença.
-2. **Chave de produção**: seguir a cartilha do banco (PDF nesta pasta, "uso interno", fora do Git). Prazo não respondido.
+2. **Chave de produção**: seguir a cartilha do banco (`Portal_do_Desenvolvedor_Access_Token_PJ TECH_V2.pdf`, nesta pasta). Prazo não respondido.
 3. **O mesmo beneficiário é por CNAB ou por API, nunca os dois.** Para ter os dois, um beneficiário para cada. Efeito: o CNAB 240 de reserva (decisão de 21/12 e 23/12) exige **um segundo beneficiário por empresa** na cooperativa. Rever também a remessa só de baixas no convênio que passou do CNAB para a API (B7d). Bytes do nosso número: não respondido. Não ficou claro o que acontece com os boletos feitos no site no mesmo beneficiário.
 4. **QR Code só até o vencimento; depois, só pelo código de barras.** Efeito: tirar o QR Code do PDF e o PIX copia e cola do e-mail do boleto vencido (segunda via, B6c); o parâmetro nº 214 (`COBR_API_QRCODE_DIAS`) perde a função.
 5. **O webhook só informa o que é feito pela API**; para juntar CNAB e API, um beneficiário para cada. A pergunta era sobre a consulta de liquidados: conferir na homologação se ela traz os boletos do site.
@@ -172,3 +172,11 @@ Os efeitos no programa são leitura do Claude; **nada foi programado, esperam o 
 2. **Celso**: conta no Portal do Desenvolvedor do Sicredi, criar a aplicação (API de Cobrança e API de Autenticação de Parceiros) e abrir o chamado que libera a chave de testes e a de produção.
 3. **Usuário master do Internet Banking**, em cada uma das três contas: Cobrança › Código de Acesso › Gerar. Quem gera passa direto ao Celso, sem escrever em documento nem na conversa.
 4. **Confirmar com a cooperativa**: bytes 2 e 3 do nosso número livres (item 8b; a documentação não fala de dois canais juntos), e se a consulta de pagos traz também os boletos feitos no site.
+
+## B7g: ajustes depois das respostas do banco (APROVADO pelo Celso, 24/12/2026, 11h47)
+Decisão do Celso: **o CNAB 240 não fica mais de reserva**; a API é o único canal da CMJ. O que já foi feito do CNAB continua no programa, sem uso (pode servir a outra empresa), e não se pede segundo beneficiário à cooperativa.
+1. **B7g1, chave por empresa**: o cofre (`Infra/CofreSicredi.cs`) guarda hoje a x-api-key por ambiente (`CHAVE|ambiente`); passa a guardar por empresa e ambiente. Mudar junto `Infra/SicrediLogin.cs`, `Ferramentas/CredenciaisSicredi.cs` e `.Menu.cs`, a ajuda da Configuração e os testes `testes/telas/CofreTestes.cs` e `SicrediTestes.cs`. Decidir a identificação da empresa (CNPJ da aplicação, ou cooperativa e beneficiário, como o código de acesso já faz).
+2. **B7g2, boleto vencido sem PIX**: depois do vencimento, tirar o QR Code do PDF e o copia e cola da janela e do e-mail, com aviso curto de pagar pelo código de barras. Regra única no banco. Rever o parâmetro nº 214 (`COBR_API_QRCODE_DIAS`), que perde a função, os textos 207 e 208 e as ajudas.
+3. **B7g3, canal da CMJ**: convênios da CMJ nascem no canal API (`sql/local/B1_Convenios_CMJ.sql`); textos e ajudas que falam do CNAB como reserva.
+4. **B7g4, histórico das rotinas**: apagar as execuções com mais de 90 dias, em parâmetro (nº 219), junto da rotina LOG_LIMPEZA, sem apagar a que estiver rodando; acertar a descrição da rotina e a ajuda `77_rotinas.md`.
+Ainda a confirmar na homologação: se a consulta de liquidados traz os boletos do site, e se eles podem conviver com a API no mesmo beneficiário (**conferir antes de ligar a API em produção**, porque hoje a CMJ emite pelo site).
