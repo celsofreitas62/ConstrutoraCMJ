@@ -167,6 +167,10 @@ Os efeitos no programa são leitura do Claude; **aprovados pelo Celso em 24/12, 
 4. **QR Code só até o vencimento; depois, só pelo código de barras.** Efeito: tirar o QR Code do PDF e o PIX copia e cola do e-mail do boleto vencido (segunda via, B6c); o parâmetro nº 214 (`COBR_API_QRCODE_DIAS`) perde a função.
 5. **O webhook só informa o que é feito pela API**; para juntar CNAB e API, um beneficiário para cada. A pergunta era sobre a consulta de liquidados: conferir na homologação se ela traz os boletos do site.
 
+## Andamento no portal do Sicredi
+- **24/12/2026, 12h16**: aplicação da Opera criada e chamado **nº 259891** aberto (Solicitar Access Token, ambiente Sandbox), em `Solicitação Token.png`. No chamado, CNPJ do associado e código do beneficiário (77315) ficaram em branco: o banco pode pedir.
+- Quando a chave chegar: B8. A chave nunca vai para esta pasta, que está no Google Drive e no GitHub.
+
 ## O que depende de fora (não trava B7a a B7f, que usam o simulador)
 1. **Cooperativa** (itens 8d e 8f do painel da Renata): contratar a Cobrança na modalidade API para Orion, Opera e Music, assinar o termo e habilitar o boleto com PIX.
 2. **Celso**: conta no Portal do Desenvolvedor do Sicredi, criar a aplicação (API de Cobrança e API de Autenticação de Parceiros) e abrir o chamado que libera a chave de testes e a de produção.

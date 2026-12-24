@@ -130,12 +130,10 @@ PAINEL_CELSO = [
      "de relatórios; P09 pagamento a maior da parcela; módulos Imóveis, Vendas, Compras, Cobrança, Custos de "
      "obra e Painel.", "docs\\requisitos\\Pedidos_Futuros.md"),
     ("6", "Antes de 25/12, 9h", "Servidor da CMJ: desligar o e-mail de sexta-feira (prévia do boletim). Abrir o arquivo ao lado no SSMS e apertar F5.", "CELSO_02_Desligar_Email_de_Sexta.sql"),
-    ("7", "Boleto Sicredi (B8)", "O Sicredi abriu a homologação da API para a OPERA (beneficiário 77315). Passos: "
-     "1) criar a conta em https://sicredi.sensedia-devportal.com/pt; "
-     "2) criar a aplicação da OPERA (o Sicredi exige uma por CNPJ; Orion e Music terão as delas depois), marcando API de Cobrança e API de Autenticação de Parceiros; "
-     "3) no portal, Suporte › Abrir chamado, pedindo a liberação da aplicação (informar o Client ID); "
-     "4) liberada, a chave de testes aparece em Minhas Apps › Ver detalhes; "
-     "5) avisar o Claude que a chave de testes chegou, SEM escrever a chave na conversa. "
+    ("7", "Boleto Sicredi (B8)", "A conta no portal e a aplicação da OPERA já foram criadas, e o chamado nº 259891 pede a chave de testes (24/12, 12h16). "
+     "Falta: 1) quando a chave chegar, avisar o Claude SEM escrever a chave na conversa, em documento, em imagem nem no Google Drive; "
+     "2) com a versão 3.6 no servidor, digitar a chave no configurar_sicredi.cmd, escolhendo a Opera; "
+     "3) Orion e Music: uma aplicação para cada CNPJ, depois que a cooperativa liberar. "
      "O código de acesso é gerado pelo usuário master no internet banking da Opera (Cobrança › Código de Acesso › Gerar) e só será usado na produção. "
      "Dúvidas: pjtech@sicredi.com.br ou 51 3358-8000, opção PJ Tech, com o número do chamado que está no assunto do e-mail.", "API_Sicredi\\API Cobrança resposta do Sicredi (Google Docs)"),
 ]
