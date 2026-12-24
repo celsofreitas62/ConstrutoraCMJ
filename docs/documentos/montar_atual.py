@@ -75,7 +75,7 @@ PAINEL_RENATA = [
     ("8d", "Boleto: cooperativa", "Boleto com QR Code PIX (boleto híbrido): está liberado para cada empresa? Se não, pedir a liberação.", "—"),
     ("8e", "Boleto: cooperativa", "Homologação do CNAB 240 (obrigatória antes do primeiro boleto): pedir o acesso ao Portal de Homologação do "
      "Sicredi para cada empresa. O Celso é quem envia os arquivos.", "—"),
-    ("8f", "Boleto: cooperativa", "API de Cobrança do Sicredi: pedir a liberação para cada empresa e o que é preciso para receber as credenciais.", "—"),
+    ("8f", "Boleto: cooperativa", "API de Cobrança do Sicredi: a da Opera já foi aberta pelo Sicredi (24/12). Falta pedir a mesma liberação para a Orion e a Music.", "—"),
     ("8g", "Boleto: cooperativa", "Tarifas: quanto custa cada boleto registrado, liquidado e baixado, e se o boleto vencido é baixado sozinho "
      "pelo banco (depois de quantos dias).", "—"),
     ("8l", "Boleto: cooperativa", "Chave PIX aleatória da conta Sicredi de cada empresa (36 letras e números, com traços; não serve CNPJ, telefone nem "
@@ -131,6 +131,14 @@ PAINEL_CELSO = [
      "de relatórios; P09 pagamento a maior da parcela; módulos Imóveis, Vendas, Compras, Cobrança, Custos de "
      "obra e Painel.", "docs\\requisitos\\Pedidos_Futuros.md"),
     ("6", "Antes de 25/12, 9h", "Servidor da CMJ: desligar o e-mail de sexta-feira (prévia do boletim). Abrir o arquivo ao lado no SSMS e apertar F5.", "CELSO_02_Desligar_Email_de_Sexta.sql"),
+    ("7", "Boleto Sicredi (B8)", "O Sicredi abriu a homologação da API para a OPERA (beneficiário 77315). Passos: "
+     "1) criar a conta em https://sicredi.sensedia-devportal.com/pt; "
+     "2) criar a aplicação, marcando API de Cobrança e API de Autenticação de Parceiros; "
+     "3) no portal, Suporte › Abrir chamado, pedindo a liberação da aplicação (informar o Client ID); "
+     "4) liberada, a chave de testes aparece em Minhas Apps › Ver detalhes; "
+     "5) avisar o Claude que a chave de testes chegou, SEM escrever a chave na conversa. "
+     "O código de acesso é gerado pelo usuário master no internet banking da Opera (Cobrança › Código de Acesso › Gerar) e só será usado na produção. "
+     "Dúvidas: pjtech@sicredi.com.br ou 51 3358-8000, opção PJ Tech, com o número do chamado que está no assunto do e-mail.", "API_Sicredi\\API Cobrança resposta do Sicredi (Google Docs)"),
 ]
 
 # Impressão digital do que o gerador gravou: arquivo mudado por outra pessoa nunca é regravado (22/12/2026).

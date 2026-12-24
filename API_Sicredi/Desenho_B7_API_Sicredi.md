@@ -139,6 +139,26 @@ Sem webhook: exigiria abrir o servidor da CMJ para a internet.
 - O ambiente de testes devolve dados prontos nas consultas: não prova o pagamento. A prova final é um boleto real de valor baixo (B8).
 - A busca por seu número só alcança 48 horas; a consulta principal será pelo nosso número, que é gerado pelo SisCMJ.
 
+## Resposta do Sicredi (recebida em 24/12/2026)
+Texto completo: `API_Sicredi/API Cobrança resposta do Sicredi.gdoc` (Google Docs do Celso). O formulário de 18 perguntas **não será respondido** por norma interna do banco (O&M); o canal é o PJ Tech (pjtech@sicredi.com.br, 51 3358-8000), citando o número do chamado.
+- **Só a Opera** foi aberta (0217, posto 55, beneficiário 77315, com boleto híbrido). Orion e Music: pedir à cooperativa.
+- Os dados da Opera batem com os que já temos.
+- Etapas em sequência: **validação** (testes) e depois **produção**. Portal indicado no e-mail: https://sicredi.sensedia-devportal.com/pt. A documentação pública confirma que a API de Cobrança continua no portal anterior.
+- **Teste em produção com boleto real**: pagar e dar baixa nos boletos usados é por nossa conta. Já era o plano do B8 (boleto de valor baixo).
+- Código de acesso: usuário master, no internet banking, um por conta.
+- Webhook: oferecido no e-mail, opcional. Continua fora (exige abrir o servidor para a internet).
+- A x-api-key identifica a aplicação, não o beneficiário (documentação): uma só talvez sirva às três empresas. O programa já guarda uma chave por ambiente e um código de acesso por empresa. **Confirmar com o PJ Tech.**
+- **Nada a mudar no programa** por causa desta resposta.
+
+### Perguntas curtas para o PJ Tech (no lugar do formulário)
+1. Uma única aplicação (x-api-key) atende as três empresas, com CNPJs diferentes?
+2. O que precisamos apresentar para liberar a chave de produção, e qual é o prazo?
+3. O mesmo beneficiário pode emitir pelo site, por CNAB 240 e pela API ao mesmo tempo? Os bytes 2 e 3 do nosso número estão livres?
+4. Depois do vencimento, o QR Code Pix soma multa e juros? Por quantos dias ele pode valer?
+5. A consulta de liquidados por dia traz também os boletos feitos no site?
+
+O que ficar sem resposta se confere na homologação e no primeiro boleto real.
+
 ## O que depende de fora (não trava B7a a B7f, que usam o simulador)
 1. **Cooperativa** (itens 8d e 8f do painel da Renata): contratar a Cobrança na modalidade API para Orion, Opera e Music, assinar o termo e habilitar o boleto com PIX.
 2. **Celso**: conta no Portal do Desenvolvedor do Sicredi, criar a aplicação (API de Cobrança e API de Autenticação de Parceiros) e abrir o chamado que libera a chave de testes e a de produção.
