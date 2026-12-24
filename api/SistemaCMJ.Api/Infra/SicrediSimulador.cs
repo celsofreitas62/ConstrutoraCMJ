@@ -6,7 +6,8 @@
 //  Descrição : Faz o papel do Sicredi no desenvolvimento e nos testes, dentro do
 //              próprio programa: nada sai do computador. Confere o pedido como o
 //              manual manda (endereço, cabeçalhos e campos) e devolve os mesmos
-//              códigos de resposta. Login (B7b2), registro e consulta de boleto (B7c1).
+//              códigos de resposta. Login (B7b2), registro e consulta de boleto (B7c1),
+//              pedido de baixa (B7d).
 //              Erros de propósito, de dois jeitos:
 //                1) pelo beneficiário da conta (serve para as telas, com uma
 //                   empresa inventada): 99401 código de acesso recusado, 99403
@@ -19,6 +20,9 @@
 //              98422 recusa com motivo, 98201 registra sem o QR Code, 98200 registra
 //              e responde o que não se entende, 98504 registra e demora, 98999
 //              registra e nunca responde, 98500 erro sem registrar, 98429 muitos
+//              pedidos. Na baixa: 97422 recusa com motivo, 97202 aceita e nunca conclui,
+//              97200 aceita e responde o que não se entende, 97504 aceita e demora,
+//              97999 aceita e nunca responde, 97500 erro sem baixar, 97429 muitos
 //              pedidos. Os boletos ficam só na memória: reiniciar o programa esquece.
 // =============================================================================
 using System.Globalization;
@@ -54,6 +58,8 @@ public sealed class SicrediSimulador(TimeProvider? relogio = null) : HttpMessage
         public required decimal Valor { get; init; }
         public string Pix { get; init; } = "";
         public string Situacao { get; set; } = "EM CARTEIRA";
+        /// <summary>Baixa aceita: quando o banco conclui. Nulo = não pedida.</summary>
+        public DateTimeOffset? BaixaEm { get; set; }
     }
 
     /// <summary>Prazos devolvidos, em segundos (os do exemplo do manual).</summary>
@@ -64,6 +70,9 @@ public sealed class SicrediSimulador(TimeProvider? relogio = null) : HttpMessage
     public int Renovacoes { get; private set; }
     public int Registros { get; private set; }
     public int Consultas { get; private set; }
+    public int Baixas { get; private set; }
+    /// <summary>Quanto o "banco" leva para concluir a baixa aceita.</summary>
+    public TimeSpan BaixaDemora { get; set; } = TimeSpan.Zero;
 
     /// <summary>O próximo pedido falha assim: os mesmos números do beneficiário (ex.: "99504").</summary>
     public void Falhar(string codigo) { lock (trava) falhas.Enqueue(codigo); }
@@ -90,6 +99,8 @@ public sealed class SicrediSimulador(TimeProvider? relogio = null) : HttpMessage
             ("POST", "/auth/openapi/token") => Login(pedido, corpo),
             ("POST", SicrediBoleto.Caminho) => Operacao(pedido, usuario => Registrar(usuario, pedido, corpo)),
             ("GET", SicrediBoleto.Caminho) => Operacao(pedido, usuario => Consultar(usuario, endereco.Query)),
+            ("PATCH", var caminho) when caminho.StartsWith(SicrediBoleto.Caminho + "/", StringComparison.Ordinal) && caminho.EndsWith("/baixa", StringComparison.Ordinal)
+                => Operacao(pedido, usuario => Baixar(usuario, pedido, caminho[(SicrediBoleto.Caminho.Length + 1)..^"/baixa".Length], corpo)),
             _ => Erro(404, "Not Found")
         };
         if (resposta is null) await Task.Delay(Timeout.Infinite, ct);   // nunca responde
@@ -244,6 +255,7 @@ public sealed class SicrediSimulador(TimeProvider? relogio = null) : HttpMessage
                 case "98999": return null;
             }
         if (!boletos.TryGetValue(usuario[5..] + usuario[..5] + nosso, out var b)) return Critica(404, "Titulo não encontrado");
+        Concluir(b);
         var dados = new Dictionary<string, object>
         {
             ["linhaDigitavel"] = b.Linha, ["codigoBarras"] = b.Barras, ["carteira"] = "SIMPLES", ["seuNumero"] = b.SeuNumero, ["nossoNumero"] = b.NossoNumero,
@@ -251,6 +263,49 @@ public sealed class SicrediSimulador(TimeProvider? relogio = null) : HttpMessage
         };
         if (b.Pix.Length > 0) dados["codigoQrCode"] = b.Pix;
         return Resposta(200, JsonSerializer.Serialize(dados));
+    }
+
+    private void Concluir(Boleto b)
+    {
+        if (b.BaixaEm is { } em && em <= relogio.GetUtcNow()) { b.Situacao = "BAIXADO POR SOLICITACAO"; b.BaixaEm = null; }
+    }
+
+    private HttpResponseMessage? Baixar(string usuario, HttpRequestMessage pedido, string nosso, string corpo)
+    {
+        Baixas++;
+        if (pedido.Content?.Headers.ContentType?.MediaType != "application/json") return Erro(415, "Unsupported Media Type");
+        if (Cabecalho(pedido, "codigoBeneficiario") != usuario[..5]) return Critica(401, "Código de beneficiário diferente do usuário do token.");
+        if (corpo.Replace(" ", "") != "{}") return Critica(400, "O corpo da baixa vai vazio.");
+        if (nosso.Length != 9 || !nosso.All(char.IsAsciiDigit)) return Critica(400, "O campo nosso numero deve ter apenas 9 (nove) caracteres numéricos.");
+
+        var falha = falhasBoleto.TryDequeue(out var f) ? f : usuario[..5];
+        switch (falha)
+        {
+            case "97422": return Critica(422, "Operação não permitida: Título em fluxo de negativação ou protesto.");
+            case "97500": return Erro(500, "Internal Server Error");
+            case "97429": return Erro(429, "Too many requests");
+        }
+
+        if (!boletos.TryGetValue(usuario[5..] + usuario[..5] + nosso, out var b)) return Critica(400, "Título não encontrado");
+        Concluir(b);
+        if (b.BaixaEm is not null) return Critica(422, "Sua solicitação anterior está em processamento, aguarde alguns instantes.");
+        if (b.Situacao.StartsWith("BAIXADO", StringComparison.Ordinal)) return Critica(422, "Operação não permitida: Título já baixado.");
+        if (b.Situacao.StartsWith("LIQUIDADO", StringComparison.Ordinal)) return Critica(422, "Operação não permitida: Título já liquidado.");
+        if (b.Situacao == "REJEITADO") return Critica(422, "Operação não permitida: Título rejeitado.");
+
+        b.BaixaEm = falha == "97202" ? DateTimeOffset.MaxValue : relogio.GetUtcNow() + BaixaDemora;
+        switch (falha)
+        {
+            case "97504": return Erro(504, "Gateway Timeout");
+            case "97200": return Resposta(202, "<html><body>Em manutenção</body></html>", "text/html");
+            case "97999": return null;
+        }
+        return Resposta(202, JsonSerializer.Serialize(new Dictionary<string, object>
+        {
+            ["transactionId"] = Guid.NewGuid().ToString(), ["dataMovimento"] = relogio.GetLocalNow().ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), ["codigoBeneficiario"] = usuario[..5],
+            ["nossoNumero"] = nosso, ["cooperativa"] = usuario[5..], ["posto"] = Cabecalho(pedido, "posto"), ["statusComando"] = "MOVIMENTO_ENVIADO",
+            ["dataHoraRegistro"] = relogio.GetLocalNow().ToString("yyyy-MM-ddTHH:mm:ss.ffffff", CultureInfo.InvariantCulture), ["tipoMensagem"] = "BAIXA"
+        }));
     }
 
     /// <summary>Código de barras e linha digitável, por conta própria: confere também a conta do banco de dados (fn_COBR_Boleto_Codigo).</summary>

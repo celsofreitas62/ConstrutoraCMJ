@@ -1,10 +1,10 @@
 # B7 – Boleto pela API do Sicredi (desenho aprovado)
 
-23/12/2026. Situação: **APROVADO pelo Celso em 23/12/2026, 20h05** (a divisão e as sete regras). **B7a, B7b (B7b1 a B7b3) e B7c (B7c1 e B7c2) FEITOS no LOCAL** (até 24/12/2026).
+23/12/2026. Situação: **APROVADO pelo Celso em 23/12/2026, 20h05** (a divisão e as sete regras). **B7a, B7b (B7b1 a B7b3), B7c (B7c1 e B7c2) e B7d FEITOS no LOCAL** (até 24/12/2026).
 
 **Decidido pelo Celso (23/12/2026, 20h07)**: a API é o canal principal; o CNAB 240 fica de reserva. A solicitação já foi enviada ao Sicredi, e a equipe técnica do banco vai passar os detalhes de testes: ajustar o que for preciso quando chegarem.
 
-Fonte: documentação oficial em https://developers.sicredi.com.br (guias da API Cobrança e referência dos endereços), lida em 23/12/2026 por resumo automático de cada página. O manual em PDF v4.0 (jun/2026) foi localizado no B7b2: https://www.sicredi.com.br/media/produtos/filer_public/2026/06/26/media_produtos_filer_public_2026_06_26_manual_da_api_da_cobranca_-_40.pdf (lidos o login, no B7b2, e o cadastro e a consulta por nosso número, no B7c1; faltam a baixa e os liquidados por dia). Conferir cada campo na página original antes de programar.
+Fonte: documentação oficial em https://developers.sicredi.com.br (guias da API Cobrança e referência dos endereços), lida em 23/12/2026 por resumo automático de cada página. O manual em PDF v4.0 (jun/2026) foi localizado no B7b2: https://www.sicredi.com.br/media/produtos/filer_public/2026/06/26/media_produtos_filer_public_2026_06_26_manual_da_api_da_cobranca_-_40.pdf (lidos o login, no B7b2, e o cadastro e a consulta por nosso número, no B7c1; a baixa, seção 7.4, no B7d; falta a dos liquidados por dia, seção 7.19). Conferir cada campo na página original antes de programar.
 
 ## O que muda
 Só o caminho até o banco. O boleto, as telas, o PDF, o e-mail e a baixa são os mesmos do CNAB 240. Cada empresa usa um canal por vez, escolhido em Convênios de cobrança (COB-0002).
@@ -25,7 +25,7 @@ Só o caminho até o banco. O boleto, as telas, o PDF, o e-mail e a baixa são o
 | **B7b3** (feito) | Botão "Testar conexão" em Convênios (COB-0002), ajuda e testes finais |
 | **B7c1** (feito) | Montar o pedido do registro, falar com o banco (registrar e consultar) e entender a resposta; simulador do boleto |
 | **B7c2** (feito) | Serviço próprio da fila: liga a captura, registra ao emitir e consulta antes de repetir; aviso de login recusado; teste do começo ao fim |
-| **B7d** | Pedir a baixa e confirmar com o banco |
+| **B7d** (feito) | Pedir a baixa e confirmar com o banco |
 | **B7e** | Consulta dos pagamentos e baixa no contas a receber, pelo mesmo caminho do retorno |
 | **B7f** | Telas, avisos, ajudas e testes finais |
 
@@ -82,9 +82,24 @@ Só o caminho até o banco. O boleto, as telas, o PDF, o e-mail e a baixa são o
 - `Infra/SicrediFila.cs`: roda a cada minuto e logo depois de emitir ou cancelar na tela. Um pedido por vez: cada operação pode levar 30 segundos (e mais o login), e nenhum pode passar do nº 212 (5 minutos) e ser dado como preso.
 - Três falhas seguidas encerram a volta; o resto espera o minuto seguinte. Erro ou desligamento no meio do envio: INCERTO.
 - **Login recusado (SEM_LOGIN)**: não gasta as tentativas do boleto, volta em 10 minutos e manda um e-mail por empresa e dia. Credencial cadastrada de novo, ou "Testar conexão", libera.
-- **Baixa**: fica na fila até o B7d (`ComBaixa = false` no `SicrediFila.cs`).
+- **Baixa**: ligada no B7d.
 - Desliga junto com `Agendador:Ligado = false`; nada é enviado com o parâmetro nº 209 em N.
 - Teste do começo ao fim: `sql/local/B7c2_Fila_Do_Comeco_Ao_Fim_LOCAL.sql`.
+
+## Como ficou a baixa (B7d)
+- Manual, seção 7.4: `PATCH .../boletos/{nossoNumero}/baixa`, corpo vazio (`{}`), com o `codigoBeneficiario` também no cabeçalho. Resposta 202, `statusComando` MOVIMENTO_ENVIADO.
+- **Aceita não é baixada**: `SicrediBoleto.BaixarAsync` devolve ACEITO, a parcela continua presa, e a fila consulta 10 minutos depois e então de hora em hora, por até 3 dias. Só a consulta com BAIXADO libera a parcela.
+
+| Resposta do banco à baixa | Resultado | O que a fila faz |
+|---|---|---|
+| 202 que se entende | ACEITO | consulta até confirmar |
+| 422 "já baixado", "já liquidado", "rejeitado", "negativação ou protesto"; 400 ou 404 "não encontrado" | RECUSADO | consulta: já baixado conclui; já pago espera o B7e; se continua valendo, para e avisa com o motivo |
+| 422 "aguardando confirmação" do registro | NAO_ENVIADO | tenta de novo mais tarde |
+| 422 "solicitação anterior em processamento", demora, 5xx, 202 que não se entende | INCERTO | consulta e só pede de novo se o boleto ainda vale |
+
+- **Troca de CNAB 240 para API**: a baixa do boleto antigo, registrado por arquivo, continua indo por remessa. O convênio da API só aparece na janela Remessa quando há essa baixa a enviar, e o arquivo leva só baixas (`fn_COBR_Remessa_Recusa` v1.1 e `fn_COBR_Remessa_Boletos` v1.2, motivo OUTRO_CANAL).
+- **Simulador**, pelo beneficiário: 97422 recusa, 97202 aceita e nunca conclui, 97200 resposta que não se entende, 97504 e 97999 aceita sem responder certo, 97500 erro sem baixar, 97429 muitos pedidos.
+- **A confirmar na homologação**: quanto o banco leva para concluir a baixa (o manual não diz) e se o boleto deixa de poder ser pago já no aceite.
 
 ## Como ficou o "Testar conexão" (B7b3)
 - Na janela do convênio (COB-0002), um botão por ambiente que o sistema pode usar: testes e produção no sistema oficial; só o simulador no notebook.

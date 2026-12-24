@@ -4,7 +4,7 @@
 //  Refatorado: Claude
 //  Criação   : 23/12/2026 (B7b2)
 //  Descrição : Confere o login na API do Sicredi (Infra/SicrediLogin.cs) e o
-//              registro e a consulta do boleto (Infra/SicrediBoleto.cs; B7c1), com o
+//              registro, a consulta (B7c1) e a baixa (B7d) do boleto (Infra/SicrediBoleto.cs), com o
 //              simulador (Infra/SicrediSimulador.cs) e com um relógio que anda
 //              quando o teste manda. Os pedidos ao "banco de verdade" param num
 //              espião: nada sai do computador, nenhuma credencial é real.
@@ -43,7 +43,7 @@ public static class SicrediTestes
         public static HttpResponseMessage Json(int codigo, string corpo) => new((HttpStatusCode)codigo) { Content = new StringContent(corpo, Encoding.UTF8, "application/json") };
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage p, CancellationToken ct)
         {
-            Pedidos.Add((p.Method + " " + p.RequestUri, string.Join(",", p.Headers.GetValues("x-api-key")), p.Headers.TryGetValues("context", out var c) ? string.Join(",", c) : "", p.Content is null ? "" : await p.Content.ReadAsStringAsync(ct)));
+            Pedidos.Add((p.Method + " " + p.RequestUri, string.Join(",", p.Headers.GetValues("x-api-key")), p.Headers.TryGetValues(p.Method == HttpMethod.Patch ? "codigoBeneficiario" : "context", out var c) ? string.Join(",", c) : "", p.Content is null ? "" : await p.Content.ReadAsStringAsync(ct)));
             return Responder();
         }
     }
@@ -284,7 +284,56 @@ public static class SicrediTestes
         Conferir((await Registrar(() => throw new HttpRequestException(HttpRequestError.ConnectionError, "x"))).Resultado == "NAO_ENVIADO"
               && (await Registrar(() => throw new HttpRequestException(HttpRequestError.ResponseEnded, "x"))).Resultado == "INCERTO", "sem conexao nao saiu; conexao que caiu no meio pode ter chegado");
 
-        // 17) nada de credencial ou token nas frases e no registro
+        // 17) baixa (B7d): aceita não é baixada; quem confirma é a consulta
+        await boleto.RegistrarAsync(orion, Corpo("263000096"));
+        simulador.BaixaDemora = TimeSpan.FromMinutes(30);
+        x = await boleto.BaixarAsync(orion, "263000096");
+        Conferir(x is { Resultado: "ACEITO", Http: 202, NossoNumero: "263000096" } && (await boleto.ConsultarAsync(orion, "263000096")).Resultado == "EM_CARTEIRA", "baixa aceita e ainda valendo no banco");
+        x = await boleto.BaixarAsync(orion, "263000096");
+        Conferir(x is { Resultado: "INCERTO", Http: 422 }, "pedir de novo com a primeira em processamento");
+        frases.Add(x.Mensagem);
+        relogio.Andar(1801);
+        Conferir((await boleto.ConsultarAsync(orion, "263000096")).Resultado == "BAIXADO", "baixa confirmada pela consulta");
+        x = await boleto.BaixarAsync(orion, "263000096");
+        Conferir(x is { Resultado: "RECUSADO", Mensagem: "Operação não permitida: Título já baixado." }, "ja baixado chega como recusa");
+        simulador.BaixaDemora = TimeSpan.Zero;
+        simulador.Ver("0217", "73623", "263000011")!.Situacao = "LIQUIDADO PIX";
+        Conferir((await boleto.BaixarAsync(orion, "263000011")).Mensagem.Contains("já liquidado") && (await boleto.ConsultarAsync(orion, "263000011")).Resultado == "LIQUIDADO", "pago antes da baixa");
+        x = await boleto.BaixarAsync(orion, "263999999");
+        Conferir(x is { Resultado: "RECUSADO", Http: 400 } && x.Mensagem.Contains("não encontrado"), "baixar o que o banco nao tem");
+        foreach (var (codigo, resultado, depois) in new[] { ("97504", "INCERTO", "BAIXADO"), ("97999", "INCERTO", "BAIXADO"), ("97200", "INCERTO", "BAIXADO"), ("97202", "ACEITO", "EM_CARTEIRA"),
+            ("97500", "INCERTO", "EM_CARTEIRA"), ("97429", "NAO_ENVIADO", "EM_CARTEIRA"), ("97422", "RECUSADO", "EM_CARTEIRA") })
+        {
+            var conta = Conta(codigo);
+            var nosso = "263000" + ++seq;
+            y = await boleto.RegistrarAsync(conta, Corpo(nosso));
+            x = await boleto.BaixarAsync(conta, nosso);
+            Conferir(y.Resultado == "REGISTRADO" && x.Resultado == resultado && (await boleto.ConsultarAsync(conta, nosso)).Resultado == depois, "baixa com o erro " + codigo);
+            frases.Add(x.Mensagem);
+        }
+        antes = simulador.Baixas;
+        Conferir((await boleto.BaixarAsync(Conta("99401"), "263000053")).Resultado == "SEM_LOGIN" && (await boleto.BaixarAsync(Conta("99504"), "263000053")).Resultado == "NAO_ENVIADO" && simulador.Baixas == antes, "login falhou: a baixa nao saiu");
+
+        // no servidor: endereço, cabeçalho do beneficiário, corpo vazio e respostas do banco
+        espiao.Responder = () => Espiao.Json(200, """{"access_token":"t-banco","expires_in":300}""");
+        await servidor.EntrarDeNovoAsync(producao);
+        await servidor.EntrarDeNovoAsync(teste);
+        async Task<SicrediResposta> Baixar(Func<HttpResponseMessage> resposta) { espiao.Responder = resposta; return await noServidor.BaixarAsync(producao, "263000088"); }
+        x = await Baixar(() => Espiao.Json(202, """{"nossoNumero":"263000088","statusComando":"MOVIMENTO_ENVIADO","tipoMensagem":"BAIXA"}"""));
+        Conferir(x.Resultado == "ACEITO" && espiao.Pedidos[^1] == ("PATCH https://api-parceiro.sicredi.com.br/cobranca/boleto/v1/boletos/263000088/baixa", "chave-inventada-1", "73623", "{}"), "baixa em producao");
+        Conferir((await Baixar(() => Espiao.Json(202, """{"nossoNumero":"111111111","statusComando":"MOVIMENTO_ENVIADO"}"""))).Resultado == "INCERTO"
+              && (await Baixar(() => Espiao.Json(202, """{"nossoNumero":"263000088","statusComando":"OUTRO"}"""))).Resultado == "INCERTO" && (await Baixar(() => Espiao.Json(202, ""))).Resultado == "INCERTO", "aceite que nao se entende");
+        espiao.Responder = () => Espiao.Json(202, """{"nossoNumero":"666666666","statusComando":"MOVIMENTO_ENVIADO"}""");
+        Conferir((await noServidor.BaixarAsync(teste, "263000088")).Resultado == "ACEITO" && espiao.Pedidos[^1].Endereco.StartsWith("PATCH https://api-parceiro.sicredi.com.br/sb/cobranca/"), "baixa no ambiente de testes");
+        x = await Baixar(() => Espiao.Json(422, """{"message":"Operação não permitida: Título aguardando confirmação."}"""));
+        Conferir(x.Resultado == "NAO_ENVIADO", "registro ainda sem confirmacao: tenta depois");
+        frases.Add(x.Mensagem);
+        Conferir((await Baixar(() => Espiao.Json(404, """{"message":"Título não encontrado"}"""))).Resultado == "RECUSADO" && (await Baixar(() => Espiao.Json(404, "<html>Not Found</html>"))).Resultado == "NAO_ENVIADO"
+              && (await Baixar(() => Espiao.Json(422, ""))).Resultado == "RECUSADO", "recusas da baixa");
+        foreach (var codigo in new[] { 302, 409, 500, 503, 504 }) Conferir((await Baixar(() => Espiao.Json(codigo, ""))).Resultado == "INCERTO", "resposta " + codigo + " na baixa");
+        foreach (var codigo in new[] { 403, 415, 429 }) Conferir((await Baixar(() => Espiao.Json(codigo, ""))).Resultado == "NAO_ENVIADO", "resposta " + codigo + " na baixa");
+
+        // 18) nada de credencial ou token nas frases e no registro
         var proibido = new[] { "inventad", "t-banco", "t-novo", "teste123", "acesso.", "renovacao.", SicrediSimulador.Chave, SicrediSimulador.CodigoAcesso, "Invalid" };
         Conferir(registro.Count > 5 && frases.Concat(registro).All(t => proibido.All(p => !t.Contains(p))), "frases e registro sem credencial");
         return total;

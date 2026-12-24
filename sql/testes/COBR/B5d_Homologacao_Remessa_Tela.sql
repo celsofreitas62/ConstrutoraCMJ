@@ -47,7 +47,7 @@ INSERT @cv EXEC COBR.COBR_Remessa_Convenio_Listar @IdUsuario = @Geral;
 INSERT @r SELECT N'em homologação: só o boleto de homologação vai', N'1|1|0|4', CONCAT(HOMOLOGACAO, '|', QTD_ENTRADAS, '|', QTD_BAIXAS, '|', QTD_FORA) FROM @cv WHERE ID_CONVENIO = @V; DELETE @cv;
 UPDATE COBR.Convenio SET SITUACAO = 'PRODUCAO', CANAL = 'API' WHERE ID_CONVENIO = @V;
 INSERT @cv EXEC COBR.COBR_Remessa_Convenio_Listar @IdUsuario = @Geral;
-INSERT @r SELECT N'canal API com boleto de arquivo esperando: aparece com o motivo', N'S', CASE WHEN MAX(RECUSA) LIKE N'Este convênio usa a API%' THEN 'S' ELSE MAX(RECUSA) END FROM @cv WHERE ID_CONVENIO = @V; DELETE @cv;
+INSERT @r SELECT N'canal API: só a baixa do boleto de arquivo vai (B7d)', N'0|1|4|', CONCAT(MAX(QTD_ENTRADAS), '|', MAX(QTD_BAIXAS), '|', MAX(QTD_FORA), '|', MAX(RECUSA)) FROM @cv WHERE ID_CONVENIO = @V; DELETE @cv;
 UPDATE COBR.Convenio SET CANAL = 'CNAB240' WHERE ID_CONVENIO = @V;
 
 -- 2) os totais da lista são os que a geração aceita; depois, a lista esvazia e a remessa traz o nome fantasia

@@ -27,6 +27,7 @@
   <ul>
     <li>Clique em <strong>Remessa</strong>. A janela mostra o que há para enviar em cada empresa: boletos novos e pedidos de baixa.</li>
     <li>Clique em <strong>Conferir</strong>, veja o que vai e o que fica de fora, com o motivo, e depois em <strong>Gerar remessa</strong>. O arquivo é baixado no seu computador.</li>
+    <li>Empresa que passou para a API do Sicredi só aparece aqui se um boleto antigo, registrado por arquivo, tiver baixa pedida: a remessa leva só essas baixas.</li>
     <li><strong>O SisCMJ não manda o arquivo ao banco.</strong> Entre no Sicredi Internet e envie o arquivo. Não mude o nome nem abra para editar.</li>
     <li>Volte à janela e clique em <strong>Já enviei</strong>. Enquanto isso não for feito, a tela Boletos mostra um lembrete no alto. Para o banco processar no mesmo dia, envie até o horário do parâmetro COBR_REMESSA_HORA_LIMITE.</li>
     <li>Perdeu o arquivo? Use <strong>Baixar arquivo</strong>: é sempre o mesmo.</li>
@@ -79,7 +80,7 @@
   <h2>Cancelar</h2>
   <ul>
     <li>Abra o boleto. Se ele ainda não foi ao banco, use <strong>Cancelar boleto</strong>: a parcela fica livre na hora.</li>
-    <li>Se já foi, use <strong>Pedir a baixa</strong>: o pedido vai na próxima remessa, e a parcela só fica livre quando o banco confirmar.</li>
+    <li>Se já foi, use <strong>Pedir a baixa</strong>: o pedido vai na próxima remessa ou, na empresa que usa a API do Sicredi, sozinho em seguida. A parcela só fica livre quando o banco confirmar.</li>
     <li>Boleto já pago não pode ser cancelado.</li>
   </ul>
   <h2>O que quer dizer cada situação</h2>
@@ -88,7 +89,7 @@
     <li><strong>Enviado, sem resposta</strong>: já foi na remessa, e o banco ainda não confirmou.</li>
     <li><strong>Registrado</strong>: o banco aceitou. O cliente pode pagar.</li>
     <li><strong>Pago, falta baixar</strong>: o banco já informou o pagamento, mas a parcela ainda não foi baixada. Passe o mouse para ver o motivo. Não cobre o cliente.</li>
-    <li><strong>Baixa pedida</strong>: o boleto não deve mais ser pago. O pedido vai na próxima remessa ou espera o banco confirmar.</li>
+    <li><strong>Baixa pedida</strong>: o boleto não deve mais ser pago. O pedido vai na próxima remessa (ou sozinho, pela API do Sicredi) e espera o banco confirmar.</li>
     <li><strong>Pago</strong>, <strong>Baixado no banco</strong> e <strong>Cancelado</strong>: encerrados.</li>
     <li><strong>Recusado pelo banco</strong>: abra o boleto para ver o motivo na linha do tempo. A parcela fica livre para outro boleto.</li>
   </ul>

@@ -8,11 +8,13 @@
                 Candidatos (canal CNAB 240): EMITIDO = entrada (01); BAIXA_PEDIDA sem pedido de
                 baixa valendo = baixa (02). CODIGO vazio = entra; senão, MENSAGEM diz por quê.
                 AVISO = entra, mas convém olhar.
+                Convênio que passou para a API: só baixas; boleto novo por arquivo não entra (B7d).
                 @Homologacao: 1 = só os de homologação; 0 = só os de verdade.
                 NOME, ENDERECO e CIDADE já saem como vão no arquivo (40, 40 e 15 letras).
   Changelog:
     v1.0 (22/12/2026) - Criação (B3a).
     v1.1 (22/12/2026) - B3b: CNPJ com letras fica de fora (o arquivo só aceita números).
+    v1.2 (24/12/2026) - B7d: OUTRO_CANAL.
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -32,6 +34,7 @@ RETURN
            CAST(CASE k.CODIGO
                     WHEN 'OUTRO_AMBIENTE'      THEN CASE WHEN b.HOMOLOGACAO = 1 THEN N'Boleto de homologação: não vai para o banco de verdade. Cancele e emita outro.'
                                                          ELSE N'Boleto de verdade: não vai no arquivo de homologação.' END
+                    WHEN 'OUTRO_CANAL'         THEN N'Este convênio agora usa a API do Sicredi: boleto novo não vai por arquivo. Cancele e emita outro.'
                     WHEN 'VENCIDO'             THEN N'Venceu em ' + CONVERT(NVARCHAR(10), b.DT_VENCIMENTO, 103) + N' sem ir ao banco: cancele e emita outro com vencimento novo.'
                     WHEN 'SEM_CHAVE_PIX'       THEN N'Boleto com QR Code PIX, mas o convênio está sem a chave PIX (Cobrança › Convênios de cobrança).'
                     WHEN 'ENCARGO_DECIMAIS'    THEN N'Multa ou juros com mais de 2 casas decimais: o Sicredi só aceita 2. Acerte no convênio, cancele e emita outro.'
@@ -57,6 +60,7 @@ RETURN
     CROSS APPLY (SELECT CAST(CASE WHEN b.HOMOLOGACAO <> @Homologacao THEN 'OUTRO_AMBIENTE'
                                   WHEN m.MOVIMENTO = '02' AND en.NUMERO IS NOT NULL THEN 'ENTRADA_NAO_ENVIADA'
                                   WHEN m.MOVIMENTO = '02' THEN ''
+                                  WHEN v.CANAL <> 'CNAB240' THEN 'OUTRO_CANAL'
                                   WHEN b.DT_VENCIMENTO < @Hoje THEN 'VENCIDO'
                                   WHEN b.HIBRIDO = 1 AND v.CHAVE_PIX = '' THEN 'SEM_CHAVE_PIX'
                                   WHEN b.MULTA_PERC <> ROUND(b.MULTA_PERC, 2) OR b.JUROS_MES_PERC <> ROUND(b.JUROS_MES_PERC, 2) THEN 'ENCARGO_DECIMAIS'

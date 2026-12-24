@@ -2,7 +2,7 @@
 //  SistemaCMJ.Api - Infra/SicrediFila.cs
 //  Autor     : Celso de Freitas
 //  Refatorado: Claude
-//  Criação   : 24/12/2026 (B7c2)
+//  Criação   : 24/12/2026 (B7c2; baixa no B7d)
 //  Descrição : Serviço da fila de pedidos à API do Sicredi (COBR.Api_Pedido).
 //              Separado do Agendador: demora do banco não atrasa e-mails nem
 //              rotinas. Mesmas travas dele: Agendador:Ligado, versão do banco e
@@ -10,14 +10,14 @@
 //              Em cada volta, um pedido por vez até a fila esvaziar:
 //                1) COBR_Api_Pedido_Capturar (com o parâmetro COBR_API_LIGADA em N
 //                   não entrega nada, mas resolve o cancelado que nunca saiu);
-//                2) REGISTRAR: COBR_Api_Registro_Obter e o envio. CONSULTAR: a consulta;
+//                2) REGISTRAR: COBR_Api_Registro_Obter e o envio. CONSULTAR: a consulta.
+//                   BAIXAR: o pedido de baixa, confirmado depois por consulta;
 //                3) COBR_Api_Pedido_Resultado_Gravar, que decide o próximo passo.
 //              Um por vez, porque cada operação pode levar mais de 30 segundos e
 //              pedido capturado e parado seria dado como preso (COBR_API_MINUTOS_PRESO).
 //              Três falhas seguidas encerram a volta: o resto espera o próximo minuto.
 //              Na dúvida (erro ou desligamento no meio do envio), INCERTO: a fila
 //              consulta o banco antes de repetir (regra 2 do B7).
-//              Pedido de baixa fica na fila até o B7d (ComBaixa = false).
 // =============================================================================
 namespace SistemaCMJ.Api.Infra;
 
@@ -60,7 +60,7 @@ public sealed class SicrediFila(Banco banco, SicrediBoleto boleto, VersaoBanco v
         {
             // Sem o ct: capturado e não atendido só voltaria depois de dado como preso.
             var pedido = (await banco.ExecutarAsync("COBR.COBR_Api_Pedido_Capturar",
-                new Dictionary<string, object?> { ["Servidor"] = Environment.MachineName, ["Quantidade"] = 1, ["ComBaixa"] = false }, null, CancellationToken.None)).FirstOrDefault();
+                new Dictionary<string, object?> { ["Servidor"] = Environment.MachineName, ["Quantidade"] = 1 }, null, CancellationToken.None)).FirstOrDefault();
             if (pedido is null) return;
 
             var resposta = await AtenderAsync(pedido, ct);
@@ -101,6 +101,9 @@ public sealed class SicrediFila(Banco banco, SicrediBoleto boleto, VersaoBanco v
                     if (registro.Texto("CODIGO").Length > 0) return null;
                     saiu = true;
                     return await boleto.RegistrarAsync(conta, registro.Texto("CORPO"), ct);
+                case "BAIXAR":
+                    saiu = true;
+                    return await boleto.BaixarAsync(conta, pedido.Texto("NOSSO_NUMERO"), ct);
                 default:
                     return new("NAO_ENVIADO", 0, "O sistema ainda não sabe fazer este pedido pela API.");
             }

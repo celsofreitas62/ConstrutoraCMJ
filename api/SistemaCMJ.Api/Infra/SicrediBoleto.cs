@@ -2,9 +2,10 @@
 //  SistemaCMJ.Api - Infra/SicrediBoleto.cs
 //  Autor     : Celso de Freitas
 //  Refatorado: Claude
-//  Criação   : 23/12/2026 (B7c1); 24/12/2026: SEM_LOGIN (B7c2)
-//  Descrição : Registrar e consultar boleto na API de Cobrança do Sicredi. Fonte:
-//              Manual da API da Cobrança 4.0 (jun/2026), cadastro e seção 7.18.
+//  Criação   : 23/12/2026 (B7c1); 24/12/2026: SEM_LOGIN (B7c2), baixa (B7d)
+//  Descrição : Registrar, consultar e pedir a baixa de boleto na API de Cobrança do
+//              Sicredi. Fonte: Manual da API da Cobrança 4.0 (jun/2026), cadastro e
+//              seções 7.4 (baixa) e 7.18 (consulta).
 //              Traduz a resposta do banco para os resultados da fila
 //              (COBR.COBR_Api_Pedido_Resultado_Gravar). Regra 2 do B7: na dúvida,
 //              INCERTO, e a fila consulta antes de repetir.
@@ -12,7 +13,10 @@
 //                - 404 na consulta só é NAO_EXISTE se o banco disser que não
 //                  encontrou o título: endereço errado também devolve 404;
 //                - situação que o manual não explica (REJEITADO) ou desconhecida:
-//                  INCERTO, para alguém conferir.
+//                  INCERTO, para alguém conferir;
+//                - baixa aceita (202) é só ACEITO: quem confirma é a consulta. Recusa
+//                  da baixa também é conferida por consulta, na fila (já baixado e já
+//                  pago chegam como recusa).
 //              O manual não mostra o formato do erro (item a conferir na
 //              homologação): a frase é procurada nos nomes de campo mais comuns.
 // =============================================================================
@@ -42,11 +46,16 @@ public sealed class SicrediBoleto(SicrediLogin login)
         FalarAsync(conta, HttpMethod.Get, Caminho + "?codigoBeneficiario=" + conta.Beneficiario + "&nossoNumero=" + Uri.EscapeDataString(nossoNumero), null,
             (http, texto) => LerConsulta(conta, nossoNumero, http, texto), ct);
 
-    private async Task<SicrediResposta> FalarAsync(SicrediConta conta, HttpMethod metodo, string caminho, string? corpo, Func<int, string, SicrediResposta> ler, CancellationToken ct)
+    /// <summary>Pede a baixa. Aceito não é baixado: o banco conclui depois.</summary>
+    public Task<SicrediResposta> BaixarAsync(SicrediConta conta, string nossoNumero, CancellationToken ct = default) =>
+        FalarAsync(conta, HttpMethod.Patch, Caminho + "/" + Uri.EscapeDataString(nossoNumero) + "/baixa", "{}",
+            (http, texto) => LerBaixa(conta, nossoNumero, http, texto), ct, comBeneficiario: true);
+
+    private async Task<SicrediResposta> FalarAsync(SicrediConta conta, HttpMethod metodo, string caminho, string? corpo, Func<int, string, SicrediResposta> ler, CancellationToken ct, bool comBeneficiario = false)
     {
         try
         {
-            var (http, texto) = await login.OperarAsync(conta, metodo, caminho, corpo, ct);
+            var (http, texto) = await login.OperarAsync(conta, metodo, caminho, corpo, ct, comBeneficiario);
             return http switch
             {
                 401 or 403 => new("NAO_ENVIADO", http, "O Sicredi não autorizou este pedido (resposta " + http + "). Confira se a cooperativa, o posto e o beneficiário do convênio são os mesmos do código de acesso."),
@@ -97,7 +106,26 @@ public sealed class SicrediBoleto(SicrediLogin login)
             : new(resultado, http, "Situação no Sicredi: " + situacao + ".", nosso, Texto(r, "linhaDigitavel"), Texto(r, "codigoQrCode"));
     }
 
-    private static SicrediResposta Estranha(int http) => new("INCERTO", http, http is 200 or 201
+    private static SicrediResposta LerBaixa(SicrediConta conta, string pedido, int http, string texto)
+    {
+        if (http is 400 or 404 or 422)
+        {
+            var motivo = Motivo(texto);
+            bool Diz(string frase) => SemAcento(motivo).Contains(frase, StringComparison.OrdinalIgnoreCase);
+            if (Diz("aguardando confirmacao")) return new("NAO_ENVIADO", http, "O Sicredi ainda está confirmando o registro deste boleto: a baixa vai depois.");
+            if (Diz("em processamento")) return new("INCERTO", http, "O Sicredi ainda está processando um pedido anterior deste boleto.");
+            return new("RECUSADO", http, motivo.Length > 0 ? motivo : "Baixa recusada, sem dizer o motivo (resposta " + http + ").");
+        }
+        if (http is not (200 or 202) || Objeto(texto) is not { } r) return Estranha(http);
+        var nosso = Texto(r, "nossoNumero");
+        // O ambiente de testes devolve dados prontos, de outro boleto.
+        if (nosso.Length > 0 && nosso != pedido && conta.Ambiente != SicrediConta.Teste) return new("INCERTO", http, "O Sicredi respondeu à baixa com outro boleto (nosso número " + Limpar(nosso, 20) + ").");
+        return Texto(r, "statusComando").Equals("MOVIMENTO_ENVIADO", StringComparison.OrdinalIgnoreCase)
+            ? new("ACEITO", http, "Baixa aceita: falta o Sicredi concluir.", nosso)
+            : Estranha(http);
+    }
+
+    private static SicrediResposta Estranha(int http) => new("INCERTO", http, http is 200 or 201 or 202
         ? "O Sicredi respondeu de um jeito que o sistema não entende."
         : "O Sicredi está com problema (resposta " + http + "). O pedido pode ter chegado.");
 

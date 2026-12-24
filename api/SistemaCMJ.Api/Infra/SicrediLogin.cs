@@ -171,8 +171,9 @@ public sealed class SicrediLogin : IDisposable
     /// <summary>
     /// Uma operação de cobrança, já com o token e os cabeçalhos da conta. Devolve a resposta do banco como veio.
     /// Com 401, renova o token e tenta mais uma vez (401 = o banco não fez nada).
+    /// comBeneficiario: o beneficiário vai no cabeçalho (instruções, como a baixa).
     /// </summary>
-    public async Task<(int Http, string Texto)> OperarAsync(SicrediConta conta, HttpMethod metodo, string caminho, string? corpo, CancellationToken ct = default)
+    public async Task<(int Http, string Texto)> OperarAsync(SicrediConta conta, HttpMethod metodo, string caminho, string? corpo, CancellationToken ct = default, bool comBeneficiario = false)
     {
         for (var vez = 1; ; vez++)
         {
@@ -183,6 +184,7 @@ public sealed class SicrediLogin : IDisposable
             pedido.Headers.TryAddWithoutValidation("x-api-key", Credencial(conta).Chave);
             pedido.Headers.TryAddWithoutValidation("cooperativa", conta.Cooperativa);
             pedido.Headers.TryAddWithoutValidation("posto", conta.Posto);
+            if (comBeneficiario) pedido.Headers.TryAddWithoutValidation("codigoBeneficiario", conta.Beneficiario);
             var resposta = await EnviarAsync(conta, pedido, true, ct);
             if (resposta.Http != 401 || vez == 2) return resposta;
             await DescartarAsync(conta, token, ct);
