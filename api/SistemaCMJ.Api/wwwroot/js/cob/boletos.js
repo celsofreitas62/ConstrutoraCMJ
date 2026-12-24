@@ -16,6 +16,8 @@
                B6c: segunda via do vencido na janela do boleto: valor com multa e juros no dia
                escolhido, que vai também no PDF e no e-mail. A conta é do banco (SEGUNDA_VIA).
                B5e: janela Retorno e o aviso dos títulos que esperam alguém resolver (js/cob/retorno.js).
+               B7f: janela e aviso da API do Sicredi (js/cob/sicredi.js), Reenviar na janela do boleto e a lista que
+               se atualiza sozinha enquanto há boleto a caminho do banco.
    ========================================================================== */
 'use strict';
 
@@ -24,12 +26,12 @@ document.addEventListener('DOMContentLoaded', async () => {
   const $ = (id) => document.getElementById(id);
   const SITUACAO = BoletoIcone.SITUACAO;   // nome e cor: os mesmos do ícone na movimentação (B5f)
   const QUADROS = [
-    ['EMITIDO', 'A enviar ao banco', 'contador-aberto', 'Emitidos no SisCMJ que ainda não foram numa remessa.'],
-    ['ENVIADO', 'Sem resposta', 'contador-a-vencer', 'Já foram na remessa. O banco ainda não respondeu.'],
+    ['EMITIDO', 'A enviar ao banco', 'contador-aberto', 'Emitidos no SisCMJ que ainda não foram ao banco.'],
+    ['ENVIADO', 'Sem resposta', 'contador-a-vencer', 'Já foram ao banco, que ainda não respondeu.'],
     ['REGISTRADO', 'Registrados', 'contador-entradas', 'O banco aceitou: o cliente pode pagar. Inclui os vencidos.'],
     ['VENCIDOS', 'Vencidos', 'contador-vencidas', 'Ainda valem, mas o vencimento já passou.'],
     ['PAGO_PENDENTE', 'Pagos, falta baixar', 'contador-minhas', 'O banco já informou o pagamento, e a parcela ainda não foi baixada no contas a receber.'],
-    ['BAIXA_PEDIDA', 'Baixa pedida', 'contador-pendencia', 'O pedido de baixa vai na próxima remessa ou espera o banco confirmar.'],
+    ['BAIXA_PEDIDA', 'Baixa pedida', 'contador-pendencia', 'O pedido de baixa vai ao banco (na próxima remessa ou sozinho, pela API) e espera a confirmação.'],
     ['RECUSADO', 'Recusados', 'contador-vencidas', 'O banco não aceitou. A parcela está livre: corrija e emita outro.']
   ];
   const TITULO = 'Relação de boletos';
@@ -66,7 +68,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     pagina = paginaPedida || 1;
     if (q && q.sucesso) quadros(q.dados || {});
     desenhar(r.dados || []);
-    if (!paginaPedida) { lembrarRemessa(); lembrarRetorno(); }
+    if (!paginaPedida) { lembrarRemessa(); lembrarRetorno(); lembrarSicredi(); }
   }
 
   // ------------------------------------------------------------- remessa (B5d)
@@ -76,6 +78,32 @@ document.addEventListener('DOMContentLoaded', async () => {
   // ------------------------------------------------------------- retorno (B5e)
   const lembrarRetorno = () => Retorno.lembrar($('lembrete-retorno'), acoes.has('IMPORTAR') ? abrirRetorno : null);
   async function abrirRetorno() { if (await Retorno.abrir()) await carregar(null, true); }
+
+  // ------------------------------------------------------------- API do Sicredi (B7f)
+  let relogio = 0;
+  let voltas = 0;
+  let caminho = 0;   // pedidos a caminho do banco na última olhada
+  async function lembrarSicredi() {
+    clearTimeout(relogio);
+    voltas = 0;
+    caminho = await SicrediApi.lembrar($('lembrete-sicredi'), $('botao-sicredi'), abrirSicredi);
+    acompanhar();
+  }
+  /** Com boleto a caminho, olha de novo a cada 4 segundos, por até 2 minutos; mudou, refaz a lista. */
+  function acompanhar() {
+    clearTimeout(relogio);
+    if (!caminho || voltas >= 30) return;
+    relogio = setTimeout(async () => {
+      voltas++;
+      const antes = caminho;
+      caminho = await SicrediApi.lembrar($('lembrete-sicredi'), $('botao-sicredi'), abrirSicredi);
+      // nunca mexe na lista com uma janela aberta, com boletos marcados ou com alguém no filtro ou nas linhas
+      const livre = !document.querySelector('dialog[open]') && !marcados.size && !$('filtros').contains(document.activeElement) && !$('linhas').contains(document.activeElement);
+      if (caminho < antes && livre) await carregar(null, true);
+      else acompanhar();
+    }, 4000);
+  }
+  async function abrirSicredi() { if (await SicrediApi.abrir()) await carregar(null, true); else await lembrarSicredi(); }
 
   // ------------------------------------------------------------- quadros do alto
   function quadros(d) {
@@ -244,8 +272,13 @@ document.addEventListener('DOMContentLoaded', async () => {
     return { quadro, campo: data, dia: () => (atual ? atual.data : null) };
   }
 
+  let abrindo = false;
   async function abrir(id) {
-    if (document.getElementById('janela-boleto')) return;
+    if (abrindo || document.getElementById('janela-boleto')) return;
+    abrindo = true;   // são duas leituras: dois cliques não abrem duas janelas
+    try { await janelaBoleto(id); } finally { abrindo = false; }
+  }
+  async function janelaBoleto(id) {
     const r = await Api.get('/api/cob/boletos/' + encodeURIComponent(id));
     if (!(await Mensagens.tratar(r))) return;
     const b = r.dados;
@@ -259,6 +292,10 @@ document.addEventListener('DOMContentLoaded', async () => {
     const passou = ['EMITIDO', 'ENVIADO', 'REGISTRADO'].includes(b.SITUACAO) && Util.dataIso(b.DT_VENCIMENTO) < new Date().toLocaleDateString('sv-SE');
     janela.append(topo, etiquetas({ ...b, VENCIDO: passou }));
     if (b.PAGO_PENDENTE) janela.append(Util.el('div', 'aviso-faixa', b.PAGO_PENDENTE));
+    if (b.CANAL === 'API' && ['EMITIDO', 'ENVIADO', 'BAIXA_PEDIDA'].includes(b.SITUACAO)) {
+      const faixa = await SicrediApi.doBoleto(id, async () => { janela.close(); await carregar(null, true); });
+      if (faixa) janela.append(faixa);
+    }
     if (b.HOMOLOGACAO) janela.append(Util.el('div', 'aviso-faixa', 'Boleto de homologação: só para o Sicredi conferir. Não vale como cobrança.'));
 
     const via = b.SEGUNDA_VIA ? segundaVia(id, JSON.parse(b.SEGUNDA_VIA)) : null;
@@ -337,15 +374,16 @@ document.addEventListener('DOMContentLoaded', async () => {
     barra.append(conta);
     const vale = AINDA_VALE.includes(b.SITUACAO);
     if (vale && acoes.has('CANCELAR') && !b.PAGO_PENDENTE) {
+      const comoVai = b.CANAL === 'API' ? 'vai sozinho ao Sicredi, pela API' : 'vai na próxima remessa';
       const naHora = b.SITUACAO === 'EMITIDO' || b.HOMOLOGACAO;   // a mesma regra da COBR_Boleto_Cancelar
       const cancelar = Util.el('button', 'botao botao-perigo', naHora ? 'Cancelar boleto' : 'Pedir a baixa');
       cancelar.type = 'button';
       cancelar.id = 'bo-cancelar';
-      cancelar.dataset.dica = naHora ? 'Cancela o boleto e libera a parcela para outro. Pede o motivo.' : 'O boleto já foi ao banco: registra o pedido de baixa, que vai na próxima remessa. Pede o motivo.';
+      cancelar.dataset.dica = naHora ? 'Cancela o boleto e libera a parcela para outro. Pede o motivo.' : 'O boleto já foi ao banco: registra o pedido de baixa, que ' + comoVai + '. Pede o motivo.';
       cancelar.addEventListener('click', async () => {
         const motivo = await Mensagens.pedirTexto(naHora ? 'Cancelar o boleto?' : 'Pedir a baixa do boleto?', 'Boleto ' + b.NOSSO_NUMERO_TEXTO + ', de ' + b.PAGADOR_NOME + ', R$ ' + Util.moeda(b.VALOR) + '. '
           + (naHora ? (b.HOMOLOGACAO ? 'É de homologação' : 'Ainda não foi ao banco') + ': é cancelado na hora, e a parcela fica livre para outro boleto.'
-            : 'Já foi ao banco: o pedido de baixa vai na próxima remessa, e a parcela só fica livre quando o banco confirmar. Até lá, avise o cliente para não pagar.'),
+            : 'Já foi ao banco: o pedido de baixa ' + comoVai + ', e a parcela só fica livre quando o banco confirmar. Até lá, avise o cliente para não pagar.'),
           { rotulo: 'Motivo', obrigatorio: true, minimo: 5, botao: naHora ? 'Cancelar boleto' : 'Pedir a baixa', tipo: 'textarea', dica: 'Por que está cancelando. Obrigatório (pelo menos 5 letras). Fica na linha do tempo do boleto.' });
         if (motivo === null) return;
         cancelar.disabled = true;
@@ -433,6 +471,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   $('botao-remessa').addEventListener('click', abrirRemessa);
   $('botao-retorno').hidden = !acoes.has('IMPORTAR');
   $('botao-retorno').addEventListener('click', abrirRetorno);
+  $('botao-sicredi').addEventListener('click', abrirSicredi);
   $('tabela-boletos').classList.toggle('sem-marcar', !podeImprimir && !podeBaixar && !podeEnviar);
   $('marcadas-imprimir').hidden = !podeImprimir;
   $('marcadas-baixar').hidden = !podeBaixar;

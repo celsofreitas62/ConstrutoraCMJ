@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <title>Configuração do servidor</title>
   <meta name="gerado-por" content="api/ferramentas/montar_ajuda.py a partir de docs/ajuda_geral/70_configuracao.md (NÃO EDITAR)">
-  <meta name="fonte-hash" content="e39b7d72b47704ed">
+  <meta name="fonte-hash" content="03aeed757e3c8c51">
 </head>
 <body>
 <h2>Pastas no servidor</h2>
@@ -56,6 +56,10 @@
 <li>Ficam em <code>C:\ProgramData\SisCMJ\sicredi.cofre</code>, cifradas pelo Windows: o arquivo <strong>só abre neste servidor</strong>. Não tem cópia de segurança, de propósito: trocou o servidor ou reinstalou o Windows, cadastre de novo.</li>
 <li>Trocar uma credencial vale na hora, sem reiniciar o sistema. O registro guarda quem mudou e quando, nunca a credencial.</li>
 <li>No notebook o sistema só fala com o simulador: ali não se cadastra credencial.</li>
+<li><strong>Conferir</strong>: Cobrança › Convênios de cobrança (COB-0002) › Alterar › <strong>Testar conexão</strong>, em testes e em produção. Só faz o login: não envia boleto. Depois de um login recusado o sistema para de tentar; corrigida a credencial, este botão libera.</li>
+<li><strong>Ligar</strong>, nesta ordem: credenciais, Testar conexão, parâmetro <code>COBR_API_LIGADA</code> = S e, no convênio, canal API e situação.</li>
+<li><strong>Acompanhar</strong>: Boletos (COB-0001) › <strong>API do Sicredi</strong>. Mostra os pedidos parados, com o motivo e o Reenviar, e a última consulta dos boletos pagos, com o Consultar agora. O que para também avisa por e-mail (grupo do parâmetro <code>COBR_API_AVISO_GRUPO</code>).</li>
+<li><strong>Parar tudo</strong>: parâmetro <code>COBR_API_LIGADA</code> = N. Nada mais sai, os pedidos esperam na fila e seguem quando voltar para S.</li>
 </ul>
 <h2>Arquivo de configuração (<code>C:\ProgramData\SisCMJ\appsettings.Servidor.json</code>)</h2>
 <p>Criado pelo instalador <strong>só na primeira vez</strong> (depois ele mantém o que está lá). Abrir com o Bloco de Notas como administrador. Depois de mudar: <code>Restart-Service SisCMJ</code>.</p>

@@ -18,6 +18,10 @@
 - Ficam em `C:\ProgramData\SisCMJ\sicredi.cofre`, cifradas pelo Windows: o arquivo **só abre neste servidor**. Não tem cópia de segurança, de propósito: trocou o servidor ou reinstalou o Windows, cadastre de novo.
 - Trocar uma credencial vale na hora, sem reiniciar o sistema. O registro guarda quem mudou e quando, nunca a credencial.
 - No notebook o sistema só fala com o simulador: ali não se cadastra credencial.
+- **Conferir**: Cobrança › Convênios de cobrança (COB-0002) › Alterar › **Testar conexão**, em testes e em produção. Só faz o login: não envia boleto. Depois de um login recusado o sistema para de tentar; corrigida a credencial, este botão libera.
+- **Ligar**, nesta ordem: credenciais, Testar conexão, parâmetro `COBR_API_LIGADA` = S e, no convênio, canal API e situação.
+- **Acompanhar**: Boletos (COB-0001) › **API do Sicredi**. Mostra os pedidos parados, com o motivo e o Reenviar, e a última consulta dos boletos pagos, com o Consultar agora. O que para também avisa por e-mail (grupo do parâmetro `COBR_API_AVISO_GRUPO`).
+- **Parar tudo**: parâmetro `COBR_API_LIGADA` = N. Nada mais sai, os pedidos esperam na fila e seguem quando voltar para S.
 
 ## Arquivo de configuração (`C:\ProgramData\SisCMJ\appsettings.Servidor.json`)
 

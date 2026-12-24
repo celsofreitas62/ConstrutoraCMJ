@@ -278,7 +278,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       lista([['DESLIGADO', 'Desligado'], ['HOMOLOGACAO', 'Homologação'], ['PRODUCAO', 'Produção']], c?.SITUACAO ?? 'DESLIGADO'));
     const homologado = campo('homologacao', 'Homologado em', 'Dia em que o Sicredi aprovou a homologação. Obrigatório para passar para a produção.', texto(Util.dataIso(c?.DT_HOMOLOGACAO), 10));
     homologado.type = 'date';
-    campo('canal', 'Canal *', 'Por onde o boleto vai ao banco: arquivo (CNAB 240), levado ao site do Sicredi, ou API, direto. A API ainda não está pronta no SisCMJ.',
+    campo('canal', 'Canal *', 'Por onde o boleto vai ao banco: arquivo (CNAB 240), levado ao site do Sicredi, ou API, em que o sistema fala direto com o banco. Só muda sem boleto a caminho do banco. O boleto já emitido segue no canal em que nasceu.',
       lista([['CNAB240', 'Arquivo (CNAB 240)'], ['API', 'API']], c?.CANAL ?? 'CNAB240'));
     campo('chavePix', 'Chave PIX da conta', 'Chave aleatória da conta no Sicredi, 36 letras e números com os traços. Necessária para o boleto com QR Code.', texto(c?.CHAVE_PIX, 36));
     campo('multa', 'Multa (%)', 'Multa por atraso, de 0 a 20. Em branco: vale o parâmetro FIN_BAIXA_MULTA_PERC' + (c ? ' (hoje ' + perc(c.MULTA_EFETIVA) + ')' : '') + '.', texto(perc(c?.MULTA_PERC), 6, 'decimal'), { parametro: 'FIN_BAIXA_MULTA_PERC' });

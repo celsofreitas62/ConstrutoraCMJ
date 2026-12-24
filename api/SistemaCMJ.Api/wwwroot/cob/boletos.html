@@ -16,6 +16,7 @@
   <script src="/js/cob/boleto-emitir.js" defer></script>
   <script src="/js/cob/remessa.js" defer></script>
   <script src="/js/cob/retorno.js" defer></script>
+  <script src="/js/cob/sicredi.js" defer></script>
   <script src="/js/cob/boletos.js" defer></script>
 </head>
 <body data-tela="cob/boletos.html" data-ajuda="cob-boletos" data-exige-tela>
@@ -31,12 +32,14 @@
         <button type="button" class="botao botao-principal" id="botao-emitir" data-dica="Escolhe as parcelas a receber e emite os boletos, com conferência antes." hidden>Emitir boletos</button>
         <button type="button" class="botao" id="botao-remessa" data-parametro="COBR_REMESSA_HORA_LIMITE" data-dica="Gera o arquivo para o banco, baixa, marca como enviado ou desfaz." hidden>Remessa</button>
         <button type="button" class="botao" id="botao-retorno" data-dica="Lê o arquivo que o banco devolve: registra os boletos, baixa os pagos e mostra o que ficou pendente." hidden>Retorno</button>
+        <button type="button" class="botao" id="botao-sicredi" data-parametro="COBR_API_LIGADA" data-dica="Mostra o que ainda não terminou no Sicredi, pela API, e a consulta dos boletos pagos." hidden>API do Sicredi</button>
         <button type="button" class="botao" id="botao-saidas" data-parametro="SAIDA_PDF_MAX_LINHAS" data-dica="Imprimir, baixar em PDF ou Excel, ou enviar por e-mail a relação dos boletos com os filtros da última busca. É a lista, não os boletos." hidden>Saídas ▾</button>
         <button type="button" class="botao botao-ajuda" id="botao-ajuda" aria-label="Ajuda desta tela">?</button>
       </div>
 
       <div class="aviso-faixa faixa-remessa" id="lembrete-remessa" role="status" hidden></div>
       <div class="aviso-faixa faixa-remessa" id="lembrete-retorno" role="status" hidden></div>
+      <div class="aviso-faixa faixa-remessa faixa-atrasada" id="lembrete-sicredi" role="status" hidden></div>
 
       <div class="contadores" id="quadros" aria-live="polite"></div>
 

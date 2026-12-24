@@ -115,7 +115,9 @@ pagina.Response += (_, r) => { if (r.Status >= 500 && r.Url.Contains("/api/")) e
 
 async Task Foto(string nome)
 {
-    var arquivo = Path.Combine(pastaFotos, string.Concat(nome.Select(c => char.IsLetterOrDigit(c) ? c : '_')) + ".png");
+    // as da ultima secao vao para pastaSaida, para conferir sem copiar
+    var pasta = nome.Contains("sicredi") && config.TryGetProperty("pastaSaida", out var ps0) ? ps0.GetString()! : pastaFotos;
+    var arquivo = Path.Combine(pasta, string.Concat(nome.Select(c => char.IsLetterOrDigit(c) ? c : '_')) + ".png");
     try { await pagina.ScreenshotAsync(new() { Path = arquivo, FullPage = true }); Console.WriteLine("       foto: " + arquivo); } catch { }
 }
 
@@ -181,6 +183,10 @@ catch (Exception erro)
     Console.WriteLine("RESULTADO: FALHAS (" + falhas + ")");
     return falhas;
 }
+
+// Modo rapido da ultima secao (B7f): com testes/telas/saida/so_ultima.pedido, entra e pula para a secao nova, no fim. Tambem PARCIAL.
+var soUltima = config.TryGetProperty("pastaSaida", out var psu) && File.Exists(Path.Combine(psu.GetString()!, "so_ultima.pedido"));
+if (soUltima) goto UltimaSecao;
 
 // ---------------------------------------------------------------- 1b) "O que há de novo" e versão no topo (04c2, 25/11/2026)
 // Depois de uma versão nova o aviso aparece uma vez: confere o conteúdo e clica em Entendi
@@ -5292,9 +5298,155 @@ static string ArquivoRetorno(string cnpj, int numero, params (string Mov, string
     try { await pagina.UnrouteAsync("**/api/cob/boletos/email"); await pagina.UnrouteAsync("**/api/cob/boletos/email/conferir"); await pagina.SetViewportSizeAsync(1366, 900); } catch { }
 }
 
+UltimaSecao:
+// ---------------------------------------------------------------- 58) API do Sicredi na tela Boletos (B7f, 24/12/2026)
+// Cobrança desligada: a API recusa. Ligada: usa a empresa e o pedido parado do sql/local/B7f_Api_Das_Telas_LOCAL.sql (rodar antes de cada teste
+// completo; depois, de novo com @Ligar = 0). O serviço de verdade registra no simulador: aviso, janela, Consultar agora, Reenviar, emitir pela
+// API, a lista que se atualiza sozinha e o pedido de baixa.
+{
+    errosJs.Clear();
+    errosApi.Clear();
+    var passo58 = "ler a situacao";
+    async Task<JsonElement> Post58(string url, object corpo) => await pagina.EvaluateAsync<JsonElement>("async ([c, b]) => (await fetch(c, { method: 'POST', headers: { 'X-CMJ': '1', 'Content-Type': 'application/json' }, credentials: 'same-origin', body: b })).json()", new object[] { url, JsonSerializer.Serialize(corpo) });
+    async Task<string> Janela58(string titulo, string botao)
+    {
+        await pagina.WaitForFunctionAsync("(t) => { const d = [...document.querySelectorAll('dialog.janela[open]')].pop(); const h = d && d.querySelector('h2'); return h && h.textContent === t; }", titulo, new() { Timeout = 15000 });
+        var j = pagina.Locator("dialog.janela[open]").Last;
+        var texto = await j.InnerTextAsync();
+        await j.Locator(".janela-botoes .botao-principal", new() { HasText = botao }).ClickAsync();
+        return texto;
+    }
+    async Task SemRolagem58(string id) { if (await pagina.EvaluateAsync<bool>("(i) => { const d = document.getElementById(i); return d.scrollWidth > d.clientWidth + 1; }", id)) throw new Exception(id + " rola para o lado"); }
+    try
+    {
+        await pagina.GotoAsync(endereco + "/", new() { WaitUntil = WaitUntilState.NetworkIdle, Timeout = 30000 });
+        var sit58 = await Api("/api/cob/sicredi");
+        if (!sit58.GetProperty("sucesso").GetBoolean())
+        {
+            foreach (var r in new[] { sit58, await Api("/api/cob/sicredi/boletos/1"), await Post58("/api/cob/sicredi/pedidos/1/reenviar", new { }), await Post58("/api/cob/sicredi/pagos/1/consultar", new { }) })
+                if (r.GetProperty("sucesso").GetBoolean() || !r.GetProperty("mensagem").GetString()!.Contains("não tem permissão")) throw new Exception(r.GetProperty("mensagem").GetString());
+            Linha(true, "API do Sicredi (B7f): Cobranca desligada, a API recusa tudo");
+        }
+        else
+        {
+            const string emp58 = "Empresa das telas B7f", cli58 = "João das telas B7f";
+            var parado58 = sit58.GetProperty("dados").GetProperty("pedidos").EnumerateArray().Where(p => p.GetProperty("ESTADO").GetString() == "PARADO" && p.GetProperty("EMPRESA").GetString() == emp58).ToList();
+            if (parado58.Count != 1) throw new Exception("falta o pedido parado (sql/local/B7f_Api_Das_Telas_LOCAL.sql)");
+            var boleto58 = parado58[0].GetProperty("ID_BOLETO").GetInt64();
+            var ativos58 = "/api/cob/boletos?situacao=ATIVOS&busca=" + Uri.EscapeDataString(cli58);
+
+            passo58 = "aviso e janela do boleto parado";
+            await pagina.GotoAsync(endereco + "/cob/boletos.html?id=" + boleto58, new() { WaitUntil = WaitUntilState.NetworkIdle, Timeout = 30000 });
+            await pagina.Locator("#janela-boleto[open] #bo-sicredi", new() { HasText = "Registro no Sicredi: parou. O Sicredi não respondeu (teste das telas)." }).WaitForAsync(new() { Timeout = 10000 });
+            await pagina.Locator("#bo-reenviar").WaitForAsync(new() { Timeout = 5000 });
+            await Foto("visual_sicredi_boleto_parado");
+            await SemRolagem58("janela-boleto");
+            await pagina.Keyboard.PressAsync("Escape");
+            var aviso58 = pagina.Locator("#lembrete-sicredi");
+            if (!(await aviso58.InnerTextAsync()).Contains("1 pedido parou e espera alguém.")) throw new Exception("aviso: " + await aviso58.InnerTextAsync());
+            await pagina.Locator("#botao-sicredi + *", new() { HasText = "nº 209" }).WaitForAsync(new() { Timeout = 10000 });
+            await Foto("visual_sicredi_aviso");
+
+            passo58 = "consultar agora";
+            await aviso58.Locator("button", new() { HasText = "Ver" }).ClickAsync();
+            var j58 = pagina.Locator("#janela-sicredi[open]");
+            await j58.WaitForAsync(new() { Timeout = 10000 });
+            await Foto("visual_sicredi_janela");
+            await SemRolagem58("janela-sicredi");
+            var linha58 = j58.Locator("#sa-pagos tr", new() { HasText = emp58 });
+            await linha58.Locator("button", new() { HasText = "Consultar agora" }).ClickAsync();
+            await j58.Locator("p[role=status]", new() { HasText = "Consulta de " + emp58 + " feita." }).WaitForAsync(new() { Timeout = 95000 });
+            if (!(await linha58.InnerTextAsync()).Contains("Em dia")) throw new Exception("pagos: " + await linha58.InnerTextAsync());
+
+            passo58 = "reenviar";
+            await j58.Locator("#sa-pedidos tr", new() { HasText = cli58 }).Locator("button", new() { HasText = "Reenviar" }).ClickAsync();
+            await Janela58("Reenviar?", "Reenviar");
+            await Janela58("Concluído", "OK");
+            for (var i = 0; ; i++)
+            {
+                await j58.Locator("#sa-atualizar").ClickAsync();
+                await pagina.WaitForTimeoutAsync(1500);
+                if (await j58.Locator("#sa-pedidos tr", new() { HasText = cli58 }).CountAsync() == 0) break;
+                if (i > 30) throw new Exception("o pedido reenviado nao terminou");
+            }
+            await Foto("visual_sicredi_janela_depois");
+            await pagina.Keyboard.PressAsync("Escape");
+            await j58.WaitForAsync(new() { State = WaitForSelectorState.Detached, Timeout = 10000 });
+            await pagina.WaitForFunctionAsync("() => document.getElementById('lembrete-sicredi').hidden", null, new() { Timeout = 10000 });
+            if ((await Api("/api/cob/boletos/" + boleto58)).GetProperty("dados").GetProperty("SITUACAO").GetString() != "REGISTRADO") throw new Exception("o reenviado nao foi registrado");
+
+            passo58 = "emitir pela API";
+            await pagina.Locator("#busca").FillAsync(cli58);
+            await pagina.RunAndWaitForResponseAsync(async () => await pagina.Locator("#botao-mostrar").ClickAsync(), r => r.Url.Contains("/api/cob/boletos/resumo"), new() { Timeout = 15000 });
+            await pagina.Locator("#botao-emitir").ClickAsync();
+            var e58 = pagina.Locator("#janela-emitir[open]");
+            await e58.WaitForAsync(new() { Timeout = 10000 });
+            await e58.Locator("#em-ate").FillAsync("2036-12-31");
+            await e58.Locator("#em-ate").DispatchEventAsync("change");
+            await e58.Locator("#em-busca").FillAsync(cli58);
+            await pagina.WaitForFunctionAsync("(c) => { const l = [...document.querySelectorAll('#em-linhas tr')]; return l.length === 2 && l.every((x) => x.textContent.includes(c)); }", cli58, new() { Timeout = 10000 });
+            await e58.Locator("#em-todas").CheckAsync();
+            await e58.Locator("#em-conferir").ClickAsync();
+            await e58.Locator("#em-emitir", new() { HasText = "Emitir 2 boletos" }).ClickAsync();
+            await Janela58("Gravar?", "Emitir");
+            var feito58 = await Janela58("Concluído", "OK");
+            if (!feito58.Contains("pela API") || feito58.Contains("remessa")) throw new Exception("mensagem: " + feito58);
+            passo58 = "a lista se atualiza sozinha";
+            await pagina.WaitForFunctionAsync("() => { const l = [...document.querySelectorAll('#linhas tr[data-id]')]; return l.length === 3 && l.every((x) => x.querySelector('.etiquetas').textContent.includes('Registrado')); }", null, new() { Timeout = 60000 });
+            await Foto("visual_sicredi_registrados");
+
+            passo58 = "pedir a baixa pela API";
+            var outro58 = (await Api(ativos58)).GetProperty("dados").EnumerateArray().Select(x => x.GetProperty("ID_BOLETO").GetInt64()).First(x => x != boleto58);
+            await pagina.Locator("#linhas tr[data-id='" + outro58 + "']").ClickAsync();
+            var b58 = pagina.Locator("#janela-boleto[open]");
+            await b58.WaitForAsync(new() { Timeout = 10000 });
+            if (await b58.Locator(".boleto-linha").CountAsync() != 1) throw new Exception("registrado sem a linha digitavel");
+            await b58.Locator("#bo-cancelar", new() { HasText = "Pedir a baixa" }).ClickAsync();
+            var m58 = pagina.Locator("dialog.janela[open]").Last;
+            await m58.Locator("textarea").WaitForAsync(new() { Timeout = 10000 });
+            var pede58 = await m58.InnerTextAsync();
+            if (!pede58.Contains("vai sozinho ao Sicredi, pela API") || pede58.Contains("remessa")) throw new Exception("texto da baixa: " + pede58);
+            await m58.Locator("textarea").FillAsync("teste das telas B7f");
+            await m58.Locator(".botao-principal").ClickAsync();
+            if ((await Janela58("Concluído", "OK")).Contains("remessa")) throw new Exception("a baixa pela API falou em remessa");
+            await b58.WaitForAsync(new() { State = WaitForSelectorState.Detached, Timeout = 10000 });
+            for (var i = 0; ; i++)
+            {
+                var p = (await Api("/api/cob/sicredi/boletos/" + outro58)).GetProperty("dados").EnumerateArray().ToList();
+                if (p.Count == 1 && p[0].GetProperty("ESTADO").GetString() == "CONFIRMANDO") break;
+                if (i > 40) throw new Exception("a baixa nao foi aceita");
+                await pagina.WaitForTimeoutAsync(1500);
+            }
+            await pagina.GotoAsync("about:blank");
+            await pagina.GotoAsync(endereco + "/cob/boletos.html?id=" + outro58, new() { WaitUntil = WaitUntilState.NetworkIdle, Timeout = 30000 });
+            await b58.Locator("#bo-sicredi", new() { HasText = "Baixa no Sicredi: falta confirmar." }).WaitForAsync(new() { Timeout = 10000 });
+            if (await pagina.Locator("#bo-reenviar").CountAsync() != 0) throw new Exception("Reenviar em pedido que nao parou");
+            await Foto("visual_sicredi_baixa");
+            await pagina.Keyboard.PressAsync("Escape");
+
+            passo58 = "celular";
+            await pagina.SetViewportSizeAsync(390, 800);
+            await pagina.Locator("#botao-sicredi").ClickAsync();
+            await j58.WaitForAsync(new() { Timeout = 10000 });
+            await Foto("visual_sicredi_celular");
+            await SemRolagem58("janela-sicredi");
+            if (errosJs.Count > 0) throw new Exception("erro de JavaScript: " + errosJs[0]);
+            if (errosApi.Count > 0) throw new Exception("API respondeu " + errosApi[0]);
+            Linha(true, "API do Sicredi (B7f): aviso, consultar agora, reenviar, emitir pela API com a lista que se atualiza, e baixa sem remessa");
+        }
+    }
+    catch (Exception erro)
+    {
+        await Foto("falha_sicredi_tela");
+        Linha(false, "API do Sicredi B7f (passo: " + passo58 + ")", erro.Message.Split('\n')[0]);
+    }
+    try { await pagina.SetViewportSizeAsync(1366, 900); await pagina.GotoAsync("about:blank"); await pagina.GotoAsync(endereco + "/"); } catch { }
+}
+
 // ---------------------------------------------------------------- Fim
 try { await pagina.EvaluateAsync("() => fetch('/api/logout', { method: 'POST', headers: { 'X-CMJ': '1' } })"); } catch { }
 Console.WriteLine(new string('=', 70));
 Console.WriteLine("Conferencias: " + total + "   falhas: " + falhas + "   fim: " + DateTime.Now.ToString("dd/MM/yyyy HH:mm:ss"));
+if (soUltima) { Console.WriteLine("RESULTADO: PARCIAL (so a ultima secao)"); return 2; }
 Console.WriteLine(falhas == 0 ? "RESULTADO: OK" : "RESULTADO: FALHAS (" + falhas + ")");
 return falhas;

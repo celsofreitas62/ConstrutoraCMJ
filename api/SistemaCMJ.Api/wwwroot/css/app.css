@@ -921,6 +921,8 @@ dialog.janela-boleto { width: min(820px, calc(100vw - 32px)); max-width: none; }
 .janela-boleto .rolagem { max-height: calc(58vh / var(--zoom, 1)); overflow: auto; margin: 10px 0 12px; }
 .janela-boleto .tabela th { width: 130px; text-align: left; }
 .janela-boleto h3 { margin: 16px 0 8px; font-size: 15px; }
+/* B7f: pedido à API do Sicredi na janela do boleto (js/cob/sicredi.js) */
+.janela-boleto .faixa-remessa { margin: 10px 0 0; }
 /* B5f (P14): ícone do boleto na movimentação */
 .boleto-icone { display: inline-flex; align-items: center; margin-left: 6px; padding: 4px 7px; vertical-align: middle; text-decoration: none; }
 .boleto-icone svg { display: block; }

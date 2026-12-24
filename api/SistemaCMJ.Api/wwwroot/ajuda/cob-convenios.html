@@ -15,6 +15,15 @@
     <li><strong>Chave PIX</strong>: a chave aleatória da conta. É necessária para o boleto com QR Code.</li>
     <li><strong>Último nosso número</strong> e <strong>última remessa</strong>: informe só se a cooperativa disser que já houve boletos ou arquivos com essa numeração.</li>
   </ul>
+  <h2>Canal: arquivo ou API</h2>
+  <ul>
+    <li><strong>Arquivo (CNAB 240)</strong>: alguém leva a remessa e traz o retorno pelo site do Sicredi.</li>
+    <li><strong>API</strong>: o sistema registra, consulta os pagos e pede a baixa sozinho, direto com o banco.</li>
+    <li>Cada empresa usa um canal por vez. Só muda quando não há boleto a caminho do banco.</li>
+    <li>O boleto já emitido segue até o fim no canal em que nasceu.</li>
+    <li>Se a API parar por muito tempo, passe a empresa para o arquivo: os boletos novos saem pela remessa.</li>
+    <li>O canal API só liga com a comunicação ligada (parâmetro COBR_API_LIGADA).</li>
+  </ul>
   <h2>Situação do convênio</h2>
   <ul>
     <li><strong>Desligado</strong>: não emite boleto.</li>
