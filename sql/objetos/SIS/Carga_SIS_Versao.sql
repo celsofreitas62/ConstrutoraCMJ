@@ -40,12 +40,13 @@
                       3.3 (13/12/2026) custo por empresa/obra e menu Saídas (imprimir, PDF, Excel, e-mail) em todas as listas (P39, P42).
                       3.4 (15/12/2026) versão da virada: custo por plano com receitas, notas fiscais recebidas, valor atualizado, só contábil fora das listas, colunas do livro, reajuste com crédito abatido, telas de senha (P44).
                       3.5 (19/12/2026) versão da virada: melhorias da Renata (conciliação: baixar pela linha, transferência, juntar linhas, baixa automática; receitas recebidas; aplicações financeiras; livro), resumo diário e rotinas automáticas.
+                      3.6 (24/12/2026) boleto Sicredi pela API, recibo, fechamento contábil, conferência diária, crédito do cliente, renegociação com juros, dados de reajuste, arquivo morto, saldo inicial corrigível, cheque em trânsito, número dos parâmetros, rotinas automáticas, grupos de e-mail e pente fino.
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
 GO
 
-DECLARE @Versao VARCHAR(20) = '3.5';
+DECLARE @Versao VARCHAR(20) = '3.6';
 INSERT INTO SIS.Versao_Banco (VERSAO, ORIGEM)
 VALUES (@Versao, CASE WHEN DB_NAME() LIKE N'%[_]LOCAL' THEN 'PACOTE_LOCAL' ELSE 'MASTER' END);
 PRINT N'Versão do banco registrada: ' + @Versao;

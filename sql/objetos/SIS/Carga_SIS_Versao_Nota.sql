@@ -9,7 +9,7 @@
                 Sincroniza a tabela com o .md (as notas são do sistema, não da
                 CMJ): inclui o que falta, acerta o texto do que mudou e tira o
                 item que saiu do .md. Idempotente.
-                Versões no arquivo: 3.5, 3.4, 3.3, 3.2, 3.1, 3.0, 2.9, 2.8, 2.7, 2.6, 2.5, 2.4, 2.3, 2.2, 2.1, 2.0, 1.9, 1.8.
+                Versões no arquivo: 3.6, 3.5, 3.4, 3.3, 3.2, 3.1, 3.0, 2.9, 2.8, 2.7, 2.6, 2.5, 2.4, 2.3, 2.2, 2.1, 2.0, 1.9, 1.8.
   Changelog:
     v1.0 (23/11/2026) - Criação (etapa 04c, P22).
 *******************************************************************************/
@@ -21,8 +21,92 @@ DROP TABLE IF EXISTS #CargaNota;
 SELECT v.VERSAO, SIS.fn_SIS_Versao_Numero(v.VERSAO) AS VERSAO_NUMERO, v.DT_VERSAO, v.ORDEM, v.TIPO, v.PUBLICO, v.TEXTO, v.TEXTO_HTML
 INTO #CargaNota
 FROM (VALUES
-       (CAST('3.5' AS VARCHAR(20)), CAST('2026-12-19' AS DATE), CAST(1 AS SMALLINT), CAST('NOVO' AS VARCHAR(10)), CAST('TODOS' AS VARCHAR(10)),
-         CAST(N'em Bancos › Conciliação, a baixa automática: depois de importar o extrato (OFX), o sistema mostra os recebimentos que têm uma única conta a receber em aberto com o mesmo valor, da mesma empresa e com vencimento próximo. Você confere a lista e clica em Baixar as marcadas. Nada é baixado sem a sua confirmação. Também há o botão Baixa automática e a aba Baixas automáticas, com Estornar a baixa automática se a conta não era aquela.' AS NVARCHAR(2000)), CAST(N'em <b>Bancos › Conciliação</b>, a <b>baixa automática</b>: depois de importar o extrato (OFX), o sistema mostra os recebimentos que têm <b>uma única conta a receber</b> em aberto com o mesmo valor, da mesma empresa e com vencimento próximo. Você confere a lista e clica em <b>Baixar as marcadas</b>. Nada é baixado sem a sua confirmação. Também há o botão <b>Baixa automática</b> e a aba <b>Baixas automáticas</b>, com <b>Estornar a baixa automática</b> se a conta não era aquela.' AS NVARCHAR(4000)))
+       (CAST('3.6' AS VARCHAR(20)), CAST('2026-12-24' AS DATE), CAST(1 AS SMALLINT), CAST('NOVO' AS VARCHAR(10)), CAST('TODOS' AS VARCHAR(10)),
+         CAST(N'boleto do Sicredi pelo SisCMJ (Cobrança › Boletos, COB-0001): emitir com prévia, imprimir ou baixar em PDF com código de barras e QR Code PIX, cancelar, enviar por e-mail a um ou a vários clientes e acompanhar cada boleto pela linha do tempo. O registro no banco começa quando o convênio da empresa for ligado; até lá, os boletos continuam sendo feitos no site do Sicredi.' AS NVARCHAR(2000)), CAST(N'<b>boleto do Sicredi pelo SisCMJ</b> (Cobrança › Boletos, COB-0001): emitir com prévia, imprimir ou baixar em PDF com código de barras e QR Code PIX, cancelar, enviar por e-mail a um ou a vários clientes e acompanhar cada boleto pela linha do tempo. O registro no banco começa quando o convênio da empresa for ligado; até lá, os boletos continuam sendo feitos no site do Sicredi.' AS NVARCHAR(4000)))
+      ,('3.6', '2026-12-24', 2, 'NOVO', 'TODOS',
+         N'boletos pagos com baixa automática no contas a receber, na data do crédito. O que não fecha com a parcela fica pendente para conferir.',
+         N'<b>boletos pagos</b> com baixa automática no contas a receber, na data do crédito. O que não fecha com a parcela fica pendente para conferir.')
+      ,('3.6', '2026-12-24', 3, 'NOVO', 'TODOS',
+         N'segunda via do boleto vencido, com a multa e os juros até o dia escolhido, no PDF e no e-mail.',
+         N'<b>segunda via do boleto vencido</b>, com a multa e os juros até o dia escolhido, no PDF e no e-mail.')
+      ,('3.6', '2026-12-24', 4, 'NOVO', 'TODOS',
+         N'tela Cobrança › Convênios (COB-0002) e, na ficha do lançamento, a marca Boleto do site: a parcela que já tem boleto feito no site do Sicredi não recebe outro.',
+         N'tela <b>Cobrança › Convênios</b> (COB-0002) e, na ficha do lançamento, a marca <b>Boleto do site</b>: a parcela que já tem boleto feito no site do Sicredi não recebe outro.')
+      ,('3.6', '2026-12-24', 5, 'NOVO', 'TODOS',
+         N'recibo de recebimento em PDF, na baixa e na aba Baixas do lançamento, para imprimir, baixar ou enviar por e-mail. Preencha a cidade e o endereço na ficha da empresa, para saírem no recibo.',
+         N'<b>recibo de recebimento</b> em PDF, na baixa e na aba Baixas do lançamento, para imprimir, baixar ou enviar por e-mail. Preencha a cidade e o endereço na ficha da empresa, para saírem no recibo.')
+      ,('3.6', '2026-12-24', 6, 'NOVO', 'TODOS',
+         N'tela Financeiro › Fechamento contábil (FIN-0016): o que falta no mês em cada empresa, fechar e reabrir o mês e baixar o pacote de arquivos para a contabilidade.',
+         N'tela <b>Financeiro › Fechamento contábil</b> (FIN-0016): o que falta no mês em cada empresa, fechar e reabrir o mês e baixar o pacote de arquivos para a contabilidade.')
+      ,('3.6', '2026-12-24', 7, 'NOVO', 'TODOS',
+         N'tela Financeiro › Conferência diária (FIN-0017): toda manhã o sistema procura possíveis erros nos lançamentos e avisa por e-mail só os casos novos. Ele não corrige nada sozinho. O primeiro e-mail traz também casos antigos, vindos do Access.',
+         N'tela <b>Financeiro › Conferência diária</b> (FIN-0017): toda manhã o sistema procura possíveis erros nos lançamentos e avisa por e-mail só os casos novos. Ele não corrige nada sozinho. O primeiro e-mail traz também casos antigos, vindos do Access.')
+      ,('3.6', '2026-12-24', 8, 'NOVO', 'TODOS',
+         N'cliente que paga mais que a parcela: a sobra vira crédito dele, para usar em outra parcela na mesma empresa. Os créditos ficam na tela Financeiro › Créditos de clientes (FIN-0018).',
+         N'<b>cliente que paga mais que a parcela</b>: a sobra vira crédito dele, para usar em outra parcela na mesma empresa. Os créditos ficam na tela <b>Financeiro › Créditos de clientes</b> (FIN-0018).')
+      ,('3.6', '2026-12-24', 9, 'NOVO', 'TODOS',
+         N'renegociar parcelas em atraso (botão Renegociar, só para administradores): junta parcelas da mesma compra em novas parcelas, com a multa e os juros, com prévia, desfazer e demonstrativo em PDF para assinar.',
+         N'<b>renegociar parcelas em atraso</b> (botão <b>Renegociar</b>, só para administradores): junta parcelas da mesma compra em novas parcelas, com a multa e os juros, com prévia, desfazer e demonstrativo em PDF para assinar.')
+      ,('3.6', '2026-12-24', 10, 'NOVO', 'TODOS',
+         N'dados de reajuste na venda nova: o botão Dados de reajuste, na aba Parcelas, informa o índice e a data-base. A tela do reajuste mostra as vendas que ainda estão sem esses dados.',
+         N'<b>dados de reajuste na venda nova</b>: o botão <b>Dados de reajuste</b>, na aba Parcelas, informa o índice e a data-base. A tela do reajuste mostra as vendas que ainda estão sem esses dados.')
+      ,('3.6', '2026-12-24', 11, 'NOVO', 'TODOS',
+         N'tela Financeiro › Arquivo morto (FIN-0010): consulta dos lançamentos antigos do Access, com filtros, PDF, Excel e e-mail, e Retornar ao movimento para os administradores.',
+         N'tela <b>Financeiro › Arquivo morto</b> (FIN-0010): consulta dos lançamentos antigos do Access, com filtros, PDF, Excel e e-mail, e <b>Retornar ao movimento</b> para os administradores.')
+      ,('3.6', '2026-12-24', 12, 'NOVO', 'TODOS',
+         N'Corrigir saldo inicial na ficha da conta bancária, mesmo com movimento, com prévia e motivo.',
+         N'<b>Corrigir saldo inicial</b> na ficha da conta bancária, mesmo com movimento, com prévia e motivo.')
+      ,('3.6', '2026-12-24', 13, 'NOVO', 'TODOS',
+         N'cheque em trânsito (Bancos › Extrato e saldos): o cheque emitido antes do saldo inicial e ainda não descontado passa a contar no saldo e entra na conciliação, sem mudar a data dele.',
+         N'<b>cheque em trânsito</b> (Bancos › Extrato e saldos): o cheque emitido antes do saldo inicial e ainda não descontado passa a contar no saldo e entra na conciliação, sem mudar a data dele.')
+      ,('3.6', '2026-12-24', 14, 'NOVO', 'TODOS',
+         N'Corrigir parceiro em lançamento já baixado, sem precisar estornar (só para administradores, com motivo).',
+         N'<b>Corrigir parceiro</b> em lançamento já baixado, sem precisar estornar (só para administradores, com motivo).')
+      ,('3.6', '2026-12-24', 15, 'NOVO', 'TODOS',
+         N'documentos: aviso de conta sem nota fiscal e de anexo que vai vencer, no quadro Documentos da tela inicial e por e-mail. No plano de contas, a marca Dispensa nota fiscal tira o aviso das contas que não têm nota.',
+         N'<b>documentos</b>: aviso de conta sem nota fiscal e de anexo que vai vencer, no quadro Documentos da tela inicial e por e-mail. No plano de contas, a marca <b>Dispensa nota fiscal</b> tira o aviso das contas que não têm nota.')
+      ,('3.6', '2026-12-24', 16, 'NOVO', 'TODOS',
+         N'na conciliação, o sistema sugere os recebimentos que somam a linha do extrato. Nada é conciliado sem o seu clique.',
+         N'na conciliação, o sistema sugere os <b>recebimentos que somam a linha do extrato</b>. Nada é conciliado sem o seu clique.')
+      ,('3.6', '2026-12-24', 17, 'NOVO', 'TODOS',
+         N'número em cada parâmetro. O número aparece nas telas, na ajuda e nos e-mails internos, e a tela Parâmetros de uso procura por ele.',
+         N'<b>número em cada parâmetro</b>. O número aparece nas telas, na ajuda e nos e-mails internos, e a tela Parâmetros de uso procura por ele.')
+      ,('3.6', '2026-12-24', 18, 'NOVO', 'TODOS',
+         N'tela Sistema › Grupos de e-mail (SIS-0012), para os administradores: quem recebe cada aviso do sistema.',
+         N'tela <b>Sistema › Grupos de e-mail</b> (SIS-0012), para os administradores: quem recebe cada aviso do sistema.')
+      ,('3.6', '2026-12-24', 19, 'NOVO', 'GERAL',
+         N'tela Sistema › Rotinas automáticas (SIS-0005): ligar, desligar, mudar o horário, executar agora e ver o histórico das execuções.',
+         N'tela <b>Sistema › Rotinas automáticas</b> (SIS-0005): ligar, desligar, mudar o horário, executar agora e ver o histórico das execuções.')
+      ,('3.6', '2026-12-24', 20, 'MELHORIA', 'TODOS',
+         N'no resgate de aplicação (FIN-0015), digite o valor creditado no extrato: o sistema calcula o principal, e o crédito bate com a linha do banco.',
+         N'no <b>resgate de aplicação</b> (FIN-0015), digite o valor creditado no extrato: o sistema calcula o principal, e o crédito bate com a linha do banco.')
+      ,('3.6', '2026-12-24', 21, 'MELHORIA', 'TODOS',
+         N'os e-mails a clientes e a terceiros levam no fim os contatos da empresa (ficha da empresa, aba Rodapé dos e-mails).',
+         N'os e-mails a clientes e a terceiros levam no fim os <b>contatos da empresa</b> (ficha da empresa, aba Rodapé dos e-mails).')
+      ,('3.6', '2026-12-24', 22, 'MELHORIA', 'TODOS',
+         N'se outra pessoa alterou a mesma ficha enquanto você editava, o sistema avisa antes de gravar por cima.',
+         N'se outra pessoa alterou a mesma ficha enquanto você editava, o sistema avisa antes de gravar por cima.')
+      ,('3.6', '2026-12-24', 23, 'MELHORIA', 'TODOS',
+         N'avisos de baixa ou transferência repetida e de data anterior ao saldo inicial da conta.',
+         N'avisos de baixa ou transferência <b>repetida</b> e de data <b>anterior ao saldo inicial</b> da conta.')
+      ,('3.6', '2026-12-24', 24, 'MELHORIA', 'TODOS',
+         N'vencimento em dia sem banco, pago até o próximo dia útil, não cobra mais multa nem juros.',
+         N'vencimento em <b>dia sem banco</b>, pago até o próximo dia útil, não cobra mais multa nem juros.')
+      ,('3.6', '2026-12-24', 25, 'MELHORIA', 'TODOS',
+         N'intervalo Semestral ao gerar parcelas; o lançamento de uma ocorrência mensal pode ser alterado e cancelado na ficha; o livro caixa abre mais rápido.',
+         N'intervalo <b>Semestral</b> ao gerar parcelas; o lançamento de uma ocorrência mensal pode ser alterado e cancelado na ficha; o livro caixa abre mais rápido.')
+      ,('3.6', '2026-12-24', 26, 'CORRECAO', 'TODOS',
+         N'estornar uma baixa ou transferência anterior ao saldo inicial da conta mudava o saldo de hoje; agora não muda mais.',
+         N'<b>estornar</b> uma baixa ou transferência anterior ao saldo inicial da conta mudava o saldo de hoje; agora não muda mais.')
+      ,('3.6', '2026-12-24', 27, 'CORRECAO', 'TODOS',
+         N'o botão Imprimir do menu Saídas não abria a impressão.',
+         N'o botão <b>Imprimir</b> do menu Saídas não abria a impressão.')
+      ,('3.6', '2026-12-24', 28, 'CORRECAO', 'TODOS',
+         N'o botão ? não abria a ajuda em cinco telas do Financeiro (FIN-0011 a FIN-0015).',
+         N'o botão <b>?</b> não abria a ajuda em cinco telas do Financeiro (FIN-0011 a FIN-0015).')
+      ,('3.5', '2026-12-19', 1, 'NOVO', 'TODOS',
+         N'em Bancos › Conciliação, a baixa automática: depois de importar o extrato (OFX), o sistema mostra os recebimentos que têm uma única conta a receber em aberto com o mesmo valor, da mesma empresa e com vencimento próximo. Você confere a lista e clica em Baixar as marcadas. Nada é baixado sem a sua confirmação. Também há o botão Baixa automática e a aba Baixas automáticas, com Estornar a baixa automática se a conta não era aquela.',
+         N'em <b>Bancos › Conciliação</b>, a <b>baixa automática</b>: depois de importar o extrato (OFX), o sistema mostra os recebimentos que têm <b>uma única conta a receber</b> em aberto com o mesmo valor, da mesma empresa e com vencimento próximo. Você confere a lista e clica em <b>Baixar as marcadas</b>. Nada é baixado sem a sua confirmação. Também há o botão <b>Baixa automática</b> e a aba <b>Baixas automáticas</b>, com <b>Estornar a baixa automática</b> se a conta não era aquela.')
       ,('3.5', '2026-12-19', 2, 'NOVO', 'TODOS',
          N'na linha do extrato, Baixar conta a pagar / a receber: baixa a conta que já está no sistema, em aberto, na data e na conta do extrato, e concilia.',
          N'na linha do extrato, <b>Baixar conta a pagar / a receber</b>: baixa a conta que já está no sistema, em aberto, na data e na conta do extrato, e concilia.')

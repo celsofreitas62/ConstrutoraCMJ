@@ -1,0 +1,57 @@
+﻿SisCMJ - INSTALAÇÃO DA VERSÃO 3.6 NA CMJ (sistema OFICIAL, 3.5 -> 3.6)
+Para o Celso. Abra no Bloco de Notas e marque [x] em cada passo.
+Tempo: cerca de 40 minutos. O sistema fica fora do ar por uns 10 minutos.
+Nenhum dado da CMJ é trocado: a atualização entra por cima do banco oficial.
+
+=====================================================================
+MÓDULO A - ANTES (notebook e transferência)
+=====================================================================
+[ ] A1. Só começar depois que o Claude disser que o ensaio 3.5 -> 3.6 deu certo.
+[ ] A2. Combinar com a Renata um horário em que ninguém esteja lançando.
+[ ] A3. AnyViewer > Arquivos. Copiar a pasta inteira:
+        de   (notebook) @PACOTE@
+        para (servidor) C:\SisCMJ_Instalacao\
+[ ] A4. Copiar também o arquivo:
+        de   (notebook) C:\SistemaCMJ\instalacao\versao_3.6\V36_Ligar_3_6_CMJ.sql
+        para (servidor) C:\SisCMJ_Instalacao\
+
+=====================================================================
+MÓDULO B - ATUALIZAR (servidor)
+=====================================================================
+[ ] B1. Pedir para todos saírem do sistema.
+[ ] B2. Na pasta que chegou em C:\SisCMJ_Instalacao, abrir a pasta da 3.6 e clicar com o
+        botão direito em atualizar.cmd > Executar como administrador.
+[ ] B3. Conferir na tela: programa 3.5.0 -> 3.6.0 e banco 3.5 -> 3.6. Responder S.
+        Ele faz sozinho a cópia de segurança antes de mexer.
+[ ] B4. Esperar ATUALIZAÇÃO CONCLUÍDA.
+        Se aparecer DESFEITA, o sistema voltou sozinho para a 3.5: copie a mensagem para o
+        Claude e PARE aqui.
+        Se aparecer ERRO, não mexa em mais nada e mande a mensagem ao Claude.
+
+=====================================================================
+MÓDULO C - LIGAR AS TELAS NOVAS (servidor, SSMS)
+=====================================================================
+[ ] C1. SSMS > Arquivo > Abrir > C:\SisCMJ_Instalacao\V36_Ligar_3_6_CMJ.sql > F5
+[ ] C2. Na última lista, as linhas 1 a 6 têm de dizer OK.
+        Se a linha 3 disser FALTA, a licença da CMJ não tem o módulo Cobrança: as telas de
+        boleto ficam com cadeado e o resto funciona. Avise o Claude.
+
+=====================================================================
+MÓDULO D - CONFERIR (servidor, no navegador)
+=====================================================================
+[ ] D1. Abrir https://localhost:5443, entrar e ver o aviso "O que há de novo" da 3.6.
+[ ] D2. Na busca do topo, abrir: fin16, fin17, fin18 e cob1.
+[ ] D3. Apertar o botão ? numa dessas telas: a ajuda tem de abrir.
+[ ] D4. Avisar a Renata que já pode usar. Os itens dela que esperavam a 3.6 estão no painel
+        RENATA_00.
+
+=====================================================================
+MÓDULO E - NO DIA SEGUINTE
+=====================================================================
+[ ] E1. O resumo das 07h30 chegou sem rotina com erro.
+[ ] E2. A Renata recebeu o e-mail da Conferência diária (07h10). O primeiro pode vir com
+        vários casos antigos, que vieram do Access: é esperado.
+[ ] E3. O backup das 23h está em C:\SisCMJ\Backup\ (pasta do mês).
+
+BOLETO DO SICREDI: fica para depois, quando chegar a chave de produção da Opera. Antes de
+ligar, falta a resposta da cooperativa sobre os boletos já feitos no site (item 8e da Renata).

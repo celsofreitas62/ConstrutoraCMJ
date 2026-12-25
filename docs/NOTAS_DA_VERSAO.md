@@ -4,6 +4,36 @@ Fonte única das notas de cada versão (o que foi corrigido e o que é novo), em
 O `api\publicar.cmd` copia a seção da versão do pacote para `NOTAS_DA_VERSAO.txt`; o `atualizar.cmd` mostra e grava no banco (`SIS.Atualizacao`), base da futura tela **Sistema › Versões** (pedido P22).
 **Regra**: toda versão nova ganha a sua seção aqui **antes** de publicar (o publicar recusa pacote sem nota). Título da seção = versão do banco (`## 1.8 (22/11/2026)`). Itens começam por **Novo:**, **Melhoria:** ou **Correção:**.
 
+## 3.6 (24/12/2026)
+- Novo: **boleto do Sicredi pelo SisCMJ** (Cobrança › Boletos, COB-0001): emitir com prévia, imprimir ou baixar em PDF com código de barras e QR Code PIX, cancelar, enviar por e-mail a um ou a vários clientes e acompanhar cada boleto pela linha do tempo. O registro no banco começa quando o convênio da empresa for ligado; até lá, os boletos continuam sendo feitos no site do Sicredi.
+- Novo: **boletos pagos** com baixa automática no contas a receber, na data do crédito. O que não fecha com a parcela fica pendente para conferir.
+- Novo: **segunda via do boleto vencido**, com a multa e os juros até o dia escolhido, no PDF e no e-mail.
+- Novo: tela **Cobrança › Convênios** (COB-0002) e, na ficha do lançamento, a marca **Boleto do site**: a parcela que já tem boleto feito no site do Sicredi não recebe outro.
+- Novo: **recibo de recebimento** em PDF, na baixa e na aba Baixas do lançamento, para imprimir, baixar ou enviar por e-mail. Preencha a cidade e o endereço na ficha da empresa, para saírem no recibo.
+- Novo: tela **Financeiro › Fechamento contábil** (FIN-0016): o que falta no mês em cada empresa, fechar e reabrir o mês e baixar o pacote de arquivos para a contabilidade.
+- Novo: tela **Financeiro › Conferência diária** (FIN-0017): toda manhã o sistema procura possíveis erros nos lançamentos e avisa por e-mail só os casos novos. Ele não corrige nada sozinho. O primeiro e-mail traz também casos antigos, vindos do Access.
+- Novo: **cliente que paga mais que a parcela**: a sobra vira crédito dele, para usar em outra parcela na mesma empresa. Os créditos ficam na tela **Financeiro › Créditos de clientes** (FIN-0018).
+- Novo: **renegociar parcelas em atraso** (botão **Renegociar**, só para administradores): junta parcelas da mesma compra em novas parcelas, com a multa e os juros, com prévia, desfazer e demonstrativo em PDF para assinar.
+- Novo: **dados de reajuste na venda nova**: o botão **Dados de reajuste**, na aba Parcelas, informa o índice e a data-base. A tela do reajuste mostra as vendas que ainda estão sem esses dados.
+- Novo: tela **Financeiro › Arquivo morto** (FIN-0010): consulta dos lançamentos antigos do Access, com filtros, PDF, Excel e e-mail, e **Retornar ao movimento** para os administradores.
+- Novo: **Corrigir saldo inicial** na ficha da conta bancária, mesmo com movimento, com prévia e motivo.
+- Novo: **cheque em trânsito** (Bancos › Extrato e saldos): o cheque emitido antes do saldo inicial e ainda não descontado passa a contar no saldo e entra na conciliação, sem mudar a data dele.
+- Novo: **Corrigir parceiro** em lançamento já baixado, sem precisar estornar (só para administradores, com motivo).
+- Novo: **documentos**: aviso de conta sem nota fiscal e de anexo que vai vencer, no quadro Documentos da tela inicial e por e-mail. No plano de contas, a marca **Dispensa nota fiscal** tira o aviso das contas que não têm nota.
+- Novo: na conciliação, o sistema sugere os **recebimentos que somam a linha do extrato**. Nada é conciliado sem o seu clique.
+- Novo: **número em cada parâmetro**. O número aparece nas telas, na ajuda e nos e-mails internos, e a tela Parâmetros de uso procura por ele.
+- Novo: tela **Sistema › Grupos de e-mail** (SIS-0012), para os administradores: quem recebe cada aviso do sistema.
+- Novo (só para o administrador geral): tela **Sistema › Rotinas automáticas** (SIS-0005): ligar, desligar, mudar o horário, executar agora e ver o histórico das execuções.
+- Melhoria: no **resgate de aplicação** (FIN-0015), digite o valor creditado no extrato: o sistema calcula o principal, e o crédito bate com a linha do banco.
+- Melhoria: os e-mails a clientes e a terceiros levam no fim os **contatos da empresa** (ficha da empresa, aba Rodapé dos e-mails).
+- Melhoria: se outra pessoa alterou a mesma ficha enquanto você editava, o sistema avisa antes de gravar por cima.
+- Melhoria: avisos de baixa ou transferência **repetida** e de data **anterior ao saldo inicial** da conta.
+- Melhoria: vencimento em **dia sem banco**, pago até o próximo dia útil, não cobra mais multa nem juros.
+- Melhoria: intervalo **Semestral** ao gerar parcelas; o lançamento de uma ocorrência mensal pode ser alterado e cancelado na ficha; o livro caixa abre mais rápido.
+- Correção: **estornar** uma baixa ou transferência anterior ao saldo inicial da conta mudava o saldo de hoje; agora não muda mais.
+- Correção: o botão **Imprimir** do menu Saídas não abria a impressão.
+- Correção: o botão **?** não abria a ajuda em cinco telas do Financeiro (FIN-0011 a FIN-0015).
+
 ## 3.5 (19/12/2026)
 - Novo: em **Bancos › Conciliação**, a **baixa automática**: depois de importar o extrato (OFX), o sistema mostra os recebimentos que têm **uma única conta a receber** em aberto com o mesmo valor, da mesma empresa e com vencimento próximo. Você confere a lista e clica em **Baixar as marcadas**. Nada é baixado sem a sua confirmação. Também há o botão **Baixa automática** e a aba **Baixas automáticas**, com **Estornar a baixa automática** se a conta não era aquela.
 - Novo: na linha do extrato, **Baixar conta a pagar / a receber**: baixa a conta que já está no sistema, em aberto, na data e na conta do extrato, e concilia.

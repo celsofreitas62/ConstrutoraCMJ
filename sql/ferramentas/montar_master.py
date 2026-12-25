@@ -35,6 +35,8 @@
 #                     atualizado), antes do p39e (notas e versao); o MASTER so e gerado na versao da virada.
 # v3.1 (15/12/2026) - Versao 3.4 (virada): p44h e p44d incluidos; p39e (notas e versao) por ultimo, agora com a 3.4.
 # v3.3 (19/12/2026) - Versao 3.5 (virada): r18, r11, r16a, r05a, r05b, r06, r09a, r09b, r10a, ba_a, ba_c e v35a; p39e por ultimo, com a 3.5.
+# v3.4 (24/12/2026) - Versao 3.6: pacotes p49 a p40a; notas e versao pelo p39e, com a 3.6. MASTER do zero:
+#                     cadeia do dia util antes da fn_FIN_Baixa_Sugerir (falhava em banco novo).
 # v3.2 (15/12/2026) - MASTER do zero: CAD.vw_CAD_Plano_Conta (so tabelas) antes das functions (parte 4b), porque a
 #                     fn_FIN_Custo_Linhas v1.1 (P44a1, inline) le a view e falhava em banco novo.
 # v1.7 (23/11/2026) - Etapa 04c: pacote 04c (versoes e notas, P22); gera antes a carga das notas (montar_notas.py).
@@ -67,6 +69,9 @@ ANTES = {'objetos/COBR/COBR.fn_COBR_Retorno_Parcela.sql': 'objetos/COBR/COBR.fn_
 for _f in ['SIS/SIS.fn_SIS_Pascoa', 'SIS/SIS.fn_SIS_Feriado_Datas', 'SIS/SIS.fn_SIS_Dia_Util', 'SIS/SIS.fn_SIS_Dia_Util_Ajustar',
            'SIS/SIS.fn_SIS_Dia_Util_Somar', 'FIN/FIN.fn_FIN_Vencimento_Ajustar', 'FIN/FIN.fn_FIN_Ocorrencia_Serie', 'FIN/FIN.fn_FIN_Ocorrencia_Datas']:
     ANTES['objetos/' + _f + '.sql'] = 'objetos/FIN/FIN.fn_FIN_Agenda_Base.sql'
+# v3.4 (3.6, PF1): a fn_FIN_Baixa_Sugerir v1.1 (inline), mais antiga que a agenda, tambem usa a fn_SIS_Dia_Util_Ajustar.
+for _f in ['fn_SIS_Pascoa', 'fn_SIS_Feriado_Datas', 'fn_SIS_Dia_Util', 'fn_SIS_Dia_Util_Ajustar']:
+    ANTES['objetos/SIS/SIS.' + _f + '.sql'] = 'objetos/FIN/FIN.fn_FIN_Baixa_Sugerir.sql'
 for f, alvo in ANTES.items():
     if f in ordem and alvo in ordem and ordem.index(f) > ordem.index(alvo):
         ordem.remove(f); ordem.insert(ordem.index(alvo), f)
