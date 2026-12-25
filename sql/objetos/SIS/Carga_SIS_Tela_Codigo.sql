@@ -38,6 +38,7 @@
     P25a (24/12/2026) - FIN_CONFERENCIA = FIN-0017.
     P09a (24/12/2026) - FIN_CREDITO = FIN-0018.
     v1.6 (22/12/2026) - B1a: COBR_BOLETO = COB-0001 e COBR_CONVENIO = COB-0002.
+    v1.7 (25/12/2026) - I2: IMOB_EMPREENDIMENTO = IMB-0001 e IMOB_UNIDADE = IMB-0003.
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -70,6 +71,9 @@ FROM (VALUES
         ('CAD_PLANO_CONTA',     'CAD-0008'),
         ('CAD_FERIADO',         'CAD-0009'),
         ('CAD_INDICE',          'CAD-0010'),
+        -- Imóveis (IMB-0002 e IMB-0004: fichas da obra e da unidade, nas I3a e I3b)
+        ('IMOB_EMPREENDIMENTO', 'IMB-0001'),
+        ('IMOB_UNIDADE',        'IMB-0003'),
         -- Financeiro
         ('FIN_AGENDA',          'FIN-0001'),
         ('FIN_PAGAR',           'FIN-0002'),

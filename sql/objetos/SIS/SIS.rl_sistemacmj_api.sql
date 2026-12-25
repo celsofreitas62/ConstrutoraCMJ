@@ -30,6 +30,7 @@
                         (FIN_Lancamento_Trava_Conferir).
     v1.4 (30/11/2026) - Etapa 04i2a: DENY no motor da conciliação automática
                         (BANCO_Conciliacao_Auto_Aplicar).
+    v1.5 (25/12/2026) - I2: DENY na trava própria das unidades e vagas.
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -60,6 +61,7 @@ FROM sys.objects o
 WHERE o.type = 'P'
   AND o.object_id IN (OBJECT_ID(N'[SIS].[SIS_Lixeira_Marcar]'), OBJECT_ID(N'[SIS].[SIS_Lixeira_Apagar]'), OBJECT_ID(N'[SIS].[SIS_Lixeira_Referencias]'),
                       OBJECT_ID(N'[SIS].[SIS_Tabela_Trava_Conferir]'), OBJECT_ID(N'[SIS].[SIS_Historico_Desfazer_Montar]'),
-                      OBJECT_ID(N'[FIN].[FIN_Lancamento_Trava_Conferir]'), OBJECT_ID(N'[BANCO].[BANCO_Conciliacao_Auto_Aplicar]'));
+                      OBJECT_ID(N'[FIN].[FIN_Lancamento_Trava_Conferir]'), OBJECT_ID(N'[BANCO].[BANCO_Conciliacao_Auto_Aplicar]'),
+                      OBJECT_ID(N'[IMOB].[IMOB_Unidade_Trava_Conferir]'));
 EXEC sys.sp_executesql @Internas;
 GO

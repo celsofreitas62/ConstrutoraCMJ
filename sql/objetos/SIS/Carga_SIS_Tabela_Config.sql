@@ -33,6 +33,9 @@
                         saldo inicial, que confere fechamentos e pede motivo).
     v1.8 (24/12/2026) - P53: SIS.Grupo_Email com os endereços no histórico (sem
                         desfazer: muda-se pela tela Grupos de e-mail).
+    v1.9 (25/12/2026) - I2: IMOB.Empreendimento, Bloco, Unidade e Vaga (lixeira,
+                        histórico e desfazer; a situação da unidade e a
+                        ligação da vaga só mudam pelas telas).
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -77,7 +80,11 @@ FROM (VALUES
         (N'CAD.Indice',               1, 0, N'CODIGO,SISTEMA', N'CODIGO', N'', 'RECUSAR', 'RECUSAR', N'CONVERT(NVARCHAR(20), t.CODIGO) + N'' - '' + t.NOME'),
         (N'CAD.Indice_Valor',         1, 0, N'ID_INDICE,MES', N'', N'', 'RECUSAR', 'RECUSAR', N'N''Índice de '' + RIGHT(CONVERT(NVARCHAR(10), t.MES, 103), 7)'),
         (N'FIN.Parcela_Reajuste',     1, 0, N'ID_PARCELA,GRUPO_ACCESS', N'', N'', 'RECUSAR', 'RECUSAR', N'N''Reajuste da parcela '' + CONVERT(NVARCHAR(20), t.ID_PARCELA)'),
-        (N'SIS.Grupo_Email',          0, 0, N'CODIGO', N'CODIGO', N'SIS.Grupo_Email_Destinatario.ID_GRUPO_EMAIL', 'RECUSAR', 'RECUSAR', N't.NOME')
+        (N'SIS.Grupo_Email',          0, 0, N'CODIGO', N'CODIGO', N'SIS.Grupo_Email_Destinatario.ID_GRUPO_EMAIL', 'RECUSAR', 'RECUSAR', N't.NOME'),
+        (N'IMOB.Empreendimento',      1, 1, N'ID_CENTRO_CUSTO,SITUACAO', N'', N'IMOB.Bloco.ID_EMPREENDIMENTO', 'LIXEIRA', 'RECUSAR', N't.NOME'),
+        (N'IMOB.Bloco',               1, 1, N'ID_EMPREENDIMENTO', N'', N'', 'LIXEIRA', 'RECUSAR', N't.NOME'),
+        (N'IMOB.Unidade',             1, 1, N'ID_EMPREENDIMENTO,SITUACAO,ID_LOTE,CODIGO_ACCESS', N'', N'IMOB.Unidade_Situacao.ID_UNIDADE', 'LIXEIRA', 'RECUSAR', N'IMOB.fn_IMOB_Unidade_Nome(t.TIPO, t.NUMERO)'),
+        (N'IMOB.Vaga',                1, 1, N'ID_EMPREENDIMENTO,ID_UNIDADE,ID_LOTE', N'', N'', 'LIXEIRA', 'RECUSAR', N'N''Vaga '' + CONVERT(NVARCHAR(10), t.NUMERO)')
      ) v (TABELA, DESFAZER, LIXEIRA, BLOQUEADOS, UNICOS, FILHAS, INCLUSAO, EXCLUSAO, DESCRICAO);
 
 INSERT INTO SIS.Tabela_Config (TABELA, PERMITE_DESFAZER, PERMITE_LIXEIRA, CAMPOS_BLOQUEADOS, CAMPOS_UNICOS, TABELAS_FILHAS, DESFAZER_INCLUSAO, DESFAZER_EXCLUSAO, DESCRICAO_SQL, USUARIO_CRIACAO)
@@ -99,7 +106,8 @@ UPDATE t
    SET t.PROC_VALIDAR = v.PROC_VALIDAR, t.DT_ALTERACAO = SYSDATETIME(), t.USUARIO_ALTERACAO = N'instalacao'
 FROM SIS.Tabela_Config t
 INNER JOIN (VALUES (CAST(N'FIN.Lancamento' AS NVARCHAR(256)), CAST(N'FIN.FIN_Lancamento_Trava_Conferir' AS NVARCHAR(256))),
-                   (N'FIN.Parcela', N'FIN.FIN_Lancamento_Trava_Conferir')) v (TABELA, PROC_VALIDAR) ON v.TABELA = t.TABELA
+                   (N'FIN.Parcela', N'FIN.FIN_Lancamento_Trava_Conferir'),
+                   (N'IMOB.Unidade', N'IMOB.IMOB_Unidade_Trava_Conferir'), (N'IMOB.Vaga', N'IMOB.IMOB_Unidade_Trava_Conferir')) v (TABELA, PROC_VALIDAR) ON v.TABELA = t.TABELA
 WHERE t.PROC_VALIDAR <> v.PROC_VALIDAR;
 
 DROP TABLE IF EXISTS #CargaConfig;

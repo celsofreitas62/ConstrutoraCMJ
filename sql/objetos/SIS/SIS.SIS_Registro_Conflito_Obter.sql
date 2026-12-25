@@ -10,13 +10,15 @@
                 gravar por cima. Só consulta. Chamada pela API
                 (Infra/ConflitoMiddleware.cs) antes da gravação.
                 @Registro: LANCAMENTO, OCORRENCIA, PARCEIRO, EMPRESA, CENTRO,
-                CONTA, PLANO_1, PLANO_2 ou PLANO_3 (nível do plano de contas).
+                CONTA, PLANO_1, PLANO_2 ou PLANO_3 (nível do plano de contas),
+                EMPREENDIMENTO, UNIDADE ou VAGA.
                 @Lido: DT_ALTERACAO lida (sem alteração = DT_CRIACAO).
                 Registro não encontrado ou nome desconhecido: CONFLITO = 0 (quem
                 grava dá a resposta certa).
                 Devolve 1 linha: CONFLITO, MENSAGEM.
   Changelog:
     v1.0 (24/12/2026) - Criação (PF2).
+    v1.1 (25/12/2026) - I2: EMPREENDIMENTO, UNIDADE e VAGA.
 
   Homologação (LOCAL):
     -- EXEC SIS.SIS_Registro_Conflito_Obter @Registro = 'PARCEIRO', @IdRegistro = 1689, @Lido = '2026-01-01';
@@ -55,6 +57,12 @@ BEGIN
         SELECT @Atual = ISNULL(t.DT_ALTERACAO, t.DT_CRIACAO), @Login = ISNULL(t.USUARIO_ALTERACAO, t.USUARIO_CRIACAO) FROM CAD.Plano_Subgrupo t WHERE t.ID_PLANO_SUBGRUPO = @IdRegistro;
     ELSE IF @Registro = 'PLANO_3'
         SELECT @Atual = ISNULL(t.DT_ALTERACAO, t.DT_CRIACAO), @Login = ISNULL(t.USUARIO_ALTERACAO, t.USUARIO_CRIACAO) FROM CAD.Plano_Conta t WHERE t.ID_PLANO_CONTA = @IdRegistro;
+    ELSE IF @Registro = 'EMPREENDIMENTO'
+        SELECT @Atual = ISNULL(t.DT_ALTERACAO, t.DT_CRIACAO), @Login = ISNULL(t.USUARIO_ALTERACAO, t.USUARIO_CRIACAO) FROM IMOB.Empreendimento t WHERE t.ID_EMPREENDIMENTO = @IdRegistro;
+    ELSE IF @Registro = 'UNIDADE'
+        SELECT @Atual = ISNULL(t.DT_ALTERACAO, t.DT_CRIACAO), @Login = ISNULL(t.USUARIO_ALTERACAO, t.USUARIO_CRIACAO) FROM IMOB.Unidade t WHERE t.ID_UNIDADE = @IdRegistro;
+    ELSE IF @Registro = 'VAGA'
+        SELECT @Atual = ISNULL(t.DT_ALTERACAO, t.DT_CRIACAO), @Login = ISNULL(t.USUARIO_ALTERACAO, t.USUARIO_CRIACAO) FROM IMOB.Vaga t WHERE t.ID_VAGA = @IdRegistro;
 
     SELECT @Quem = u.NOME FROM SIS.Usuario u WHERE u.LOGIN = @Login;
 

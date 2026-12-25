@@ -42,7 +42,7 @@ Conversa "03 – Modelo de dados", 16/11/2026. Base: decisões do Celso de 16/11
 ### 3.5 `CAD.Centro_Custo` (onde o dinheiro é aplicado ou gerado)
 `ID_CENTRO_CUSTO`, `ID_EMPRESA` (dona), `CODIGO` (curto, ex.: `62`, `ESC`), `DESCRICAO`, `TIPO` (`OBRA` / `ADMINISTRATIVO` / `IMOVEL_PROPRIO` / `PARTICULAR`), `ID_CONTA_BANCARIA_PADRAO` (se vazio, usa a da empresa), `ATIVO`, `CODIGO_ACCESS`, auditoria.
 - Todo lançamento leva **conta do plano + centro de custo**; a empresa do lançamento vem do centro de custo.
-- Os dados de obra (endereço, CNO, datas, área, situação, controla custo, **administração para terceiro: cliente + taxa %**) ficam em `OBRA.Obra`, 1 para 1 com o centro de custo `OBRA`; empreendimento com unidades à venda em `IMOB.Empreendimento`. Propostos na sequência desta etapa.
+- Os dados de obra (endereço, CNO, datas, área, situação, controla custo, **administração para terceiro: cliente + taxa %**) ficam em `OBRA.Obra`, 1 para 1 com o centro de custo `OBRA`; empreendimento com unidades à venda em `IMOB.Empreendimento`. **Revisto em 25/12/2026 (I1/I2)**: os dados gerais da obra ficam só em `IMOB.Empreendimento`. Propostos na sequência desta etapa.
 
 ### 3.6 Plano de contas (já aprovado)
 `CAD.Plano_Grupo`, `CAD.Plano_Subgrupo`, `CAD.Plano_Conta` + `CAD.vw_CAD_Plano_Conta`, como em `Plano_Contas.md`.

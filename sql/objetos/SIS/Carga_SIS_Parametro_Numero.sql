@@ -40,6 +40,7 @@
     v2.3 (24/12/2026) - B7c1 (214) e B7e (215 a 218).
     v2.4 (24/12/2026) - B7g: 214 aposentado; 219 (ROTINA_HISTORICO_DIAS).
     v2.5 (25/12/2026) - Cópia dos anexos: 233 (BACKUP_ANEXOS).
+    v2.6 (25/12/2026) - I2 (Imóveis): 234 a 237.
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -286,7 +287,11 @@ FROM (VALUES
         ('FIN_CREDITO_CLIENTE', 230),
         ('FIN_RENEGOCIACAO', 231),
         ('FIN_RENEGOCIACAO_MAX_PARCELAS', 232),
-        ('BACKUP_ANEXOS', 233)
+        ('BACKUP_ANEXOS', 233),
+        ('IMOB_SEM_REGISTRO', 234),
+        ('IMOB_FRACAO_TOLERANCIA', 235),
+        ('IMOB_AREA_TOLERANCIA', 236),
+        ('IMOB_LOTE_MAX', 237)
      ) v (CHAVE, NUMERO);
 
 DECLARE @Erro NVARCHAR(2000) = N'';

@@ -15,6 +15,7 @@
                         @MexerEncerramento = 1; sem ele, não mexe); conta padrão
                         precisa ser da mesma empresa; centro com lançamento não
                         muda de empresa.
+    v1.3 (25/12/2026) - I2: centro de empreendimento não deixa de ser obra.
 
   Homologação (LOCAL):
     -- EXEC CAD.CAD_Centro_Custo_Gravar @IdUsuario = 2, @IdEmpresa = 1, @Codigo = 'ESC', @Descricao = N'Escritório', @Tipo = 'ADMINISTRATIVO';
@@ -76,6 +77,8 @@ BEGIN
            AND EXISTS (SELECT 1 FROM CAD.Centro_Custo cc WHERE cc.ID_CENTRO_CUSTO = @IdCentroCusto AND cc.ID_EMPRESA <> @IdEmpresa)
            AND EXISTS (SELECT 1 FROM FIN.Lancamento l WHERE l.ID_CENTRO_CUSTO = @IdCentroCusto)
             SET @Recusa = N'O centro de custo já tem lançamentos: não pode mudar de empresa.';
+        IF @Recusa = N'' AND @Tipo <> 'OBRA' AND EXISTS (SELECT 1 FROM IMOB.Empreendimento e WHERE e.ID_CENTRO_CUSTO = @IdCentroCusto)
+            SET @Recusa = N'O centro de custo é de um empreendimento (Imóveis): o tipo tem de continuar Obra.';
         IF @Recusa <> N''
         BEGIN
             SELECT CAST(0 AS BIT) AS SUCESSO, CAST(@Recusa AS NVARCHAR(400)) AS MENSAGEM, @IdCentroCusto AS ID;
