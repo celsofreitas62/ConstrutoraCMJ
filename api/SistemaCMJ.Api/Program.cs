@@ -177,6 +177,7 @@ AplicacaoEndpoints.Mapear(app);
 FechamentoEndpoints.Mapear(app);
 ConferenciaEndpoints.Mapear(app);
 CreditoEndpoints.Mapear(app);
+RenegociacaoEndpoints.Mapear(app);
 ValorAtualizadoEndpoints.Mapear(app);
 BaixaEndpoints.Mapear(app);
 ReciboEndpoints.Mapear(app);

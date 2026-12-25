@@ -576,6 +576,15 @@ dialog.janela-email-saida { width: min(720px, calc(100vw - 32px)); max-width: no
 dialog.janela-baixa { width: min(1100px, calc(100vw - 32px)); max-width: none; }
 dialog.janela-credito { width: min(760px, calc(100vw - 32px)); max-width: none; }
 .janela-credito .grade { margin-bottom: 14px; }
+dialog.janela-renegociar { width: min(960px, calc(100vw - 32px)); max-width: none; }
+.janela-renegociar .grade { margin: 12px 0; grid-template-columns: repeat(auto-fit, minmax(135px, 1fr)); }
+.janela-renegociar .tabela input[type="checkbox"] { width: 18px; height: 18px; min-height: 0; margin: 0; }
+.janela-renegociar h3 { margin: 10px 0 6px; font-size: 15px; }
+.janela-renegociar .rolagem { max-height: calc(24vh / var(--zoom, 1)); overflow: auto; }
+.janela-renegociar .tabela th, .janela-renegociar .tabela td { padding: 5px 8px; }
+.janela-renegociar .tabela th.numero, .janela-renegociar .tabela td.numero { text-align: right; white-space: nowrap; }
+.janela-renegociar .tabela input[type="date"] { width: 100%; min-width: 9em; box-sizing: border-box; }
+.janela-renegociar .janela-campo { margin: 0 0 10px; }
 #tabela-creditos .sub, #janela-usos .sub { display: block; font-size: 11px; font-weight: 400; color: var(--texto-suave); margin-top: 2px; }
 #tabela-creditos td, #janela-usos td { white-space: normal; }
 #tabela-creditos .numero, #janela-usos .numero, #tabela-creditos .acoes-linha { white-space: nowrap; }

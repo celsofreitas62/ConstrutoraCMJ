@@ -24,6 +24,7 @@
                valem entre as páginas e são limpas ao mudar o filtro.
    P02d (05/12/2026): ?lote=N filtra pelo lote (lotes do mês das ocorrências).
                B5f (23/12/2026, P14): ícone do boleto na coluna Situação (js/cob/boleto-icone.js).
+               P40b (24/12/2026): "Renegociada" na parcela encerrada por acordo (js/fin/renegociacao.js).
                P39d (13/12/2026): menu Saídas (imprimir, PDF, Excel, e-mail) no lugar do Exportar CSV.
    ========================================================================== */
 'use strict';
@@ -174,9 +175,12 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
 
   // ---------- lista ----------
+  // P40: parcela encerrada por renegociação não foi recebida (são raras: vêm todas de uma vez)
+  const acordos = pagar ? [] : await Renegociacao.listar();
+  const renegociadas = { parcelas: Renegociacao.antigas(acordos), lancamentos: Renegociacao.lancamentosAntigos(acordos) };
   const ROTULO_SITUACAO = { ABERTA: 'Aberta', PARCIAL: 'Paga em parte', PAGA: 'Quitada', CANCELADA: 'Cancelada' };
   const textoSituacao = (l) => {
-    if (l.SITUACAO === 'PAGA') return pagar ? 'Paga' : 'Recebida';
+    if (l.SITUACAO === 'PAGA') return pagar ? 'Paga' : (l.ID_PARCELA ? renegociadas.parcelas.has(l.ID_PARCELA) : l.QTD_PARCELAS === 1 && renegociadas.lancamentos.has(l.ID_LANCAMENTO)) ? 'Renegociada' : 'Recebida';
     if (l.SITUACAO === 'PARCIAL') return pagar ? 'Paga em parte' : 'Recebida em parte';
     if (l.VENCIDA) return 'Vencida há ' + l.DIAS_ATRASO + (l.DIAS_ATRASO === 1 ? ' dia' : ' dias');
     return ROTULO_SITUACAO[l.SITUACAO] || l.SITUACAO;

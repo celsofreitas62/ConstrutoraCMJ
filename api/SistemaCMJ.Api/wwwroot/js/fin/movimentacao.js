@@ -22,6 +22,8 @@
                B5f (23/12/2026, P14): ícone do boleto na coluna Situação (js/cob/boleto-icone.js).
                P09b (24/12/2026): quadro Crédito, quando o cliente tem crédito com saldo;
                clicar abre a janela para usar (js/fin/credito.js).
+               P40b (24/12/2026): botão Renegociar na parcela a receber vencida e "Renegociada"
+               na que foi encerrada por acordo (js/fin/renegociacao.js).
                P39d (13/12/2026): menu Saídas (imprimir, PDF, Excel, e-mail) no lugar do Exportar CSV.
    ========================================================================== */
 'use strict';
@@ -137,6 +139,7 @@ const Movimentacao = (() => {
     // ---------- resumo ----------
     let linhasResumo = [];
     let creditos = [];
+    let renegociadas = new Set();
     function contador(rotulo, valor, qtd, classe, dica, acao) {
       const b = el('button', 'contador ' + classe);
       b.type = 'button';
@@ -208,7 +211,7 @@ const Movimentacao = (() => {
     // ---------- grade ----------
     const textoSituacao = (l) => {
       const pagar = l.TIPO === 'P';
-      if (l.SITUACAO === 'PAGA') return pagar ? 'Paga' : 'Recebida';
+      if (l.SITUACAO === 'PAGA') return pagar ? 'Paga' : (renegociadas.has(l.ID_PARCELA) ? 'Renegociada' : 'Recebida');
       if (l.SITUACAO === 'PARCIAL') return pagar ? 'Paga em parte' : 'Recebida em parte';
       if (l.SITUACAO === 'CANCELADA') return 'Cancelada';
       if (l.VENCIDA) return 'Vencida há ' + l.DIAS_ATRASO + (l.DIAS_ATRASO === 1 ? ' dia' : ' dias');
@@ -251,6 +254,17 @@ const Movimentacao = (() => {
         if (boleto) sit.append(boleto);
         const etiqueta = etiquetaPendencias(l);
         if (etiqueta) sit.append(el('br'), etiqueta);
+        if (l.TIPO === 'R' && l.VENCIDA && l.ID_PARCELA && !l.PREVISAO && l.INTEGRACAO !== 'SO_CONTABIL' && acoesR.has('RENEGOCIAR')) {
+          const bt = el('button', 'botao botao-pequeno', 'Renegociar');
+          bt.type = 'button';
+          bt.dataset.dica = 'Divide esta parcela em novas parcelas, com a multa e os juros do atraso. Mostra a prévia antes de gravar.';
+          bt.addEventListener('keydown', (e) => e.stopPropagation());
+          bt.addEventListener('click', async (e) => {
+            e.stopPropagation();
+            if (await Renegociacao.abrir({ idParcela: l.ID_PARCELA })) carregarTudo();
+          });
+          sit.append(el('br'), bt);
+        }
         tr.append(
           celula(l.TIPO === 'P' ? 'A pagar' : 'A receber', null, 'tipo-' + l.TIPO.toLowerCase()),
           celula(Util.data(l.DT_VENCIMENTO)),
@@ -314,6 +328,7 @@ const Movimentacao = (() => {
       if (tipos.includes('R')) {
         const rc = await Api.get('/api/fin/creditos', { idPessoa });
         creditos = rc.sucesso && Array.isArray(rc.dados) ? rc.dados : [];   // falhou: a aba segue sem o quadro
+        renegociadas = Renegociacao.antigas(await Renegociacao.listar({ idPessoa }));
       }
       desenharResumo();
       if (opcoes.aoContar) {

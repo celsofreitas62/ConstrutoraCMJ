@@ -6039,6 +6039,153 @@ UltimaSecao:
     }
 }
 
+// ---------------------------------------------------------------- Renegociação com juros (P40, 24/12/2026)
+// Conta de teste nova, 90,00 e 30,00: renegocia a 1ª em 3 vezes com multa digitada (pede o motivo) e uma data trocada na lista, confere
+// a ficha nova, a antiga ("Renegociada", sem Estornar), o demonstrativo, o celular e o desfazer. No fim cancela a conta.
+{
+    errosJs.Clear();
+    errosApi.Clear();
+    var passo65 = "criar a conta";
+    long id65 = 0;
+    var pasta65 = config.TryGetProperty("pastaSaida", out var ps65) ? ps65.GetString()! : pastaFotos;
+    async Task Janela65(string titulo, string botao)
+    {
+        var j = pagina.Locator("dialog.janela[open]", new() { HasText = titulo }).Last;
+        await j.WaitForAsync(new() { Timeout = 15000 });
+        await j.Locator("button", new() { HasText = botao }).Last.ClickAsync();
+    }
+    async Task Previa65(string total) =>
+        await pagina.WaitForFunctionAsync("(t) => document.querySelector('#rn-totais') && document.querySelector('#rn-totais').textContent.includes('Total do acordo: ' + t)", total, new() { Timeout = 15000 });
+    async Task Limpar65()
+    {
+        if (id65 == 0) return;
+        var falhou = await pagina.EvaluateAsync<string>("""
+            async (id) => {
+              const motivo = 'Teste automatico das telas';
+              const l = await Api.get('/api/fin/renegociacoes', { idLancamento: id });
+              for (const x of (l.dados || []).filter((y) => y.SITUACAO === 'ATIVA')) {
+                const r = await Api.post('/api/fin/renegociacoes/' + x.ID_RENEGOCIACAO + '/desfazer', { motivo, somenteConferir: false });
+                if (!r.sucesso) return 'desfazer: ' + r.mensagem;
+              }
+              const c = await Api.post('/api/fin/lancamentos/' + id + '/cancelar', { motivo });
+              return c.sucesso ? '' : 'cancelar: ' + c.mensagem;
+            }
+            """, id65);
+        if (falhou.Length > 0) throw new Exception("limpeza: " + falhou);
+        id65 = 0;
+    }
+    try
+    {
+        await pagina.GotoAsync(endereco + "/fin/lancamentos.html?tipo=R", new() { WaitUntil = WaitUntilState.NetworkIdle, Timeout = 30000 });
+        var criou65 = await pagina.EvaluateAsync<string>("""
+            async () => {
+              const b = await Api.get('/api/fin/lancamentos', { tipo: 'R', visao: 'LANCAMENTO', situacao: '', texto: 'Teste automatico das telas - baixa' });
+              const m = (await Api.get('/api/fin/lancamentos/' + b.dados[0].ID_LANCAMENTO)).dados;
+              if (!m.ID_CENTRO_CUSTO || !m.ID_PLANO_CONTA) {
+                const o = (await Api.get('/api/fin/lancamentos', { tipo: 'R', visao: 'LANCAMENTO', situacao: 'A_VENCER', porPagina: 50 })).dados;
+                for (const x of o) {
+                  const y = (await Api.get('/api/fin/lancamentos/' + x.ID_LANCAMENTO)).dados;
+                  if (y.ID_CENTRO_CUSTO && y.ID_PLANO_CONTA) { m.ID_CENTRO_CUSTO = y.ID_CENTRO_CUSTO; m.ID_PLANO_CONTA = y.ID_PLANO_CONTA; break; }
+                }
+              }
+              const dia = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+              const pedido = { tipo: 'R', idPessoa: m.ID_PESSOA, idCentroCusto: m.ID_CENTRO_CUSTO, idPlanoConta: m.ID_PLANO_CONTA, historico: 'Teste das telas P40', dtEmissao: dia(0), valorTotal: 120, integracao: 'COMPLETA',
+                parcelas: [{ vencimento: dia(30), valor: 90 }, { vencimento: dia(60), valor: 30 }], avisosConfirmados: [], motivo: 'Teste automatico das telas' };
+              for (let i = 0; i < 3; i++) {
+                const r = await Api.post('/api/fin/lancamentos', pedido);
+                if (r.sucesso) return String(r.dados.id);
+                const avisos = (r.dados && r.dados.avisos) || [];
+                if (!avisos.length) return 'erro: ' + r.mensagem;
+                pedido.avisosConfirmados.push(...avisos.map((a) => a.codigo));
+              }
+              return 'erro: avisos';
+            }
+            """);
+        if (!long.TryParse(criou65, out id65)) throw new Exception(criou65);
+
+        passo65 = "janela e prévia";
+        await pagina.GotoAsync(endereco + "/fin/lancamento.html?tipo=R&id=" + id65 + "#parcelas", new() { WaitUntil = WaitUntilState.NetworkIdle, Timeout = 30000 });
+        await pagina.Locator("#botao-renegociar").ClickAsync();
+        var jr65 = pagina.Locator("#janela-renegociar");
+        await jr65.WaitForAsync(new() { Timeout = 10000 });
+        await Previa65("90,00");
+        if (await jr65.Locator("#rn-antigas input:checked").CountAsync() != 1) throw new Exception("devia abrir com a parcela mais antiga marcada");
+        await jr65.Locator("#rn-vezes").FillAsync("3");
+        await jr65.Locator("#rn-vezes").DispatchEventAsync("change");
+        await pagina.WaitForFunctionAsync("() => document.querySelectorAll('#rn-novas tr').length === 3", null, new() { Timeout = 10000 });
+        await jr65.Locator("#rn-multa").FillAsync("3,00");
+        await jr65.Locator("#rn-multa").DispatchEventAsync("change");
+        await Previa65("93,00");
+        if (!(await jr65.Locator("#rn-novas tr").First.InnerTextAsync()).Contains("31,00")) throw new Exception("parcela nova: " + await jr65.Locator("#rn-novas tr").First.InnerTextAsync());
+
+        passo65 = "motivo obrigatório";
+        await jr65.Locator("#rn-gravar").ClickAsync();
+        await Janela65("informe o motivo", "OK");
+        await jr65.Locator("#rn-motivo").FillAsync("Teste automatico das telas");
+
+        passo65 = "trocar uma data";
+        var nova65 = await pagina.EvaluateAsync<string>("() => { const c = document.querySelectorAll('#rn-novas input[type=date]')[2]; const d = new Date(c.value + 'T12:00:00'); d.setDate(d.getDate() + 5); return d.toISOString().substring(0, 10); }");
+        await jr65.Locator("#rn-novas input[type=date]").Nth(2).FillAsync(nova65);
+        await jr65.Locator("#rn-novas input[type=date]").Nth(2).DispatchEventAsync("change");
+        await pagina.WaitForTimeoutAsync(800);
+        if (await jr65.Locator("#rn-novas input[type=date]").Nth(2).InputValueAsync() != nova65) throw new Exception("a data trocada se perdeu");
+        await pagina.ScreenshotAsync(new() { Path = Path.Combine(pasta65, "P40_renegociar.png") });
+
+        passo65 = "celular";
+        await pagina.SetViewportSizeAsync(390, 800);
+        await pagina.WaitForTimeoutAsync(500);
+        var sobra65 = await pagina.EvaluateAsync<int>("() => { const j = document.getElementById('janela-renegociar'); return Math.max(j.scrollWidth - j.clientWidth, document.documentElement.scrollWidth - document.documentElement.clientWidth); }");
+        await pagina.ScreenshotAsync(new() { Path = Path.Combine(pasta65, "P40_renegociar_celular.png") });
+        await pagina.SetViewportSizeAsync(1366, 768);
+        if (sobra65 > 1) throw new Exception("no celular a janela rola para o lado: " + sobra65 + " px");
+
+        passo65 = "gravar";
+        await jr65.Locator("#rn-gravar").ClickAsync();
+        await Janela65("Total do acordo: 93,00", "Renegociar");
+        await Janela65("gravada: 3 vez(es)", "OK");
+        await pagina.Locator("#avisos-renegociacao .aviso-faixa").WaitForAsync(new() { Timeout = 20000 });
+        await pagina.WaitForLoadStateAsync(LoadState.NetworkIdle);
+        var faixa65 = await pagina.Locator("#avisos-renegociacao").InnerTextAsync();
+        if (!faixa65.Contains("90,00 mais 3,00") || !faixa65.Contains("lançamento nº " + id65)) throw new Exception("faixa da ficha nova: " + faixa65);
+        if (!(await pagina.Locator("#aba-parcelas").InnerTextAsync()).Contains("(3)")) throw new Exception("a ficha nova não tem 3 parcelas");
+        if (!await pagina.Locator("#botao-gravar").IsHiddenAsync()) throw new Exception("a ficha da renegociação deixou alterar");
+        await pagina.ScreenshotAsync(new() { Path = Path.Combine(pasta65, "P40_ficha_nova.png") });
+        passo65 = "ficha antiga";
+        await pagina.GotoAsync(endereco + "/fin/lancamento.html?tipo=R&id=" + id65 + "#parcelas", new() { WaitUntil = WaitUntilState.NetworkIdle, Timeout = 30000 });
+        await pagina.Locator("#linhas-parcelas", new() { HasText = "Renegociada" }).WaitForAsync(new() { Timeout = 10000 });
+        await pagina.Locator("#aba-baixas").ClickAsync();
+        if (!(await pagina.Locator("#linhas-baixas").InnerTextAsync()).Contains("Renegociação")) throw new Exception("a aba Baixas não diz que foi renegociação");
+        if (await pagina.Locator("#linhas-baixas button", new() { HasText = "Estornar" }).CountAsync() != 0) throw new Exception("ofereceu Estornar na baixa da renegociação");
+        await pagina.ScreenshotAsync(new() { Path = Path.Combine(pasta65, "P40_ficha_antiga.png") });
+
+        passo65 = "listas";
+        await pagina.EvaluateAsync("() => { for (const k of Object.keys(localStorage)) if (k.startsWith('cmj.fin.lista.')) localStorage.removeItem(k); }");
+        await pagina.GotoAsync(endereco + "/fin/lancamentos.html?tipo=R&situacao=PAGA&visao=PARCELA&idEmpresa=&idPessoa=&idCentroCusto=&pendencia=", new() { WaitUntil = WaitUntilState.NetworkIdle, Timeout = 30000 });
+        await pagina.Locator("#texto").FillAsync("Teste das telas P40");
+        await pagina.Locator("#linhas .situacao", new() { HasText = "Renegociada" }).First.WaitForAsync(new() { Timeout = 15000 });
+
+        passo65 = "desfazer pela ficha";
+        await pagina.GotoAsync(endereco + "/fin/lancamento.html?tipo=R&id=" + id65 + "#parcelas", new() { WaitUntil = WaitUntilState.NetworkIdle, Timeout = 30000 });
+        await pagina.Locator("#avisos-renegociacao button", new() { HasText = "Desfazer renegociação" }).ClickAsync();
+        var jd65 = pagina.Locator("dialog.janela[open]", new() { HasText = "Desfazer a renegociação" });
+        await jd65.Locator("textarea").FillAsync("Teste automatico das telas");
+        await jd65.Locator("button", new() { HasText = "Desfazer" }).Last.ClickAsync();
+        await Janela65("desfeita. A parcela antiga voltou", "OK");
+        await pagina.Locator("#avisos-renegociacao", new() { HasText = "desfeita em" }).WaitForAsync(new() { Timeout = 20000 });
+        if (await pagina.Locator("#linhas-parcelas button", new() { HasText = "Receber" }).CountAsync() != 2) throw new Exception("a parcela antiga não voltou a ficar em aberto");
+        await Limpar65();
+        var motivo65 = errosJs.Count > 0 ? "erro de JavaScript: " + errosJs[0] : (errosApi.Count > 0 ? "API respondeu " + errosApi[0] : "");
+        Linha(motivo65.Length == 0, "renegociação com juros (P40): prévia, multa com motivo, trocar data, celular, gravar, fichas, lista e desfazer", motivo65);
+    }
+    catch (Exception erro)
+    {
+        await pagina.SetViewportSizeAsync(1366, 768);
+        await Foto("falha_rotinas_renegociacao_p40");
+        try { await pagina.GotoAsync(endereco + "/fin/lancamentos.html?tipo=R"); await Limpar65(); } catch (Exception e2) { Console.WriteLine("       limpeza do P40: " + e2.Message.Split('\n')[0]); }
+        Linha(false, "renegociação com juros P40 (passo: " + passo65 + ")", erro.Message.Split('\n')[0]);
+    }
+}
+
 // ---------------------------------------------------------------- Conferência diária (P25b, 24/12/2026)
 // Conferir agora; casos separados pela regra, com link; ignorar pede motivo; o ignorado aparece em Ignorados e volta com Reabrir;
 // saída em Excel; celular. Termina como começou (o caso ignorado é reaberto).

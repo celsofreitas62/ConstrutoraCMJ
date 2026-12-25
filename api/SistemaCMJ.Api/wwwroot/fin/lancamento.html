@@ -16,6 +16,7 @@
   <script src="/js/saidas.js" defer></script>
   <script src="/js/fin/recibo.js" defer></script>
   <script src="/js/fin/credito.js" defer></script>
+  <script src="/js/fin/renegociacao.js" defer></script>
   <script src="/js/fin/baixa.js" defer></script>
   <script src="/js/fin/corrigir-parceiro.js" defer></script>
   <script src="/js/fin/reajuste-dados.js" defer></script>
@@ -48,6 +49,7 @@
       <div class="aviso-faixa aviso-bloqueio-baixa" id="aviso-bloqueio" role="note" hidden></div>
       <div class="aviso-faixa" id="aviso-reajuste" role="note" hidden><span id="aviso-reajuste-texto"></span> <button data-parametro="FIN_REAJUSTE_CONTAS_VENDA" data-dica="Abre a janela Dados de reajuste: índice, data-base e valor do contrato das parcelas em aberto." type="button" class="botao botao-pequeno" id="botao-aviso-reajuste" hidden>Informar agora</button></div>
       <div class="aviso-faixa faixa-ok" id="aviso-credito" role="note" hidden></div>
+      <div id="avisos-renegociacao"></div>
       <section class="cartao" id="quadro-pendencias" aria-label="Pendências do lançamento" hidden></section>
 
       <div class="abas" role="tablist" aria-label="Partes da ficha">
@@ -131,6 +133,7 @@
               <span class="faixa-venc" id="faixa-venc" hidden><span id="faixa-venc-texto"></span> <button type="button" class="botao botao-pequeno" id="botao-ajustar-venc" data-dica="Troca o vencimento das parcelas sem baixa que caem em sábado, domingo ou feriado bancário pela data sugerida (regra do parâmetro).">Ajustar todas</button></span>
               <button data-dica="Abre a janela de baixa com as parcelas marcadas na primeira coluna (Ctrl+S grava a baixa)." type="button" class="botao botao-principal" id="botao-baixar-marcadas" hidden>Baixar marcadas</button>
               <span class="botoes-parcelas">
+                <button data-parametro="FIN_RENEGOCIACAO" data-dica="Divide parcelas em aberto em novas parcelas, com a multa e os juros do atraso. Mostra a prévia antes de gravar. Marque as parcelas na primeira coluna ou escolha na janela." type="button" class="botao" id="botao-renegociar" hidden>Renegociar</button>
                 <button data-dica="Venda de imóvel: informa o índice, a data-base e o valor do contrato das parcelas, para elas entrarem no reajuste do mês. Mostra a prévia antes de gravar." type="button" class="botao" id="botao-reajuste-dados" hidden>Dados de reajuste</button>
                 <button data-dica="Marca as parcelas cujo boleto foi feito dentro do site do Sicredi, para o SisCMJ não emitir outro boleto da mesma parcela. Não muda valor nem baixa." type="button" class="botao" id="botao-boleto-site" hidden>Boleto do site</button>
               </span>

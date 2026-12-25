@@ -43,6 +43,9 @@
                P09b (24/12/2026): crédito do cliente (js/fin/credito.js): faixa com o
                crédito disponível, o gerado e o usado aqui, e o caminho para o
                lançamento de origem quando a ficha é a do próprio crédito.
+               P40b (24/12/2026): botão Renegociar na aba Parcelas da conta a receber
+               (js/fin/renegociacao.js, ação RENEGOCIAR) e faixa que liga a parcela
+               antiga e as novas, com Desfazer.
                P02g (12/12/2026, teste da Renata): campo Contabilidade
                (Integra / Só contábil / Não integra) e aviso de vencimento em
                sábado, domingo ou feriado bancário (GET /api/fin/lancamentos/
@@ -85,6 +88,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   let podeBaixar = false;   // 04g3a: ação BAIXAR, lançamento ativo e que não é previsão
   let podeEstornar = false; // 04g3b: ação ESTORNAR e lançamento fora da lixeira
   const marcadas = new Set(); // ID_PARCELA marcados para "Baixar marcadas"
+  let renegociadas = new Set(); // P40: ID_PARCELA encerradas por renegociação
   const carregadas = new Set();
 
   // ---------- Abas ----------
@@ -261,7 +265,8 @@ document.addEventListener('DOMContentLoaded', async () => {
       }
       const tdValor = Util.el('td'); tdValor.append(valor);
       const tdSit = Util.el('td');
-      if (p.id) tdSit.append(Util.el('span', 'situacao situacao-' + String(p.situacao || 'aberta').toLowerCase(), textoSituacao(p.situacao)));
+      if (p.id && renegociadas.has(p.id)) tdSit.append(Util.el('span', 'situacao situacao-inativo', 'Renegociada'));
+      else if (p.id) tdSit.append(Util.el('span', 'situacao situacao-' + String(p.situacao || 'aberta').toLowerCase(), textoSituacao(p.situacao)));
       else tdSit.append(Util.el('span', 'suave', 'nova'));
       const boleto = p.boletoSite ? null : BoletoIcone.criar(p.boleto);   // B5f (P14)
       if (boleto) tdSit.append(boleto);
@@ -404,7 +409,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       const desconto = Number(b.desconto || 0) + Number(b.abatimento || 0);
       const sit = b.idBaixaEstornada ? 'Estorno' : (b.estornada ? 'Estornada' : (b.compensado ? 'Compensada' : 'A compensar'));
       tr.append(Util.el('td', null, Util.data(b.data)), Util.el('td', 'numero', b.parcela), Util.el('td', null, b.conta || ''),
-        Util.el('td', null, (/^Uso do crédito nº \d+/.exec(b.observacao || '') || [b.forma || ''])[0].replace('Uso do crédito', 'Crédito')), Util.el('td', 'numero', Util.moeda(b.principal)), Util.el('td', 'numero', acrescimo ? Util.moeda(acrescimo) : ''),
+        Util.el('td', null, (/^Uso do crédito nº \d+/.exec(b.observacao || '') || [b.forma || ''])[0].replace('Uso do crédito', 'Crédito').replace(/^OUTRA$/, /^Renegociada em /.test(b.observacao || '') ? 'Renegociação' : 'OUTRA')), Util.el('td', 'numero', Util.moeda(b.principal)), Util.el('td', 'numero', acrescimo ? Util.moeda(acrescimo) : ''),
         Util.el('td', 'numero', desconto ? Util.moeda(desconto) : ''), Util.el('td', 'numero forte', Util.moeda(b.liquido)), Util.el('td', null, sit));
       const tdEstornar = Util.el('td', 'col-baixar');
       if (!pagar && Recibo.pode(acoes) && lanc && lanc.INTEGRACAO !== 'SO_CONTABIL' && !lanc.NA_LIXEIRA && Number(b.liquido) > 0 && !b.estornada && !b.idBaixaEstornada) {
@@ -414,7 +419,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         br.addEventListener('click', () => Recibo.abrir([{ idBaixa: b.id, rotulo: '' }], acoes));
         tdEstornar.append(br);
       }
-      if (podeEstornar && !b.estornada && !b.idBaixaEstornada) {
+      if (podeEstornar && !b.estornada && !b.idBaixaEstornada && !/^Renegociada em /.test(b.observacao || '')) {
         const bt = Util.el('button', 'botao botao-pequeno', 'Estornar');
         bt.type = 'button';
         bt.dataset.dica = 'Desfaz esta baixa com data e motivo: a parcela volta a ficar em aberto e a conta ganha o movimento inverso. Pagamento num movimento só pelo total (cheque) estorna inteiro.';
@@ -536,7 +541,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     document.title = 'SistemaCMJ – ' + titulo;
     const vivas = parcelas.filter((p) => p.situacao !== 'CANCELADA');
     const sit = lanc.SITUACAO === 'CANCELADO' ? 'Cancelado'
-      : (vivas.length && vivas.every((p) => p.situacao === 'PAGA') ? (pagar ? 'Pago' : 'Recebido')
+      : (vivas.length && vivas.every((p) => p.situacao === 'PAGA') ? (pagar ? 'Pago' : (vivas.every((p) => renegociadas.has(p.id)) ? 'Renegociado' : 'Recebido'))
         : (vivas.some((p) => p.situacao === 'PAGA' || p.situacao === 'PARCIAL') ? 'Parcial' : 'Em aberto'));
     $('subtitulo').textContent = [lanc.PESSOA_NOME, lanc.EMPRESA_NOME, sit, lanc.PREVISAO ? 'previsão' : '',
       lanc.ORIGEM && lanc.ORIGEM !== 'MANUAL' ? 'origem: ' + String(lanc.ORIGEM).toLowerCase() : ''].filter(Boolean).join(' · ');
@@ -569,6 +574,8 @@ document.addEventListener('DOMContentLoaded', async () => {
       const link = Util.el('a', null, 'lançamento nº ' + lanc.ID_ORIGEM);
       link.href = '/fin/lancamento.html?tipo=R&id=' + encodeURIComponent(lanc.ID_ORIGEM) + comVoltar + '#baixas';
       faixa.append(link, '.');
+    } else if (lanc.ORIGEM === 'ACORDO') {
+      faixa.textContent = 'Este lançamento tem as parcelas novas de uma renegociação. Vencimentos e valores não mudam aqui: para trocar, desfaça a renegociação e faça outra.';
     } else if (lanc.ORIGEM && lanc.ORIGEM !== 'MANUAL' && !lanc.PODE_ALTERAR) {
       faixa.textContent = 'Este lançamento veio de outra rotina (' + String(lanc.ORIGEM).toLowerCase() + '): altere pela tela de origem.';
     } else if (temBaixa && lanc.PODE_ALTERAR) {
@@ -617,6 +624,41 @@ document.addEventListener('DOMContentLoaded', async () => {
     faixa.hidden = false;
   }
 
+  /** P40: renegociações deste lançamento, como parcela antiga ou como as novas. */
+  async function carregarRenegociacoes() {
+    if (pagar || !idLancamento || !lanc) return;
+    const lista = await Renegociacao.listar({ idLancamento });
+    renegociadas = Renegociacao.antigas(lista);
+    const caixa = $('avisos-renegociacao');
+    caixa.replaceChildren();
+    const ligar = (id) => { const a = Util.el('a', null, 'lançamento nº ' + id); a.href = '/fin/lancamento.html?tipo=R&id=' + encodeURIComponent(id) + comVoltar + '#parcelas'; return a; };
+    for (const x of lista) {
+      const ativa = x.SITUACAO === 'ATIVA';
+      const faixa = Util.el('div', 'aviso-faixa' + (ativa ? ' faixa-ok' : ''));
+      faixa.setAttribute('role', 'note');
+      faixa.dataset.renegociacao = x.ID_RENEGOCIACAO;
+      const enc = Number(x.MULTA) + Number(x.JUROS);
+      const texto = Util.el('span', null, 'Renegociação nº ' + x.ID_RENEGOCIACAO + ', de ' + Util.data(x.DT_RENEGOCIACAO) + (ativa ? '' : ' (desfeita em ' + Util.data(x.DT_DESFEITA) + ': ' + x.MOTIVO_DESFEITA + ')') + ': '
+        + Util.moeda(x.VALOR_SALDO) + (enc > 0 ? ' mais ' + Util.moeda(enc) + ' de multa e juros' : '') + ', em ' + x.QTD_PARCELAS + (x.QTD_PARCELAS === 1 ? ' vez. ' : ' vezes. '));
+      const outros = x.PAPEL === 'NOVA' ? [...new Set((x.ORIGENS || []).map((o) => o.idLancamento))] : [x.ID_LANCAMENTO];
+      texto.append(x.PAPEL === 'NOVA' ? 'Parcela antiga: ' : 'Parcelas novas: ');
+      outros.slice(0, 6).forEach((id, i) => { if (i) texto.append(', '); texto.append(ligar(id)); });
+      texto.append(outros.length > 6 ? ' e mais ' + (outros.length - 6) + '.' : '.');
+      faixa.append(texto);
+      if (ativa && acoes.has('RENEGOCIAR')) {
+        const bt = Util.el('button', 'botao botao-pequeno', 'Desfazer renegociação');
+        bt.type = 'button';
+        bt.disabled = !x.PODE_DESFAZER;
+        bt.dataset.dica = x.PODE_DESFAZER ? 'A parcela antiga volta a ficar em aberto e as novas são canceladas. Pede o motivo.' : x.MOTIVO_NAO;
+        bt.addEventListener('click', async () => { if (await Renegociacao.desfazer(x)) Util.recarregar(fichaUrl(idLancamento) + '#parcelas'); });
+        faixa.append(' ', bt);
+        if (!x.PODE_DESFAZER && x.MOTIVO_NAO) faixa.append(Util.el('span', 'sub', 'Não dá para desfazer agora. ' + x.MOTIVO_NAO));
+      }
+      caixa.append(faixa);
+    }
+    if (renegociadas.size) { desenharParcelas(); atualizarCabecalho(); }
+  }
+
   if (idLancamento || idCopiar) {
     const r = await Api.get('/api/fin/lancamentos/' + (idLancamento || idCopiar));
     if (!(await Mensagens.tratar(r))) { location.href = lista; return; }
@@ -640,7 +682,9 @@ document.addEventListener('DOMContentLoaded', async () => {
       $('botao-reajuste-dados').hidden = pagar || l.NA_LIXEIRA || l.SITUACAO !== 'ATIVO' || !Layout.acoesDe('fin/reajuste.html').has('GERAR');
       $('botao-boleto-site').hidden = !l.PODE_BOLETO_SITE;
       mostrarSemReajuste();
+      $('botao-renegociar').hidden = pagar || !acoes.has('RENEGOCIAR') || l.NA_LIXEIRA || l.SITUACAO !== 'ATIVO' || l.PREVISAO || l.INTEGRACAO === 'SO_CONTABIL' || !parcelas.some((p) => p.id && Number(p.saldo) > 0 && (p.situacao === 'ABERTA' || p.situacao === 'PARCIAL'));
       mostrarCreditos();
+      carregarRenegociacoes();
       iniciarPendencias();
     }
   } else {
@@ -792,6 +836,13 @@ document.addEventListener('DOMContentLoaded', async () => {
   $('botao-reajuste-dados').addEventListener('click', async () => {
     if (sujo && podeEditar) { await Mensagens.alerta('Há alterações na ficha que ainda não foram gravadas. Grave (ou descarte) antes de informar os dados de reajuste.', 'ATENCAO'); return; }
     if (await ReajusteDados.abrir({ idLancamento, parcelas, marcadas: [...marcadas], acoes: Layout.acoesDe('fin/reajuste.html') })) Util.recarregar(fichaUrl(idLancamento) + '#parcelas');
+  });
+  $('botao-renegociar').addEventListener('click', async () => {
+    if (sujo && podeEditar) { await Mensagens.alerta('Há alterações na ficha que ainda não foram gravadas. Grave (ou descarte) antes de renegociar.', 'ATENCAO'); return; }
+    const abertas = parcelas.filter((p) => p.id && Number(p.saldo) > 0 && (p.situacao === 'ABERTA' || p.situacao === 'PARCIAL')).sort((a, b) => String(a.vencimento).localeCompare(String(b.vencimento)));
+    const escolhidas = abertas.filter((p) => marcadas.has(p.id));
+    const r = await Renegociacao.abrir({ idParcela: (escolhidas[0] || abertas[0]).id, marcadas: escolhidas.map((p) => p.id) });
+    if (r) location.href = '/fin/lancamento.html?tipo=R&id=' + encodeURIComponent(r.idLancamento) + comVoltar + '#parcelas';
   });
   $('botao-boleto-site').addEventListener('click', async () => {
     if (sujo && podeEditar) { await Mensagens.alerta('Há alterações na ficha que ainda não foram gravadas. Grave (ou descarte) antes de marcar os boletos do site.', 'ATENCAO'); return; }
