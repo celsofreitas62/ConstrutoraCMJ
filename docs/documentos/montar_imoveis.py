@@ -93,6 +93,8 @@ def montar():
             k = OxmlElement("w:cantSplit"); r._tr.get_or_add_trPr().append(k)
             for c, x in zip(r.cells, l + ("",)):
                 c.text = x
+        for col, w in zip(t.columns, larg):
+            col.width = Cm(w)
         for r in t.rows:
             for c, w in zip(r.cells, larg):
                 c.width = Cm(w)
