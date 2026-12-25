@@ -62,12 +62,12 @@ Reserva, contrato, geração de parcelas, comissão, permutas e distrato (Vendas
 - **I5**: espelho de vendas e posição das vendas.
 - **I6**: planilha para a Renata, carga e conferência.
 
-A planilha da I6 pode ir para a Renata logo depois da I2, para ela preencher enquanto as telas são feitas.
+A planilha da I6 fica na pasta `Documentos_SisCMJ/Imoveis`, com os outros pedidos à CMJ. Só vai para a Renata quando o Celso avisar (25/12/2026). Até lá, o módulo avança com o que já temos.
 
 ## Por dentro
 - Schema `IMOB`: `Empreendimento` (1 para 1 com `CAD.Centro_Custo` do tipo OBRA), `Bloco`, `Unidade`, `Vaga`, `Unidade_Situacao` (histórico), `Tabela_Preco`, `Tabela_Preco_Item`, `Condicao` e `Condicao_Item`.
 - Os dados gerais da obra ficam em `IMOB.Empreendimento`, e não em `OBRA.Obra`, como dizia o `Modelo_CAD.md`: fonte única. O módulo Custos de obra vai ler daqui.
 - A empresa vem do centro de custo. O regime de tributação da obra tem data de início (resposta do contador, 23/11/2026).
 - Índices: `CAD.Indice`, o mesmo do reajuste das parcelas. O mês-base da tabela vira a data-base do contrato em Vendas.
-- O gatilho da troca de INCC-M para IGP-M espera a pergunta 21a do painel da Renata. Em 07/12 ela citou a entrega (Orion em maio/2027); o contrato fala na certidão de construção. A ficha guarda as duas datas.
+- O gatilho da troca de INCC-M para IGP-M espera a pergunta D1 de `Documentos_SisCMJ/Imoveis/RENATA_IMOVEIS_00_Pendencias.docx`. Em 07/12 ela citou a entrega (Orion em maio/2027); o contrato fala na certidão de construção. A ficha guarda as duas datas.
 - Logomarca: `SIS.Anexo`, tipo LOGOMARCA. Parâmetros novos a partir do nº 234.

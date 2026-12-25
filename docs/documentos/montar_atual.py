@@ -125,15 +125,6 @@ PAINEL_RENATA = [
      "Pergunte ao contador: essa sobra é receita no dia em que o dinheiro entra, ou só quando for usada em outra parcela? "
      "Por enquanto o valor inteiro entra no livro caixa e nas receitas recebidas no dia do recebimento. Não precisa de pressa: "
      "se a resposta for outra, o Claude ajusta.", "—"),
-    ("21", "Antes do módulo de Vendas", "VENDA DE IMÓVEIS: três regras em que o contrato-modelo e o que vocês informaram em novembro não dizem a mesma coisa. "
-     "Confirme com os proprietários como a CMJ faz na prática e escreva na coluna Situação de cada linha (21a a 21c).", "Contrato de venda"),
-    ("21a", "Vendas: troca do índice", "Quando o reajuste das parcelas passa do INCC-M para o IGP-M? No contrato (cláusula 7ª), é no mês seguinte à certidão de construção "
-     "(habite-se). Vocês informaram que é na entrega das chaves. Qual das duas datas vale?", "—"),
-    ("21b", "Vendas: juros depois da obra", "Depois da obra pronta, o contrato (cláusula 20) prevê, além do IGP-M, juros de 1% ao mês pela Tabela Price sobre as parcelas "
-     "que ainda faltam. Vocês informaram só o IGP-M. A CMJ cobra esses juros? Sempre, nunca ou depende do contrato?", "—"),
-    ("21c", "Vendas: parcela em atraso", "Multa de 2% e juros de 1% ao mês já estão confirmados (item 8j). Falta saber sobre qual valor. No contrato (cláusula 8ª): primeiro corrige a "
-     "parcela pelo índice até o dia do pagamento, depois calcula os juros sobre o valor corrigido e, por fim, a multa sobre o valor já com juros. Vocês informaram juros e multa direto "
-     "sobre o valor da parcela. Qual das duas contas a CMJ faz?", "—"),
 ]
 # O que ela já escreveu na coluna Situação: volta igual em cada geração, até o item sair da lista.
 SITUACAO_RENATA = {   # painel salvo por ela em 22/12/2026, 14h48
@@ -151,7 +142,7 @@ PAINEL_CELSO = [
      "P43 envio programado "
      "de relatórios; módulos Imóveis, Vendas, Compras, Custos de "
      "obra e Painel.", "docs\\requisitos\\Pedidos_Futuros.md"),
-    ("6", "A aprovar", "Desenho do módulo Imóveis (I1): ler e responder na conversa.", "docs\\requisitos\\Desenho_I1_Modulo_Imoveis.md"),
+    ("6", "Quando você quiser", "Módulo Imóveis: os pedidos à Renata e à CMJ estão guardados na pasta Documentos_SisCMJ\\Imoveis. Você avisa quando for a hora; até lá, nada a fazer.", "Imoveis\\RENATA_IMOVEIS_00_Pendencias.docx"),
     ("7", "Boleto Sicredi (B8)", "A conferência com o Sicredi foi feita em 24/12, às 13h10, com a chave de testes da OPERA, e deu certo. "
      "Falta: 1) a chave de PRODUÇÃO da Opera, que você já pediu ao Sicredi (24/12); NÃO escrever chave na conversa, em documento, em imagem nem no Google Drive; "
      "2) no servidor (já na 3.6), digitar a chave no configurar_sicredi.cmd, escolhendo a Opera; "
