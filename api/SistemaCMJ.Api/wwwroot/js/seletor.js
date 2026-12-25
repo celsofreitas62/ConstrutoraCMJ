@@ -10,6 +10,7 @@
                Fonte: GET /api/cad/seletor/{PLANO|CENTRO|CONTA} (CAD_Seletor_Listar:
                só ativos, no máximo SELETOR_LIMITE linhas; o valor já gravado
                volta mesmo inativo).
+               I3a (25/12/2026): opção filtro (no CENTRO, o tipo: 'OBRA').
    Uso       : const s = Seletor.criar(elemento, { tipo: 'CENTRO', rotulo,
                  idEmpresa: () => 3, aoMudar: (id, item) => {} });
                await s.definir(id);  s.valor();  s.habilitar(false);
@@ -25,7 +26,7 @@ const Seletor = (() => {
   };
 
   function criar(raiz, opcoes) {
-    const { tipo, rotulo = '', idEmpresa = null, aoMudar = null, placeholder = 'Digite para buscar…' } = opcoes;
+    const { tipo, rotulo = '', idEmpresa = null, filtro = null, aoMudar = null, placeholder = 'Digite para buscar…' } = opcoes;
     const idLista = 'seletor-lista-' + (++contador);
     let atual = null;       // { ID, CODIGO, DESCRICAO, COMPLEMENTO, ATIVO }
     let itens = [];
@@ -116,7 +117,7 @@ const Seletor = (() => {
 
     async function buscar() {
       const meu = ++pedido;
-      const r = await Api.get('/api/cad/seletor/' + tipo, { busca: campo.value.trim(), idEmpresa: empresa() });
+      const r = await Api.get('/api/cad/seletor/' + tipo, { busca: campo.value.trim(), idEmpresa: empresa(), filtro });
       if (meu !== pedido || document.activeElement !== campo) return;
       itens = r.sucesso ? (r.dados || []).filter((i) => i.ATIVO) : [];
       desenhar();

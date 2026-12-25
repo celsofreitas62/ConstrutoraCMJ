@@ -29,7 +29,7 @@ INSERT @r SELECT N'módulos com prefixo (10) e BANCO = BCO', N'10|BCO',
        CAST((SELECT COUNT(*) FROM SIS.Modulo WHERE PREFIXO_TELA <> '') AS NVARCHAR(5)) + N'|' + (SELECT PREFIXO_TELA FROM SIS.Modulo WHERE CODIGO = 'BANCO');
 INSERT @r SELECT N'telas ativas sem código', N'0', CAST((SELECT COUNT(*) FROM SIS.Item WHERE TIPO = 'TELA' AND ATIVO = 1 AND CODIGO_CURTO = '') AS NVARCHAR(5));
 INSERT @r SELECT N'agrupadores (MENU) sem código', N'0', CAST((SELECT COUNT(*) FROM SIS.Item WHERE TIPO = 'MENU' AND CODIGO_CURTO <> '') AS NVARCHAR(5));
-INSERT @r SELECT N'fichas ativas', N'10', CAST((SELECT COUNT(*) FROM SIS.Item_Ficha WHERE ATIVO = 1) AS NVARCHAR(5));
+INSERT @r SELECT N'fichas ativas', N'11', CAST((SELECT COUNT(*) FROM SIS.Item_Ficha WHERE ATIVO = 1) AS NVARCHAR(5));
 INSERT @r SELECT N'códigos fixos (livro caixa, contas, lançamento, preferências)', N'FIN-0008|BCO-0001|FIN-0004|SIS-0022',
        (SELECT CODIGO_CURTO FROM SIS.Item WHERE CODIGO = 'FIN_LIVRO_CAIXA') + N'|' + (SELECT CODIGO_CURTO FROM SIS.Item WHERE CODIGO = 'BANCO_CONTA')
        + N'|' + (SELECT CODIGO_CURTO FROM SIS.Item_Ficha WHERE CAMINHO = 'fin/lancamento.html') + N'|' + (SELECT CODIGO_CURTO FROM SIS.Item_Ficha WHERE CAMINHO = 'sis/preferencias.html');

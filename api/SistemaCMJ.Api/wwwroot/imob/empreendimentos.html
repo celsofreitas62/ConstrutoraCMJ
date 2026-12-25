@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SistemaCMJ – Empreendimentos</title>
+  <link rel="stylesheet" href="/css/app.css">
+  <script src="/js/api.js" defer></script>
+  <script src="/js/mensagens.js" defer></script>
+  <script src="/js/dicas.js" defer></script>
+  <script src="/js/layout.js" defer></script>
+  <script src="/js/saidas.js" defer></script>
+  <script src="/js/cad/rotulos.js" defer></script>
+  <script src="/js/imob/empreendimentos.js" defer></script>
+</head>
+<body data-tela="imob/empreendimentos.html" data-ajuda="imob-empreendimentos" data-exige-tela>
+  <header class="topo" id="topo"></header>
+  <div class="corpo">
+    <nav class="menu" id="menu"></nav>
+    <main class="conteudo">
+      <div class="cabecalho">
+        <div class="cabecalho-titulo">
+          <div class="caminho">Imóveis › Empreendimentos</div>
+          <h1>Empreendimentos</h1>
+        </div>
+        <a data-dica="Abre a Lixeira já filtrada nos empreendimentos excluídos." class="link-lixeira" href="/sis/lixeira.html?item=IMOB_EMPREENDIMENTO" id="link-lixeira" hidden>Lixeira</a>
+        <button data-dica="Imprime, baixa ou envia por e-mail a lista que está na tela." type="button" class="botao" id="botao-exportar" hidden>Saídas</button>
+        <a data-dica="Abre a ficha em branco para cadastrar uma obra à venda. O centro de custo da obra tem de existir antes." class="botao botao-principal" href="/imob/empreendimento.html" id="botao-incluir" hidden>+ Incluir</a>
+        <button type="button" class="botao botao-ajuda" id="botao-ajuda" aria-label="Ajuda desta tela">?</button>
+      </div>
+
+      <form class="cartao filtros" id="filtros" role="search">
+        <label data-dica="Digite parte do nome da obra, da cidade ou do centro de custo. A lista atualiza sozinha." class="campo f-3">Obra, cidade ou centro de custo
+          <input type="search" id="busca" maxlength="60" placeholder="Ex.: orion" autocomplete="off">
+        </label>
+        <label data-dica="Mostra só as obras de uma empresa." class="campo f-1">Empresa
+          <select id="empresa"><option value="">Todas</option></select>
+        </label>
+        <label data-dica="Em preparação: cadastro em andamento. À venda: unidades oferecidas. Encerrado: vendas terminadas. Desativados: fora de uso. Os excluídos ficam na Lixeira." class="campo f-1">Situação
+          <select id="situacao">
+            <option value="ATIVOS">Todas em uso</option>
+            <option value="PREPARACAO">Em preparação</option>
+            <option value="A_VENDA">À venda</option>
+            <option value="ENCERRADO">Encerrado</option>
+            <option value="INATIVOS">Desativados</option>
+          </select>
+        </label>
+      </form>
+
+      <div class="area-lista">
+        <div class="cartao">
+          <div class="rolagem">
+            <table class="tabela tabela-larga tabela-empreendimentos">
+              <thead>
+                <tr>
+                  <th scope="col">Empreendimento</th>
+                  <th scope="col">Empresa</th>
+                  <th scope="col">Tipo</th>
+                  <th scope="col">Situação</th>
+                  <th scope="col" data-dica="Entrega prevista da obra, sem a carência.">Entrega prevista</th>
+                  <th scope="col" class="numero" data-dica="Unidades ativas já cadastradas.">Unidades</th>
+                  <th scope="col" class="numero">Disponíveis</th>
+                  <th scope="col" class="numero">Reservadas</th>
+                  <th scope="col" class="numero">Vendidas</th>
+                  <th scope="col" class="numero">Permutadas</th>
+                  <th scope="col" class="numero" data-dica="Unidades que não estão à venda (ex.: dos sócios).">Fora de venda</th>
+                </tr>
+              </thead>
+              <tbody id="linhas"></tbody>
+            </table>
+          </div>
+          <div class="rodape-lista">
+            <span id="contagem" aria-live="polite"></span>
+            <span>Clique na linha para abrir a ficha</span>
+          </div>
+        </div>
+        <aside class="cartao ajuda nao-imprimir" id="ajuda" hidden></aside>
+      </div>
+    </main>
+  </div>
+</body>
+</html>

@@ -21,6 +21,8 @@
                         sem esconder os demais) e HISTORICO (histórico padrão
                         do financeiro); quem vê Contas a pagar ou a receber
                         também usa as escolhas.
+    v1.2 (25/12/2026) - I3a: no CENTRO, @Filtro = tipo do centro (ex.: OBRA) e só
+                        mostra os desse tipo; quem vê Imóveis também usa as escolhas.
 
   Homologação (LOCAL):
     -- EXEC CAD.CAD_Seletor_Listar @IdUsuario = 2, @Tipo = 'PLANO', @Busca = N'cimento';
@@ -54,6 +56,8 @@ BEGIN
            AND SIS.fn_SIS_Tem_Permissao(@IdUsuario, 'BANCO_CONTA', 'VER') = 0
            AND SIS.fn_SIS_Tem_Permissao(@IdUsuario, 'FIN_PAGAR', 'VER') = 0
            AND SIS.fn_SIS_Tem_Permissao(@IdUsuario, 'FIN_RECEBER', 'VER') = 0
+           AND SIS.fn_SIS_Tem_Permissao(@IdUsuario, 'IMOB_EMPREENDIMENTO', 'VER') = 0
+           AND SIS.fn_SIS_Tem_Permissao(@IdUsuario, 'IMOB_UNIDADE', 'VER') = 0
             THROW 50001, N'Você não tem permissão para ver estas escolhas.', 1;
         SET @Tipo = UPPER(LTRIM(RTRIM(ISNULL(@Tipo, ''))));
         IF @Tipo NOT IN ('PLANO', 'CENTRO', 'CONTA', 'PESSOA', 'HISTORICO')
@@ -89,6 +93,7 @@ BEGIN
             WHERE cc.DT_EXCLUSAO IS NULL
               AND (cc.ID_CENTRO_CUSTO = @IdAtual
                    OR (cc.ATIVO = 1 AND (@IdEmpresa IS NULL OR cc.ID_EMPRESA = @IdEmpresa)
+                       AND (ISNULL(@Filtro, '') = '' OR cc.TIPO = @Filtro)
                        AND (@Busca = N'' OR cc.DESCRICAO COLLATE Latin1_General_CI_AI LIKE @Termo OR cc.CODIGO LIKE @Busca + '%')))
             ORDER BY CASE WHEN cc.ID_CENTRO_CUSTO = @IdAtual THEN 0 ELSE 1 END, cc.CODIGO;
         ELSE IF @Tipo = 'PESSOA'

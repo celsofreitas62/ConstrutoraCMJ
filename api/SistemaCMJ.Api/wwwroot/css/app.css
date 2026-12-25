@@ -473,6 +473,9 @@ dialog.janela-email-saida { width: min(720px, calc(100vw - 32px)); max-width: no
 .barra-acoes { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
 @media (max-width: 1100px) { .plano-area { grid-template-columns: 1fr; } .plano-ficha { position: static; } }
 
+/* Imóveis (I3a): lista de empreendimentos, blocos e conferência */
+.tabela-empreendimentos td.numero, .tabela-empreendimentos th.numero, .tabela-blocos td.numero, .tabela-blocos th.numero { text-align: right; white-space: nowrap; }
+.tabela-empreendimentos td:not(:first-child) { white-space: nowrap; }
 /* Ficha da empresa (04e): logomarca e prévia do rodapé dos e-mails (sem estilo na linha, por causa da CSP) */
 .logomarca-ficha { max-height: 72px; max-width: 240px; object-fit: contain; margin-top: 6px; }
 .rodape-previa { margin-top: 6px; padding: 10px 14px; font-size: 12px; color: var(--texto-cinza); border-top: 2px solid var(--texto-apagado); text-align: justify; min-height: 3em; }

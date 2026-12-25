@@ -129,7 +129,7 @@ pagina.Response += (_, r) => { if (r.Status >= 500 && r.Url.Contains("/api/")) e
 async Task Foto(string nome)
 {
     // as da ultima secao vao para pastaSaida, para conferir sem copiar
-    var pasta = (nome.Contains("sicredi") || nome.Contains("rotinas")) && config.TryGetProperty("pastaSaida", out var ps0) ? ps0.GetString()! : pastaFotos;
+    var pasta = (nome.Contains("sicredi") || nome.Contains("rotinas") || nome.Contains("imoveis")) && config.TryGetProperty("pastaSaida", out var ps0) ? ps0.GetString()! : pastaFotos;
     var arquivo = Path.Combine(pasta, string.Concat(nome.Select(c => char.IsLetterOrDigit(c) ? c : '_')) + ".png");
     try { await pagina.ScreenshotAsync(new() { Path = arquivo, FullPage = true }); Console.WriteLine("       foto: " + arquivo); } catch { }
 }
@@ -5817,6 +5817,212 @@ static string ArquivoRetorno(string cnpj, int numero, params (string Mov, string
 }
 
 UltimaSecao:
+// ---------------------------------------------------------------- Empreendimentos (I3a, 25/12/2026)
+// Obra "Obra Teste telas" (centro TST-IMOB, criados na primeira vez, só no LOCAL): dados, aviso do registro da incorporação,
+// prazo com a carência, blocos, conferência, logomarca, lista e telas menores. A obra termina em preparação e sem blocos.
+{
+    var passo63 = "preparar o centro e a obra";
+    try
+    {
+        errosJs.Clear(); errosApi.Clear();
+        async Task Janela63(string titulo, string botao, string trecho = "")
+        {
+            var d = pagina.Locator("dialog.janela[open]", new() { HasText = titulo }).Last;
+            await d.WaitForAsync(new() { Timeout = 10000 });
+            if (trecho.Length > 0 && !(await d.InnerTextAsync()).Contains(trecho)) throw new Exception("janela " + titulo + " sem: " + trecho + " -> " + await d.InnerTextAsync());
+            await d.GetByRole(AriaRole.Button, new() { Name = botao, Exact = true }).ClickAsync();
+        }
+        async Task Aba63(string aba) => await pagina.Locator("#aba-" + aba).ClickAsync();
+        async Task Gravar63() { await pagina.Locator("#botao-gravar").ClickAsync(); await Janela63("Gravar?", "Gravar"); }
+        async Task Concluido63() { await Janela63("Concluído", "OK"); await pagina.WaitForTimeoutAsync(500); await pagina.WaitForLoadStateAsync(LoadState.NetworkIdle); }
+        async Task<JsonElement> Post63(string u, object corpo) => await pagina.EvaluateAsync<JsonElement>("async ([u, c]) => (await fetch(u, { method: 'POST', headers: { 'X-CMJ': '1', 'Content-Type': 'application/json' }, credentials: 'same-origin', body: c })).json()", new[] { u, JsonSerializer.Serialize(corpo) });
+        int Achar63(JsonElement lista, string coluna, string valor, string id) => lista.GetProperty("dados").EnumerateArray().Where(x => x.GetProperty(coluna).GetString() == valor).Select(x => x.GetProperty(id).GetInt32()).FirstOrDefault();
+
+        if (Achar63(await Api("/api/cad/centros-custo"), "CODIGO", "TST-IMOB", "ID_CENTRO_CUSTO") == 0)
+        {
+            var emp = Achar63(await Api("/api/cad/centros-custo"), "CODIGO", "67", "ID_EMPRESA");
+            var novo = await Post63("/api/cad/centros-custo", new { idEmpresa = emp, codigo = "TST-IMOB", descricao = "Obra Teste telas", tipo = "OBRA", contabil = false });
+            if (!novo.GetProperty("sucesso").GetBoolean()) throw new Exception("centro de teste: " + novo.GetRawText());
+        }
+        var id63 = Achar63(await Api("/api/imob/empreendimentos"), "CENTRO_CODIGO", "TST-IMOB", "ID_EMPREENDIMENTO");
+
+        passo63 = "ficha nova: centro obrigatorio e escolha so de obras";
+        await pagina.GotoAsync(endereco + "/imob/empreendimento.html", new() { WaitUntil = WaitUntilState.NetworkIdle, Timeout = 30000 });
+        await pagina.Locator("#nome").FillAsync("x");
+        await pagina.Locator("#botao-gravar").ClickAsync();
+        await Janela63("Atenção", "OK", "Escolha o centro de custo");
+        var naoObra = await Api("/api/cad/seletor/CENTRO?filtro=OBRA");
+        if (naoObra.GetProperty("dados").EnumerateArray().Any(x => x.GetProperty("DESCRICAO").GetString()!.Contains("Escritório"))) throw new Exception("a escolha trouxe centro que nao e obra");
+        if (id63 == 0)
+        {
+            passo63 = "incluir a obra pela tela";
+            await pagina.Locator("#nome").FillAsync("");
+            await pagina.Locator("#seletor-centro input").ClickAsync();
+            await pagina.Locator("#seletor-centro input").PressSequentiallyAsync("TST-IMOB");
+            var opcao = pagina.Locator("#seletor-centro li.seletor-opcao", new() { HasText = "TST-IMOB" });
+            await opcao.First.WaitForAsync(new() { Timeout = 10000 });
+            await opcao.First.ClickAsync();
+            if ((await pagina.Locator("#nome").InputValueAsync()) != "Obra Teste telas") throw new Exception("o nome nao veio do centro");
+            if (!(await pagina.Locator("#empresa-obra").InnerTextAsync()).Contains("Orion")) throw new Exception("a empresa do centro nao apareceu");
+            await Gravar63();
+            await Concluido63();
+            id63 = int.Parse(System.Text.RegularExpressions.Regex.Match(pagina.Url, "id=(\\d+)").Groups[1].Value);
+        }
+        var ficha63 = endereco + "/imob/empreendimento.html?id=" + id63;
+        async Task Abrir63(string aba = "") => await pagina.GotoAsync("about:blank").ContinueWith(_ => pagina.GotoAsync(ficha63 + aba, new() { WaitUntil = WaitUntilState.NetworkIdle, Timeout = 30000 })).Unwrap();
+        async Task<JsonElement> Obra63() => (await Api("/api/imob/empreendimentos/" + id63)).GetProperty("dados");
+
+        passo63 = "gravar os dados, com numeros, datas e carencia";
+        await Abrir63();
+        await pagina.Locator("#situacao").SelectOptionAsync("PREPARACAO");
+        await pagina.Locator("#tipo").SelectOptionAsync("COMERCIAL");
+        await pagina.Locator("#qtdUnidadesPrevista").FillAsync("36");
+        await pagina.Locator("#areaTerreno").FillAsync("1.250,5075");
+        await Aba63("prazos");
+        await pagina.Locator("#registroIncorporacao").FillAsync("");
+        await pagina.Locator("#dtInicio").FillAsync("2024-05-01");
+        await pagina.Locator("#dtEntregaPrevista").FillAsync("2027-05-01");
+        await pagina.Locator("#carenciaDias").FillAsync("180");
+        if ((await pagina.Locator("#limite-entrega").InnerTextAsync()) != "28/10/2027") throw new Exception("limite com a carencia: " + await pagina.Locator("#limite-entrega").InnerTextAsync());
+        await Aba63("contrato");
+        await pagina.Locator("#idIndiceObra").SelectOptionAsync(new SelectOptionValue { Label = "INCC-M" });
+        await pagina.Locator("#idIndiceApos").SelectOptionAsync(new SelectOptionValue { Label = "IGP-M" });
+        await pagina.Locator("#comissaoPerc").FillAsync("4,5");
+        await Gravar63();
+        await Concluido63();
+        if (!pagina.Url.EndsWith("#contrato")) throw new Exception("depois de gravar nao voltou na mesma aba: " + pagina.Url);
+        var o63 = await Obra63();
+        var lido63 = string.Join("|", o63.GetProperty("QTD_UNIDADES_PREVISTA"), o63.GetProperty("AREA_TERRENO").GetDecimal().ToString(System.Globalization.CultureInfo.InvariantCulture), o63.GetProperty("CARENCIA_DIAS"), o63.GetProperty("COMISSAO_PERC").GetDecimal().ToString("0.00", System.Globalization.CultureInfo.InvariantCulture), o63.GetProperty("INDICE_OBRA_CODIGO"), o63.GetProperty("INDICE_APOS_CODIGO"), o63.GetProperty("DT_ENTREGA_PREVISTA").GetString()![..10]);
+        if (lido63 != "36|1250.5075|180|4.50|INCC-M|IGP-M|2027-05-01") throw new Exception("gravado diferente: " + lido63);
+        if ((await pagina.Locator("#areaTerreno").InputValueAsync()) != "1.250,5075") throw new Exception("area na ficha: " + await pagina.Locator("#areaTerreno").InputValueAsync());
+
+        passo63 = "numero e data errados";
+        await pagina.Locator("#comissaoPerc").FillAsync("abc");
+        await Aba63("obra");
+        await pagina.Locator("#botao-gravar").ClickAsync();
+        await Janela63("Atenção", "OK", "número inválido");
+        if (!await pagina.Locator("#comissaoPerc").IsVisibleAsync()) throw new Exception("nao abriu a aba do campo errado");
+        await pagina.Locator("#comissaoPerc").FillAsync("4,50");
+        await Aba63("prazos");
+        await pagina.Locator("#dtEntregaPrevista").FillAsync("2020-01-01");
+        await Gravar63();
+        await Janela63("Atenção", "OK", "não pode ser antes do início");
+
+        passo63 = "a venda sem registro: voltar nao grava";
+        await Abrir63();
+        await pagina.Locator("#situacao").SelectOptionAsync("A_VENDA");
+        await Gravar63();
+        await Janela63("Confira antes de gravar", "Voltar e corrigir", "registro da incorporação");
+        if (!await pagina.Locator("#registroIncorporacao").IsVisibleAsync()) throw new Exception("voltar nao levou ao campo do registro");
+        if ((await Obra63()).GetProperty("SITUACAO").GetString() != "PREPARACAO") throw new Exception("voltar gravou");
+        passo63 = "a venda sem registro: ciente grava";
+        await Gravar63();
+        var avisos63 = pagina.Locator("dialog.janela-avisos[open]");
+        await avisos63.WaitForAsync(new() { Timeout = 10000 });
+        await avisos63.Locator("input[type=checkbox]").First.CheckAsync();
+        await Foto("imoveis_aviso");
+        await Janela63("Confira antes de gravar", "Gravar mesmo assim");
+        await Concluido63();
+        if ((await Obra63()).GetProperty("SITUACAO").GetString() != "A_VENDA") throw new Exception("ciente nao gravou");
+
+        passo63 = "conferencia";
+        await Aba63("conferencia");
+        var conf63 = await pagina.Locator("#lista-conferencia").InnerTextAsync();
+        if (!conf63.Contains("36 unidades") || !conf63.Contains("registro da incorporação")) throw new Exception("conferencia: " + conf63);
+        await Foto("imoveis_conferencia");
+
+        passo63 = "blocos: incluir, repetir, alterar, desativar e excluir";
+        var torre63 = "Torre " + DateTime.Now.ToString("HHmmss");
+        async Task Bloco63(string nome, string ordem) { await pagina.Locator("#bloco-nome").FillAsync(nome); await pagina.Locator("#bloco-ordem").FillAsync(ordem); await pagina.Locator("#janela-bloco .botao-principal").ClickAsync(); await Janela63("Gravar?", "Gravar"); }
+        await Aba63("blocos");
+        await pagina.Locator("#incluir-bloco").ClickAsync();
+        await Bloco63(torre63, "1");
+        await Concluido63();
+        await pagina.Locator("#incluir-bloco").ClickAsync();
+        await Bloco63(torre63, "2");
+        await Janela63("Atenção", "OK", "Já existe um bloco");
+        await pagina.Locator("#janela-bloco").GetByRole(AriaRole.Button, new() { Name = "Cancelar", Exact = true }).ClickAsync();
+        var linha63 = pagina.Locator("#linhas-blocos tr", new() { HasText = torre63 });
+        await linha63.GetByText("Alterar", new() { Exact = true }).ClickAsync();
+        await Bloco63(torre63 + " B", "3");
+        await Concluido63();
+        await Foto("imoveis_blocos");
+        await linha63.GetByText("Desativar", new() { Exact = true }).ClickAsync();
+        await Janela63("Desativar bloco?", "Desativar");
+        await Concluido63();
+        if (!(await linha63.InnerTextAsync()).Contains("Desativado")) throw new Exception("o bloco nao ficou desativado");
+        await linha63.GetByText("Excluir", new() { Exact = true }).ClickAsync();
+        await Janela63("Excluir bloco?", "Excluir");
+        await Concluido63();
+        if (await linha63.CountAsync() != 0) throw new Exception("o bloco excluido continua na lista");
+
+        passo63 = "logomarca pelo anexo";
+        await Aba63("anexos");
+        await pagina.Locator("#anexos button", new() { HasText = "+ Anexar arquivo" }).ClickAsync();
+        var janelaAnexo63 = pagina.Locator("dialog.janela[open]");
+        await janelaAnexo63.Locator("select").WaitForAsync(new() { Timeout = 10000 });
+        await janelaAnexo63.Locator("select").SelectOptionAsync("LOGOMARCA");
+        var arquivo63 = "logo-teste-" + DateTime.Now.ToString("HHmmss") + ".png";
+        var logo63 = Path.GetFullPath(Path.Combine(config.GetProperty("pastaSaida").GetString()!, "..", "..", "..", "docs", "identidade", "logo_horizontal.png"));
+        await janelaAnexo63.Locator("input[type=file]").SetInputFilesAsync(new FilePayload { Name = arquivo63, MimeType = "image/png", Buffer = File.ReadAllBytes(logo63).Concat(Guid.NewGuid().ToByteArray()).ToArray() });
+        await janelaAnexo63.Locator(".botao-principal").ClickAsync();
+        await Concluido63();
+        await Aba63("obra");
+        await pagina.WaitForFunctionAsync("() => { const i = document.getElementById('logomarca-imagem'); return !document.getElementById('logomarca').hidden && i.complete && i.naturalWidth > 0; }", null, new() { Timeout = 10000 });
+        await Foto("imoveis_ficha");
+
+        passo63 = "lista";
+        await pagina.GotoAsync(endereco + "/imob/empreendimentos.html", new() { WaitUntil = WaitUntilState.NetworkIdle, Timeout = 30000 });
+        await pagina.Locator("#busca").FillAsync("obra teste tel");
+        var linhaObra63 = pagina.Locator("#linhas tr", new() { HasText = "Obra Teste telas" });
+        await linhaObra63.WaitForAsync(new() { Timeout = 10000 });
+        var texto63 = await linhaObra63.InnerTextAsync();
+        if (!texto63.Contains("À venda") || !texto63.Contains("01/05/2027")) throw new Exception("linha da lista: " + texto63);
+        await pagina.Locator("#situacao").SelectOptionAsync("ENCERRADO");
+        if (await linhaObra63.CountAsync() != 0) throw new Exception("o filtro de situacao nao filtrou");
+        await pagina.Locator("#situacao").SelectOptionAsync("A_VENDA");
+        await Foto("imoveis_lista");
+
+        passo63 = "larguras e tema escuro";
+        foreach (var (largura, altura, nome) in new[] { (1280, 720, "1280"), (390, 844, "celular") })
+            foreach (var tela63 in new[] { "/imob/empreendimentos.html", "/imob/empreendimento.html?id=" + id63 })
+            {
+                await pagina.SetViewportSizeAsync(largura, altura);
+                await pagina.GotoAsync(endereco + tela63, new() { WaitUntil = WaitUntilState.NetworkIdle, Timeout = 30000 });
+                var sobra = await pagina.EvaluateAsync<int>("() => document.documentElement.scrollWidth - document.documentElement.clientWidth");
+                if (sobra > 1) throw new Exception(tela63 + " rola para o lado " + sobra + " px em " + nome);
+                await pagina.EvaluateAsync("() => { document.documentElement.dataset.tema = 'escuro'; }");
+                await Foto("imoveis_" + (tela63.Contains("?") ? "ficha_" : "lista_") + nome + "_escuro");
+            }
+        await pagina.SetViewportSizeAsync(1366, 900);
+
+        passo63 = "arrumar: tirar a logomarca e voltar para preparacao";
+        await Abrir63("#anexos");
+        await pagina.Locator("#anexos tr", new() { HasText = arquivo63 }).Locator("button", new() { HasText = "Excluir" }).ClickAsync();
+        await pagina.Locator("dialog.janela[open] input").FillAsync("teste automatico das telas");
+        await pagina.Locator("dialog.janela[open] .botao-principal").ClickAsync();
+        await Concluido63();
+        await Aba63("obra");
+        if (await pagina.Locator("#logomarca").IsVisibleAsync()) throw new Exception("a logomarca excluida continua na ficha");
+        await pagina.Locator("#situacao").SelectOptionAsync("PREPARACAO");
+        await Gravar63();
+        await Concluido63();
+
+        passo63 = "historico";
+        await Aba63("historico");
+        await pagina.WaitForTimeoutAsync(800);
+        if (!(await pagina.Locator("#historico").InnerTextAsync()).Contains("SITUA", StringComparison.OrdinalIgnoreCase)) throw new Exception("historico sem a mudanca da situacao: " + (await pagina.Locator("#historico").InnerTextAsync())[..Math.Min(200, (await pagina.Locator("#historico").InnerTextAsync()).Length)]);
+        if (errosJs.Count > 0) throw new Exception("erro de JavaScript: " + errosJs[0]);
+        if (errosApi.Count > 0) throw new Exception("API respondeu " + errosApi[0]);
+        Linha(true, "empreendimentos (I3a): ficha, aviso do registro, blocos, conferencia, logomarca, lista e larguras");
+    }
+    catch (Exception erro)
+    {
+        await Foto("falha_imoveis");
+        await pagina.SetViewportSizeAsync(1366, 900);
+        Linha(false, "empreendimentos I3a (passo: " + passo63 + ")", erro.Message.Split('\n')[0]);
+    }
+}
 // ---------------------------------------------------------------- Pagamento a maior e crédito do cliente (P09, 24/12/2026)
 // Conta de teste nova, 50,00 e 30,00: recebe 70,00 na 1ª (a janela separa a sobra de 20,00 e pede confirmação), usa 5,00 na 2ª pela
 // janela que se abre em seguida, confere a ficha, o estorno barrado, a tela Créditos de clientes, a linha do extrato e o boleto a maior. No fim estorna tudo e cancela a conta.
@@ -6238,6 +6444,7 @@ UltimaSecao:
         var casos63 = await pagina.Locator("#linhas tr[data-id]").CountAsync();
         if (casos63 == 0) throw new Exception("nenhum caso na lista");
         if (!(await pagina.Locator("#linhas .conferencia-caso a").First.GetAttributeAsync("href") ?? "").StartsWith("/fin/lancamento.html?tipo=")) throw new Exception("o caso não abre o lançamento");
+        try { await pagina.WaitForFunctionAsync("() => (document.querySelector('#linhas .linha-grupo')?.innerText || '').includes('nº 2')", null, new() { Timeout = 5000 }); } catch (TimeoutException) { } // o número é posto logo depois da lista
         if (!(await pagina.Locator("#linhas .linha-grupo").First.InnerTextAsync()).Contains("nº 2")) throw new Exception("a regra não mostra o número do parâmetro");
         await pagina.ScreenshotAsync(new() { Path = Path.Combine(pastaSaida63, "P25_conferencia.png"), FullPage = true });
         passo63 = "filtros";

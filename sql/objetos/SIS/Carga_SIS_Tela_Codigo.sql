@@ -39,6 +39,7 @@
     P09a (24/12/2026) - FIN_CREDITO = FIN-0018.
     v1.6 (22/12/2026) - B1a: COBR_BOLETO = COB-0001 e COBR_CONVENIO = COB-0002.
     v1.7 (25/12/2026) - I2: IMOB_EMPREENDIMENTO = IMB-0001 e IMOB_UNIDADE = IMB-0003.
+    v1.8 (25/12/2026) - I3a: ficha do empreendimento = IMB-0002.
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -156,6 +157,7 @@ FROM (VALUES
         (CAST('CAD' AS VARCHAR(10)), CAST('CAD-0002' AS VARCHAR(10)), CAST(N'Ficha da empresa' AS NVARCHAR(80)), CAST('cad/empresa.html' AS VARCHAR(200)), CAST('CAD_EMPRESA' AS VARCHAR(400))),
         ('CAD',   'CAD-0004', N'Ficha do parceiro',          'cad/pessoa.html',       'CAD_PESSOA'),
         ('CAD',   'CAD-0007', N'Ficha do centro de custo',   'cad/centro-custo.html', 'CAD_CENTRO_CUSTO'),
+        ('IMOB',  'IMB-0002', N'Ficha do empreendimento',    'imob/empreendimento.html', 'IMOB_EMPREENDIMENTO'),
         ('FIN',   'FIN-0004', N'Ficha do lançamento',        'fin/lancamento.html',   'FIN_PAGAR,FIN_RECEBER'),
         ('FIN',   'FIN-0013', N'Valor atualizado das parcelas', 'fin/valor-atualizado.html', 'FIN_RECEBER'),
         ('FIN',   'FIN-0006', N'Ficha da ocorrência mensal', 'fin/ocorrencia.html',   'FIN_OCORRENCIA'),

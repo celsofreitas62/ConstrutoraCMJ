@@ -164,6 +164,7 @@ EmpresaEndpoints.Mapear(app);
 ContaBancariaEndpoints.Mapear(app);
 CentroCustoEndpoints.Mapear(app);
 PlanoContaEndpoints.Mapear(app);
+EmpreendimentoEndpoints.Mapear(app);
 LancamentoEndpoints.Mapear(app);
 OcorrenciaEndpoints.Mapear(app);
 ReajusteEndpoints.Mapear(app);

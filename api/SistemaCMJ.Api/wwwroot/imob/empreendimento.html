@@ -1,0 +1,209 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SistemaCMJ – Ficha do empreendimento</title>
+  <link rel="stylesheet" href="/css/app.css">
+  <script src="/js/api.js" defer></script>
+  <script src="/js/mensagens.js" defer></script>
+  <script src="/js/dicas.js" defer></script>
+  <script src="/js/layout.js" defer></script>
+  <script src="/js/historico.js" defer></script>
+  <script src="/js/anexos.js" defer></script>
+  <script src="/js/seletor.js" defer></script>
+  <script src="/js/cad/rotulos.js" defer></script>
+  <script src="/js/imob/empreendimento.js" defer></script>
+</head>
+<body data-tela="imob/empreendimento.html" data-menu="imob/empreendimentos.html" data-ajuda="imob-empreendimento" data-exige-tela>
+  <header class="topo" id="topo"></header>
+  <div class="corpo">
+    <nav class="menu" id="menu"></nav>
+    <main class="conteudo">
+      <div class="cabecalho">
+        <div class="cabecalho-titulo">
+          <a href="/imob/empreendimentos.html" id="link-voltar">‹ Voltar para a lista de Empreendimentos</a>
+          <h1 id="titulo">Novo empreendimento</h1>
+          <div class="subtitulo" id="subtitulo"></div>
+        </div>
+        <button data-dica="Manda o empreendimento para a lixeira (pode ser recuperado até o prazo acabar). Só dá para excluir obra sem blocos, unidades e vagas; senão, use Desativar. Pede confirmação." type="button" class="botao botao-perigo" id="botao-excluir" hidden>Excluir</button>
+        <button data-dica="Tira a obra das escolhas, mas mantém o cadastro e o histórico. Pede confirmação." type="button" class="botao" id="botao-desativar" hidden>Desativar</button>
+        <button data-dica="Volta a obra para as escolhas." type="button" class="botao" id="botao-reativar" hidden>Reativar</button>
+        <button data-dica="Volta para a lista sem gravar (avisa se houver alteração)." type="button" class="botao" id="botao-cancelar">Cancelar</button>
+        <button data-dica="Grava a ficha. Pede confirmação antes." type="submit" form="ficha" class="botao botao-principal" id="botao-gravar" hidden>Gravar</button>
+        <button type="button" class="botao botao-ajuda" id="botao-ajuda" aria-label="Ajuda desta tela">?</button>
+      </div>
+
+      <div class="aviso-faixa" id="aviso-lixeira" role="note" hidden></div>
+
+      <div class="abas" role="tablist" aria-label="Partes da ficha">
+        <button type="button" class="aba" role="tab" id="aba-obra" aria-controls="painel-obra" aria-selected="true">Obra</button>
+        <button type="button" class="aba" role="tab" id="aba-endereco" aria-controls="painel-endereco" aria-selected="false">Endereço</button>
+        <button type="button" class="aba" role="tab" id="aba-prazos" aria-controls="painel-prazos" aria-selected="false">Registro e prazos</button>
+        <button type="button" class="aba" role="tab" id="aba-contrato" aria-controls="painel-contrato" aria-selected="false">Contrato</button>
+        <button type="button" class="aba" role="tab" id="aba-blocos" aria-controls="painel-blocos" aria-selected="false" hidden>Blocos</button>
+        <button type="button" class="aba" role="tab" id="aba-conferencia" aria-controls="painel-conferencia" aria-selected="false" hidden>Conferência</button>
+        <button type="button" class="aba" role="tab" id="aba-anexos" aria-controls="painel-anexos" aria-selected="false" hidden>Anexos</button>
+        <button type="button" class="aba" role="tab" id="aba-historico" aria-controls="painel-historico" aria-selected="false" hidden>Histórico</button>
+      </div>
+
+      <div class="area-lista">
+        <form class="cartao" id="ficha" novalidate>
+          <section class="painel-aba" role="tabpanel" id="painel-obra" aria-labelledby="aba-obra">
+            <div class="grade">
+              <div class="campo s-2" id="campo-centro">
+                <span>Centro de custo da obra *</span>
+                <div id="seletor-centro"></div>
+                <span class="suave" id="empresa-obra"></span>
+              </div>
+              <label data-dica="Nome da obra como vai aparecer nas telas e no contrato (ex.: Edifício Orion)." data-obrigatorio class="campo s-2">Nome do empreendimento *
+                <input id="nome" maxlength="100" autocomplete="off">
+              </label>
+              <label data-dica="Residencial, comercial, misto (moradia e comércio) ou loteamento." class="campo">Tipo
+                <select id="tipo"><option value="RESIDENCIAL">Residencial</option><option value="COMERCIAL">Comercial</option><option value="MISTO">Misto</option><option value="LOTEAMENTO">Loteamento</option></select>
+              </label>
+              <label data-parametro="IMOB_SEM_REGISTRO" data-dica="Em preparação: cadastro em andamento. À venda: unidades oferecidas; o sistema confere se há o registro da incorporação. Encerrado: vendas terminadas." class="campo">Situação
+                <select id="situacao"><option value="PREPARACAO">Em preparação</option><option value="A_VENDA">À venda</option><option value="ENCERRADO">Encerrado</option></select>
+              </label>
+              <label data-dica="Quantas unidades a obra tem, pelo registro da incorporação. A aba Conferência compara com as cadastradas." class="campo">Total de unidades
+                <input id="qtdUnidadesPrevista" maxlength="5" autocomplete="off" inputmode="numeric">
+              </label>
+              <label data-dica="Área do terreno em m², até 4 casas (ex.: 1.250,50)." class="campo">Área do terreno (m²)
+                <input id="areaTerreno" maxlength="16" autocomplete="off" inputmode="decimal">
+              </label>
+              <label data-dica="Área total construída em m², até 4 casas." class="campo">Área construída (m²)
+                <input id="areaConstruida" maxlength="16" autocomplete="off" inputmode="decimal">
+              </label>
+              <label data-dica="Anotação interna. Não vai para o contrato." class="campo s-4">Observação
+                <textarea id="observacao" rows="3" maxlength="1000"></textarea>
+              </label>
+              <div class="campo s-2" id="logomarca" hidden>
+                <span>Logomarca</span>
+                <img id="logomarca-imagem" class="logomarca-ficha" alt="Logomarca do empreendimento">
+                <span class="suave">Para trocar, anexe outra do tipo Logomarca na aba Anexos (vale a mais recente).</span>
+              </div>
+            </div>
+          </section>
+
+          <section class="painel-aba" role="tabpanel" id="painel-endereco" aria-labelledby="aba-endereco" hidden>
+            <div class="grade">
+              <label data-parametro="CEP_CONSULTA_ATIVA" data-dica="CEP com 8 números. Ao sair do campo, o sistema busca e preenche o endereço (confira e informe o número)." class="campo">CEP
+                <input id="cep" maxlength="10" autocomplete="off" inputmode="numeric">
+              </label>
+              <label data-dica="Rua, avenida, praça..." class="campo s-2">Logradouro
+                <input id="logradouro" maxlength="150" autocomplete="off">
+              </label>
+              <label data-dica="Número (ou S/N)." class="campo">Número
+                <input id="numero" maxlength="20" autocomplete="off">
+              </label>
+              <label data-dica="Quadra, lote, bloco..." class="campo s-2">Complemento
+                <input id="complemento" maxlength="60" autocomplete="off">
+              </label>
+              <label data-dica="Bairro." class="campo s-2">Bairro
+                <input id="bairro" maxlength="60" autocomplete="off">
+              </label>
+              <label data-dica="Cidade." class="campo s-2">Cidade
+                <input id="cidade" maxlength="60" autocomplete="off">
+              </label>
+              <label data-dica="Sigla do estado com 2 letras (ex.: MG)." class="campo">UF
+                <input id="uf" maxlength="2" autocomplete="off">
+              </label>
+            </div>
+          </section>
+
+          <section class="painel-aba" role="tabpanel" id="painel-prazos" aria-labelledby="aba-prazos" hidden>
+            <div class="grade">
+              <label data-dica="Número da matrícula do terreno no cartório de registro de imóveis." class="campo">Matrícula do terreno
+                <input id="matricula" maxlength="40" autocomplete="off">
+              </label>
+              <label data-dica="Cartório de registro de imóveis da obra." class="campo s-2">Cartório
+                <input id="cartorio" maxlength="100" autocomplete="off">
+              </label>
+              <label data-dica="Cadastro Nacional de Obras da Receita Federal, 12 números. Pode digitar com pontos." class="campo">CNO
+                <input id="cno" maxlength="20" autocomplete="off">
+              </label>
+              <label data-parametro="IMOB_SEM_REGISTRO" data-dica="Número do registro da incorporação no cartório. A lei exige o registro antes de vender na planta." class="campo s-2">Registro da incorporação
+                <input id="registroIncorporacao" maxlength="40" autocomplete="off">
+              </label>
+              <label data-dica="Dia em que a incorporação foi registrada." class="campo">Data do registro
+                <input id="dtRegistro" type="date" min="1900-01-01" max="2999-12-31">
+              </label>
+              <label data-dica="Dia em que a obra começou." class="campo">Início da obra
+                <input id="dtInicio" type="date" min="1900-01-01" max="2999-12-31">
+              </label>
+              <label data-dica="Data de entrega prometida no contrato, sem a carência." class="campo">Entrega prevista
+                <input id="dtEntregaPrevista" type="date" min="1900-01-01" max="2999-12-31">
+              </label>
+              <label data-dica="Dias de tolerância do contrato depois da entrega prevista (ex.: 180)." class="campo">Carência (dias)
+                <input id="carenciaDias" maxlength="5" autocomplete="off" inputmode="numeric">
+              </label>
+              <div class="campo" data-dica="Entrega prevista mais a carência. O sistema calcula.">
+                <span>Limite com a carência</span>
+                <strong id="limite-entrega">–</strong>
+              </div>
+              <label data-dica="Data da certidão de construção (habite-se)." class="campo">Habite-se
+                <input id="dtHabiteSe" type="date" min="1900-01-01" max="2999-12-31">
+              </label>
+              <label data-dica="Dia em que a obra foi entregue aos compradores." class="campo">Entrega das chaves
+                <input id="dtEntrega" type="date" min="1900-01-01" max="2999-12-31">
+              </label>
+            </div>
+          </section>
+
+          <section class="painel-aba" role="tabpanel" id="painel-contrato" aria-labelledby="aba-contrato" hidden>
+            <div class="grade">
+              <label data-dica="Índice que corrige as parcelas durante a obra (em geral, INCC-M)." class="campo">Índice durante a obra
+                <select id="idIndiceObra"><option value="">(não informado)</option></select>
+              </label>
+              <label data-dica="Índice que corrige as parcelas depois da obra pronta (em geral, IGP-M)." class="campo">Índice depois da obra
+                <select id="idIndiceApos"><option value="">(não informado)</option></select>
+              </label>
+              <label data-dica="Comissão de venda padrão da obra, de 0 a 100. Em branco: não informada." class="campo">Comissão padrão (%)
+                <input id="comissaoPerc" maxlength="6" autocomplete="off" inputmode="decimal">
+              </label>
+              <label data-dica="Como as receitas da obra são tributadas: RET ou Lucro Presumido." class="campo">Regime de tributação
+                <select id="regimeTributacao"><option value="">(não informado)</option><option value="RET">RET</option><option value="LUCRO_PRESUMIDO">Lucro Presumido</option></select>
+              </label>
+              <label data-dica="Dia em que o regime escolhido começou a valer para a obra." class="campo">Regime vale desde
+                <input id="dtRegimeInicio" type="date" min="1900-01-01" max="2999-12-31">
+              </label>
+              <label data-dica="Texto que descreve a obra no contrato de venda." class="campo s-4">Descrição para o contrato
+                <textarea id="descricaoContrato" rows="8" maxlength="4000"></textarea>
+              </label>
+            </div>
+          </section>
+
+          <section class="painel-aba" role="tabpanel" id="painel-blocos" aria-labelledby="aba-blocos" hidden>
+            <div class="barra-lista">
+              <span class="suave">Obra de um prédio só não precisa de bloco.</span>
+              <button data-dica="Inclui um bloco ou torre nesta obra." type="button" class="botao botao-contorno" id="incluir-bloco" hidden>+ Incluir bloco</button>
+            </div>
+            <div class="rolagem">
+              <table class="tabela tabela-larga tabela-blocos">
+                <thead><tr><th scope="col" class="numero">Ordem</th><th scope="col">Bloco</th><th scope="col" class="numero">Unidades</th><th scope="col">Situação</th><th scope="col"><span class="so-leitor">Ações</span></th></tr></thead>
+                <tbody id="linhas-blocos"></tbody>
+              </table>
+            </div>
+          </section>
+
+          <section class="painel-aba" role="tabpanel" id="painel-conferencia" aria-labelledby="aba-conferencia" hidden>
+            <p class="suave">O que falta ou não fecha no cadastro da obra: total de unidades, frações ideais, áreas, repetidas e vagas livres. As diferenças pequenas aceitas estão nos parâmetros.</p>
+            <ul class="lista-avisos" id="lista-conferencia"></ul>
+          </section>
+
+          <section class="painel-aba" role="tabpanel" id="painel-anexos" aria-labelledby="aba-anexos" hidden>
+            <div id="anexos"></div>
+          </section>
+
+          <section class="painel-aba" role="tabpanel" id="painel-historico" aria-labelledby="aba-historico" hidden>
+            <div id="historico"></div>
+          </section>
+        </form>
+        <aside class="cartao ajuda nao-imprimir" id="ajuda" hidden></aside>
+      </div>
+
+      <div class="rodape-ficha" id="rodape"></div>
+    </main>
+  </div>
+</body>
+</html>

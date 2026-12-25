@@ -26,7 +26,9 @@ BEGIN
     DECLARE @Pode BIT = CASE WHEN SIS.fn_SIS_Tem_Permissao(@IdUsuario, 'CAD_PESSOA', 'INCLUIR') = 1
                                OR SIS.fn_SIS_Tem_Permissao(@IdUsuario, 'CAD_PESSOA', 'ALTERAR') = 1
                                OR SIS.fn_SIS_Tem_Permissao(@IdUsuario, 'CAD_EMPRESA', 'INCLUIR') = 1
-                               OR SIS.fn_SIS_Tem_Permissao(@IdUsuario, 'CAD_EMPRESA', 'ALTERAR') = 1 THEN 1 ELSE 0 END;
+                               OR SIS.fn_SIS_Tem_Permissao(@IdUsuario, 'CAD_EMPRESA', 'ALTERAR') = 1
+                               OR SIS.fn_SIS_Tem_Permissao(@IdUsuario, 'IMOB_EMPREENDIMENTO', 'INCLUIR') = 1
+                               OR SIS.fn_SIS_Tem_Permissao(@IdUsuario, 'IMOB_EMPREENDIMENTO', 'ALTERAR') = 1 THEN 1 ELSE 0 END;
     SET @Cep = CAD.fn_CAD_Somente_Digitos(@Cep);
 
     SELECT @Pode AS PODE,

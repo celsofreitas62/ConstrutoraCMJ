@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <title>Ajuda: Ficha do empreendimento</title>
+</head>
+<body>
+  <p><strong>Para que serve:</strong> os dados gerais de uma obra à venda, usados nas unidades, na tabela de preços e no contrato.</p>
+  <h2>Como usar</h2>
+  <ul>
+    <li><strong>Obra</strong>: escolha o centro de custo (a empresa vem dele), o nome, o tipo e a situação. Só o centro de custo e o nome são obrigatórios; o resto pode ser preenchido depois.</li>
+    <li><strong>Endereço</strong>: o CEP preenche rua, bairro, cidade e UF. Confira e informe o número.</li>
+    <li><strong>Registro e prazos</strong>: matrícula, cartório, registro da incorporação, CNO e datas. O sistema soma a carência à entrega prevista.</li>
+    <li><strong>Contrato</strong>: índices de correção, comissão padrão, regime de tributação e o texto da obra para o contrato.</li>
+    <li><strong>Blocos</strong>: um para cada bloco ou torre. Obra de um prédio só não precisa.</li>
+    <li><strong>Conferência</strong>: o que falta ou não fecha no cadastro. O número na aba é o que há para acertar. As diferenças aceitas estão em IMOB_FRACAO_TOLERANCIA (soma das frações) e IMOB_AREA_TOLERANCIA (áreas).</li>
+    <li><strong>Logomarca</strong>: anexe uma imagem do tipo Logomarca na aba <strong>Anexos</strong>; vale a mais recente.</li>
+    <li><strong>Histórico</strong>: quem mudou o quê e quando; dá para voltar a ficha para como estava.</li>
+  </ul>
+  <h2>Cuidados</h2>
+  <ul>
+    <li><strong>À venda sem o registro da incorporação</strong>: a lei exige o registro antes de vender na planta. O sistema avisa, bloqueia ou não confere, conforme o parâmetro IMOB_SEM_REGISTRO.</li>
+    <li>Cada centro de custo serve a uma obra só. Depois que a obra tiver unidades, o centro não muda mais.</li>
+    <li><strong>Desativar</strong> tira a obra das escolhas e mantém tudo. <strong>Excluir</strong> manda para a lixeira e só vale para obra sem blocos, unidades e vagas.</li>
+    <li>Só aparecem os botões que o seu usuário pode usar.</li>
+  </ul>
+</body>
+</html>
