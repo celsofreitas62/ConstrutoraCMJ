@@ -521,3 +521,4 @@
 - **24/12/2026, 22h10 (versão 3.6)**: versão preparada no notebook, sem publicar. O MASTER do zero achou uma function fora de ordem (PF1), que a atualização por cima não mostrava; corrigido no `montar_master.py`. Escolha do Claude: publicar só depois de ensaiar a atualização 3.5 → 3.6 com a cópia da virada, porque a CMJ usa o sistema de verdade.
 - **25/12/2026, 07h20 (versão 3.6)**: ensaio 3.5 → 3.6 com a cópia da virada sem mudar lançamento nem saldo; 3.6 publicada; instalação na CMJ pelo Celso, no horário que ele combinar com a Renata.
 - **25/12/2026, 07h54**: versão 3.6 instalada na CMJ pelo Celso, sem erro; telas novas ligadas; a licença já tinha o módulo Cobrança.
+- **25/12/2026, 08h12 (decisão do Celso)**: próximo módulo é Imóveis, começando pela I1 (desenho); antes, provar a restauração do backup oficial da CMJ num banco separado no notebook. As três perguntas de Vendas vão no painel da Renata (item 21). Módulo D da instalação da 3.6 conferido por ele.
