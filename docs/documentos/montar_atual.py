@@ -87,40 +87,38 @@ PAINEL_RENATA = [
      "recibo (RC) ou outros (OS)?", "—"),
     ("8j", "Boleto: CMJ confirma", "Regras já informadas por vocês, só confirmar: multa 2%, juros 1% ao mês a partir do dia seguinte ao vencimento, "
      "sem protesto e sem negativação, desconto só caso a caso.", "—"),
-    ("9", "Resposta às suas dúvidas de 21/12", "(1) Lançamento pago no parceiro errado: a próxima versão (3.6) traz o botão "
-     "Corrigir parceiro na ficha. Muda só o parceiro; o pagamento fica como está e nenhum estorno aparece. Até lá, não "
-     "estorne nem lance de novo: anote aqui, na coluna Situação, o nº do lançamento e o parceiro certo. (2) Voltar da "
-     "movimentação do parceiro: também na 3.6, volta para o mesmo parceiro, com os mesmos filtros.",
+    ("9", "Já pode: a 3.6 chegou em 25/12", "(1) Lançamento pago no parceiro errado: use o botão Corrigir parceiro na ficha. Muda só o parceiro; "
+     "o pagamento fica como está e nenhum estorno aparece. (2) Voltar da movimentação do parceiro agora volta para o mesmo parceiro, com os mesmos filtros.",
      "Cadastros › Parceiros (CAD-0003) e ficha do lançamento"),
-    ("10", "Quando a versão 3.6 chegar", "Contatos no fim dos e-mails: em cada empresa, aba Rodapé dos e-mails, escreva "
-     "os contatos que o cliente e o contador devem ver (e-mail, telefone, site), um por linha. Já pode preencher agora; "
-     "começa a sair nos e-mails com a 3.6.", "Cadastros › Empresas"),
-    ("11", "Quando a versão 3.6 chegar", "Aviso de falta de nota fiscal e de documentos que vencem (seus pedidos): quadro "
+    ("10", "Já pode: a 3.6 chegou em 25/12", "Contatos no fim dos e-mails: em cada empresa, aba Rodapé dos e-mails, escreva "
+     "os contatos que o cliente e o contador devem ver (e-mail, telefone, site), um por linha. Já "
+     "começa a sair nos e-mails.", "Cadastros › Empresas"),
+    ("11", "Já pode: a 3.6 chegou em 25/12", "Aviso de falta de nota fiscal e de documentos que vencem (seus pedidos): quadro "
      "Documentos na tela inicial e e-mail às 07h20. Confira no plano de contas a marca \"Dispensa nota fiscal\": folha, encargos, "
      "impostos e retiradas já vêm marcados; marque as outras contas que não têm nota. Para certidões, alvarás e seguros, "
      "anexe na ficha com a validade preenchida.", "Cadastros › Plano de contas"),
-    ("12", "Antes da versão 3.6", "Recibo e boleto: em cada empresa, preencha o endereço completo, a cidade e a UF, e confira a razão social e o CNPJ (a Opera "
+    ("12", "Agora (falta para o recibo e o boleto)", "Recibo e boleto: em cada empresa, preencha o endereço completo, a cidade e a UF, e confira a razão social e o CNPJ (a Opera "
      "está como \"Opera Residences\"; no boleto sai a razão social). Sem isso o boleto não é emitido e o recibo sai sem o lugar do recebimento.", "Cadastros › Empresas"),
-    ("13", "Quando a versão 3.6 chegar", "Recibo de recebimento: botão Recibo depois de receber e na aba Baixas, para imprimir, baixar em "
+    ("13", "Já pode: a 3.6 chegou em 25/12", "Recibo de recebimento: botão Recibo depois de receber e na aba Baixas, para imprimir, baixar em "
      "PDF ou enviar por e-mail ao cliente. O e-mail vai para os contatos marcados \"Recebe cobrança\" (sem eles, o principal): confira os "
      "clientes ativos. Leia também o assunto e a mensagem que vão ao cliente (parâmetros nº 197 e 198) e mude se quiser. Os textos do e-mail do boleto e a instrução impressa nele já estão prontos (parâmetros nº 204 a 208): não precisa mais escrever nem ver com a Danielle, só ler e mudar se quiser.",
      "Cadastros › Parceiros e Sistema › Configuração › Parâmetros"),
-    ("14", "Já pode adiantar; marcar quando a 3.6 chegar", "Cheques emitidos antes da virada e ainda não descontados: faça a lista (conta, nº do cheque, "
+    ("14", "Já pode: a 3.6 chegou em 25/12", "Cheques emitidos antes da virada e ainda não descontados: faça a lista (conta, nº do cheque, "
      "valor, data). Diga também, por conta, se o saldo inicial que você informou era o do extrato do banco (sem abater os cheques) ou já "
-     "com os cheques abatidos. Na 3.6 haverá o botão \"Cheque em trânsito\" para eles entrarem no saldo e na conciliação, sem mudar a data. "
-     "Se o cheque já estava abatido do saldo inicial, não marque. Até lá, não estorne essas baixas.", "Bancos › Extrato e saldos (BCO-0005)"),
-    ("15", "Atenção", "Até a versão 3.6: não estornar pagamento, recebimento nem transferência com data anterior a 21/12/2026. "
-     "O estorno muda por engano o saldo de hoje da conta (corrigido na 3.6). Se precisar muito, avise o Celso antes.", "Contas a pagar, a receber e Transferências"),
-    ("16", "Quando a versão 3.6 chegar", "Fechamento contábil (seu pedido): tela nova que mostra, por empresa, o que falta no mês, baixa um pacote para a contabilidade "
+     "com os cheques abatidos. Use o botão \"Cheque em trânsito\" para eles entrarem no saldo e na conciliação, sem mudar a data. "
+     "Se o cheque já estava abatido do saldo inicial, não marque.", "Bancos › Extrato e saldos (BCO-0005)"),
+    ("15", "Liberado em 25/12", "Já pode estornar pagamento, recebimento e transferência com data anterior a 21/12/2026: o erro que mudava o saldo de hoje foi corrigido na 3.6. "
+     "Os parceiros que vieram do Access agora aparecem com o tipo (cliente, fornecedor, funcionário), pela marca que já tinham.", "Contas a pagar, a receber e Transferências"),
+    ("16", "Já pode: a 3.6 chegou em 25/12", "Fechamento contábil (seu pedido): tela nova que mostra, por empresa, o que falta no mês, baixa um pacote para a contabilidade "
      "e fecha o mês. O pacote leva: livro caixa, notas fiscais, receitas recebidas, extratos do banco e os arquivos anexados aos pagamentos. "
      "Pergunta: falta algum documento que o Camilo pede todo mês?", "Financeiro › Fechamento contábil (FIN-0016)"),
-    ("17", "Quando a versão 3.6 chegar", "Conferência diária: todo dia, às 07:10, o sistema procura erros nos lançamentos (data futura, repetidos, totais que não batem) "
+    ("17", "Já pode: a 3.6 chegou em 25/12", "Conferência diária: todo dia, às 07:10, o sistema procura erros nos lançamentos (data futura, repetidos, totais que não batem) "
      "e manda e-mail para construtora.m.judice@gmail.com só quando acha caso novo. O primeiro e-mail pode vir com mais casos, por causa do que veio do Access. Corrigido, o caso sai sozinho; se estiver certo assim, marque e clique em Ignorar.", "Financeiro › Conferência diária (FIN-0017)"),
     ("18", "Conferir", "Riber Bond, parcela 6/6 de R$ 9.784,17, com vencimento em 20/05/2027: depois do seu estorno ela ficou em aberto no contas a pagar. "
      "Se foi paga no cartão, como você escreveu no estorno, cancele esse lançamento; se ainda vai ser paga, deixe como está. "
      "Confira também se as parcelas 2/6 a 5/6 estão certas.", "Contas a pagar"),
     ("19", "Conferir", "O saldo de duas contas foi corrigido em 24/12, às 18h40: Sicredi Opera passou de R$ 3.567,77 para R$ 33.567,77 e Sicredi Orion de "
-     "R$ 22.822,12 para R$ 3.253,78. O motivo foi o erro do item 15: os seus estornos de 21/12 (Riber Bond) e de 23/12 (Carlos Augusto), de pagamentos e recebimentos "
+     "R$ 22.822,12 para R$ 3.253,78. O motivo foi um erro da versão anterior, já corrigido: os seus estornos de 21/12 (Riber Bond) e de 23/12 (Carlos Augusto), de pagamentos e recebimentos "
      "anteriores a 21/12, tinham mudado o saldo por engano. Compare o saldo das duas contas com o extrato do banco. Se não bater, não faça lançamento de ajuste nem mude o saldo inicial: "
      "escreva aqui a conta e a diferença.", "Bancos › Extrato e saldos (BCO-0005)"),
     ("20", "Contador: pagamento a maior", "Quando o cliente paga mais que a parcela, a sobra vai virar crédito dele (chega com a versão 3.6). "
@@ -139,14 +137,14 @@ PAINEL_CELSO = [
      "no nome do documento ao lado.", "CELSO_01_Primeiro_Dia_Conferencias.docx"),
     ("2", "A aprovar", "Sugestão do Claude: restaurar uma vez o backup oficial da CMJ num banco separado, para provar que ele volta (o Claude prepara).", "—"),
     ("3", "Com a CMJ", "Servidor: senha do Windows, nobreak e tela 1280×720 (emulador de HDMI).", "—"),
-    ("4", "INSTALAR A VERSÃO 3.6", "Publicada em 25/12 no seu notebook, em C:\\SisCMJ_Publicacao\\SisCMJ_3.6.0_20261225_0717, e ensaiada com os dados da virada. Siga o documento ao lado; leva cerca de 40 minutos, com o sistema fora do ar por uns 10. Combine o horário com a Renata.", "CELSO_04_Instalar_3.6.txt"),
+    ("4", "Versão 3.6", "INSTALADA na CMJ em 25/12, com as telas novas ligadas. Falta: abrir as telas novas (módulo D) e, em 26/12, conferir os e-mails da manhã e o backup (módulo E). Depois, acrescentar _FEITO no nome do documento ao lado.", "CELSO_04_Instalar_3.6.txt"),
     ("5", "Depois (a decidir)", "Pedidos guardados: P35 pagamentos sem nota e caixa em dinheiro; "
      "P43 envio programado "
      "de relatórios; módulos Imóveis, Vendas, Compras, Custos de "
      "obra e Painel.", "docs\\requisitos\\Pedidos_Futuros.md"),
     ("7", "Boleto Sicredi (B8)", "A conferência com o Sicredi foi feita em 24/12, às 13h10, com a chave de testes da OPERA, e deu certo. "
      "Falta: 1) a chave de PRODUÇÃO da Opera, que você já pediu ao Sicredi (24/12); NÃO escrever chave na conversa, em documento, em imagem nem no Google Drive; "
-     "2) com a versão 3.6 no servidor, digitar a chave no configurar_sicredi.cmd, escolhendo a Opera; "
+     "2) no servidor (já na 3.6), digitar a chave no configurar_sicredi.cmd, escolhendo a Opera; "
      "3) Orion e Music: uma aplicação para cada CNPJ, depois que a cooperativa liberar. "
      "O código de acesso é gerado pelo usuário master no internet banking da Opera (Cobrança › Código de Acesso › Gerar) e só será usado na produção. "
      "Dúvidas: pjtech@sicredi.com.br ou 51 3358-8000, opção PJ Tech, com o número do chamado que está no assunto do e-mail.", "API_Sicredi\\Portal_do_Desenvolvedor_Access_Token_PJ TECH_V2.pdf"),
