@@ -523,3 +523,4 @@
 - **25/12/2026, 07h54**: versão 3.6 instalada na CMJ pelo Celso, sem erro; telas novas ligadas; a licença já tinha o módulo Cobrança.
 - **25/12/2026, 08h12 (decisão do Celso)**: próximo módulo é Imóveis, começando pela I1 (desenho); antes, provar a restauração do backup oficial da CMJ num banco separado no notebook. As três perguntas de Vendas vão no painel da Renata (item 21). Módulo D da instalação da 3.6 conferido por ele.
 - **25/12/2026, 08h34 (decisão do Celso)**: backup oficial da CMJ provado no notebook (7 conferências OK). Aprovada a cópia diária dos anexos junto com o backup das 23h. Escolhas do Claude: a cópia só acrescenta, nunca apaga nem troca; parâmetro nº 233; entrega só do script, sem gerar versão nova.
+- **25/12/2026, 08h44**: cópia diária dos anexos ligada pelo Celso no servidor da CMJ, sem falha. I1 (desenho do módulo Imóveis) apresentada para aprovação.

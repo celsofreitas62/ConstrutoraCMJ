@@ -151,8 +151,7 @@ PAINEL_CELSO = [
      "P43 envio programado "
      "de relatórios; módulos Imóveis, Vendas, Compras, Custos de "
      "obra e Painel.", "docs\\requisitos\\Pedidos_Futuros.md"),
-    ("6", "Agora", "Ligar no servidor a cópia diária dos arquivos anexados (notas, contratos, comprovantes), que não entram no backup do banco. "
-     "Não precisa de versão nova nem parar o sistema.", "CELSO_06_Copia_dos_Anexos.txt"),
+    ("6", "A aprovar", "Desenho do módulo Imóveis (I1): ler e responder na conversa.", "docs\\requisitos\\Desenho_I1_Modulo_Imoveis.md"),
     ("7", "Boleto Sicredi (B8)", "A conferência com o Sicredi foi feita em 24/12, às 13h10, com a chave de testes da OPERA, e deu certo. "
      "Falta: 1) a chave de PRODUÇÃO da Opera, que você já pediu ao Sicredi (24/12); NÃO escrever chave na conversa, em documento, em imagem nem no Google Drive; "
      "2) no servidor (já na 3.6), digitar a chave no configurar_sicredi.cmd, escolhendo a Opera; "
