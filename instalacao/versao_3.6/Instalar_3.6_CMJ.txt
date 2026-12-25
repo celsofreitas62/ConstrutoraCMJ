@@ -7,9 +7,8 @@ Ensaiada no notebook em 25/12/2026 com a cópia da virada: nenhum lançamento ne
 =====================================================================
 MÓDULO A - ANTES (notebook e transferência)
 =====================================================================
-[ ] A1. No servidor, abrir Sistema > Configuração > Licença e ver se a lista de módulos tem
-        Cobrança (COBR). Se não tiver, pode instalar assim mesmo: só as telas de boleto
-        ficam com cadeado até você gerar a licença nova.
+[ ] A1. A licença não precisa ser vista antes: o passo C2 mostra se ela tem o módulo Cobrança.
+        Se não tiver, só as telas de boleto ficam com cadeado, e o resto funciona.
 [ ] A2. Combinar com a Renata um horário em que ninguém esteja lançando.
 [ ] A3. AnyViewer > Arquivos. Copiar a pasta inteira:
         de   (notebook) C:\SisCMJ_Publicacao\SisCMJ_3.6.0_20261225_0717
