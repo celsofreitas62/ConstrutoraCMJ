@@ -76,6 +76,7 @@
     v3.0 (19/12/2026) - Versão 3.5: SAUDE_DIARIA_GRUPO (SISTEMA_AVISO) e
                         SAUDE_DIARIA_SEM_NOVIDADE (S) do resumo diário.
     v3.1 (24/12/2026) - B7g4: ROTINA_HISTORICO_DIAS (90, decisão do Celso).
+    v3.2 (25/12/2026) - BACKUP_ANEXOS (S): cópia diária dos anexos com o backup.
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -152,6 +153,8 @@ FROM (VALUES
          N'Subpasta criada pelo sistema dentro da BACKUP_PASTA_EXTERNA para separar os backups por período: AAAA = ano, MM = mês, DD = dia (ex.: AAAA_MM = 2027_01). Vazio = tudo direto na pasta, sem subpasta.', 'SIS', 0),
         ('BACKUP_NUVEM_LOGS', N'N', 'SN',
          N'Copia também os backups do log (de hora em hora) para a BACKUP_PASTA_EXTERNA, na subpasta do período, para dar para restaurar até a última hora a partir da cópia da nuvem. N (padrão) = só o completo diário, que sozinho já volta o banco como estava naquele horário.', 'SIS', 1),
+        ('BACKUP_ANEXOS', N'S', 'SN',
+         N'Copia todo dia, junto com o backup completo, os arquivos anexados no sistema para a subpasta Anexos da BACKUP_PASTA e da BACKUP_PASTA_EXTERNA. Só acrescenta os novos: nunca apaga nem troca o que já foi copiado.', 'SIS', 1),
         ('BACKUP_HORAS_ALERTA_COMPLETO', N'26', 'INTEIRO',
          N'Avisa por e-mail se o último backup completo sem erro tiver mais horas que isto.', 'SIS', 0),
         ('BACKUP_HORAS_ALERTA_LOG', N'3', 'INTEIRO',

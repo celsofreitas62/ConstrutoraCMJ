@@ -6,7 +6,7 @@ A tela **Sistema › Backups › Backups e restauração** é o lado do usuário
 
 | Tarefa do Windows (como SYSTEM) | Quando | O que faz |
 |---|---|---|
-| `SisCMJ (SisCMJ) - Backup completo` | todo dia às 23h (`-HoraBackupCompleto` do instalador) | põe o banco em recuperação FULL, BACKUP com CHECKSUM, RESTORE VERIFYONLY, cópia para a nuvem, limpeza |
+| `SisCMJ (SisCMJ) - Backup completo` | todo dia às 23h (`-HoraBackupCompleto` do instalador) | põe o banco em recuperação FULL, BACKUP com CHECKSUM, RESTORE VERIFYONLY, cópia para a nuvem, limpeza, cópia dos anexos |
 | `... - Backup do log` | de hora em hora (:30) | backup do log: perda máxima de 1 hora |
 | `... - Teste de restauração` | domingos às 4h | restaura o último completo e os logs num banco `_RESTORE_TESTE`, roda DBCC CHECKDB, conta as tabelas e apaga a cópia |
 | `... - Restauração (pedidos)` | a cada minuto | faz as restaurações pedidas pela tela |
@@ -26,6 +26,13 @@ A tela **Sistema › Backups › Backups e restauração** é o lado do usuário
 
 - Pasta: parâmetro `BACKUP_PASTA` (na CMJ, `D:\SisCMJ_Backup`, no HD de 1 TB). Limpeza: `BACKUP_DIAS_MANTER` dias. **Nunca** apaga o último completo nem os logs depois dele.
 - Nuvem: `BACKUP_PASTA_EXTERNA` (pasta sincronizada com o Google Drive; na CMJ `C:\SisCMJ\Backup`), em subpastas por período criadas pelo sistema (`BACKUP_NUVEM_SUBPASTA`, padrão `AAAA_MM` = 2027_01), guardando `BACKUP_NUVEM_MANTER` completos contando todas as subpastas (padrão 31 = o último mês; a empresa decide na tela de parâmetros, assim como `BACKUP_DIAS_MANTER`); logs na nuvem só com `BACKUP_NUVEM_LOGS` = S (padrão N: o completo das 23h basta). Subpastas do período que ficam vazias são apagadas; outras pastas não. A restauração pela tela lê só a `BACKUP_PASTA`. Vai **sem senha** (o Express não cifra backup; decisão do Celso de 20/11/2026).
+
+## Anexos (arquivos)
+
+- Os arquivos anexados ficam em disco, em `ANEXO_PASTA_RAIZ` (na CMJ, `C:\SistemaCMJ_Arquivos\Anexos`); o backup do banco guarda só a lista deles.
+- Junto com o completo, os arquivos novos vão para `<BACKUP_PASTA>\Anexos` e `<BACKUP_PASTA_EXTERNA>\Anexos`, conferidos um a um. A cópia **só acrescenta**: nunca apaga nem troca o que já foi copiado. Desliga com `BACKUP_ANEXOS` = N.
+- Arquivo que não copiou, que ficou diferente da cópia ou que está no sistema sem o arquivo na pasta vira ERRO, com e-mail. O backup do banco daquele dia continua valendo.
+- **Para voltar os anexos**: copiar o conteúdo da pasta `Anexos` do backup para a `ANEXO_PASTA_RAIZ`, com as mesmas subpastas.
 
 ## Restauração pela tela, por dentro
 

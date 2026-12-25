@@ -144,15 +144,15 @@ SITUACAO_RENATA = {   # painel salvo por ela em 22/12/2026, 14h48
 PAINEL_CELSO = [
     ("1", "Virada", "CONCLUÍDA em 21/12: SisCMJ aprovado e em uso definitivo na CMJ. Falta só acrescentar _FEITO "
      "no nome do documento ao lado.", "CELSO_01_Primeiro_Dia_Conferencias.docx"),
-    ("2", "Agora", "Provar que o backup da CMJ volta: trazer o arquivo do servidor, restaurar no notebook num banco separado e mandar o resultado ao Claude.", "CELSO_05_Restaurar_Backup.txt"),
+    ("2", "Notebook", "O backup da CMJ voltou inteiro em 25/12 (7 conferências OK). Falta só limpar o notebook: módulo C do documento ao lado.", "CELSO_05_Restaurar_Backup.txt"),
     ("3", "Com a CMJ", "Servidor: senha do Windows, nobreak e tela 1280×720 (emulador de HDMI).", "—"),
     ("4", "Versão 3.6", "INSTALADA na CMJ em 25/12, com as telas novas ligadas. As telas novas e a ajuda foram abertas e estão certas (módulo D). Falta, em 26/12, conferir os e-mails da manhã e o backup (módulo E). Depois, acrescentar _FEITO no nome do documento ao lado.", "CELSO_04_Instalar_3.6.txt"),
     ("5", "Depois (a decidir)", "Pedidos guardados: P35 pagamentos sem nota e caixa em dinheiro; "
      "P43 envio programado "
      "de relatórios; módulos Imóveis, Vendas, Compras, Custos de "
      "obra e Painel.", "docs\\requisitos\\Pedidos_Futuros.md"),
-    ("6", "A decidir", "Os arquivos anexados no sistema (notas, contratos, comprovantes) ficam numa pasta do servidor e NÃO entram no backup do banco. "
-     "Sugestão do Claude: copiar essa pasta todo dia junto com o backup das 23h.", "Servidor: pasta do parâmetro nº 122"),
+    ("6", "Agora", "Ligar no servidor a cópia diária dos arquivos anexados (notas, contratos, comprovantes), que não entram no backup do banco. "
+     "Não precisa de versão nova nem parar o sistema.", "CELSO_06_Copia_dos_Anexos.txt"),
     ("7", "Boleto Sicredi (B8)", "A conferência com o Sicredi foi feita em 24/12, às 13h10, com a chave de testes da OPERA, e deu certo. "
      "Falta: 1) a chave de PRODUÇÃO da Opera, que você já pediu ao Sicredi (24/12); NÃO escrever chave na conversa, em documento, em imagem nem no Google Drive; "
      "2) no servidor (já na 3.6), digitar a chave no configurar_sicredi.cmd, escolhendo a Opera; "

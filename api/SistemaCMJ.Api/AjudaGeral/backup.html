@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <title>Backup e restauração (técnico)</title>
   <meta name="gerado-por" content="api/ferramentas/montar_ajuda.py a partir de docs/ajuda_geral/60_backup.md (NÃO EDITAR)">
-  <meta name="fonte-hash" content="3da08f6824f70f6d">
+  <meta name="fonte-hash" content="ae5458594344c462">
 </head>
 <body>
 <p>A tela <strong>Sistema › Backups › Backups e restauração</strong> é o lado do usuário (ajuda "?" dela). Esta página é o lado técnico.</p>
@@ -21,7 +21,7 @@
 <tr>
 <td><code>SisCMJ (SisCMJ) - Backup completo</code></td>
 <td>todo dia às 23h (<code>-HoraBackupCompleto</code> do instalador)</td>
-<td>põe o banco em recuperação FULL, BACKUP com CHECKSUM, RESTORE VERIFYONLY, cópia para a nuvem, limpeza</td>
+<td>põe o banco em recuperação FULL, BACKUP com CHECKSUM, RESTORE VERIFYONLY, cópia para a nuvem, limpeza, cópia dos anexos</td>
 </tr>
 <tr>
 <td><code>... - Backup do log</code></td>
@@ -72,6 +72,13 @@
 <ul>
 <li>Pasta: parâmetro <code>BACKUP_PASTA</code> (na CMJ, <code>D:\SisCMJ_Backup</code>, no HD de 1 TB). Limpeza: <code>BACKUP_DIAS_MANTER</code> dias. <strong>Nunca</strong> apaga o último completo nem os logs depois dele.</li>
 <li>Nuvem: <code>BACKUP_PASTA_EXTERNA</code> (pasta sincronizada com o Google Drive; na CMJ <code>C:\SisCMJ\Backup</code>), em subpastas por período criadas pelo sistema (<code>BACKUP_NUVEM_SUBPASTA</code>, padrão <code>AAAA_MM</code> = 2027_01), guardando <code>BACKUP_NUVEM_MANTER</code> completos contando todas as subpastas (padrão 31 = o último mês; a empresa decide na tela de parâmetros, assim como <code>BACKUP_DIAS_MANTER</code>); logs na nuvem só com <code>BACKUP_NUVEM_LOGS</code> = S (padrão N: o completo das 23h basta). Subpastas do período que ficam vazias são apagadas; outras pastas não. A restauração pela tela lê só a <code>BACKUP_PASTA</code>. Vai <strong>sem senha</strong> (o Express não cifra backup; decisão do Celso de 20/11/2026).</li>
+</ul>
+<h2>Anexos (arquivos)</h2>
+<ul>
+<li>Os arquivos anexados ficam em disco, em <code>ANEXO_PASTA_RAIZ</code> (na CMJ, <code>C:\SistemaCMJ_Arquivos\Anexos</code>); o backup do banco guarda só a lista deles.</li>
+<li>Junto com o completo, os arquivos novos vão para <code>&lt;BACKUP_PASTA&gt;\Anexos</code> e <code>&lt;BACKUP_PASTA_EXTERNA&gt;\Anexos</code>, conferidos um a um. A cópia <strong>só acrescenta</strong>: nunca apaga nem troca o que já foi copiado. Desliga com <code>BACKUP_ANEXOS</code> = N.</li>
+<li>Arquivo que não copiou, que ficou diferente da cópia ou que está no sistema sem o arquivo na pasta vira ERRO, com e-mail. O backup do banco daquele dia continua valendo.</li>
+<li><strong>Para voltar os anexos</strong>: copiar o conteúdo da pasta <code>Anexos</code> do backup para a <code>ANEXO_PASTA_RAIZ</code>, com as mesmas subpastas.</li>
 </ul>
 <h2>Restauração pela tela, por dentro</h2>
 <ol>

@@ -11,12 +11,16 @@
                       conta todas as subpastas, apaga os logs da nuvem mais velhos que o completo
                       mais antigo que ficou e as subpastas do periodo que ficarem vazias. A
                       restauracao continua lendo so a BACKUP_PASTA.
+  v1.3 (25/12/2026) - Copia diaria dos anexos (ANEXO_PASTA_RAIZ), junto com o completo, para
+                      <BACKUP_PASTA>\Anexos e <BACKUP_PASTA_EXTERNA>\Anexos. So acrescenta: nunca
+                      apaga nem troca o que ja foi copiado. Problema nos anexos nao desfaz o backup
+                      do banco: registra ERRO e avisa por e-mail. Desliga com BACKUP_ANEXOS = N.
   Modos:
     COMPLETO (diario)    : modo de recuperacao FULL (liga se estiver SIMPLE), BACKUP DATABASE
                            com CHECKSUM + RESTORE VERIFYONLY, copia para a nuvem
                            (BACKUP_PASTA_EXTERNA, guarda BACKUP_NUVEM_MANTER) e apaga os
                            arquivos com mais de BACKUP_DIAS_MANTER dias (nunca o ultimo
-                           completo nem os logs depois dele).
+                           completo nem os logs depois dele). No fim, copia os anexos novos.
     LOG (de hora em hora): BACKUP LOG com CHECKSUM (perda maxima de 1 hora). So depois do
                            primeiro completo.
     TESTE (semanal)      : restaura o ultimo completo + os logs seguintes num banco de
@@ -163,6 +167,71 @@ function Fazer-Completo() {
     }
     Registrar 'COMPLETO' $Arq 'OK' ('Conferido (VERIFYONLY).' + $(if ($Nuvem) { ' Copiado para a nuvem.' } else { '' })) $Mb $Nuvem $InicioCompleto (Get-Date)
     return $Arq
+}
+
+# ---- copia diaria dos anexos (v1.3) ----
+function Copiar-Anexos() {
+    # Os anexos ficam em disco (ANEXO_PASTA_RAIZ), fora do backup do banco. Copia so o que falta para
+    # <BACKUP_PASTA>\Anexos e <BACKUP_PASTA_EXTERNA>\Anexos. Nunca apaga nem troca arquivo ja copiado:
+    # o anexo nao muda depois de gravado, entao arquivo diferente e sinal de defeito na origem.
+    if ((Parametro 'BACKUP_ANEXOS' 'S') -ne 'S') { Gravar-Log 'Anexos: copia desligada (BACKUP_ANEXOS = N).'; return }
+    $Raiz = Parametro 'ANEXO_PASTA_RAIZ' ''
+    if (-not $Raiz) { Gravar-Log 'Anexos: sem pasta configurada (ANEXO_PASTA_RAIZ).'; return }
+    # a lista do banco vem antes da lista do disco: o programa grava primeiro o arquivo e depois o registro
+    $Registros = Executar $Banco "SELECT PASTA_RELATIVA, NOME_ARQUIVO FROM SIS.Anexo WHERE SITUACAO = 'ATIVO'" @{} -Tabela
+    if (-not (Test-Path -LiteralPath $Raiz)) {
+        if ($Registros.Rows.Count -gt 0) { throw ('a pasta dos anexos nao existe: ' + $Raiz) }
+        Gravar-Log 'Anexos: nenhum ainda.'; return
+    }
+    $Raiz = (Get-Item -LiteralPath $Raiz).FullName.TrimEnd('\', '/')
+    $Sep = [string][System.IO.Path]::DirectorySeparatorChar
+    $Destinos = @(Join-Path $Pasta 'Anexos')
+    $PastaNuvem = Parametro 'BACKUP_PASTA_EXTERNA' ''
+    if ($PastaNuvem -and [int](Parametro 'BACKUP_NUVEM_MANTER' '31') -gt 0) { $Destinos += (Join-Path $PastaNuvem 'Anexos') }
+
+    $Arquivos = @(Get-ChildItem -LiteralPath $Raiz -Recurse -File | Where-Object { $_.Name -notin 'desktop.ini', 'Thumbs.db' })
+    $NoDisco = @{}
+    foreach ($A in $Arquivos) { $NoDisco[$A.FullName.Substring($Raiz.Length + 1).Replace('/', '\')] = 1 }
+    $Problemas = @()
+    foreach ($Destino in $Destinos) {
+        try {
+            if (($Destino + $Sep).StartsWith($Raiz + $Sep, [StringComparison]::OrdinalIgnoreCase)) { throw 'a copia nao pode ficar dentro da propria pasta dos anexos' }
+            New-Item -ItemType Directory -Force -Path $Destino | Out-Null
+            $Novos = 0; $Falhas = @(); $Diferentes = @()
+            foreach ($A in $Arquivos) {
+                $Rel = $A.FullName.Substring($Raiz.Length + 1)
+                $Para = Join-Path $Destino $Rel
+                if (Test-Path -LiteralPath $Para) {
+                    if ((Get-Item -LiteralPath $Para -Force).Length -ne $A.Length) { $Diferentes += $Rel }
+                    continue
+                }
+                for ($t = 1; $t -le 2; $t++) {
+                    try {
+                        New-Item -ItemType Directory -Force -Path (Split-Path $Para -Parent) | Out-Null
+                        Copy-Item -LiteralPath $A.FullName -Destination ($Para + '.parcial') -Force
+                        if ((Get-FileHash -LiteralPath $A.FullName -Algorithm SHA256).Hash -ne (Get-FileHash -LiteralPath ($Para + '.parcial') -Algorithm SHA256).Hash) { throw 'a copia nao confere com o original' }
+                        Move-Item -LiteralPath ($Para + '.parcial') -Destination $Para
+                        $Novos++
+                        break
+                    } catch {
+                        if ($t -eq 2) { $Falhas += ($Rel + ' (' + $_.Exception.Message + ')') } else { Start-Sleep -Seconds 5 }
+                    }
+                }
+            }
+            Gravar-Log ('Anexos: ' + $Destino + ': ' + $Arquivos.Count + ' arquivo(s) na origem, ' + $Novos + ' copiado(s) agora, ' + $Falhas.Count + ' com falha, ' + $Diferentes.Count + ' diferente(s) da copia.')
+            if ($Falhas.Count) { $Problemas += ($Destino + ': ' + $Falhas.Count + ' nao copiado(s): ' + (($Falhas | Select-Object -First 3) -join '; ')) }
+            if ($Diferentes.Count) { $Problemas += ($Destino + ': ' + $Diferentes.Count + ' diferente(s) do original (a copia antiga foi mantida): ' + (($Diferentes | Select-Object -First 3) -join '; ')) }
+        } catch { $Problemas += ($Destino + ': ' + $_.Exception.Message) }
+    }
+    # anexo registrado no banco sem o arquivo na pasta
+    $Faltam = @()
+    foreach ($R in $Registros.Rows) {
+        $Rel = (([string]$R.PASTA_RELATIVA).Trim('\') + '\' + [string]$R.NOME_ARQUIVO).TrimStart('\')
+        if (-not $NoDisco.ContainsKey($Rel)) { $Faltam += $Rel }
+    }
+    Gravar-Log ('Anexos: ' + $Registros.Rows.Count + ' registrado(s) no sistema, ' + $Faltam.Count + ' sem o arquivo na pasta.')
+    if ($Faltam.Count) { $Problemas += ($Faltam.Count.ToString() + ' anexo(s) registrado(s) no sistema sem o arquivo em ' + $Raiz + ': ' + (($Faltam | Select-Object -First 3) -join '; ')) }
+    if ($Problemas.Count) { throw ($Problemas -join ' | ') }
 }
 
 function Registrar-Faltantes() {
@@ -322,6 +391,8 @@ try {
     $Carimbo = Get-Date -Format 'yyyyMMdd_HHmm'
     if ($Modo -eq 'COMPLETO') {
         [void](Fazer-Completo)
+        try { Copiar-Anexos }
+        catch { throw ('O backup do banco foi feito; o problema e so na copia dos ANEXOS: ' + $_.Exception.Message) }
     }
     elseif ($Modo -eq 'LOG') {
         $Rec = [string](Executar 'master' 'SELECT recovery_model_desc FROM sys.databases WHERE name = @b' @{ '@b' = $Banco } -Escalar)

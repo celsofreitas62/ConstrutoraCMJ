@@ -39,6 +39,7 @@
     v2.2 (23/12/2026) - B7a (API do Sicredi): 209 a 213.
     v2.3 (24/12/2026) - B7c1 (214) e B7e (215 a 218).
     v2.4 (24/12/2026) - B7g: 214 aposentado; 219 (ROTINA_HISTORICO_DIAS).
+    v2.5 (25/12/2026) - Cópia dos anexos: 233 (BACKUP_ANEXOS).
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -284,7 +285,8 @@ FROM (VALUES
         ('FIN_CONF_TOTAIS', 229),
         ('FIN_CREDITO_CLIENTE', 230),
         ('FIN_RENEGOCIACAO', 231),
-        ('FIN_RENEGOCIACAO_MAX_PARCELAS', 232)
+        ('FIN_RENEGOCIACAO_MAX_PARCELAS', 232),
+        ('BACKUP_ANEXOS', 233)
      ) v (CHAVE, NUMERO);
 
 DECLARE @Erro NVARCHAR(2000) = N'';

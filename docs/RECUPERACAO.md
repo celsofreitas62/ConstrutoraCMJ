@@ -11,6 +11,7 @@ Regra: este documento diz **onde** cada coisa está, nunca a senha ou a chave em
 | Código, documentos, padrões, scripts | `C:\SistemaCMJ` no notebook | Google Drive (pasta sincronizada) e GitHub privado `celsofreitas62/ConstrutoraCMJ` |
 | Banco de desenvolvimento `SISTEMACMJ_LOCAL` (inclui as correções da Renata na migração) | SQL Server `.\SQL2025` do notebook | backup diário às 19h: 7 cópias em `C:\Backup_SisCMJ` e as últimas em `C:\Recover SistemaCMJ\backup_db` (sincronizada com o Drive) |
 | Banco da CMJ `SISTEMACMJ` | servidor da CMJ | backups em `D:\SisCMJ_Backup` (HD do servidor) e o último completo na pasta do Drive (`BACKUP_PASTA_EXTERNA`) |
+| Arquivos anexados no sistema (notas, contratos) | servidor da CMJ, `C:\SistemaCMJ_Arquivos\Anexos` | `D:\SisCMJ_Backup\Anexos` e `C:\SisCMJ\Backup\Anexos` (Google Drive da CMJ), todo dia junto com o completo |
 | Chave privada da licença | `%USERPROFILE%\SisCMJ_Chave\chave_privada_siscmj.pem` no notebook | Google Drive do Celso |
 | Licenças emitidas | `%USERPROFILE%\SisCMJ_Chave\licencas\` | Google Drive do Celso (junto com a chave) |
 | Configuração do servidor (conexão, e-mail) | `C:\ProgramData\SisCMJ\appsettings.Servidor.json` no servidor | nenhuma de propósito: se perder, o instalador cria de novo e o e-mail é preenchido de novo (roteiro, item 9) |
@@ -44,7 +45,7 @@ Guardar no gerenciador de senhas, **nunca em arquivo na pasta do Drive nem no Gi
 
 1. Máquina nova (ou a mesma, formatada): seguir o **roteiro de instalação** do item 2 ao 6, com o pacote da versão que estava em uso.
 2. **Antes do instalador**, restaurar o banco em vez de criá-lo vazio: SSMS › Restaurar banco › o último `_COMPLETO_*.bak` (da pasta de backup, se o HD sobreviveu, ou da pasta do Drive) e os `_LOG_*.trn` seguintes, com o nome **`SISTEMACMJ`**. Conferir a versão: `SELECT SIS.fn_SIS_Versao_Banco()`. Se for mais velha que a do pacote, rodar o MASTER do pacote por cima.
-3. Rodar o instalador (item 6 do roteiro).
+3. Rodar o instalador (item 6 do roteiro). Depois, copiar a pasta `Anexos` do backup de volta para `C:\SistemaCMJ_Arquivos\Anexos`, com as mesmas subpastas.
 4. **Licença nova**: o código do servidor muda (roteiro item 7; página Licença).
 5. E-mail (item 9), computadores dos usuários com o **certificado novo** (item 10) e conferências finais (item 11).
 6. O que foi lançado depois do último backup que sobrou é perdido: com o HD de backup, no máximo 1 hora; só com o Drive, desde o último completo (23h do dia anterior).

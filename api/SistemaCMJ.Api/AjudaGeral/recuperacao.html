@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <title>Recuperação</title>
   <meta name="gerado-por" content="api/ferramentas/montar_ajuda.py a partir de docs/ajuda_geral/90_recuperacao.md (NÃO EDITAR)">
-  <meta name="fonte-hash" content="e54851aff97b13b4">
+  <meta name="fonte-hash" content="88201f9fd8da0474">
 </head>
 <body>
 <p>Esta página é o documento <code>docs/RECUPERACAO.md</code> mostrado dentro do sistema (fonte única).</p>
@@ -34,6 +34,11 @@
 <td>Banco da CMJ <code>SISTEMACMJ</code></td>
 <td>servidor da CMJ</td>
 <td>backups em <code>D:\SisCMJ_Backup</code> (HD do servidor) e o último completo na pasta do Drive (<code>BACKUP_PASTA_EXTERNA</code>)</td>
+</tr>
+<tr>
+<td>Arquivos anexados no sistema (notas, contratos)</td>
+<td>servidor da CMJ, <code>C:\SistemaCMJ_Arquivos\Anexos</code></td>
+<td><code>D:\SisCMJ_Backup\Anexos</code> e <code>C:\SisCMJ\Backup\Anexos</code> (Google Drive da CMJ), todo dia junto com o completo</td>
 </tr>
 <tr>
 <td>Chave privada da licença</td>
@@ -92,7 +97,7 @@
 <ol>
 <li>Máquina nova (ou a mesma, formatada): seguir o <strong>roteiro de instalação</strong> do item 2 ao 6, com o pacote da versão que estava em uso.</li>
 <li><strong>Antes do instalador</strong>, restaurar o banco em vez de criá-lo vazio: SSMS › Restaurar banco › o último <code>_COMPLETO_*.bak</code> (da pasta de backup, se o HD sobreviveu, ou da pasta do Drive) e os <code>_LOG_*.trn</code> seguintes, com o nome <strong><code>SISTEMACMJ</code></strong>. Conferir a versão: <code>SELECT SIS.fn_SIS_Versao_Banco()</code>. Se for mais velha que a do pacote, rodar o MASTER do pacote por cima.</li>
-<li>Rodar o instalador (item 6 do roteiro).</li>
+<li>Rodar o instalador (item 6 do roteiro). Depois, copiar a pasta <code>Anexos</code> do backup de volta para <code>C:\SistemaCMJ_Arquivos\Anexos</code>, com as mesmas subpastas.</li>
 <li><strong>Licença nova</strong>: o código do servidor muda (roteiro item 7; página Licença).</li>
 <li>E-mail (item 9), computadores dos usuários com o <strong>certificado novo</strong> (item 10) e conferências finais (item 11).</li>
 <li>O que foi lançado depois do último backup que sobrou é perdido: com o HD de backup, no máximo 1 hora; só com o Drive, desde o último completo (23h do dia anterior).</li>
