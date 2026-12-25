@@ -137,15 +137,12 @@ SITUACAO_RENATA = {   # painel salvo por ela em 22/12/2026, 14h48
 PAINEL_CELSO = [
     ("1", "Virada", "CONCLUÍDA em 21/12: SisCMJ aprovado e em uso definitivo na CMJ. Falta só acrescentar _FEITO "
      "no nome do documento ao lado.", "CELSO_01_Primeiro_Dia_Conferencias.docx"),
-    ("2", "Primeira semana", "Combinado em 21/12: nenhuma versão nova (3.6) antes de alguns dias rodando, salvo erro de "
-     "programa. Sugestão do Claude para aprovar: restaurar uma vez o backup oficial num banco separado (o Claude prepara).", "—"),
+    ("2", "A aprovar", "Sugestão do Claude: restaurar uma vez o backup oficial da CMJ num banco separado, para provar que ele volta (o Claude prepara).", "—"),
     ("3", "Com a CMJ", "Servidor: senha do Windows, nobreak e tela 1280×720 (emulador de HDMI).", "—"),
-    ("4", "Versão 3.6", "Pronto no notebook: P49 (Renata corrige o saldo inicial da conta) e P50 (número único nos "
-     "parâmetros, nos campos, na ajuda e nos e-mails), correção do botão \"?\" em 5 telas e Arquivo morto completo (consulta, Excel, PDF, e-mail e \"Retornar ao movimento\"), Corrigir parceiro e o Voltar da movimentação (dúvidas da Renata) e contatos da empresa no fim dos e-mails (P11), aviso de falta de nota fiscal e de anexos que vencem (P37 e P38), recibo de recebimento com impressão, PDF e e-mail ao cliente (P29), cheque em trânsito (R24), pente fino geral (estornos antigos, permissões, livro caixa mais rápido) e fechamento contábil do mês com o pacote para a contabilidade (P31) e conferência diária dos lançamentos (P25). Boleto Sicredi: os módulos B1 (banco de dados e travas), B2 (PDF), B3 (remessa), B4 (retorno), B5 (telas), B6 (e-mail ao cliente) e B7 (API) estão prontos; B8 (conferência com o Sicredi) foi feito em 24/12; faltam a chave de produção e os dados do banco, que a Renata está pedindo (itens 8a a 8l do painel dela). Ícone da CMJ já embutido no preparar_computador_usuario e no _externo (o _externo passa a criar atalho .lnk, não .url). Você ainda vai passar "
-     "mais instruções.", "—"),
+    ("4", "INSTALAR A VERSÃO 3.6", "Publicada em 25/12 no seu notebook, em C:\\SisCMJ_Publicacao\\SisCMJ_3.6.0_20261225_0717, e ensaiada com os dados da virada. Siga o documento ao lado; leva cerca de 40 minutos, com o sistema fora do ar por uns 10. Combine o horário com a Renata.", "CELSO_04_Instalar_3.6.txt"),
     ("5", "Depois (a decidir)", "Pedidos guardados: P35 pagamentos sem nota e caixa em dinheiro; "
-     "P40 renegociação de parcela; P43 envio programado "
-     "de relatórios; P09 pagamento a maior da parcela; módulos Imóveis, Vendas, Compras, Cobrança, Custos de "
+     "P43 envio programado "
+     "de relatórios; módulos Imóveis, Vendas, Compras, Custos de "
      "obra e Painel.", "docs\\requisitos\\Pedidos_Futuros.md"),
     ("7", "Boleto Sicredi (B8)", "A conferência com o Sicredi foi feita em 24/12, às 13h10, com a chave de testes da OPERA, e deu certo. "
      "Falta: 1) a chave de PRODUÇÃO da Opera, que você já pediu ao Sicredi (24/12); NÃO escrever chave na conversa, em documento, em imagem nem no Google Drive; "

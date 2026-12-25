@@ -4,7 +4,7 @@ Fonte única das notas de cada versão (o que foi corrigido e o que é novo), em
 O `api\publicar.cmd` copia a seção da versão do pacote para `NOTAS_DA_VERSAO.txt`; o `atualizar.cmd` mostra e grava no banco (`SIS.Atualizacao`), base da futura tela **Sistema › Versões** (pedido P22).
 **Regra**: toda versão nova ganha a sua seção aqui **antes** de publicar (o publicar recusa pacote sem nota). Título da seção = versão do banco (`## 1.8 (22/11/2026)`). Itens começam por **Novo:**, **Melhoria:** ou **Correção:**.
 
-## 3.6 (24/12/2026)
+## 3.6 (25/12/2026)
 - Novo: **boleto do Sicredi pelo SisCMJ** (Cobrança › Boletos, COB-0001): emitir com prévia, imprimir ou baixar em PDF com código de barras e QR Code PIX, cancelar, enviar por e-mail a um ou a vários clientes e acompanhar cada boleto pela linha do tempo. O registro no banco começa quando o convênio da empresa for ligado; até lá, os boletos continuam sendo feitos no site do Sicredi.
 - Novo: **boletos pagos** com baixa automática no contas a receber, na data do crédito. O que não fecha com a parcela fica pendente para conferir.
 - Novo: **segunda via do boleto vencido**, com a multa e os juros até o dia escolhido, no PDF e no e-mail.
@@ -22,8 +22,8 @@ O `api\publicar.cmd` copia a seção da versão do pacote para `NOTAS_DA_VERSAO.
 - Novo: **documentos**: aviso de conta sem nota fiscal e de anexo que vai vencer, no quadro Documentos da tela inicial e por e-mail. No plano de contas, a marca **Dispensa nota fiscal** tira o aviso das contas que não têm nota.
 - Novo: na conciliação, o sistema sugere os **recebimentos que somam a linha do extrato**. Nada é conciliado sem o seu clique.
 - Novo: **número em cada parâmetro**. O número aparece nas telas, na ajuda e nos e-mails internos, e a tela Parâmetros de uso procura por ele.
-- Novo: tela **Sistema › Grupos de e-mail** (SIS-0012), para os administradores: quem recebe cada aviso do sistema.
-- Novo (só para o administrador geral): tela **Sistema › Rotinas automáticas** (SIS-0005): ligar, desligar, mudar o horário, executar agora e ver o histórico das execuções.
+- Novo: tela **Sistema › E-mails › Grupos de e-mail** (SIS-0012), para os administradores: quem recebe cada aviso do sistema.
+- Novo (só para o administrador geral): tela **Sistema › Configuração › Rotinas automáticas** (SIS-0005): ligar, desligar, mudar o horário, executar agora e ver o histórico das execuções.
 - Melhoria: no **resgate de aplicação** (FIN-0015), digite o valor creditado no extrato: o sistema calcula o principal, e o crédito bate com a linha do banco.
 - Melhoria: os e-mails a clientes e a terceiros levam no fim os **contatos da empresa** (ficha da empresa, aba Rodapé dos e-mails).
 - Melhoria: se outra pessoa alterou a mesma ficha enquanto você editava, o sistema avisa antes de gravar por cima.
@@ -31,6 +31,7 @@ O `api\publicar.cmd` copia a seção da versão do pacote para `NOTAS_DA_VERSAO.
 - Melhoria: vencimento em **dia sem banco**, pago até o próximo dia útil, não cobra mais multa nem juros.
 - Melhoria: intervalo **Semestral** ao gerar parcelas; o lançamento de uma ocorrência mensal pode ser alterado e cancelado na ficha; o livro caixa abre mais rápido.
 - Correção: **estornar** uma baixa ou transferência anterior ao saldo inicial da conta mudava o saldo de hoje; agora não muda mais.
+- Correção: os **parceiros que vieram do Access** estavam sem o tipo; agora aparecem como cliente, fornecedor ou funcionário, conforme a marca que já tinham.
 - Correção: o botão **Imprimir** do menu Saídas não abria a impressão.
 - Correção: o botão **?** não abria a ajuda em cinco telas do Financeiro (FIN-0011 a FIN-0015).
 
