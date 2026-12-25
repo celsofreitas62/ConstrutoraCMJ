@@ -45,7 +45,7 @@
                lançamento de origem quando a ficha é a do próprio crédito.
                P40b (24/12/2026): botão Renegociar na aba Parcelas da conta a receber
                (js/fin/renegociacao.js, ação RENEGOCIAR) e faixa que liga a parcela
-               antiga e as novas, com Desfazer.
+               antiga e as novas, com Desfazer. P40c: demonstrativo em PDF na faixa.
                P02g (12/12/2026, teste da Renata): campo Contabilidade
                (Integra / Só contábil / Não integra) e aviso de vencimento em
                sábado, domingo ou feriado bancário (GET /api/fin/lancamentos/
@@ -645,6 +645,16 @@ document.addEventListener('DOMContentLoaded', async () => {
       outros.slice(0, 6).forEach((id, i) => { if (i) texto.append(', '); texto.append(ligar(id)); });
       texto.append(outros.length > 6 ? ' e mais ' + (outros.length - 6) + '.' : '.');
       faixa.append(texto);
+      if (ativa) for (const [acao, rotulo, dica] of [
+        ['IMPRIMIR', 'Imprimir demonstrativo', 'Imprime o demonstrativo da renegociação, com linhas para a empresa e o cliente assinarem. Depois, anexe a via assinada na aba Anexos, tipo Acordo / renegociação.'],
+        ['EXPORTAR', 'Baixar demonstrativo', 'Baixa o demonstrativo da renegociação em PDF, para mandar ao cliente ou assinar.']]) {
+        if (!acoes.has(acao)) continue;
+        const bt = Util.el('button', 'botao botao-pequeno', rotulo);
+        bt.type = 'button';
+        bt.dataset.dica = dica;
+        bt.addEventListener('click', async () => { bt.disabled = true; try { await Renegociacao.demonstrativo(x, acao); } finally { bt.disabled = false; } });
+        faixa.append(' ', bt);
+      }
       if (ativa && acoes.has('RENEGOCIAR')) {
         const bt = Util.el('button', 'botao botao-pequeno', 'Desfazer renegociação');
         bt.type = 'button';

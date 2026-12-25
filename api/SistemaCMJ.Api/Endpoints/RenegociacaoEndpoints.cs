@@ -11,7 +11,10 @@
 //                POST /api/fin/renegociacoes                 prévia (somenteConferir, o padrão) ou
 //                                                            gravação, com os avisos da baixa
 //                POST /api/fin/renegociacoes/{id}/desfazer   { motivo, somenteConferir }
+//                POST /api/fin/renegociacoes/{id}/arquivo    { acao: IMPRIMIR | EXPORTAR } (P40c)
+//                                                            demonstrativo em PDF, registrado em SIS.Saida
 // =============================================================================
+using System.Security.Cryptography;
 using System.Text.Json;
 using SistemaCMJ.Api.Infra;
 
@@ -21,14 +24,20 @@ public sealed record RenegociacaoPedido(long[]? Parcelas, string? DtCalculo, int
                                         string? Motivo = null, string[]? AvisosConfirmados = null, decimal? TotalPrevia = null, bool SomenteConferir = true);
 public sealed record RenegociacaoDesfazerPedido(string? Motivo, bool SomenteConferir = true);
 
+public sealed record RenegociacaoArquivoPedido(string? Acao);
+
 public static class RenegociacaoEndpoints
 {
+    private const string Tela = "fin/lancamentos.html?tipo=R";
+    private static readonly JsonSerializerOptions Opcoes = new() { PropertyNameCaseInsensitive = true };
+
     public static void Mapear(WebApplication app)
     {
         app.MapGet("/api/fin/renegociacoes", Listar);
         app.MapGet("/api/fin/renegociacoes/parcelas", Parcelas);
         app.MapPost("/api/fin/renegociacoes", Gravar);
         app.MapPost("/api/fin/renegociacoes/{id:int}/desfazer", Desfazer);
+        app.MapPost("/api/fin/renegociacoes/{id:int}/arquivo", Arquivo);
     }
 
     private static Task<IResult> Listar(long? idLancamento, int? idPessoa, HttpContext http, Banco banco, ILogger<Program> logger) =>
@@ -116,5 +125,52 @@ public static class RenegociacaoEndpoints
             }, usuario, http.RequestAborted);
             if (!linha.Bool("SUCESSO")) return Resposta.Atencao(linha.Texto("MENSAGEM"));
             return Resposta.Ok(linha, linha.Texto("MENSAGEM"));
+        });
+
+    private static Task<IResult> Arquivo(int id, RenegociacaoArquivoPedido p, HttpContext http, Banco banco, IConfiguration configuracao, ILogger<Program> logger) =>
+        Resposta.Rodar(http, banco, logger, async () =>
+        {
+            var usuario = http.Usuario();
+            var acao = (p.Acao ?? "IMPRIMIR").Trim().ToUpperInvariant();
+            if (acao is not ("IMPRIMIR" or "EXPORTAR")) return Resposta.Atencao("Saída inválida.");
+            var tela = await banco.ExecutarUmaLinhaAsync("SIS.SIS_Saida_Obter", new Dictionary<string, object?>
+            {
+                ["IdUsuario"] = usuario.IdUsuario,
+                ["Tela"] = Tela,
+                ["Acao"] = acao
+            }, usuario, http.RequestAborted);
+            if (!tela.Bool("SUCESSO")) return Resposta.Atencao(tela.Texto("MENSAGEM"));
+
+            var linhas = await banco.ExecutarAsync("FIN.FIN_Renegociacao_Listar", new Dictionary<string, object?>
+            {
+                ["IdUsuario"] = usuario.IdUsuario,
+                ["IdRenegociacao"] = id
+            }, usuario, http.RequestAborted);
+            var l = linhas.FirstOrDefault();
+            if (l is null) return Resposta.Atencao("Renegociação não encontrada.");
+            if (l.Texto("SITUACAO") != "ATIVA") return Resposta.Atencao("Esta renegociação foi desfeita: não há demonstrativo para assinar.");
+            var r = new RenegociacaoDados(id, Convert.ToDateTime(l["DT_RENEGOCIACAO"]), Convert.ToDateTime(l["DT_CALCULO"]), Convert.ToDecimal(l["VALOR_SALDO"]),
+                Convert.ToDecimal(l["MULTA"]), Convert.ToDecimal(l["JUROS"]), Convert.ToDecimal(l["VALOR_TOTAL"]), l.Texto("CLIENTE"), l.Texto("CPF_CNPJ"), l.Texto("EMPRESA"),
+                l.Texto("EMPRESA_CNPJ"), l.Texto("CIDADE"), l.Texto("CENTRO"), l.Texto("INDICE"),
+                JsonSerializer.Deserialize<List<RenegociacaoOrigem>>(l.Texto("ORIGENS"), Opcoes) ?? new(),
+                JsonSerializer.Deserialize<List<RenegociacaoParcela>>(l.Texto("PARCELAS"), Opcoes) ?? new());
+
+            var conteudo = RenegociacaoPdf.Gerar(r, SaidaEndpoints.Identidade(tela, configuracao));
+            var nome = RelatorioSaida.NomeSeguro("Renegociacao_" + id + "_" + r.Cliente, "Renegociacao") + ".pdf";
+            var reg = await banco.ExecutarUmaLinhaAsync("SIS.SIS_Saida_Gravar", new Dictionary<string, object?>
+            {
+                ["IdUsuario"] = usuario.IdUsuario,
+                ["Tela"] = Tela,
+                ["Acao"] = acao,
+                ["Formato"] = "PDF",
+                ["Titulo"] = "Demonstrativo da renegociação nº " + id,
+                ["Filtros"] = Banco.Cortar("Empresa: " + r.Empresa + " · Cliente: " + r.Cliente, 1000),
+                ["QtdLinhas"] = r.Parcelas.Count,
+                ["Arquivo"] = nome,
+                ["Tamanho"] = (long)conteudo.Length,
+                ["Hash"] = Convert.ToHexString(SHA256.HashData(conteudo))
+            }, usuario, http.RequestAborted);
+            if (!reg.Bool("SUCESSO")) return Resposta.Atencao(reg.Texto("MENSAGEM"));
+            return Results.File(conteudo, "application/pdf", nome);
         });
 }

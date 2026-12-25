@@ -55,6 +55,18 @@
     <li><strong>Desfazer o uso</strong>: na aba <strong>Baixas</strong>, estorne a linha "Crédito nº". O valor volta para o crédito e a parcela reabre. Para estornar o recebimento que gerou um crédito já usado, desfaça o uso antes.</li>
     <li>Parâmetro FIN_CREDITO_CLIENTE: desligado, o valor recebido não pode passar da parcela mais multa e juros.</li>
   </ul>
+  <h2>Renegociar parcela vencida, com juros</h2>
+  <ul>
+    <li>Na aba <strong>Parcelas</strong> da conta a receber, clique em <strong>Renegociar</strong>. O botão só aparece para quem tem a permissão "Renegociar" (de início, só os administradores). Também existe na aba Movimentação do cliente, ao lado da parcela vencida.</li>
+    <li>Marque uma ou mais parcelas em aberto da <strong>mesma compra</strong>. Se já houve pagamento parcial, vale o que falta pagar. Informe até quando contam os juros, em quantas vezes e o 1º vencimento. O vencimento de cada parcela nova pode ser trocado na lista.</li>
+    <li>A <strong>multa</strong> e os <strong>juros</strong> do atraso vêm calculados e são divididos igualmente entre as parcelas novas. Dá para mudar ou zerar, informando o motivo. Não há juros sobre o prazo novo.</li>
+    <li>A janela mostra as parcelas novas antes de gravar. Ao confirmar, a parcela antiga fica <strong>Renegociada</strong>, sem entrada de dinheiro: não vai para o livro caixa nem para as receitas recebidas. As novas nascem em outro lançamento e só contam quando o cliente pagar.</li>
+    <li>O <strong>reajuste</strong> continua nas parcelas novas, só sobre o principal. A multa e os juros do acordo não são corrigidos. Se uma parcela nova atrasar, a multa e os juros valem sobre o valor inteiro dela.</li>
+    <li>Parcela com boleto valendo: cancele o boleto antes. Boleto feito no site do Sicredi: o sistema avisa e pede a confirmação; cancele no site também.</li>
+    <li>A faixa no alto da ficha liga a parcela antiga às novas. Nela, <strong>Imprimir demonstrativo</strong> e <strong>Baixar demonstrativo</strong> geram o PDF para o cliente assinar. Guarde a via assinada na aba Anexos, com o tipo <strong>Acordo / renegociação</strong>.</li>
+    <li><strong>Desfazer renegociação</strong>, com o motivo: a parcela antiga volta a ficar em aberto e as novas são canceladas. Só dá enquanto nenhuma parcela nova tiver recebimento ou boleto valendo.</li>
+    <li>Parâmetros: FIN_RENEGOCIACAO (liga e desliga) e FIN_RENEGOCIACAO_MAX_PARCELAS (máximo de parcelas novas).</li>
+  </ul>
   <h2>Recibo do recebimento</h2>
   <ul>
     <li>Depois de receber, clique em <strong>Recibo</strong> na janela "Concluído". Mais tarde, use o botão <strong>Recibo</strong> da aba <strong>Baixas</strong>. Só existe em conta a receber.</li>

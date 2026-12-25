@@ -6150,6 +6150,13 @@ UltimaSecao:
         if (!(await pagina.Locator("#aba-parcelas").InnerTextAsync()).Contains("(3)")) throw new Exception("a ficha nova não tem 3 parcelas");
         if (!await pagina.Locator("#botao-gravar").IsHiddenAsync()) throw new Exception("a ficha da renegociação deixou alterar");
         await pagina.ScreenshotAsync(new() { Path = Path.Combine(pasta65, "P40_ficha_nova.png") });
+        passo65 = "demonstrativo em PDF";
+        var pdf65 = await pagina.RunAndWaitForDownloadAsync(async () => await pagina.Locator("#avisos-renegociacao button", new() { HasText = "Baixar demonstrativo" }).ClickAsync(), new() { Timeout = 30000 });
+        var arq65 = Path.Combine(pasta65, "P40_demonstrativo.pdf");
+        await pdf65.SaveAsAsync(arq65);
+        if (new FileInfo(arq65).Length < 3000 || !pdf65.SuggestedFilename.StartsWith("Renegociacao_")) throw new Exception("demonstrativo: " + pdf65.SuggestedFilename + ", " + new FileInfo(arq65).Length + " bytes");
+        if (await pagina.Locator("#avisos-renegociacao button", new() { HasText = "Imprimir demonstrativo" }).CountAsync() != 1) throw new Exception("sem o botão de imprimir o demonstrativo");
+
         passo65 = "ficha antiga";
         await pagina.GotoAsync(endereco + "/fin/lancamento.html?tipo=R&id=" + id65 + "#parcelas", new() { WaitUntil = WaitUntilState.NetworkIdle, Timeout = 30000 });
         await pagina.Locator("#linhas-parcelas", new() { HasText = "Renegociada" }).WaitForAsync(new() { Timeout = 10000 });
@@ -6173,9 +6180,33 @@ UltimaSecao:
         await Janela65("desfeita. A parcela antiga voltou", "OK");
         await pagina.Locator("#avisos-renegociacao", new() { HasText = "desfeita em" }).WaitForAsync(new() { Timeout = 20000 });
         if (await pagina.Locator("#linhas-parcelas button", new() { HasText = "Receber" }).CountAsync() != 2) throw new Exception("a parcela antiga não voltou a ficar em aberto");
+        passo65 = "movimentação do cliente";
+        // parcela vencida de verdade do LOCAL: só a prévia (multa e juros calculados), sem gravar
+        var cliente65 = await pagina.EvaluateAsync<string>("""
+            async () => {
+              const v = (await Api.get('/api/fin/lancamentos', { tipo: 'R', visao: 'PARCELA', situacao: 'VENCIDA', porPagina: 100 })).dados || [];
+              for (const l of v.filter((x) => x.ID_PESSOA && !x.PREVISAO && x.DIAS_ATRASO > 5 && x.INTEGRACAO !== 'SO_CONTABIL')) {
+                const r = await Api.get('/api/fin/renegociacoes/parcelas', { idParcela: l.ID_PARCELA });
+                if (r.sucesso && (r.dados || []).some((p) => p.ID_PARCELA === l.ID_PARCELA && !p.MOTIVO)) return String(l.ID_PESSOA);
+              }
+              return '';
+            }
+            """);
+        if (cliente65 == "") Console.WriteLine("       P40: sem parcela vencida no LOCAL; a janela pela movimentação não foi testada");
+        else
+        {
+            await pagina.GotoAsync(endereco + "/cad/pessoa.html?id=" + cliente65 + "#movimentacao", new() { WaitUntil = WaitUntilState.NetworkIdle, Timeout = 30000 });
+            await pagina.Locator("button:visible", new() { HasText = "Renegociar" }).First.ClickAsync();
+            await jr65.WaitForAsync(new() { Timeout = 10000 });
+            await pagina.WaitForFunctionAsync("() => { const t = document.querySelector('#rn-totais'); return t && /de atraso/.test(t.textContent) && Util.lerMoeda(document.querySelector('#rn-multa').value) > 0; }", null, new() { Timeout = 15000 });
+            await pagina.ScreenshotAsync(new() { Path = Path.Combine(pasta65, "P40_movimentacao.png") });
+            await jr65.Locator("button", new() { HasText = "Cancelar" }).ClickAsync();
+            await jr65.WaitForAsync(new() { State = WaitForSelectorState.Detached, Timeout = 5000 });
+        }
+        await pagina.GotoAsync(endereco + "/fin/lancamentos.html?tipo=R", new() { WaitUntil = WaitUntilState.NetworkIdle, Timeout = 30000 });
         await Limpar65();
         var motivo65 = errosJs.Count > 0 ? "erro de JavaScript: " + errosJs[0] : (errosApi.Count > 0 ? "API respondeu " + errosApi[0] : "");
-        Linha(motivo65.Length == 0, "renegociação com juros (P40): prévia, multa com motivo, trocar data, celular, gravar, fichas, lista e desfazer", motivo65);
+        Linha(motivo65.Length == 0, "renegociação com juros (P40): prévia, multa com motivo, trocar data, celular, gravar, demonstrativo em PDF, fichas, lista e desfazer", motivo65);
     }
     catch (Exception erro)
     {

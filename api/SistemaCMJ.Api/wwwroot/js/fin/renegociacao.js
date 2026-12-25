@@ -11,7 +11,8 @@
                    cada parcela nova pode ser trocado na linha;
                  - ao gravar, a parcela antiga é encerrada sem dinheiro e as
                    novas nascem num lançamento próprio.
-               Desfazer pede o motivo. Regras e permissão no banco
+               Desfazer pede o motivo. P40c: demonstrativo em PDF, com linhas
+               para assinatura (imprimir ou baixar). Regras e permissão no banco
                (FIN_Renegociacao_*).
    Uso       : const r = await Renegociacao.abrir({ idParcela, marcadas: [ids] }); // null ou { idLancamento }
                const lista = await Renegociacao.listar({ idLancamento });          // [] se não der
@@ -290,5 +291,13 @@ const Renegociacao = (() => {
     return true;
   }
 
-  return { abrir, listar, antigas, lancamentosAntigos, desfazer };
+  /** Demonstrativo em PDF: acao IMPRIMIR abre a impressão; EXPORTAR baixa o arquivo. */
+  async function demonstrativo(x, acao) {
+    const r = await Api.baixar('/api/fin/renegociacoes/' + x.ID_RENEGOCIACAO + '/arquivo', { acao });
+    if (!r.arquivo) { await Mensagens.tratar(r); return; }
+    if (acao === 'IMPRIMIR') await Saidas.imprimir(r.arquivo);
+    else Saidas.salvar(r.arquivo, r.nome);
+  }
+
+  return { abrir, listar, antigas, lancamentosAntigos, demonstrativo, desfazer };
 })();

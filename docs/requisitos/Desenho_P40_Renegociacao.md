@@ -1,6 +1,6 @@
 # P40 – Renegociação de parcela vencida, com juros (desenho, 24/12/2026)
 
-**Situação: APROVADO pelo Celso em 24/12/2026, 20h17 (as oito regras; P40a, P40b e P40c em sequência, um commit para cada).** Pedido original: linha P40 do `Pedidos_Futuros.md` (texto da Renata na Leva 23). Só chega à CMJ com a 3.6.
+**Situação: APROVADO pelo Celso em 24/12/2026, 20h17 (as oito regras; P40a, P40b e P40c em sequência, um commit para cada). FEITO no LOCAL em 24/12/2026.** Pedido original: linha P40 do `Pedidos_Futuros.md` (texto da Renata na Leva 23). Só chega à CMJ com a 3.6.
 
 ## O problema
 O cliente não paga uma parcela de venda e pede para dividir em mais vezes, com os juros até a data do pedido. Hoje é tudo à mão: cancelar a parcela, lançar as novas e lançar os juros em separado, para o reajuste não pegar neles.
