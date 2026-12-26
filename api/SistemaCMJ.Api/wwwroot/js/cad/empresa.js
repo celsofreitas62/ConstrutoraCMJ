@@ -6,8 +6,8 @@
    Descrição : Ficha da empresa (CAD_EMPRESA): incluir, alterar, desativar,
                reativar e excluir (lixeira); CNPJ e CEP preenchem a ficha pela
                consulta do servidor; rodapé dos e-mails com prévia (P11); conta
-               padrão entre as contas da própria empresa; pasta do OFX só para
-               administrador; logomarca (anexo do tipo Logomarca); abas Contas
+               padrão entre as contas da própria empresa; livro caixa
+               contábil só para administrador; logomarca (anexo do tipo Logomarca); abas Contas
                bancárias, Centros de custo, Anexos e Histórico. Validações de verdade ficam no
                CAD_Empresa_Gravar.
    ========================================================================== */
@@ -22,7 +22,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   let sujo = false;
   let ativo = true;
   let naLixeira = false;
-  let podePastaOfx = false;
+  let ehAdministrador = false;
   let podeEditar = idEmpresa ? acoes.has('ALTERAR') : acoes.has('INCLUIR');
   const carregadas = new Set();
 
@@ -197,12 +197,12 @@ document.addEventListener('DOMContentLoaded', async () => {
     const colunas = { razaoSocial: 'RAZAO_SOCIAL', nomeFantasia: 'NOME_FANTASIA', cnpj: 'CNPJ_FORMATADO', cnpjCompras: 'CNPJ_COMPRAS_FORMATADO',
       tipo: 'TIPO', regimeTributario: 'REGIME_TRIBUTARIO', inscricaoEstadual: 'INSCRICAO_ESTADUAL', inscricaoMunicipal: 'INSCRICAO_MUNICIPAL',
       email: 'EMAIL', telefone: 'TELEFONE', cep: 'CEP', logradouro: 'LOGRADOURO', numero: 'NUMERO', complemento: 'COMPLEMENTO',
-      bairro: 'BAIRRO', cidade: 'CIDADE', uf: 'UF', rodapeEmail: 'RODAPE_EMAIL', pastaOfx: 'PASTA_OFX' };
+      bairro: 'BAIRRO', cidade: 'CIDADE', uf: 'UF', rodapeEmail: 'RODAPE_EMAIL' };
     for (const [campo, coluna] of Object.entries(colunas)) $(campo).value = e[coluna] ?? '';
     $('idContaBancariaPadrao').dataset.valor = e.ID_CONTA_BANCARIA_PADRAO ? String(e.ID_CONTA_BANCARIA_PADRAO) : '';
     ativo = !!e.ATIVO;
     naLixeira = !!e.NA_LIXEIRA;
-    podePastaOfx = !!e.PODE_PASTA_OFX;
+    ehAdministrador = !!e.PODE_PASTA_OFX;
     $('livroContabil').checked = e.LIVRO_CONTABIL !== false && e.LIVRO_CONTABIL !== 0;
     atualizarCabecalho(e);
     for (const id of ['aba-contas', 'aba-centros', 'aba-anexos', 'aba-historico']) $(id).hidden = false;
@@ -225,13 +225,12 @@ document.addEventListener('DOMContentLoaded', async () => {
     $('botao-reativar').hidden = naLixeira || ativo || !acoes.has('DESATIVAR');
     await Promise.all([carregarContas(), carregarCentros(), carregarLogomarca()]);
   } else {
-    podePastaOfx = Number(sessao && sessao.nivelAdmin) >= 1;
+    ehAdministrador = Number(sessao && sessao.nivelAdmin) >= 1;
     $('tipo').value = 'SPE';
     $('idContaBancariaPadrao').closest('label').hidden = true; // conta padrão: só depois de cadastrar as contas
     atualizarCabecalho(null);
   }
-  $('campo-pasta-ofx').hidden = !podePastaOfx;
-  $('campo-livro-contabil').hidden = !podePastaOfx;
+  $('campo-livro-contabil').hidden = !ehAdministrador;
   previaRodape();
 
   if (naLixeira) podeEditar = false;
@@ -296,8 +295,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     const corpo = { idEmpresa };
     for (const c of CAMPOS) corpo[c] = $(c).value;
     corpo.idContaBancariaPadrao = $('idContaBancariaPadrao').value ? Number($('idContaBancariaPadrao').value) : null;
-    corpo.pastaOfx = podePastaOfx ? $('pastaOfx').value : null;
-    corpo.livroContabil = podePastaOfx ? $('livroContabil').checked : null;
+    // PASTA_OFX (sem uso) saiu da tela em 26/12/2026 e continua na tabela: sem mandar, o banco mantém o que está gravado
+    corpo.livroContabil = ehAdministrador ? $('livroContabil').checked : null;
     const botao = $('botao-gravar');
     botao.disabled = true;
     const r = await Api.post('/api/cad/empresas', corpo);
