@@ -48,89 +48,34 @@ def copiar_docs():
 # ---------------------------------------------------------------- painéis
 # (Nº, prioridade, o que fazer, arquivo ou tela)
 PAINEL_RENATA = [
-    ("1", "Segunda 21/12", "Primeiro dia no SisCMJ oficial: o que fazer e o que conferir.",
-     "RENATA_01_Primeiro_Dia.docx"),
-    ("2", "Primeira semana", "Inclusões depois da virada (14 itens): conta da aplicação, centro de custo das "
-     "aplicações, \"Concilia pelo extrato\", regras de classificação, pendência da venda da Music, permutas. "
-     "Marque \"Feito\" em cada linha.", "RENATA_02_Inclusoes_Apos_a_Virada.docx"),
-    ("3", "Quando houver", "Aplicações financeiras: como cadastrar, aplicar, resgatar e tirar o "
-     "demonstrativo do trimestre (IR e CSLL). É para consulta.", "RENATA_03_Aplicacoes_Financeiras_Passo_a_Passo.docx"),
-    ("4", "Primeira semana", "Saldo das 5 contas Caixa contábil: ficaram com 0 provisório na virada. "
-     "Informe o saldo de cada uma (pode escrever aqui na coluna Situação).", "—"),
-    ("5", "Antes do boleto (versão 3.6)", "Endereços sem número: corrigir pela tela Cadastros › Parceiros, "
-     "aba Pendências de cadastro. Comece pelos 9 clientes ativos: o boleto só sai com o endereço completo.",
-     "Tela do sistema"),
-    ("6", "Primeira semana, todo dia", "Conferir o saldo de cada banco com o extrato e, no fim do dia, a aba Baixas automáticas.", "Bancos › Extrato e saldos (BCO-0005) e Bancos › Conciliação (BCO-0007)"),
-    ("7", "Sem pressa", "53 lançamentos que vieram do Access já baixados, mas com data futura. Anote na "
-     "coluna \"O que fazer\" (data certa, estornar ou está certo).", "RENATA_04_Lancamentos_com_Data_Futura.xlsx"),
-    ("8", "Para o boleto (versão 3.6): já pode adiantar", "BOLETO SICREDI: peça ao gerente da cooperativa os itens 8a a 8g e 8l "
-     "(há uma mensagem pronta no fim deste documento) e escreva a resposta na coluna Situação, por empresa. Não escreva senhas "
-     "nem chaves de acesso aqui: anote só \"recebido\" e passe direto ao Celso.", "Cooperativa Sicredi 0217"),
-    ("8a", "Boleto: cooperativa", "Confirmar os dados de cobrança. Orion: posto 55, beneficiário 73623, conta 73623-5. Opera: posto 55, "
-     "beneficiário 77315, conta 77315-4. Music: posto 55, beneficiário 94652, conta 94652-1. Alguma outra empresa (Construtora, Holding) "
-     "também vai emitir boleto? Se sim, os mesmos dados dela.", "—"),
-    ("8b", "Boleto: cooperativa", "Último nosso número usado por cada empresa em 2026 e quais \"bytes de geração\" (de 2 a 9) já foram usados. "
-     "Vamos usar o byte 3, só pela API: a cooperativa confirma que está livre?", "—"),
-    ("8c", "Boleto: cooperativa", "Quem imprime e entrega o boleto é a CMJ (não o banco). Confirmar que o cadastro de cada empresa está assim.", "—"),
-    ("8d", "Boleto: cooperativa", "Boleto com QR Code PIX (boleto híbrido): está liberado para cada empresa? Se não, pedir a liberação.", "—"),
-    ("8e", "Boleto: cooperativa", "Boletos já feitos no site do Sicredi: quando ligarmos a API na mesma conta de cobrança, eles continuam valendo até "
-     "serem pagos? E ainda dá para emitir pelo site? (O pedido anterior deste item, sobre CNAB 240, não é mais necessário.)", "—"),
-    ("8f", "Boleto: cooperativa", "API de Cobrança do Sicredi: a da Opera já foi aberta pelo Sicredi (24/12). Falta pedir a mesma liberação para a Orion e a Music.", "—"),
-    ("8g", "Boleto: cooperativa", "Tarifas: quanto custa cada boleto registrado, liquidado e baixado, e se o boleto vencido é baixado sozinho "
-     "pelo banco (depois de quantos dias).", "—"),
-    ("8l", "Boleto: cooperativa", "Chave PIX aleatória da conta Sicredi de cada empresa (36 letras e números, com traços; não serve CNPJ, telefone nem "
-     "e-mail). Sem ela o boleto não sai com QR Code. Ela só serve para receber: não é senha e pode escrever aqui.", "—"),
-    ("8h", "Boleto: arquivos", "O arquivo de retorno NÃO é mais pedido: você avisou que os boletos são feitos dentro do site do Sicredi. "
-     "Se puder, salve só um boleto já emitido no site, em PDF, de cada empresa. Salve nesta mesma pasta, com o nome "
-     "começando por RENATA_05_ (ex.: RENATA_05_Boleto_Orion.pdf).", "Site do Sicredi: Cobrança, imprimir boletos"),
-    ("8i", "Boleto: contador", "Espécie do documento que sai no boleto das parcelas de venda: duplicata mercantil (DMI), duplicata de serviço (DSI), "
-     "recibo (RC) ou outros (OS)?", "—"),
-    ("8j", "Boleto: CMJ confirma", "Regras já informadas por vocês, só confirmar: multa 2%, juros 1% ao mês a partir do dia seguinte ao vencimento, "
-     "sem protesto e sem negativação, desconto só caso a caso.", "—"),
-    ("9", "Já pode: a 3.6 chegou em 25/12", "(1) Lançamento pago no parceiro errado: use o botão Corrigir parceiro na ficha. Muda só o parceiro; "
-     "o pagamento fica como está e nenhum estorno aparece. (2) Voltar da movimentação do parceiro agora volta para o mesmo parceiro, com os mesmos filtros.",
-     "Cadastros › Parceiros (CAD-0003) e ficha do lançamento"),
-    ("10", "Já pode: a 3.6 chegou em 25/12", "Contatos no fim dos e-mails: em cada empresa, aba Rodapé dos e-mails, escreva "
-     "os contatos que o cliente e o contador devem ver (e-mail, telefone, site), um por linha. Já "
-     "começa a sair nos e-mails.", "Cadastros › Empresas"),
-    ("11", "Já pode: a 3.6 chegou em 25/12", "Aviso de falta de nota fiscal e de documentos que vencem (seus pedidos): quadro "
-     "Documentos na tela inicial e e-mail às 07h20. Confira no plano de contas a marca \"Dispensa nota fiscal\": folha, encargos, "
-     "impostos e retiradas já vêm marcados; marque as outras contas que não têm nota. Para certidões, alvarás e seguros, "
-     "anexe na ficha com a validade preenchida.", "Cadastros › Plano de contas"),
-    ("12", "Agora (falta para o recibo e o boleto)", "Recibo e boleto: em cada empresa, preencha o endereço completo, a cidade e a UF, e confira a razão social e o CNPJ (a Opera "
-     "está como \"Opera Residences\"; no boleto sai a razão social). Sem isso o boleto não é emitido e o recibo sai sem o lugar do recebimento.", "Cadastros › Empresas"),
-    ("13", "Já pode: a 3.6 chegou em 25/12", "Recibo de recebimento: botão Recibo depois de receber e na aba Baixas, para imprimir, baixar em "
-     "PDF ou enviar por e-mail ao cliente. O e-mail vai para os contatos marcados \"Recebe cobrança\" (sem eles, o principal): confira os "
-     "clientes ativos. Leia também o assunto e a mensagem que vão ao cliente (parâmetros nº 197 e 198) e mude se quiser. Os textos do e-mail do boleto e a instrução impressa nele já estão prontos (parâmetros nº 204 a 208): não precisa mais escrever nem ver com a Danielle, só ler e mudar se quiser.",
-     "Cadastros › Parceiros e Sistema › Configuração › Parâmetros"),
-    ("14", "Já pode: a 3.6 chegou em 25/12", "Cheques emitidos antes da virada e ainda não descontados: faça a lista (conta, nº do cheque, "
-     "valor, data). Diga também, por conta, se o saldo inicial que você informou era o do extrato do banco (sem abater os cheques) ou já "
-     "com os cheques abatidos. Use o botão \"Cheque em trânsito\" para eles entrarem no saldo e na conciliação, sem mudar a data. "
-     "Se o cheque já estava abatido do saldo inicial, não marque.", "Bancos › Extrato e saldos (BCO-0005)"),
-    ("15", "Liberado em 25/12", "Já pode estornar pagamento, recebimento e transferência com data anterior a 21/12/2026: o erro que mudava o saldo de hoje foi corrigido na 3.6. "
-     "Os parceiros que vieram do Access agora aparecem com o tipo (cliente, fornecedor, funcionário), pela marca que já tinham.", "Contas a pagar, a receber e Transferências"),
-    ("16", "Já pode: a 3.6 chegou em 25/12", "Fechamento contábil (seu pedido): tela nova que mostra, por empresa, o que falta no mês, baixa um pacote para a contabilidade "
-     "e fecha o mês. O pacote leva: livro caixa, notas fiscais, receitas recebidas, extratos do banco e os arquivos anexados aos pagamentos. "
-     "Pergunta: falta algum documento que o Camilo pede todo mês?", "Financeiro › Fechamento contábil (FIN-0016)"),
-    ("17", "Já pode: a 3.6 chegou em 25/12", "Conferência diária: todo dia, às 07:10, o sistema procura erros nos lançamentos (data futura, repetidos, totais que não batem) "
-     "e manda e-mail para construtora.m.judice@gmail.com só quando acha caso novo. O primeiro e-mail pode vir com mais casos, por causa do que veio do Access. Corrigido, o caso sai sozinho; se estiver certo assim, marque e clique em Ignorar.", "Financeiro › Conferência diária (FIN-0017)"),
-    ("18", "Conferir", "Riber Bond, parcela 6/6 de R$ 9.784,17, com vencimento em 20/05/2027: depois do seu estorno ela ficou em aberto no contas a pagar. "
-     "Se foi paga no cartão, como você escreveu no estorno, cancele esse lançamento; se ainda vai ser paga, deixe como está. "
-     "Confira também se as parcelas 2/6 a 5/6 estão certas.", "Contas a pagar"),
-    ("19", "Conferir", "O saldo de duas contas foi corrigido em 24/12, às 18h40: Sicredi Opera passou de R$ 3.567,77 para R$ 33.567,77 e Sicredi Orion de "
-     "R$ 22.822,12 para R$ 3.253,78. O motivo foi um erro da versão anterior, já corrigido: os seus estornos de 21/12 (Riber Bond) e de 23/12 (Carlos Augusto), de pagamentos e recebimentos "
-     "anteriores a 21/12, tinham mudado o saldo por engano. Compare o saldo das duas contas com o extrato do banco. Se não bater, não faça lançamento de ajuste nem mude o saldo inicial: "
-     "escreva aqui a conta e a diferença.", "Bancos › Extrato e saldos (BCO-0005)"),
-    ("20", "Contador: pagamento a maior", "Quando o cliente paga mais que a parcela, a sobra vai virar crédito dele (chega com a versão 3.6). "
-     "Pergunte ao contador: essa sobra é receita no dia em que o dinheiro entra, ou só quando for usada em outra parcela? "
-     "Por enquanto o valor inteiro entra no livro caixa e nas receitas recebidas no dia do recebimento. Não precisa de pressa: "
-     "se a resposta for outra, o Claude ajusta.", "—"),
+    ("18", "Até 07/01, antes de entregar o livro caixa", "Riber Bond: a correção foi feita no servidor em 26/12. Confira dezembro/2026 da Orion no livro caixa e no custo: "
+     "a Riber Bond não deve mais aparecer, e a Natutec deve aparecer uma vez só.", "Livro caixa (FIN-0008) e Custo (FIN-0011)"),
+    ("7", "Comece pelos que vencem até 15/01", "53 lançamentos que vieram do Access já baixados, mas com data futura: no dia de cada um, o saldo da conta muda sozinho. "
+     "Anote na coluna \"O que fazer\" (data certa, estornar ou está certo). Os primeiros: 30/12, Permuta da Construtora (24.729,99, saída e entrada); "
+     "05/01, Sicredi Music, quatro reservas de 10.000,00 (aptos. 41, 44, 51 e 1); 07/01, Sicredi Orion, cheques 465 e 466; "
+     "15/01, Orion, salas 307 e 308. Veja também o cheque 319 da Opera (16/02/2027, aparece duas vezes na lista) e a entrada de 2.924,49 da Orion em 27/03/2029, que parece ano digitado errado.",
+     "RENATA_04_Lancamentos_com_Data_Futura.xlsx"),
+    ("19", "Quando puder", "Cheques em trânsito: a Sicredi Opera já fechou. Faça a mesma conferência na Orion, na Music, na Construtora e na Holding, porque o saldo inicial delas também foi "
+     "o do extrato, sem abater os cheques. Marque \"Cheque em trânsito\" em cada cheque entregue antes de 21/12 e descontado depois, ou ainda não descontado "
+     "(só a baixa do pagamento, nunca o suprimento de caixa). O saldo do sistema deve ficar abaixo do banco só no valor dos cheques ainda não descontados. "
+     "Se sobrar diferença, escreva aqui a conta e o valor.", "Bancos › Extrato e saldos (BCO-0005)"),
+    ("8", "Para ligar o boleto", "BOLETO SICREDI: faltam só as respostas da cooperativa nos itens 8e, 8b, 8f e 8g (há uma mensagem pronta no fim deste documento). "
+     "Escreva a resposta na coluna Situação. Não escreva senhas nem chaves de acesso aqui: anote só \"recebido\" e passe direto ao Celso.", "Cooperativa Sicredi 0217"),
+    ("8e", "Boleto: o mais importante", "Boletos já feitos no site do Sicredi: quando ligarmos a API na mesma conta de cobrança, eles continuam valendo até "
+     "serem pagos? E ainda dá para emitir pelo site? Sem essa resposta o boleto não é ligado.", "—"),
+    ("8b", "Boleto: cooperativa", "O site do Sicredi numera os boletos com o byte 1 (vimos nos dois boletos que você salvou: 26/1...). O SisCMJ vai usar o byte 3: "
+     "a cooperativa confirma que ele está livre nas três empresas? O último número usado não é mais necessário.", "—"),
+    ("8f", "Boleto: cooperativa", "API de Cobrança do Sicredi: a da Opera já foi aberta (24/12). Falta pedir a mesma liberação para a Orion e a Music.", "—"),
+    ("8g", "Boleto: cooperativa, sem pressa", "Tarifas: quanto custa cada boleto registrado, liquidado e baixado. (A baixa do vencido você já respondeu: hoje é feita por vocês, à mão.)", "—"),
+    ("21", "A partir de janeiro", "Receitas de permuta (ex.: Pamafer na Opera, Ricardo JR Areia na Music): uma receita por nota em Contas a receber, com o Documento igual ao nº da nota; "
+     "no dia do vencimento, baixar com a forma Permuta, pela conta Permuta da empresa.", "Contas a receber (FIN-0003)"),
+    ("3", "Para consulta", "Aplicações financeiras: como cadastrar, aplicar, resgatar e tirar o "
+     "demonstrativo do trimestre (IR e CSLL).", "RENATA_03_Aplicacoes_Financeiras_Passo_a_Passo.docx"),
 ]
 # O que ela já escreveu na coluna Situação: volta igual em cada geração, até o item sair da lista.
-SITUACAO_RENATA = {   # painel salvo por ela em 22/12/2026, 14h48
-    "8a": "OK Construtora não emite boletos por enquanto",
-    "8j": "OK",
-    "9": "Fiz estorno de parcelas no parceiro Riber Bond. Não tem movimentação neste parceiro.",
+# Painel respondido por ela em 26/12/2026: aplicado e arquivado em Historico/2026-12.
+SITUACAO_RENATA = {
+    "8e": "Confirmar",
 }
 PAINEL_CELSO = [
     ("3", "Com a CMJ", "Servidor: senha do Windows, nobreak e tela 1280×720 (emulador de HDMI).", "—"),
@@ -141,7 +86,7 @@ PAINEL_CELSO = [
     ("6", "Quando você quiser", "Módulo Imóveis: os pedidos à Renata e à CMJ estão guardados na pasta Documentos_SisCMJ\\Imoveis. Você avisa quando for a hora; até lá, nada a fazer.", "Imoveis\\RENATA_IMOVEIS_00_Pendencias.docx"),
     ("7", "Boleto Sicredi (B8)", "A conferência com o Sicredi foi feita em 24/12, às 13h10, com a chave de testes da OPERA, e deu certo. "
      "Falta: 1) a chave de PRODUÇÃO da Opera, que você já pediu ao Sicredi (24/12); NÃO escrever chave na conversa, em documento, em imagem nem no Google Drive; "
-     "2) no servidor (já na 3.6), digitar a chave no configurar_sicredi.cmd, escolhendo a Opera; "
+     "2) no servidor (já na 3.6), digitar a chave no configurar_sicredi.cmd, escolhendo a Opera, e em Cobrança › Convênios de cobrança (COB-0002) pôr a espécie OS - Outros (resposta da Renata); "
      "3) Orion e Music: uma aplicação para cada CNPJ, depois que a cooperativa liberar. "
      "O código de acesso é gerado pelo usuário master no internet banking da Opera (Cobrança › Código de Acesso › Gerar) e só será usado na produção. "
      "Dúvidas: pjtech@sicredi.com.br ou 51 3358-8000, opção PJ Tech, com o número do chamado que está no assunto do e-mail.", "API_Sicredi\\Portal_do_Desenvolvedor_Access_Token_PJ TECH_V2.pdf"),
@@ -197,19 +142,16 @@ def painel(nome, para, itens, combinado, final=(), situacao={}):
     json.dump(marcas, open(MARCAS, "w", encoding="utf-8"), indent=1)
 
 MENSAGEM_SICREDI = (
-    "Mensagem pronta para o gerente do Sicredi (itens 8a a 8g e 8l)",
-    "Olá! Vamos passar a emitir os boletos das nossas empresas pelo nosso próprio sistema, e para isso precisamos da ajuda da cooperativa. "
-    "São a Orion Incorporadora (beneficiário 73623), a Opera Incorporadora (77315) e a Music Incorporadora (94652), todas na cooperativa 0217, posto 55.",
-    "Para cada uma, você pode nos informar:",
-    "1. Se os dados acima estão certos e se o cadastro está como \"boleto emitido e entregue pelo beneficiário\".",
-    "2. O último nosso número usado em 2026 e se o byte de geração 3 está livre.",
-    "3. Se o boleto híbrido, com QR Code PIX, está liberado (se não, pedimos a liberação).",
-    "4. A liberação da API de Cobrança para a Orion e a Music (a da Opera já foi aberta). Cada empresa terá a sua aplicação no portal do Sicredi.",
-    "5. As tarifas de registro, liquidação e baixa, e se o boleto vencido é baixado automaticamente (e em quantos dias).",
-    "6. Como gerar a chave PIX aleatória da conta de cada empresa, para o QR Code do boleto.",
-    "7. Hoje os boletos são feitos dentro do site do Sicredi. Quando ligarmos a API no mesmo beneficiário, os boletos já feitos no site continuam "
+    "Mensagem pronta para o gerente do Sicredi (itens 8e, 8b, 8f e 8g)",
+    "Olá! Vamos passar a emitir os boletos das nossas empresas pelo nosso próprio sistema, pela API de Cobrança do Sicredi. "
+    "São a Orion Incorporadora (beneficiário 73623), a Opera Incorporadora (77315) e a Music Incorporadora (94652), todas na cooperativa 0217, posto 55. "
+    "Para isso, precisamos da ajuda da cooperativa em quatro pontos:",
+    "1. Hoje os boletos são feitos dentro do site do Sicredi. Quando ligarmos a API no mesmo beneficiário, os boletos já feitos no site continuam "
     "valendo até serem pagos? E ainda poderemos emitir pelo site?",
-    "O item 7 é o mais importante: precisamos da resposta antes de ligar a API. Obrigada!",
+    "2. O byte de geração 3 do nosso número está livre nas três empresas?",
+    "3. A liberação da API de Cobrança para a Orion e a Music (a da Opera já foi aberta). Cada empresa terá a sua aplicação no portal do Sicredi.",
+    "4. As tarifas de registro, liquidação e baixa de cada boleto.",
+    "O item 1 é o mais importante: precisamos da resposta antes de ligar a API. Obrigada!",
 )
 
 if __name__ == "__main__":
@@ -220,7 +162,7 @@ if __name__ == "__main__":
         copiar_docs()
     painel("RENATA_00_LEIA_PRIMEIRO_Pendencias.docx", "Renata", PAINEL_RENATA,
            "Como devolver: responda no próprio arquivo e acrescente _RESPONDIDO no fim do nome "
-           "(ex.: RENATA_02_Inclusoes_Apos_a_Virada_RESPONDIDO.docx). O Claude aplica e arquiva. "
+           "(ex.: RENATA_04_Lancamentos_com_Data_Futura_RESPONDIDO.xlsx). O Claude aplica e arquiva. "
            "Dúvidas e melhorias continuam na conversa \"Renata - Dúvidas e Aprimoramento\".", MENSAGEM_SICREDI, SITUACAO_RENATA)
     painel("CELSO_00_LEIA_PRIMEIRO_Pendencias.docx", "Celso", PAINEL_CELSO,
            "Quando terminar um documento seu, acrescente _FEITO no fim do nome. O Claude confere e arquiva.")

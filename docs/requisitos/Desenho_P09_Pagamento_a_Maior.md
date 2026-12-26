@@ -35,4 +35,5 @@ Fora desta entrega: devolver o crédito em dinheiro ao cliente e passar crédito
 Parâmetro nº 230: liga e desliga o crédito. Só chega à CMJ com a 3.6.
 
 ## A confirmar com o contador (não trava o desenvolvimento)
+**Respondido em 26/12/2026 (Renata, item 20 do painel): a sobra é receita na data do recebimento.** É o que o sistema já faz; nada a mudar. A parte de valor não contabilizado continua fora.
 Se a sobra é receita no dia em que entra, como na regra 5, ou só quando for usada.

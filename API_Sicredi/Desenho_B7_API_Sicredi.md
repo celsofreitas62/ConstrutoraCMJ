@@ -192,7 +192,8 @@ Os efeitos no programa são leitura do Claude; **aprovados pelo Celso em 24/12, 
 1. **Cooperativa** (itens 8d e 8f do painel da Renata): contratar a Cobrança na modalidade API para Orion, Opera e Music, assinar o termo e habilitar o boleto com PIX.
 2. **Celso**: conta no Portal do Desenvolvedor do Sicredi, criar a aplicação (API de Cobrança e API de Autenticação de Parceiros) e abrir o chamado que libera a chave de testes e a de produção.
 3. **Usuário master do Internet Banking**, em cada uma das três contas: Cobrança › Código de Acesso › Gerar. Quem gera passa direto ao Celso, sem escrever em documento nem na conversa.
-4. **Confirmar com a cooperativa**: bytes 2 e 3 do nosso número livres (item 8b; a documentação não fala de dois canais juntos), e se a consulta de pagos traz também os boletos feitos no site.
+4. **Respostas da Renata (26/12/2026)**: espécie **OS**; boleto impresso e entregue pela CMJ e boleto com PIX, OK; vencido é baixado à mão pela CMJ. Os dois boletos do site (Opera 26/100285-0 e Orion 26/100261-1) usam o **byte 1**, e a linha digitável calculada pelo sistema ficou igual à do banco nos dois. A chave PIX da conta (item 8l) só é usada na remessa CNAB 240: não é mais pedida.
+5. **Confirmar com a cooperativa**: byte 3 do nosso número livre (item 8b; a documentação não fala de dois canais juntos), e se a consulta de pagos traz também os boletos feitos no site.
 
 ## B7g: ajustes depois das respostas do banco (APROVADO pelo Celso, 24/12/2026, 11h47; FEITO no LOCAL no mesmo dia)
 ### Como ficou
