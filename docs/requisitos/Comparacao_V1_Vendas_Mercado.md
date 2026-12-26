@@ -8,7 +8,9 @@ Só páginas e manuais abertos dos fabricantes, em 26/12/2026; nenhum sistema fo
 ## Regra do Celso: tudo com parâmetros, a CMJ decide depois de ver
 Cada item da lista nasce com o seu parâmetro de liga e desliga, e as regras dele (prazos, limites, percentuais, quem aprova) também em parâmetro. A CMJ vê as possibilidades e escolhe o que usa.
 
-**A propor na V2 (ideias do Claude, ainda não aprovadas)**: item desligado some da tela e não trava a venda; desligar não apaga o que já foi gravado; o valor de fábrica de cada item (ligado ou desligado); uma folha simples para a CMJ marcar "quero" ou "não quero" depois de ver as telas.
+**A propor na V2 (ideias do Claude, ainda não aprovadas)**: item desligado some da tela e não trava a venda; desligar não apaga o que já foi gravado; o valor de fábrica de cada item (ligado ou desligado); e o texto da folha da CMJ.
+
+**Folha da CMJ (APROVADA pelo Celso em 26/12/2026, 18h03)**: folha simples para a CMJ marcar "quero" ou "não quero" depois de ver as telas, com **todos os 24 itens**, inclusive os 22 a 24. Os 22 a 24 não são programados agora; se a CMJ quiser algum, fazer o desenho e trazer ao Celso antes. A folha fica guardada em `Documentos_SisCMJ/Imoveis` até ele avisar.
 
 ## O que o mercado ensina e vale para o desenho (V2)
 - **Reserva**: no CV CRM, o vencimento é definido por situação e por empreendimento; simular não prende a unidade. No portal da TOTVS, a unidade volta sozinha se o corretor não age no prazo.
