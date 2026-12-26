@@ -137,7 +137,6 @@ PAINEL_CELSO = [
      "no nome do documento ao lado.", "CELSO_01_Primeiro_Dia_Conferencias.docx"),
     ("2", "Notebook", "O backup da CMJ voltou inteiro em 25/12 (7 conferências OK). Falta só limpar o notebook: módulo C do documento ao lado.", "CELSO_05_Restaurar_Backup.txt"),
     ("3", "Com a CMJ", "Servidor: senha do Windows, nobreak e tela 1280×720 (emulador de HDMI).", "—"),
-    ("4", "Versão 3.6", "INSTALADA na CMJ em 25/12, com as telas novas ligadas. As telas novas e a ajuda foram abertas e estão certas (módulo D). Falta, em 26/12, conferir os e-mails da manhã e o backup (módulo E). Depois, acrescentar _FEITO no nome do documento ao lado.", "CELSO_04_Instalar_3.6.txt"),
     ("5", "Depois (a decidir)", "Pedidos guardados: P35 pagamentos sem nota e caixa em dinheiro; "
      "P43 envio programado "
      "de relatórios; módulos Imóveis, Vendas, Compras, Custos de "
