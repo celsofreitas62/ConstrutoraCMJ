@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SistemaCMJ – Tabela de preços</title>
+  <link rel="stylesheet" href="/css/app.css">
+  <script src="/js/api.js" defer></script>
+  <script src="/js/mensagens.js" defer></script>
+  <script src="/js/dicas.js" defer></script>
+  <script src="/js/layout.js" defer></script>
+  <script src="/js/saidas.js" defer></script>
+  <script src="/js/cad/rotulos.js" defer></script>
+  <script src="/js/imob/janelas.js" defer></script>
+  <script src="/js/imob/precos.js" defer></script>
+  <script src="/js/imob/tabelas-preco.js" defer></script>
+</head>
+<body data-tela="imob/tabelas-preco.html" data-ajuda="imob-tabelas-preco" data-exige-tela>
+  <header class="topo" id="topo"></header>
+  <div class="corpo">
+    <nav class="menu" id="menu"></nav>
+    <main class="conteudo">
+      <div class="cabecalho">
+        <div class="cabecalho-titulo">
+          <div class="caminho">Imóveis › Tabela de preços</div>
+          <h1>Tabela de preços</h1>
+        </div>
+        <button data-dica="Imprime, baixa ou envia por e-mail a lista que está na tela." type="button" class="botao" id="botao-exportar" hidden>Saídas</button>
+        <button data-dica="Cria a primeira tabela da obra ou reajusta a que está em vigor, com prévia. Nasce em rascunho." type="button" class="botao botao-principal" id="botao-nova" hidden>+ Nova tabela</button>
+        <button type="button" class="botao botao-ajuda" id="botao-ajuda" aria-label="Ajuda desta tela">?</button>
+      </div>
+
+      <form class="cartao filtros" id="filtros" role="search">
+        <label data-dica="Mostra só uma obra." class="campo f-3">Empreendimento
+          <select id="obra"><option value="">Todos</option></select>
+        </label>
+        <label data-dica="Anteriores: as que já valeram. Descartadas: rascunhos que nunca valeram." class="campo f-1">Situação
+          <select id="situacao">
+            <option value="EM_USO">Em vigor e rascunhos</option>
+            <option value="VIGENTE">Em vigor</option>
+            <option value="RASCUNHO">Rascunhos</option>
+            <option value="ANTERIOR">Anteriores</option>
+            <option value="CANCELADA">Descartadas</option>
+            <option value="TODAS">Todas</option>
+          </select>
+        </label>
+      </form>
+
+      <div class="area-lista">
+        <div class="cartao">
+          <div class="rolagem">
+            <table class="tabela tabela-larga tabela-precos">
+              <thead>
+                <tr>
+                  <th scope="col">Empreendimento</th>
+                  <th scope="col" data-dica="Mês a que os preços se referem.">Mês-base</th>
+                  <th scope="col">Situação</th>
+                  <th scope="col" data-dica="De onde vieram os preços: primeira tabela, índice, percentual ou digitados.">Origem</th>
+                  <th scope="col" class="numero">Unidades</th>
+                  <th scope="col" class="numero">Menor preço</th>
+                  <th scope="col" class="numero">Maior preço</th>
+                  <th scope="col" class="numero">Total</th>
+                  <th scope="col" data-dica="Quando entrou em vigor e, nas anteriores, até quando valeu.">Vigência</th>
+                </tr>
+              </thead>
+              <tbody id="linhas"></tbody>
+            </table>
+          </div>
+          <div class="rodape-lista">
+            <span id="contagem" aria-live="polite"></span>
+            <span>Clique na linha para abrir a tabela</span>
+          </div>
+        </div>
+        <aside class="cartao ajuda nao-imprimir" id="ajuda" hidden></aside>
+      </div>
+    </main>
+  </div>
+</body>
+</html>

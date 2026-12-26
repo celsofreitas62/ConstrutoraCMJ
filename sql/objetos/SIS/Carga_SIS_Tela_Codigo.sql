@@ -42,6 +42,7 @@
     v1.8 (25/12/2026) - I3a: ficha do empreendimento = IMB-0002.
     v1.9 (26/12/2026) - I3b: ficha da unidade = IMB-0004.
     v2.0 (26/12/2026) - I4a: IMOB_TABELA_PRECO = IMB-0005.
+    v2.1 (26/12/2026) - I4b: ficha da tabela de preços = IMB-0006.
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -162,6 +163,7 @@ FROM (VALUES
         ('CAD',   'CAD-0007', N'Ficha do centro de custo',   'cad/centro-custo.html', 'CAD_CENTRO_CUSTO'),
         ('IMOB',  'IMB-0002', N'Ficha do empreendimento',    'imob/empreendimento.html', 'IMOB_EMPREENDIMENTO'),
         ('IMOB',  'IMB-0004', N'Ficha da unidade',           'imob/unidade.html',     'IMOB_UNIDADE'),
+        ('IMOB',  'IMB-0006', N'Ficha da tabela de preços',  'imob/tabela-preco.html', 'IMOB_TABELA_PRECO'),
         ('FIN',   'FIN-0004', N'Ficha do lançamento',        'fin/lancamento.html',   'FIN_PAGAR,FIN_RECEBER'),
         ('FIN',   'FIN-0013', N'Valor atualizado das parcelas', 'fin/valor-atualizado.html', 'FIN_RECEBER'),
         ('FIN',   'FIN-0006', N'Ficha da ocorrência mensal', 'fin/ocorrencia.html',   'FIN_OCORRENCIA'),

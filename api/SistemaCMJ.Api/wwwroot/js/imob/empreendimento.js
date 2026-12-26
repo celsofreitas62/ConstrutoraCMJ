@@ -293,6 +293,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     centroPreso = e.QTD_UNIDADES > 0;
     $('link-unidades').href = '/imob/unidades.html?obra=' + encodeURIComponent(idObra);
     $('link-unidades').hidden = naLixeira || !Layout.acoesDe('imob/unidades.html').has('VER');
+    $('link-precos').href = '/imob/tabelas-preco.html?obra=' + encodeURIComponent(idObra);
+    $('link-precos').hidden = naLixeira || !Layout.acoesDe('imob/tabelas-preco.html').has('VER');
     mostrarEmpresa(e.EMPRESA_NOME_FANTASIA || e.EMPRESA_RAZAO_SOCIAL);
     atualizarCabecalho(e);
     for (const id of ['aba-blocos', 'aba-conferencia', 'aba-anexos', 'aba-historico']) $(id).hidden = false;
@@ -423,7 +425,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (sujo && podeEditar && !(await Mensagens.confirmar('Descartar alterações?', 'Há alterações que ainda não foram gravadas. Elas serão perdidas.', 'Descartar'))) return;
     location.href = destino;
   }
-  $('link-unidades').addEventListener('click', (e) => { e.preventDefault(); sair(e.currentTarget.href); });
+  for (const id of ['link-unidades', 'link-precos']) $(id).addEventListener('click', (e) => { e.preventDefault(); sair(e.currentTarget.href); });
   $('botao-cancelar').addEventListener('click', () => sair('/imob/empreendimentos.html'));
   $('link-voltar').addEventListener('click', (e) => { e.preventDefault(); sair('/imob/empreendimentos.html'); });
   const pedida = location.hash ? $('aba-' + location.hash.substring(1)) : null;

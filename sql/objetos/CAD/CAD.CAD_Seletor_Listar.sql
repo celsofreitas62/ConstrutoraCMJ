@@ -23,6 +23,7 @@
                         também usa as escolhas.
     v1.2 (25/12/2026) - I3a: no CENTRO, @Filtro = tipo do centro (ex.: OBRA) e só
                         mostra os desse tipo; quem vê Imóveis também usa as escolhas.
+    v1.3 (26/12/2026) - I4b: também quem vê a tabela de preços.
 
   Homologação (LOCAL):
     -- EXEC CAD.CAD_Seletor_Listar @IdUsuario = 2, @Tipo = 'PLANO', @Busca = N'cimento';
@@ -58,6 +59,7 @@ BEGIN
            AND SIS.fn_SIS_Tem_Permissao(@IdUsuario, 'FIN_RECEBER', 'VER') = 0
            AND SIS.fn_SIS_Tem_Permissao(@IdUsuario, 'IMOB_EMPREENDIMENTO', 'VER') = 0
            AND SIS.fn_SIS_Tem_Permissao(@IdUsuario, 'IMOB_UNIDADE', 'VER') = 0
+           AND SIS.fn_SIS_Tem_Permissao(@IdUsuario, 'IMOB_TABELA_PRECO', 'VER') = 0
             THROW 50001, N'Você não tem permissão para ver estas escolhas.', 1;
         SET @Tipo = UPPER(LTRIM(RTRIM(ISNULL(@Tipo, ''))));
         IF @Tipo NOT IN ('PLANO', 'CENTRO', 'CONTA', 'PESSOA', 'HISTORICO')

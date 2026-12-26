@@ -187,6 +187,18 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (await historico.carregar()) carregadas.add('historico');
   }
 
+  // ---------- Preço em vigor (só para quem vê a tabela de preços) ----------
+  function mostrarPreco() {
+    if (!Layout.acoesDe('imob/tabelas-preco.html').has('VER') || ['VENDIDA', 'PERMUTADA'].includes(unidade.SITUACAO)) return;
+    const onde = $('preco-vigente');
+    onde.hidden = false;
+    if (!unidade.ID_TABELA_PRECO) { onde.textContent = 'Sem preço em vigor.'; return; }
+    const link = Util.el('a', null, 'tabela de ' + ImobPrecos.mes(unidade.PRECO_MES_BASE));
+    link.href = '/imob/tabela-preco.html?id=' + unidade.ID_TABELA_PRECO;
+    onde.replaceChildren(Util.el('span', null, 'Preço em vigor:'), Util.el('strong', null, ImobPrecos.reais(unidade.PRECO)), link,
+      J.botao('Ver parcelas', 'Mostra a condição de pagamento desta unidade em reais.', 'botao-pequeno', () => ImobPrecos.plano(unidade.ID_TABELA_PRECO, unidade)));
+  }
+
   // ---------- Carga ----------
   function atualizarCabecalho(u) {
     const nome = u ? u.NOME : 'Nova unidade';
@@ -225,6 +237,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     $('botao-excluir').hidden = naLixeira || emVenda || !acoes.has('EXCLUIR');
     $('botao-desativar').hidden = naLixeira || !ativa || emVenda || !acoes.has('DESATIVAR');
     $('botao-reativar').hidden = naLixeira || ativa || !acoes.has('DESATIVAR');
+    mostrarPreco();
     $('ligar-vaga').hidden = !editaVagas();
     $('incluir-vaga').hidden = !editaVagas() || !acoes.has('INCLUIR');
     await Promise.all([carregarBlocos(unidade.ID_BLOCO), carregarVagas()]);

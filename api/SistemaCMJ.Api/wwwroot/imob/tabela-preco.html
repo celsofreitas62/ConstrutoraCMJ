@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SistemaCMJ – Ficha da tabela de preços</title>
+  <link rel="stylesheet" href="/css/app.css">
+  <script src="/js/api.js" defer></script>
+  <script src="/js/mensagens.js" defer></script>
+  <script src="/js/dicas.js" defer></script>
+  <script src="/js/layout.js" defer></script>
+  <script src="/js/saidas.js" defer></script>
+  <script src="/js/historico.js" defer></script>
+  <script src="/js/cad/rotulos.js" defer></script>
+  <script src="/js/imob/janelas.js" defer></script>
+  <script src="/js/imob/precos.js" defer></script>
+  <script src="/js/imob/tabela-preco.js" defer></script>
+</head>
+<body data-tela="imob/tabela-preco.html" data-menu="imob/tabelas-preco.html" data-ajuda="imob-tabela-preco" data-exige-tela>
+  <header class="topo" id="topo"></header>
+  <div class="corpo">
+    <nav class="menu" id="menu"></nav>
+    <main class="conteudo">
+      <div class="cabecalho">
+        <div class="cabecalho-titulo">
+          <a href="/imob/tabelas-preco.html" id="link-voltar">‹ Voltar para a lista de Tabelas de preços</a>
+          <h1 id="titulo">Tabela de preços</h1>
+          <div class="subtitulo" id="subtitulo"></div>
+        </div>
+        <button data-dica="Descarta o rascunho, com motivo. A tabela em vigor não muda." type="button" class="botao botao-perigo" id="botao-descartar" hidden>Descartar</button>
+        <button data-dica="Imprime, baixa ou envia por e-mail a tabela inteira, para uso interno." type="button" class="botao" id="botao-exportar" hidden>Saídas ▾</button>
+        <button data-dica="Só as unidades disponíveis, com o preço e a condição de pagamento em reais, para entregar ao cliente." type="button" class="botao botao-contorno" id="botao-cliente" hidden>Para o cliente ▾</button>
+        <button data-dica="Cria a próxima tabela a partir desta, com prévia. Esta continua valendo até a nova entrar em vigor." type="button" class="botao botao-principal" id="botao-reajustar" hidden>Reajustar</button>
+        <button data-parametro="IMOB_TABELA_SEM_PRECO" data-dica="Passa a valer no lugar da tabela em vigor. O sistema confere antes e mostra os avisos." type="button" class="botao botao-contorno" id="botao-vigorar" hidden>Pôr em vigor</button>
+        <button data-dica="Grava os preços digitados. Pede confirmação antes." type="submit" form="ficha" class="botao botao-principal" id="botao-gravar" hidden>Gravar</button>
+        <button type="button" class="botao botao-ajuda" id="botao-ajuda" aria-label="Ajuda desta tela">?</button>
+      </div>
+
+      <div class="aviso-faixa" id="aviso-situacao" role="note" hidden></div>
+
+      <div class="abas" role="tablist" aria-label="Partes da tabela">
+        <button type="button" class="aba" role="tab" id="aba-precos" aria-controls="painel-precos" aria-selected="true">Preços</button>
+        <button type="button" class="aba" role="tab" id="aba-condicao" aria-controls="painel-condicao" aria-selected="false">Condição de pagamento</button>
+        <button type="button" class="aba" role="tab" id="aba-conferencia" aria-controls="painel-conferencia" aria-selected="false" hidden>Conferência</button>
+        <button type="button" class="aba" role="tab" id="aba-dados" aria-controls="painel-dados" aria-selected="false">Dados</button>
+        <button type="button" class="aba" role="tab" id="aba-historico" aria-controls="painel-historico" aria-selected="false">Histórico</button>
+      </div>
+
+      <div class="area-lista">
+        <form class="cartao" id="ficha" novalidate>
+          <section class="painel-aba" role="tabpanel" id="painel-precos" aria-labelledby="aba-precos">
+            <p class="suave" id="nota-precos" hidden>Digite os preços e clique em Gravar. Enter passa para a próxima unidade, e dá para colar uma coluna do Excel. Em branco, a unidade fica fora da tabela.</p>
+            <div class="rolagem">
+              <table class="tabela tabela-larga tabela-precos">
+                <thead>
+                  <tr>
+                    <th scope="col">Unidade</th>
+                    <th scope="col">Pavimento</th>
+                    <th scope="col" data-dica="Situação de hoje, e não a da época da tabela.">Situação</th>
+                    <th scope="col" class="numero">Privativa (m²)</th>
+                    <th scope="col" class="numero" data-dica="Preço na tabela que valia quando esta foi criada.">Antes (R$)</th>
+                    <th scope="col" class="numero">Preço (R$)</th>
+                    <th scope="col" class="numero" data-parametro="IMOB_PRECO_VARIACAO_MAX" data-dica="Diferença sobre o preço de antes. Acima do limite do parâmetro IMOB_PRECO_VARIACAO_MAX, o sistema avisa ao pôr em vigor.">Variação</th>
+                    <th scope="col" class="numero" data-dica="Preço dividido pela área privativa.">R$/m²</th>
+                    <th scope="col"><span class="so-leitor">Ações</span></th>
+                  </tr>
+                </thead>
+                <tbody id="linhas"></tbody>
+              </table>
+            </div>
+            <div class="rodape-lista"><span id="contagem" aria-live="polite"></span></div>
+          </section>
+
+          <section class="painel-aba" role="tabpanel" id="painel-condicao" aria-labelledby="aba-condicao" hidden>
+            <div class="barra-lista">
+              <h2>Condição da obra</h2>
+              <button data-dica="Muda a condição que vale para todas as unidades sem condição própria." type="button" class="botao botao-contorno" id="mudar-condicao" hidden>Alterar condição</button>
+            </div>
+            <div class="rolagem">
+              <table class="tabela tabela-precos">
+                <thead><tr><th scope="col">Parte</th><th scope="col">Começa</th><th scope="col" class="numero">Parcelas</th><th scope="col" class="numero">% do preço</th></tr></thead>
+                <tbody id="linhas-condicao"></tbody>
+              </table>
+            </div>
+            <p class="suave" id="obs-condicao"></p>
+
+            <div class="barra-lista">
+              <h2>Condições próprias</h2>
+              <button data-dica="Dá a uma unidade uma condição diferente da condição da obra." type="button" class="botao botao-contorno" id="nova-propria" hidden>+ Condição própria</button>
+            </div>
+            <div class="rolagem">
+              <table class="tabela">
+                <thead><tr><th scope="col">Unidade</th><th scope="col">Condição</th><th scope="col">Ações</th></tr></thead>
+                <tbody id="linhas-proprias"></tbody>
+              </table>
+            </div>
+
+            <h2>Em reais</h2>
+            <label data-dica="Escolha uma unidade com preço gravado para ver as parcelas em reais." class="campo campo-unidade-plano">Unidade
+              <select id="unidade-plano"></select>
+            </label>
+            <div id="plano" aria-live="polite"></div>
+          </section>
+
+          <section class="painel-aba" role="tabpanel" id="painel-conferencia" aria-labelledby="aba-conferencia" hidden>
+            <p class="suave">O que o sistema confere antes de pôr a tabela em vigor, pelos preços já gravados.</p>
+            <ul class="lista-avisos" id="lista-conferencia"></ul>
+          </section>
+
+          <section class="painel-aba" role="tabpanel" id="painel-dados" aria-labelledby="aba-dados" hidden>
+            <div class="barra-lista">
+              <span class="suave">De onde veio a tabela e quando valeu.</span>
+              <button data-dica="Muda o mês-base e a observação do rascunho." type="button" class="botao botao-contorno" id="mudar-dados" hidden>Alterar dados</button>
+            </div>
+            <table class="tabela tabela-dados"><tbody id="linhas-dados"></tbody></table>
+          </section>
+
+          <section class="painel-aba" role="tabpanel" id="painel-historico" aria-labelledby="aba-historico" hidden>
+            <div id="historico"></div>
+          </section>
+        </form>
+        <aside class="cartao ajuda nao-imprimir" id="ajuda" hidden></aside>
+      </div>
+
+      <div class="rodape-ficha" id="rodape"></div>
+    </main>
+  </div>
+</body>
+</html>

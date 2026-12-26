@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <title>Ajuda: Tabela de preços</title>
+</head>
+<body>
+  <p><strong>Para que serve:</strong> os preços das unidades à venda de cada obra. Cada obra tem uma tabela em vigor; as anteriores ficam guardadas.</p>
+  <h2>Como usar</h2>
+  <ul>
+    <li>A lista abre com as tabelas em vigor e os rascunhos. No filtro <strong>Situação</strong>, veja também as anteriores e as descartadas. Clique na linha para abrir.</li>
+    <li><strong>+ Nova tabela</strong>, na obra que ainda não tem tabela: cria a primeira. Os preços são digitados na ficha.</li>
+    <li><strong>+ Nova tabela</strong>, na obra que já tem tabela em vigor: faz o reajuste. Escolha uma forma:
+      <ul>
+        <li><strong>Pelo índice</strong>: usa o índice da ficha da obra, do mês-base da tabela em vigor até o da nova. Dá para trocar o índice e os meses.</li>
+        <li><strong>Por percentual</strong>: o mesmo percentual em todas. Com sinal de menos, reduz.</li>
+        <li><strong>Copiar e digitar depois</strong>: leva os mesmos preços, para você mudar um a um ou mudar só a condição de pagamento.</li>
+      </ul>
+    </li>
+    <li>Clique em <strong>Conferir</strong> para ver o preço novo ao lado do atual, e depois em <strong>Criar rascunho</strong>.</li>
+    <li><strong>Saídas</strong>: imprime, baixa em PDF ou Excel e envia por e-mail a lista que está na tela.</li>
+  </ul>
+  <h2>Cuidados</h2>
+  <ul>
+    <li>A tabela nova nasce em <strong>rascunho</strong>. Ela só vale depois de <strong>Pôr em vigor</strong>, na ficha.</li>
+    <li>Cada obra tem um rascunho por vez.</li>
+    <li>Unidade vendida ou permutada não entra. A reservada mantém o preço, a não ser que o parâmetro IMOB_REAJUSTE_RESERVADA mande reajustar.</li>
+    <li>O reajuste da tabela não muda as parcelas dos clientes.</li>
+    <li>Se o índice do mês não estiver cadastrado, o sistema avisa: cadastre em Cadastros › Índices.</li>
+    <li>Só aparecem os botões que o seu usuário pode usar.</li>
+  </ul>
+</body>
+</html>

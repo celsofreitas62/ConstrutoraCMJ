@@ -6,11 +6,13 @@
   Descrição   : Índices de reajuste ativos (P33a3, telas Índices e Reajuste):
                 código, nome, fonte, casas do cálculo, o último mês cadastrado e
                 o número-índice dele, e o próximo mês que falta.
-                Permissão: VER em CAD_INDICE, FIN_REAJUSTE ou IMOB_EMPREENDIMENTO.
+                Permissão: VER em CAD_INDICE, FIN_REAJUSTE, IMOB_EMPREENDIMENTO ou
+                IMOB_TABELA_PRECO.
                 Padrão "Listar": THROW 50001.
   Changelog:
     v1.0 (06/12/2026) - Criação (P33a3).
     v1.1 (25/12/2026) - I3a: também para a ficha do empreendimento.
+    v1.2 (26/12/2026) - I4b: também para a tabela de preços.
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -24,7 +26,7 @@ BEGIN
     DECLARE @NomeProc NVARCHAR(128) = N'[CAD].[CAD_Indice_Listar]';
     BEGIN TRY
         IF SIS.fn_SIS_Tem_Permissao(@IdUsuario, 'CAD_INDICE', 'VER') = 0 AND SIS.fn_SIS_Tem_Permissao(@IdUsuario, 'FIN_REAJUSTE', 'VER') = 0
-           AND SIS.fn_SIS_Tem_Permissao(@IdUsuario, 'IMOB_EMPREENDIMENTO', 'VER') = 0
+           AND SIS.fn_SIS_Tem_Permissao(@IdUsuario, 'IMOB_EMPREENDIMENTO', 'VER') = 0 AND SIS.fn_SIS_Tem_Permissao(@IdUsuario, 'IMOB_TABELA_PRECO', 'VER') = 0
             THROW 50001, N'Você não tem permissão para ver os índices.', 1;
 
         SELECT i.ID_INDICE, i.CODIGO, i.NOME, i.FONTE, i.CASAS_CALCULO, i.OBSERVACAO,

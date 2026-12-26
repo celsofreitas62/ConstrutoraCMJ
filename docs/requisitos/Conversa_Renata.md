@@ -61,6 +61,8 @@ Situações: RESPONDIDA · AGUARDA CELSO · APROVADA · FEITA NO LOCAL (falta ir
 | R36 | 23/12/2026 | Dúvida | BCO-0005, Sicredi Opera: os estornos de hoje parecem alterar o saldo | A transferência errada (3.418,89) entrou na data do resgate e o estorno saiu na data do estorno (23/12): o saldo fica 3.418,89 maior nos dias entre as duas datas e volta ao certo no dia do estorno; o saldo final está certo. "Esconder estornados" só esconde as linhas. Na próxima vez, estornar com a mesma data da transferência errada. | RESPONDIDA |
 | R37 | 24/12/2026 | Dúvida | Portal do desenvolvedor do Sicredi (developer.sicredi.com.br), cadastro pedido pela cooperativa: "Conta Profissional" ou "Conta Pessoal"? | Sugestão: **Profissional**, porque o acesso é para a CMJ (credenciais da API de cobrança/Pix), com o e-mail da empresa (construtora.m.judice@gmail.com) e não o pessoal, para não depender de uma pessoa; guardar a senha com a CMJ e avisar o Celso, que faz a integração. Na dúvida, confirmar com a cooperativa. | RESPONDIDA |
 | R38 | 24/12/2026 | Dúvida | Portal do desenvolvedor do Sicredi: quais APIs marcar ao criar a aplicação (`API_Sicredi/Opções de API.png`) | Pela cartilha do PJ Tech (`Portal_do_Desenvolvedor_Access_Token_PJ TECH_V2.pdf`): só **"Open API - OAuth"** (autenticação no contexto de Parcerias) e **"Open API - Cobrança"** (boletos); não o "OAuth 2.0" nem as demais. Uma aplicação por CNPJ: começar pela **Opera** (única liberada), nome da aplicação = CNPJ ou nome da Opera. Depois: copiar o Client ID e passar ao Celso; chamado: Produto API Cobrança \| Boletos, Solicitar Access Token, ambiente Sandbox primeiro (validação), Client ID. Credenciais nunca na conversa. Confirma a R37: a cartilha manda Conta Profissional. | RESPONDIDA |
+| R39 | 26/12/2026 | Dúvida | Cadastro da empresa (CAD-0002), campo "Pasta dos arquivos OFX": caminho do computador dela ou do servidor? (a pasta "construtora" está no Drive sincronizado com o servidor) | Hoje o campo **não é usado** por nenhuma rotina (só gravado; `CAD.Empresa.PASTA_OFX`, 17/11): a importação é pelo botão "Importar extrato (OFX)" da conciliação, que escolhe o arquivo no computador de quem está usando. Pode ficar em branco. Se um dia for usado (importação automática), será o caminho **do servidor**, onde o SisCMJ roda (a pasta do Drive sincronizada lá). Celso: decidir se o campo fica, se ganha uso, ou se sai da tela para não confundir. | RESPONDIDA |
+| R40 | 26/12/2026 | Dúvida | Lançamento de 6 parcelas para Riber Bond (9.784,17) que ficou sem nota: a NF veio de outro fornecedor e já está lançada certa | Sem baixa: **Excluir** (vai para a Lixeira; só lançamento digitado na tela, origem manual, fora de mês fechado) ou, se veio do Access, **Cancelar lançamento** com motivo. Com parcela paga: não excluir; avisar (estornar a baixa e baixar no lançamento certo, com a mesma data, ou o Corrigir parceiro da 3.6, R21). | RESPONDIDA |
 
 ## Observações
 - R01 a R08 foram reunidas em 17/12/2026 a partir do diário de decisões (14 e 15/12/2026), que guardou o resumo e não as palavras exatas dela. Daqui em diante, guardar o texto original na seção abaixo.
@@ -68,7 +70,7 @@ Situações: RESPONDIDA · AGUARDA CELSO · APROVADA · FEITA NO LOCAL (falta ir
 - O que ela mandou **por documento** (roteiros, questionários, "Duvidas…") continua em `Pedidos_Futuros.md` (P33, P35, P37 a P41, P45 a P48) e no diário.
 
 ## Textos originais da Renata (a partir de 17/12/2026)
-(próximo número: R39)
+(próximo número: R41)
 
 ### R09 (17/12/2026)
 > Duvida: BCO 0007 Na conciliação bancária, quando crio uma Regra de Classificação por exemplo para crédito na conta de Resgate de investimento, não tem no plano de contas algo sobre isso. Como proceder?
@@ -186,3 +188,9 @@ Situações: RESPONDIDA · AGUARDA CELSO · APROVADA · FEITA NO LOCAL (falta ir
 
 ### R38 (24/12/2026)
 > coloquei na pasta as opções de API que o bnco disponibiliza pode me falar qual usaremos ?
+
+### R39 (26/12/2026)
+> Duvida: No cadastro de empresa, o campo pasta dos arquivos OFX, o caminho que tenho que digitar deve ser á partir do servidor? Por exemplo, na minha máquina o caminho inicial é a pasta construtora, porém essa pasta está no drive que é sincronizado como o servidor. Como devo escrever o caminho?
+
+### R40 (26/12/2026)
+> Duvida: Tem lançamento de 6 parcelas para Riber Bond no valor de 9.784,17 que preciso "apagar/excluir" porque a NF veio em nome de outra fornecedor. Essa NF está lançada corretamente e no fornecedor correto, como faço com a Riber Bond agora?

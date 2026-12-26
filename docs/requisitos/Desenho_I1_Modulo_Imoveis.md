@@ -1,6 +1,6 @@
 # I1 – Módulo Imóveis (desenho, 25/12/2026)
 
-**Situação: APROVADO (o Celso abriu a conversa da I2 em 25/12/2026, 09h04, sem mudar nenhuma regra). I2 e I3a FEITAS no LOCAL em 25/12/2026; I3b e I4a em 26/12/2026.** É a base do módulo de Vendas (fase 5).
+**Situação: APROVADO (o Celso abriu a conversa da I2 em 25/12/2026, 09h04, sem mudar nenhuma regra). I2 e I3a FEITAS no LOCAL em 25/12/2026; I3b, I4a e I4b em 26/12/2026.** É a base do módulo de Vendas (fase 5).
 
 ## O problema
 Hoje o SisCMJ não sabe quais apartamentos, salas e lojas existem. A unidade vendida aparece só no texto do lançamento. Ninguém vê no sistema o que ainda está à venda, por quanto e em que condição.

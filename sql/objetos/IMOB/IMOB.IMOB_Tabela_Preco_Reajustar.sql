@@ -8,6 +8,8 @@
                 @Tipo: INDICE (número do @MesAte ÷ número do @MesDe; vazios = mês-base novo e o da
                 tabela em vigor; índice vazio = o da obra), PERCENTUAL (@Percentual, negativo reduz) ou
                 DIGITADO (@Precos: [{"idUnidade": 1, "preco": 450000.00}]; quem não vem mantém o preço).
+                @Precos NULL = cópia, para digitar no rascunho; pode nascer sem preços, quando tudo o que
+                estava na tabela em vigor já foi vendido e a obra tem unidades novas.
                 Vendida, permutada e desativada não entram. A reservada mantém o preço, salvo com o
                 parâmetro IMOB_REAJUSTE_RESERVADA = S ou preço digitado para ela.
                 Leva uma cópia das condições de pagamento. A tabela em vigor não muda: a nova só vale
@@ -17,6 +19,7 @@
 
   Changelog:
     v1.0 (26/12/2026) - Criação (I4a).
+    v1.1 (26/12/2026) - I4b: DIGITADO sem @Precos copia a tabela em vigor.
 
   Homologação (LOCAL):
     -- EXEC IMOB.IMOB_Tabela_Preco_Reajustar @IdUsuario = 2, @IdEmpreendimento = 1, @MesBase = '2026-12-01', @Tipo = 'PERCENTUAL', @Percentual = 2.5;
@@ -96,7 +99,7 @@ BEGIN
             WHEN @Tipo = 'INDICE' AND @IndiceCodigo IS NULL THEN N'Escolha o índice do reajuste (a ficha da obra não tem índice, ou ele está desativado).'
             WHEN @Tipo = 'INDICE' AND @MesAte <= @MesDe THEN N'O mês final do índice tem de ser depois do inicial (' + RIGHT(CONVERT(NVARCHAR(10), @MesDe, 103), 7) + N').'
             WHEN @Tipo = 'INDICE' AND (@NumeroDe IS NULL OR @NumeroAte IS NULL) THEN N'O ' + CONVERT(NVARCHAR(20), @IndiceCodigo) + N' de ' + RIGHT(CONVERT(NVARCHAR(10), CASE WHEN @NumeroDe IS NULL THEN @MesDe ELSE @MesAte END, 103), 7) + N' não está cadastrado (Cadastros › Índices).'
-            WHEN @Tipo = 'DIGITADO' AND NOT EXISTS (SELECT 1 FROM @P) THEN N'Informe o preço de pelo menos uma unidade.'
+            WHEN @Tipo = 'DIGITADO' AND @Precos IS NOT NULL AND NOT EXISTS (SELECT 1 FROM @P) THEN N'Informe o preço de pelo menos uma unidade.'
             WHEN EXISTS (SELECT 1 FROM @P p GROUP BY p.ID_UNIDADE HAVING COUNT(*) > 1) THEN N'Há unidade repetida na lista de preços.'
             WHEN EXISTS (SELECT 1 FROM @P p WHERE (p.TEXTO IS NOT NULL AND ISNULL(p.PRECO, 0) <= 0)) THEN N'O preço tem de ser um valor maior que zero.'
             WHEN EXISTS (SELECT 1 FROM @P p WHERE NOT EXISTS (SELECT 1 FROM IMOB.Unidade u WHERE u.ID_UNIDADE = p.ID_UNIDADE AND u.ID_EMPREENDIMENTO = @IdEmpreendimento AND u.ATIVO = 1 AND u.DT_EXCLUSAO IS NULL))
@@ -117,7 +120,7 @@ BEGIN
             WHERE u.ID_EMPREENDIMENTO = @IdEmpreendimento AND u.ATIVO = 1 AND u.DT_EXCLUSAO IS NULL AND u.SITUACAO NOT IN ('VENDIDA', 'PERMUTADA')
               AND (a.PRECO IS NOT NULL OR p.PRECO IS NOT NULL);
             SELECT @Qtd = COUNT(*), @Antes = ISNULL(SUM(i.ANTES), 0), @Depois = ISNULL(SUM(i.DEPOIS), 0) FROM @I i;
-            SET @Recusa = CASE WHEN @Qtd = 0 THEN N'Nenhuma unidade da tabela em vigor continua à venda.'
+            SET @Recusa = CASE WHEN @Qtd = 0 AND NOT (@Tipo = 'DIGITADO' AND @Precos IS NULL) THEN N'Nenhuma unidade da tabela em vigor continua à venda.'
                                WHEN EXISTS (SELECT 1 FROM @I i WHERE i.DEPOIS <= 0) THEN N'O reajuste zera o preço de alguma unidade: confira o percentual e o arredondamento.' ELSE N'' END;
         END;
         IF @Recusa <> N''

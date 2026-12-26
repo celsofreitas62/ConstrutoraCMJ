@@ -6059,11 +6059,12 @@ UltimaSecao:
                     await Post64("/api/imob/vagas", new { idVaga = v.GetProperty("ID_VAGA").GetInt32(), idEmpreendimento = obra64, numero = v.GetProperty("NUMERO").GetString(), motivo = "limpeza do teste" });
                 await Post64("/api/sis/lixeira/excluir", new { item = "IMOB_UNIDADE", tabela = "IMOB.Vaga", idRegistro = v.GetProperty("ID_VAGA").GetInt32(), motivo = "limpeza do teste" });
             }
-            foreach (var u in Lista64(await Api("/api/imob/unidades?idEmpreendimento=" + obra64)))
+            foreach (var u in Lista64(await Api("/api/imob/unidades?somenteAtivos=true&idEmpreendimento=" + obra64)))
             {
                 var id = u.GetProperty("ID_UNIDADE").GetInt32();
                 if (u.GetProperty("SITUACAO").GetString() != "DISPONIVEL") await Post64("/api/imob/unidades/" + id + "/situacao", new { situacao = "DISPONIVEL", motivo = "limpeza do teste" });
-                await Post64("/api/sis/lixeira/excluir", new { item = "IMOB_UNIDADE", tabela = "IMOB.Unidade", idRegistro = id, motivo = "limpeza do teste" });
+                var foi64 = await Post64("/api/sis/lixeira/excluir", new { item = "IMOB_UNIDADE", tabela = "IMOB.Unidade", idRegistro = id, motivo = "limpeza do teste" });
+                if (!foi64.GetProperty("sucesso").GetBoolean()) await Post64("/api/imob/unidades/" + id + "/excluir", new { reativar = false }); // ja teve preco (I4b): so desativa
             }
         }
         await Limpar64(); // sobra de uma rodada que parou no meio
@@ -6286,7 +6287,7 @@ UltimaSecao:
         passo64 = "arrumar: tudo para a lixeira";
         await Abrir64("/imob/unidades.html");
         await Limpar64();
-        if (Lista64(await Api("/api/imob/unidades?idEmpreendimento=" + obra64)).Count + Lista64(await Api("/api/imob/vagas?idEmpreendimento=" + obra64)).Count != 0) throw new Exception("sobrou unidade ou vaga na obra de teste");
+        if (Lista64(await Api("/api/imob/unidades?somenteAtivos=true&idEmpreendimento=" + obra64)).Count + Lista64(await Api("/api/imob/vagas?idEmpreendimento=" + obra64)).Count != 0) throw new Exception("sobrou unidade ou vaga na obra de teste");
         if (errosJs.Count > 0) throw new Exception("erro de JavaScript: " + errosJs[0]);
         if (errosApi.Count > 0) throw new Exception("API respondeu " + errosApi[0]);
         Linha(true, "unidades e vagas (I3b): varias com previa, ficha, areas, vagas, situacao, motivo da vendida, lista e larguras");
@@ -6296,6 +6297,312 @@ UltimaSecao:
         await Foto("falha_imoveis_un");
         await pagina.SetViewportSizeAsync(1366, 900);
         Linha(false, "unidades e vagas I3b (passo: " + passo64 + ")", erro.Message.Split('\n')[0]);
+    }
+}
+// ---------------------------------------------------------------- Tabela de preços (I4b, 26/12/2026)
+// Na "Obra Teste telas": 4 salas com números da hora; primeira tabela (ou cópia, quando a obra já tem uma em vigor de outra rodada),
+// preços digitados e colados, condição da obra e própria, conferência, pôr em vigor, reajuste por percentual e pelo índice com prévia, descartar,
+// saídas, preço na ficha da unidade e larguras. A tabela em vigor não se apaga: fica na obra de teste. No fim, a sala sem preço vai para a lixeira e as outras são desativadas.
+{
+    var passo65 = "obra e unidades do teste";
+    try
+    {
+        errosJs.Clear(); errosApi.Clear();
+        async Task Janela65(string titulo, string botao, string trecho = "")
+        {
+            var d = pagina.Locator("dialog.janela[open]", new() { HasText = titulo }).Last;
+            await d.WaitForAsync(new() { Timeout = 10000 });
+            if (trecho.Length > 0 && !(await d.InnerTextAsync()).Contains(trecho)) throw new Exception("janela " + titulo + " sem: " + trecho + " -> " + await d.InnerTextAsync());
+            await d.GetByRole(AriaRole.Button, new() { Name = botao, Exact = true }).ClickAsync();
+        }
+        async Task Aba65(string aba) => await pagina.Locator("#aba-" + aba).ClickAsync();
+        async Task Assentar65() { await pagina.WaitForTimeoutAsync(500); await pagina.WaitForLoadStateAsync(LoadState.NetworkIdle); }
+        async Task Concluido65(string trecho = "") { await Janela65("Concluído", "OK", trecho); await Assentar65(); }
+        async Task Abrir65(string u) { await pagina.GotoAsync("about:blank"); await pagina.GotoAsync(endereco + u, new() { WaitUntil = WaitUntilState.NetworkIdle, Timeout = 30000 }); }
+        async Task<JsonElement> Post65(string u, object corpo) => await pagina.EvaluateAsync<JsonElement>("async ([u, c]) => (await fetch(u, { method: 'POST', headers: { 'X-CMJ': '1', 'Content-Type': 'application/json' }, credentials: 'same-origin', body: c })).json()", new[] { u, JsonSerializer.Serialize(corpo) });
+        List<JsonElement> Lista65(JsonElement r) => r.GetProperty("dados").EnumerateArray().ToList();
+        async Task<string> Texto65(string s) => await pagina.Locator(s).InnerTextAsync();
+        void Tem65(string texto, string trecho, string onde) { if (!texto.Contains(trecho)) throw new Exception(onde + " sem \"" + trecho + "\": " + texto); }
+
+        await Abrir65("/imob/tabelas-preco.html");
+        var obra65 = Lista65(await Api("/api/imob/empreendimentos")).Where(x => x.GetProperty("CENTRO_CODIGO").GetString() == "TST-IMOB").Select(x => x.GetProperty("ID_EMPREENDIMENTO").GetInt32()).First();
+        async Task<List<JsonElement>> Tabelas65() => Lista65(await Api("/api/imob/tabelas-preco?idEmpreendimento=" + obra65));
+        async Task Limpar65()
+        {
+            foreach (var t in (await Tabelas65()).Where(x => x.GetProperty("SITUACAO").GetString() == "RASCUNHO"))
+                await Post65("/api/imob/tabelas-preco/" + t.GetProperty("ID_TABELA_PRECO").GetInt32() + "/descartar", new { motivo = "limpeza do teste" });
+            foreach (var u in Lista65(await Api("/api/imob/unidades?somenteAtivos=true&idEmpreendimento=" + obra65)))
+            {
+                var id = u.GetProperty("ID_UNIDADE").GetInt32();
+                if (u.GetProperty("SITUACAO").GetString() != "DISPONIVEL") await Post65("/api/imob/unidades/" + id + "/situacao", new { situacao = "DISPONIVEL", motivo = "limpeza do teste" });
+                var foi65 = await Post65("/api/sis/lixeira/excluir", new { item = "IMOB_UNIDADE", tabela = "IMOB.Unidade", idRegistro = id, motivo = "limpeza do teste" });
+                if (!foi65.GetProperty("sucesso").GetBoolean()) await Post65("/api/imob/unidades/" + id + "/excluir", new { reativar = false }); // ja teve preco: nao vai para a lixeira
+            }
+        }
+        await Limpar65(); // sobra de uma rodada que parou no meio
+        var n65 = DateTime.Now.Hour * 10000 + DateTime.Now.Minute * 100 + DateTime.Now.Second + 400000; // 6 algarismos, longe dos da I3b
+        var lote65 = await Post65("/api/imob/unidades/lote", new { idEmpreendimento = obra65, tipo = "SALA", pavimentoDe = 1, pavimentoAte = 2, qtdPorPavimento = 2, digitos = 0, numeroInicial = n65 });
+        if (!lote65.GetProperty("sucesso").GetBoolean()) throw new Exception("unidades: " + lote65.GetRawText());
+        var ids65 = Lista65(await Api("/api/imob/unidades?somenteAtivos=true&idEmpreendimento=" + obra65)).OrderBy(x => x.GetProperty("NUMERO").GetString()).Select(x => x.GetProperty("ID_UNIDADE").GetInt32()).ToList();
+        var area65 = await Post65("/api/imob/unidades", new { idUnidade = ids65[0], idEmpreendimento = obra65, tipo = "SALA", numero = n65.ToString(), pavimento = 1, areaPrivativa = 50.0 });
+        if (!area65.GetProperty("sucesso").GetBoolean()) throw new Exception("area da sala: " + area65.GetRawText());
+
+        passo65 = "vindo da obra: filtro e tabela nova";
+        await Abrir65("/imob/empreendimento.html?id=" + obra65);
+        await pagina.Locator("#link-precos").ClickAsync();
+        await Assentar65();
+        if (!pagina.Url.Contains("/imob/tabelas-preco.html?obra=" + obra65) || await pagina.Locator("#obra").InputValueAsync() != obra65.ToString()) throw new Exception("a lista nao abriu na obra: " + pagina.Url);
+        var tinha65 = (await Tabelas65()).Any(x => x.GetProperty("SITUACAO").GetString() == "VIGENTE");
+        await pagina.Locator("#botao-nova").ClickAsync();
+        var nova65 = pagina.Locator("#janela-tabela");
+        await nova65.WaitForAsync();
+        await nova65.Locator("#tabela-mes").FillAsync("2026-10");
+        if (tinha65)
+        {
+            await nova65.Locator("#tabela-tipo").SelectOptionAsync("DIGITADO");
+            await nova65.GetByText("Conferir", new() { Exact = true }).ClickAsync();
+            await nova65.Locator(".previa-precos p").WaitForAsync(new() { Timeout = 10000 });
+        }
+        else
+        {
+            Tem65(await nova65.InnerTextAsync(), "Primeira tabela desta obra", "janela da tabela nova");
+            if (await nova65.GetByText("Conferir", new() { Exact = true }).IsVisibleAsync()) throw new Exception("a primeira tabela mostra Conferir");
+        }
+        await nova65.GetByText("Criar rascunho", new() { Exact = true }).ClickAsync();
+        await Janela65("Gravar?", "Gravar", "10/2026");
+        await Concluido65("rascunho");
+        if (!pagina.Url.Contains("/imob/tabela-preco.html?id=")) throw new Exception("nao abriu a ficha: " + pagina.Url);
+        var t65 = int.Parse(pagina.Url.Split("id=")[1].Split('#')[0]);
+        var ficha65 = "/imob/tabela-preco.html?id=" + t65;
+        Tem65(await Texto65("h1"), "Tabela de 10/2026", "titulo");
+        Tem65(await Texto65("#aviso-situacao"), "ainda não vale", "faixa do rascunho");
+
+        passo65 = "bloqueio sem preco";
+        await pagina.Locator("#botao-vigorar").ClickAsync();
+        await Janela65("Pôr em vigor?", "Pôr em vigor");
+        await Janela65("Não dá para gravar", "OK", "não tem preço");
+        passo65 = "precos: recusa, colar e gravar";
+        var campo65 = (int n) => pagina.Locator("#preco-" + ids65[n]);
+        await campo65(0).FillAsync("abc");
+        await pagina.Locator("#botao-gravar").ClickAsync();
+        await Janela65("Atenção", "OK", "maior que zero");
+        await campo65(0).EvaluateAsync("(c) => { const d = new DataTransfer(); d.setData('text', '450.000,01\\r\\n300000\\r\\n250.000,00\\r\\n'); c.dispatchEvent(new ClipboardEvent('paste', { clipboardData: d, bubbles: true, cancelable: true })); }");
+        if (await campo65(1).InputValueAsync() != "300.000,00" || await campo65(2).InputValueAsync() != "250.000,00") throw new Exception("colar do Excel: " + await campo65(1).InputValueAsync() + " / " + await campo65(2).InputValueAsync());
+        Tem65(await Texto65("#contagem"), "3 unidades com preço · 1 sem preço · total R$ 1.000.000,01 · 3 por gravar", "contagem");
+        if (await Texto65("#m2-" + ids65[0]) != "9.000,00") throw new Exception("R$/m2: " + await Texto65("#m2-" + ids65[0]));
+        passo65 = "preco por gravar trava as outras acoes";
+        await Aba65("condicao");
+        await pagina.Locator("#mudar-condicao").ClickAsync();
+        await Janela65("Atenção", "OK", "ainda não foram gravados");
+        await Foto("imoveis_preco_rascunho");
+        await pagina.Locator("#botao-gravar").ClickAsync();
+        await Janela65("Gravar?", "Gravar", "3 preços");
+        await Concluido65("Preços gravados: 3");
+        if ((await Texto65("#contagem")).Contains("por gravar")) throw new Exception("continuou por gravar: " + await Texto65("#contagem"));
+
+        passo65 = "condicao da obra: soma e gravacao";
+        await Aba65("condicao");
+        async Task Parte65(int linha, string tipo, string qtd, string mes, string pc)
+        {
+            var tr = pagina.Locator("#janela-condicao tbody tr").Nth(linha);
+            await tr.Locator("select").SelectOptionAsync(tipo);
+            await tr.Locator("input").Nth(0).FillAsync(qtd);
+            await tr.Locator("input").Nth(1).FillAsync(mes);
+            await tr.Locator("input").Nth(2).FillAsync(pc);
+        }
+        await pagina.Locator("#mudar-condicao").ClickAsync();
+        var cond65 = pagina.Locator("#janela-condicao");
+        await cond65.WaitForAsync();
+        while (await cond65.Locator("tbody tr").CountAsync() > 1) await cond65.Locator("tbody tr").Last.GetByText("Tirar", new() { Exact = true }).ClickAsync();
+        await Parte65(0, "ENTRADA", "1", "0", "10");
+        await cond65.GetByText("+ Incluir parte").ClickAsync();
+        await Parte65(1, "MENSAL", "36", "1", "60");
+        Tem65(await Texto65("#condicao-soma"), "faltam 30,00%", "soma da condicao");
+        await cond65.Locator(".botao-principal").ClickAsync();
+        await Janela65("Gravar?", "Gravar");
+        await Janela65("Atenção", "OK", "somam 70%");
+        await cond65.GetByText("+ Incluir parte").ClickAsync();
+        await Parte65(2, "CHAVES", "1", "37", "30");
+        Tem65(await Texto65("#condicao-soma"), "fecha com o preço", "soma da condicao");
+        await Foto("imoveis_preco_condicao_janela");
+        await cond65.Locator(".botao-principal").ClickAsync();
+        await Janela65("Gravar?", "Gravar", "da obra");
+        await Concluido65("Condição");
+        if (await pagina.Locator("#linhas-condicao tr").CountAsync() != 3) throw new Exception("a condicao gravada nao apareceu");
+        Tem65(await Texto65("#plano"), "7.500,00", "plano em reais");
+        passo65 = "condicao propria e volta para a da obra";
+        async Task Propria65()
+        {
+            await pagina.Locator("#nova-propria").ClickAsync();
+            await pagina.Locator("#propria-unidade").SelectOptionAsync(ids65[1].ToString());
+            await pagina.Locator("#janela-propria .botao-principal").ClickAsync();
+            await cond65.WaitForAsync();
+            if (await cond65.Locator("tbody tr").CountAsync() != 3) throw new Exception("a propria nao comecou pela da obra");
+            while (await cond65.Locator("tbody tr").CountAsync() > 1) await cond65.Locator("tbody tr").Last.GetByText("Tirar", new() { Exact = true }).ClickAsync();
+            await Parte65(0, "AVISTA", "1", "0", "100");
+            await cond65.Locator(".botao-principal").ClickAsync();
+            await Janela65("Gravar?", "Gravar", "da Sala " + (n65 + 1));
+            await Concluido65();
+            Tem65(await Texto65("#linhas-proprias"), "Sala " + (n65 + 1), "condicoes proprias");
+        }
+        await Propria65();
+        await pagina.Locator("#linhas-proprias").GetByText("Usar a da obra", new() { Exact = true }).ClickAsync();
+        await Janela65("Usar a condição da obra?", "Usar a da obra");
+        await Concluido65("condição da obra");
+        Tem65(await Texto65("#linhas-proprias"), "Todas as unidades usam", "condicoes proprias");
+        await Propria65();
+        await Foto("imoveis_preco_condicao");
+
+        passo65 = "ver parcelas da unidade";
+        await Aba65("precos");
+        await pagina.Locator("#linhas tr", new() { HasText = "Sala " + n65 }).First.GetByText("Ver parcelas").ClickAsync();
+        var plano65 = await pagina.Locator("#janela-plano").InnerTextAsync();
+        Tem65(plano65, "R$ 450.000,01", "janela das parcelas");
+        Tem65(plano65, "Condição da obra", "janela das parcelas");
+        await Foto("imoveis_preco_parcelas");
+        await pagina.Locator("#janela-plano").GetByText("Fechar", new() { Exact = true }).ClickAsync();
+
+        passo65 = "conferencia, dados e por em vigor com aviso";
+        await Aba65("conferencia");
+        Tem65(await Texto65("#lista-conferencia"), "sem preço: Sala " + (n65 + 3), "conferencia");
+        await Aba65("dados");
+        await pagina.Locator("#mudar-dados").ClickAsync();
+        await pagina.Locator("#dados-observacao").FillAsync("Teste automático das telas");
+        await pagina.Locator("#janela-tabela-dados .botao-principal").ClickAsync();
+        await Janela65("Gravar?", "Gravar");
+        await Concluido65("gravada");
+        Tem65(await Texto65("#linhas-dados"), "Teste automático das telas", "dados");
+        await pagina.Locator("#botao-vigorar").ClickAsync();
+        await Janela65("Pôr em vigor?", "Pôr em vigor");
+        var avisos65 = pagina.Locator("dialog.janela-avisos[open]");
+        await avisos65.WaitForAsync(new() { Timeout = 10000 });
+        foreach (var marca in await avisos65.Locator("input[type=checkbox]").AllAsync()) await marca.CheckAsync();
+        await Foto("imoveis_preco_avisos");
+        await avisos65.GetByText("Gravar mesmo assim").ClickAsync();
+        await Concluido65("em vigor");
+        await pagina.Locator("#botao-reajustar").WaitForAsync(new() { Timeout = 10000 });
+        if (await pagina.Locator(".campo-preco").CountAsync() != 0 || await pagina.Locator("#botao-gravar").IsVisibleAsync() || await pagina.Locator("#botao-descartar").IsVisibleAsync()) throw new Exception("a tabela em vigor deixa mudar");
+        if ((await Tabelas65()).Count(x => x.GetProperty("SITUACAO").GetString() == "VIGENTE") != 1) throw new Exception("ha mais de uma tabela em vigor");
+
+        passo65 = "saidas: interna e para o cliente";
+        async Task<string> Baixar65(string botao, string item)
+        {
+            await pagina.Locator(botao).ClickAsync();
+            var baixou = await pagina.RunAndWaitForDownloadAsync(async () => await pagina.Locator(".menu-saidas").GetByText(item, new() { Exact = true }).ClickAsync());
+            var destino = Path.Combine(config.TryGetProperty("pastaSaida", out var ps65) ? ps65.GetString()! : pastaFotos, "precos_" + botao.Trim('#') + Path.GetExtension(baixou.SuggestedFilename));
+            await baixou.SaveAsAsync(destino);
+            if (new FileInfo(destino).Length < 2000) throw new Exception("arquivo vazio: " + destino);
+            return destino;
+        }
+        await Baixar65("#botao-exportar", "Baixar Excel");
+        await Baixar65("#botao-exportar", "Baixar PDF");
+        var excel65 = await Baixar65("#botao-cliente", "Baixar Excel");
+        using (var zip65 = System.IO.Compression.ZipFile.OpenRead(excel65))
+        {
+            var conteudo = string.Concat(zip65.Entries.Where(e => e.FullName.EndsWith(".xml")).Select(e => { using var leitor = new StreamReader(e.Open()); return leitor.ReadToEnd(); }));
+            Tem65(conteudo, "36 × 7.500,00", "Excel do cliente");
+            Tem65(conteudo, "À vista: 300.000,00", "Excel do cliente");
+            if (conteudo.Contains("Teste automático das telas") || conteudo.Contains("Disponível")) throw new Exception("o arquivo do cliente leva dado interno");
+        }
+        await Baixar65("#botao-cliente", "Baixar PDF");
+        await Foto("imoveis_preco_vigente");
+
+        passo65 = "preco na ficha da unidade";
+        await Abrir65("/imob/unidade.html?id=" + ids65[1]);
+        Tem65(await Texto65("#preco-vigente"), "R$ 300.000,00", "ficha da unidade");
+        await pagina.Locator("#preco-vigente").GetByText("Ver parcelas").ClickAsync();
+        Tem65(await pagina.Locator("#janela-plano").InnerTextAsync(), "Condição própria", "parcelas na ficha da unidade");
+        await pagina.Locator("#janela-plano").GetByText("Fechar", new() { Exact = true }).ClickAsync();
+        await Foto("imoveis_preco_unidade");
+        await Abrir65("/imob/unidade.html?id=" + ids65[3]);
+        Tem65(await Texto65("#preco-vigente"), "Sem preço em vigor", "ficha da unidade sem preco");
+
+        passo65 = "reajuste: percentual com previa";
+        await Abrir65(ficha65);
+        await pagina.Locator("#botao-reajustar").ClickAsync();
+        await nova65.WaitForAsync();
+        await nova65.Locator("#tabela-mes").FillAsync("2026-11");
+        await nova65.Locator("#tabela-tipo").SelectOptionAsync("PERCENTUAL");
+        await nova65.GetByText("Conferir", new() { Exact = true }).ClickAsync();
+        await Janela65("Atenção", "OK", "Informe o percentual");
+        await nova65.Locator("#tabela-percentual").FillAsync("2,5");
+        await nova65.Locator("#tabela-arredondar").FillAsync("100");
+        await nova65.GetByText("Conferir", new() { Exact = true }).ClickAsync();
+        await nova65.Locator(".previa-precos table").WaitForAsync(new() { Timeout = 10000 });
+        Tem65(await nova65.Locator(".previa-precos").InnerTextAsync(), "307.500,00", "previa do percentual");
+        Tem65(await nova65.Locator(".previa-precos").InnerTextAsync(), "+2,50%", "previa do percentual");
+        passo65 = "reajuste: indice com previa e rascunho";
+        await nova65.Locator("#tabela-tipo").SelectOptionAsync("INDICE");
+        if (await nova65.Locator(".previa-precos table").CountAsync() != 0) throw new Exception("trocar a forma nao apagou a previa");
+        await nova65.Locator("#tabela-indice").SelectOptionAsync(new SelectOptionValue { Index = 1 });
+        await nova65.GetByText("Conferir", new() { Exact = true }).ClickAsync();
+        await nova65.Locator(".previa-precos table").WaitForAsync(new() { Timeout = 10000 });
+        await Foto("imoveis_preco_reajuste");
+        await nova65.GetByText("Criar rascunho", new() { Exact = true }).ClickAsync();
+        await Janela65("Gravar?", "Gravar", "11/2026");
+        await Concluido65("rascunho");
+        await Aba65("dados");
+        Tem65(await Texto65("#linhas-dados"), "INCC-M de 10/2026 a 11/2026", "origem do reajuste");
+        await pagina.Locator("#mudar-dados").ClickAsync();
+        if (await pagina.Locator("#dados-mes").IsEnabledAsync()) throw new Exception("o mes-base do reajuste pelo indice deixa mudar");
+        await pagina.Locator("#janela-tabela-dados").GetByText("Cancelar", new() { Exact = true }).ClickAsync();
+        passo65 = "vendida depois do rascunho";
+        await Post65("/api/imob/unidades/" + ids65[2] + "/situacao", new { situacao = "VENDIDA", motivo = "teste das telas" });
+        var rascunho65 = "/imob/tabela-preco.html?id=" + pagina.Url.Split("id=")[1].Split('#')[0];
+        await Abrir65(rascunho65);
+        Tem65(await Texto65("#linhas"), "sai ao entrar em vigor", "vendida no rascunho");
+        if (await campo65(2).CountAsync() != 0) throw new Exception("a vendida tem campo de preco");
+        await Aba65("historico");
+        await pagina.WaitForTimeoutAsync(800);
+        if ((await Texto65("#historico")).Length < 100) throw new Exception("historico vazio");
+        passo65 = "um rascunho por obra";
+        await Abrir65("/imob/tabelas-preco.html?obra=" + obra65);
+        if (await pagina.Locator("#linhas tr").CountAsync() != 2) throw new Exception("lista: " + await Texto65("#linhas"));
+        await Foto("imoveis_preco_lista");
+        await pagina.Locator("#botao-nova").ClickAsync();
+        Tem65(await nova65.InnerTextAsync(), "termine ou descarte antes", "segundo rascunho");
+        if (await nova65.GetByText("Criar rascunho", new() { Exact = true }).IsEnabledAsync()) throw new Exception("deixa criar o segundo rascunho");
+        await nova65.GetByText("Cancelar", new() { Exact = true }).ClickAsync();
+
+        passo65 = "larguras e tema escuro";
+        foreach (var (largura, altura, nome) in new[] { (1280, 720, "1280"), (390, 844, "celular") })
+            foreach (var (tela65, curto) in new[] { ("/imob/tabelas-preco.html?obra=" + obra65, "lista"), (rascunho65, "rascunho"), (ficha65 + "#condicao", "condicao") })
+            {
+                await pagina.SetViewportSizeAsync(largura, altura);
+                await Abrir65(tela65);
+                var sobra = await pagina.EvaluateAsync<int>("() => document.documentElement.scrollWidth - document.documentElement.clientWidth");
+                if (sobra > 1) throw new Exception(tela65 + " rola para o lado " + sobra + " px em " + nome);
+                if (await pagina.EvaluateAsync<int>("() => [...document.querySelectorAll('.campo-preco')].filter((c) => c.scrollWidth > c.clientWidth + 1).length") > 0) throw new Exception("campo de preco cortado em " + nome);
+                await pagina.EvaluateAsync("() => { document.documentElement.dataset.tema = 'escuro'; }");
+                await Foto("imoveis_preco_" + curto + "_" + nome + "_escuro");
+            }
+        await Abrir65(rascunho65 + "#condicao");
+        await pagina.Locator("#mudar-condicao").ClickAsync();
+        await cond65.WaitForAsync();
+        await Foto("imoveis_preco_condicao_janela_celular");
+        await pagina.SetViewportSizeAsync(1366, 900);
+
+        passo65 = "descartar com motivo";
+        await Abrir65(rascunho65);
+        await pagina.Locator("#botao-descartar").ClickAsync();
+        await pagina.Locator("dialog.janela[open] textarea").FillAsync("Teste automático das telas");
+        await Janela65("Descartar o rascunho?", "Descartar");
+        await Concluido65("descartado");
+        await pagina.Locator("#situacao").SelectOptionAsync("CANCELADA");
+        Tem65(await Texto65("#linhas"), "Descartada", "filtro das descartadas");
+
+        passo65 = "arrumar: salas para a lixeira ou desativadas";
+        await Limpar65();
+        if (Lista65(await Api("/api/imob/unidades?somenteAtivos=true&idEmpreendimento=" + obra65)).Count != 0) throw new Exception("sobrou unidade ativa na obra de teste");
+        if (errosJs.Count > 0) throw new Exception("erro de JavaScript: " + errosJs[0]);
+        if (errosApi.Count > 0) throw new Exception("API respondeu " + errosApi[0]);
+        Linha(true, "tabela de precos (I4b): rascunho, colar do Excel, condicoes, em vigor com avisos, cliente, reajuste com previa, descartar e larguras");
+    }
+    catch (Exception erro)
+    {
+        await Foto("falha_imoveis_preco");
+        await pagina.SetViewportSizeAsync(1366, 900);
+        Linha(false, "tabela de precos I4b (passo: " + passo65 + ")", erro.Message.Split('\n')[0]);
     }
 }
 // ---------------------------------------------------------------- Pagamento a maior e crédito do cliente (P09, 24/12/2026)
