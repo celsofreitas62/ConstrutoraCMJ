@@ -18,6 +18,8 @@ const Rotulos = Object.freeze({
   movimentoTipo: { BAIXA: 'Baixa', TRANSFERENCIA: 'Transferência', TARIFA: 'Tarifa', AJUSTE: 'Ajuste', SALDO_INICIAL: 'Saldo inicial' },
   empreendimentoTipo: { RESIDENCIAL: 'Residencial', COMERCIAL: 'Comercial', MISTO: 'Misto', LOTEAMENTO: 'Loteamento' },
   empreendimentoSituacao: { PREPARACAO: 'Em preparação', A_VENDA: 'À venda', ENCERRADO: 'Encerrado' },
+  unidadeTipo: { APARTAMENTO: 'Apartamento', SALA: 'Sala', LOJA: 'Loja', CASA: 'Casa', LOTE: 'Lote' },
+  unidadeSituacao: { DISPONIVEL: 'Disponível', RESERVADA: 'Reservada', VENDIDA: 'Vendida', PERMUTADA: 'Permutada', FORA_VENDA: 'Fora de venda' },
   grupoTipo: { RECEITA: 'Receita', DESPESA: 'Despesa', NAO_OPERACIONAL: 'Não operacional' },
   preferencia: { CALENDARIO: 'Calendário', LISTA: 'Lista', SEMANA: 'Semana', QUINZENA: 'Quinzena', MES: 'Mês', BIMESTRE: 'Bimestre',
     TRIMESTRE: 'Trimestre', QUADRIMESTRE: 'Quadrimestre', ANO: 'Ano', ANOS: 'Vários anos', SISTEMA: 'Seguir o Windows (claro ou escuro)',

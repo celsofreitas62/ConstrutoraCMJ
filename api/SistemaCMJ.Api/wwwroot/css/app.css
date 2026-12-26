@@ -476,6 +476,19 @@ dialog.janela-email-saida { width: min(720px, calc(100vw - 32px)); max-width: no
 /* Imóveis (I3a): lista de empreendimentos, blocos e conferência */
 .tabela-empreendimentos td.numero, .tabela-empreendimentos th.numero, .tabela-blocos td.numero, .tabela-blocos th.numero { text-align: right; white-space: nowrap; }
 .tabela-empreendimentos td:not(:first-child) { white-space: nowrap; }
+/* Imóveis (I3b): unidades e vagas, inclusão de várias com prévia */
+.tabela-unidades td.numero, .tabela-unidades th.numero { text-align: right; white-space: nowrap; }
+.tabela-unidades td { white-space: nowrap; }
+/* o texto só para leitor de tela ("Ações") fica preso ao título da coluna; solto, alargava a página no celular */
+.tabela-unidades th, .tabela-blocos th { position: relative; }
+.situacao-permutada { background: var(--roxo-fundo); color: var(--roxo); }
+dialog.janela-imob { width: min(760px, calc(100vw - 32px)); max-width: none; }
+dialog#janela-situacao { width: min(460px, calc(100vw - 32px)); }
+.janela-imob .grade { margin: 12px 0; }
+.janela-imob .janela-campo { margin-bottom: 14px; }
+.previa-lote { margin-bottom: 14px; max-height: 34vh; overflow-y: auto; }
+.previa-lote p { margin: 0 0 8px; }
+.previa-lote-linha { display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: 10px; align-items: start; padding: 5px 0; border-top: 1px solid var(--borda-leve); }
 /* Ficha da empresa (04e): logomarca e prévia do rodapé dos e-mails (sem estilo na linha, por causa da CSP) */
 .logomarca-ficha { max-height: 72px; max-width: 240px; object-fit: contain; margin-top: 6px; }
 .rodape-previa { margin-top: 6px; padding: 10px 14px; font-size: 12px; color: var(--texto-cinza); border-top: 2px solid var(--texto-apagado); text-align: justify; min-height: 3em; }

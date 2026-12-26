@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SistemaCMJ – Ficha da unidade</title>
+  <link rel="stylesheet" href="/css/app.css">
+  <script src="/js/api.js" defer></script>
+  <script src="/js/mensagens.js" defer></script>
+  <script src="/js/dicas.js" defer></script>
+  <script src="/js/layout.js" defer></script>
+  <script src="/js/historico.js" defer></script>
+  <script src="/js/anexos.js" defer></script>
+  <script src="/js/cad/rotulos.js" defer></script>
+  <script src="/js/imob/janelas.js" defer></script>
+  <script src="/js/imob/unidade.js" defer></script>
+</head>
+<body data-tela="imob/unidade.html" data-menu="imob/unidades.html" data-ajuda="imob-unidade" data-exige-tela>
+  <header class="topo" id="topo"></header>
+  <div class="corpo">
+    <nav class="menu" id="menu"></nav>
+    <main class="conteudo">
+      <div class="cabecalho">
+        <div class="cabecalho-titulo">
+          <a href="/imob/unidades.html" id="link-voltar">‹ Voltar para a lista de Unidades</a>
+          <h1 id="titulo">Nova unidade</h1>
+          <div class="subtitulo" id="subtitulo"></div>
+        </div>
+        <button data-dica="Manda a unidade para a lixeira (pode ser recuperada até o prazo acabar). Só unidade disponível ou fora de venda. Pede confirmação." type="button" class="botao botao-perigo" id="botao-excluir" hidden>Excluir</button>
+        <button data-dica="Tira a unidade das escolhas, mas mantém o cadastro e o histórico. Só unidade disponível ou fora de venda, sem vagas." type="button" class="botao" id="botao-desativar" hidden>Desativar</button>
+        <button data-dica="Volta a unidade para as escolhas." type="button" class="botao" id="botao-reativar" hidden>Reativar</button>
+        <button data-dica="Muda a situação (disponível, reservada, vendida…), com motivo. Só administradores." type="button" class="botao botao-contorno" id="botao-situacao" hidden>Mudar situação</button>
+        <button data-dica="Volta para a lista sem gravar (avisa se houver alteração)." type="button" class="botao" id="botao-cancelar">Cancelar</button>
+        <button data-dica="Grava a ficha. Pede confirmação antes." type="submit" form="ficha" class="botao botao-principal" id="botao-gravar" hidden>Gravar</button>
+        <button type="button" class="botao botao-ajuda" id="botao-ajuda" aria-label="Ajuda desta tela">?</button>
+      </div>
+
+      <div class="aviso-faixa" id="aviso-lixeira" role="note" hidden></div>
+
+      <div class="abas" role="tablist" aria-label="Partes da ficha">
+        <button type="button" class="aba" role="tab" id="aba-unidade" aria-controls="painel-unidade" aria-selected="true">Unidade</button>
+        <button type="button" class="aba" role="tab" id="aba-areas" aria-controls="painel-areas" aria-selected="false">Áreas e fração</button>
+        <button type="button" class="aba" role="tab" id="aba-contrato" aria-controls="painel-contrato" aria-selected="false">Contrato</button>
+        <button type="button" class="aba" role="tab" id="aba-vagas" aria-controls="painel-vagas" aria-selected="false" hidden>Vagas</button>
+        <button type="button" class="aba" role="tab" id="aba-situacao" aria-controls="painel-situacao" aria-selected="false" hidden>Situação</button>
+        <button type="button" class="aba" role="tab" id="aba-anexos" aria-controls="painel-anexos" aria-selected="false" hidden>Anexos</button>
+        <button type="button" class="aba" role="tab" id="aba-historico" aria-controls="painel-historico" aria-selected="false" hidden>Histórico</button>
+      </div>
+
+      <div class="area-lista">
+        <form class="cartao" id="ficha" novalidate>
+          <section class="painel-aba" role="tabpanel" id="painel-unidade" aria-labelledby="aba-unidade">
+            <div class="grade">
+              <label data-dica="Obra da unidade. Depois de gravar, não muda mais." data-obrigatorio class="campo s-2">Empreendimento *
+                <select id="idEmpreendimento"><option value="">Escolha…</option></select>
+              </label>
+              <label data-dica="Bloco ou torre. Só aparece quando a obra tem blocos." class="campo s-2" id="campo-bloco" hidden>Bloco
+                <select id="idBloco"><option value="">(sem bloco)</option></select>
+              </label>
+              <label data-dica="Apartamento, sala, loja, casa ou lote." class="campo">Tipo
+                <select id="tipo"></select>
+              </label>
+              <label data-dica="Número da porta (ex.: 105). Não repete na mesma obra, bloco e tipo." data-obrigatorio class="campo">Número *
+                <input id="numero" maxlength="20" autocomplete="off">
+              </label>
+              <label data-dica="Número da unidade no registro da incorporação (ex.: 9). Pode ser diferente do número da porta." class="campo">Unidade no registro
+                <input id="numeroUnidade" maxlength="10" autocomplete="off">
+              </label>
+              <label data-dica="0 = térreo; negativo = subsolo (ex.: -1). Em branco: não informado." class="campo">Pavimento
+                <input id="pavimento" maxlength="4" autocomplete="off">
+                <span class="suave" id="pavimento-nome"></span>
+              </label>
+              <label data-dica="Total de dormitórios, já contando as suítes." class="campo">Dormitórios
+                <input id="dormitorios" maxlength="2" autocomplete="off" inputmode="numeric">
+              </label>
+              <label data-dica="Quantos dos dormitórios são suítes." class="campo">Suítes
+                <input id="suites" maxlength="2" autocomplete="off" inputmode="numeric">
+              </label>
+              <label data-dica="Quantidade de banheiros." class="campo">Banheiros
+                <input id="banheiros" maxlength="2" autocomplete="off" inputmode="numeric">
+              </label>
+              <label data-dica="Lista dos cômodos, como vai para o contrato (ex.: sala de estar, cozinha, área de serviço)." class="campo s-4">Cômodos
+                <textarea id="comodos" rows="3" maxlength="1000"></textarea>
+              </label>
+              <label data-dica="Anotação interna. Não vai para o contrato." class="campo s-4">Observação
+                <textarea id="observacao" rows="3" maxlength="1000"></textarea>
+              </label>
+            </div>
+          </section>
+
+          <section class="painel-aba" role="tabpanel" id="painel-areas" aria-labelledby="aba-areas" hidden>
+            <p class="suave">Áreas em m², como no quadro de áreas da incorporação. Em branco: não informada.</p>
+            <div class="grade">
+              <label data-dica="Área privativa padrão, em m², até 4 casas (ex.: 73,7750)." class="campo">Privativa padrão
+                <input id="areaPrivativaPadrao" maxlength="16" autocomplete="off" inputmode="decimal">
+              </label>
+              <label data-dica="Área privativa de padrão diferente: varanda, garagem e outras." class="campo">Privativa de padrão diferente
+                <input id="areaPrivativaDiferente" maxlength="16" autocomplete="off" inputmode="decimal">
+              </label>
+              <label data-dica="Varanda. Já está dentro da privativa de padrão diferente." class="campo">Dentro dela: varanda
+                <input id="areaVaranda" maxlength="16" autocomplete="off" inputmode="decimal">
+              </label>
+              <label data-dica="Garagem. Já está dentro da privativa de padrão diferente." class="campo">Dentro dela: garagem
+                <input id="areaGaragem" maxlength="16" autocomplete="off" inputmode="decimal">
+              </label>
+              <label data-parametro="IMOB_AREA_TOLERANCIA" data-dica="Privativa padrão mais a de padrão diferente." class="campo">Privativa
+                <input id="areaPrivativa" maxlength="16" autocomplete="off" inputmode="decimal">
+                <span class="suave" id="soma-privativa"></span>
+              </label>
+              <label data-dica="Parte da unidade nas áreas comuns do prédio." class="campo">Comum
+                <input id="areaComum" maxlength="16" autocomplete="off" inputmode="decimal">
+              </label>
+              <label data-parametro="IMOB_AREA_TOLERANCIA" data-dica="Privativa mais comum. A descoberta fica fora." class="campo">Total
+                <input id="areaTotal" maxlength="16" autocomplete="off" inputmode="decimal">
+                <span class="suave" id="soma-total"></span>
+              </label>
+              <label data-dica="Área descoberta (ex.: quintal). Fica fora do total." class="campo">Descoberta
+                <input id="areaDescoberta" maxlength="16" autocomplete="off" inputmode="decimal">
+              </label>
+              <label data-parametro="IMOB_FRACAO_TOLERANCIA" data-dica="Fração ideal em %, até 6 casas (ex.: 2,78). As frações da obra somam 100%." class="campo">Fração ideal (%)
+                <input id="fracaoIdeal" maxlength="12" autocomplete="off" inputmode="decimal">
+              </label>
+              <label data-dica="Fração ideal do terreno, em m²." class="campo">Fração do terreno (m²)
+                <input id="fracaoTerreno" maxlength="16" autocomplete="off" inputmode="decimal">
+              </label>
+            </div>
+          </section>
+
+          <section class="painel-aba" role="tabpanel" id="painel-contrato" aria-labelledby="aba-contrato" hidden>
+            <div class="grade">
+              <label data-dica="Número da matrícula da unidade no cartório, quando já existir." class="campo s-2">Matrícula da unidade
+                <input id="matricula" maxlength="40" autocomplete="off">
+              </label>
+              <label data-dica="Com o que a unidade faz divisa, como no registro da incorporação." class="campo s-4">Confrontações
+                <textarea id="confrontacoes" rows="4" maxlength="1000"></textarea>
+              </label>
+              <label data-dica="Texto que descreve a unidade no contrato de venda." class="campo s-4">Descrição para o contrato
+                <textarea id="descricaoContrato" rows="8" maxlength="4000"></textarea>
+              </label>
+            </div>
+          </section>
+
+          <section class="painel-aba" role="tabpanel" id="painel-vagas" aria-labelledby="aba-vagas" hidden>
+            <div class="barra-lista">
+              <span class="suave">Vagas de garagem desta unidade.</span>
+              <div class="acoes-linha">
+                <button data-dica="Escolhe uma vaga livre da obra e liga a esta unidade." type="button" class="botao botao-contorno" id="ligar-vaga" hidden>Ligar vaga livre</button>
+                <button data-dica="Cadastra uma vaga nova já ligada a esta unidade." type="button" class="botao botao-contorno" id="incluir-vaga" hidden>+ Incluir vaga</button>
+              </div>
+            </div>
+            <div class="rolagem">
+              <table class="tabela tabela-unidades">
+                <thead><tr><th scope="col">Vaga</th><th scope="col">Local</th><th scope="col">Tipo</th><th scope="col" class="numero">Área (m²)</th><th scope="col"><span class="so-leitor">Ações</span></th></tr></thead>
+                <tbody id="linhas-vagas"></tbody>
+              </table>
+            </div>
+          </section>
+
+          <section class="painel-aba" role="tabpanel" id="painel-situacao" aria-labelledby="aba-situacao" hidden>
+            <p class="suave">Cada mudança da situação, da mais nova para a mais antiga.</p>
+            <div class="rolagem">
+              <table class="tabela">
+                <thead><tr><th scope="col">Quando</th><th scope="col">Situação</th><th scope="col">Antes</th><th scope="col">Motivo</th><th scope="col">Quem</th></tr></thead>
+                <tbody id="linhas-situacao"></tbody>
+              </table>
+            </div>
+          </section>
+
+          <section class="painel-aba" role="tabpanel" id="painel-anexos" aria-labelledby="aba-anexos" hidden>
+            <div id="anexos"></div>
+          </section>
+
+          <section class="painel-aba" role="tabpanel" id="painel-historico" aria-labelledby="aba-historico" hidden>
+            <div id="historico"></div>
+          </section>
+        </form>
+        <aside class="cartao ajuda nao-imprimir" id="ajuda" hidden></aside>
+      </div>
+
+      <div class="rodape-ficha" id="rodape"></div>
+    </main>
+  </div>
+</body>
+</html>

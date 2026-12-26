@@ -228,7 +228,8 @@ const Mensagens = (() => {
   }
 
   function avisos(lista, opcoes = {}) {
-    const { titulo = 'Confira antes de gravar', extra = null } = opcoes;
+    const { titulo = 'Confira antes de gravar', extra = null,
+      dicaMotivo = 'Por que está lançando fora do prazo permitido. Obrigatório (pelo menos 5 letras). Fica registrado no lançamento.' } = opcoes;
     const itens = Array.isArray(lista) ? lista : [];
     const bloqueios = itens.filter((a) => a.nivel === 'BLOQUEIO');
     const motivos = itens.filter((a) => a.nivel === 'MOTIVO');
@@ -297,7 +298,7 @@ const Mensagens = (() => {
         const rot = document.createElement('label');
         rot.className = 'campo janela-campo';
         rot.textContent = 'Motivo *';
-        rot.dataset.dica = 'Por que está lançando fora do prazo permitido. Obrigatório (pelo menos 5 letras). Fica registrado no lançamento.';
+        rot.dataset.dica = dicaMotivo;
         motivo = document.createElement('textarea');
         motivo.maxLength = 400;
         motivo.rows = 3;

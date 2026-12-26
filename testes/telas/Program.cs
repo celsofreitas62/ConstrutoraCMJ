@@ -6023,6 +6023,281 @@ UltimaSecao:
         Linha(false, "empreendimentos I3a (passo: " + passo63 + ")", erro.Message.Split('\n')[0]);
     }
 }
+// ---------------------------------------------------------------- Unidades e vagas (I3b, 26/12/2026)
+// Na "Obra Teste telas" (da secao da I3a): inclui unidades e vagas com numeros da hora, para nao repetir os da lixeira; ficha, areas,
+// vagas, situacao com motivo, motivo da vendida, lista, filtros e larguras. No fim tudo vai para a lixeira.
+{
+    var passo64 = "obra e numeros do teste";
+    try
+    {
+        errosJs.Clear(); errosApi.Clear();
+        async Task Janela64(string titulo, string botao, string trecho = "")
+        {
+            var d = pagina.Locator("dialog.janela[open]", new() { HasText = titulo }).Last;
+            await d.WaitForAsync(new() { Timeout = 10000 });
+            if (trecho.Length > 0 && !(await d.InnerTextAsync()).Contains(trecho)) throw new Exception("janela " + titulo + " sem: " + trecho + " -> " + await d.InnerTextAsync());
+            await d.GetByRole(AriaRole.Button, new() { Name = botao, Exact = true }).ClickAsync();
+        }
+        async Task Aba64(string aba) => await pagina.Locator("#aba-" + aba).ClickAsync();
+        async Task Assentar64() { await pagina.WaitForTimeoutAsync(500); await pagina.WaitForLoadStateAsync(LoadState.NetworkIdle); }
+        async Task Concluido64(string trecho = "") { await Janela64("Concluído", "OK", trecho); await Assentar64(); }
+        async Task Gravar64() { await pagina.Locator("#botao-gravar").ClickAsync(); await Janela64("Gravar?", "Gravar"); }
+        async Task Abrir64(string u) { await pagina.GotoAsync("about:blank"); await pagina.GotoAsync(endereco + u, new() { WaitUntil = WaitUntilState.NetworkIdle, Timeout = 30000 }); }
+        async Task<JsonElement> Post64(string u, object corpo) => await pagina.EvaluateAsync<JsonElement>("async ([u, c]) => (await fetch(u, { method: 'POST', headers: { 'X-CMJ': '1', 'Content-Type': 'application/json' }, credentials: 'same-origin', body: c })).json()", new[] { u, JsonSerializer.Serialize(corpo) });
+        List<JsonElement> Lista64(JsonElement r) => r.GetProperty("dados").EnumerateArray().ToList();
+        var br64 = System.Globalization.CultureInfo.InvariantCulture;
+
+        await Abrir64("/imob/unidades.html");
+        var obra64 = Lista64(await Api("/api/imob/empreendimentos")).Where(x => x.GetProperty("CENTRO_CODIGO").GetString() == "TST-IMOB").Select(x => x.GetProperty("ID_EMPREENDIMENTO").GetInt32()).First();
+        var n64 = DateTime.Now.Hour * 10000 + DateTime.Now.Minute * 100 + DateTime.Now.Second + 100000; // 6 algarismos
+        var v64 = 10000 + (int)(DateTime.Now.TimeOfDay.TotalSeconds);                                    // ate 96399
+        async Task Limpar64()
+        {
+            foreach (var v in Lista64(await Api("/api/imob/vagas?idEmpreendimento=" + obra64)))
+            {
+                if (v.GetProperty("ID_UNIDADE").ValueKind == JsonValueKind.Number)
+                    await Post64("/api/imob/vagas", new { idVaga = v.GetProperty("ID_VAGA").GetInt32(), idEmpreendimento = obra64, numero = v.GetProperty("NUMERO").GetString(), motivo = "limpeza do teste" });
+                await Post64("/api/sis/lixeira/excluir", new { item = "IMOB_UNIDADE", tabela = "IMOB.Vaga", idRegistro = v.GetProperty("ID_VAGA").GetInt32(), motivo = "limpeza do teste" });
+            }
+            foreach (var u in Lista64(await Api("/api/imob/unidades?idEmpreendimento=" + obra64)))
+            {
+                var id = u.GetProperty("ID_UNIDADE").GetInt32();
+                if (u.GetProperty("SITUACAO").GetString() != "DISPONIVEL") await Post64("/api/imob/unidades/" + id + "/situacao", new { situacao = "DISPONIVEL", motivo = "limpeza do teste" });
+                await Post64("/api/sis/lixeira/excluir", new { item = "IMOB_UNIDADE", tabela = "IMOB.Unidade", idRegistro = id, motivo = "limpeza do teste" });
+            }
+        }
+        await Limpar64(); // sobra de uma rodada que parou no meio
+
+        passo64 = "vindo da obra: filtro pelo endereco";
+        await Abrir64("/imob/empreendimento.html?id=" + obra64);
+        await pagina.Locator("#link-unidades").ClickAsync();
+        await Assentar64();
+        if (!pagina.Url.Contains("/imob/unidades.html?obra=" + obra64) || await pagina.Locator("#obra").InputValueAsync() != obra64.ToString()) throw new Exception("a lista nao abriu na obra: " + pagina.Url);
+        if (!(await pagina.Locator("#linhas").InnerTextAsync()).Contains("Nenhuma unidade")) throw new Exception("a obra de teste nao estava vazia");
+
+        passo64 = "varias unidades: recusas";
+        await pagina.Locator("#botao-lote").ClickAsync();
+        var lote64 = pagina.Locator("#janela-lote");
+        await lote64.WaitForAsync();
+        if (await lote64.Locator("#lote-obra").InputValueAsync() != obra64.ToString()) throw new Exception("a janela nao trouxe a obra do filtro");
+        await lote64.GetByText("Conferir", new() { Exact = true }).ClickAsync();
+        await Janela64("Atenção", "OK", "primeiro pavimento");
+        await lote64.Locator("#lote-tipo").SelectOptionAsync("SALA");
+        await lote64.Locator("#lote-de").FillAsync("0");
+        await lote64.Locator("#lote-qtd").FillAsync("2");
+        await lote64.GetByText("Conferir", new() { Exact = true }).ClickAsync();
+        await Janela64("Atenção", "OK", "numeração em sequência");
+        passo64 = "varias unidades: previa e inclusao";
+        await lote64.Locator("#lote-ate").FillAsync("1");
+        await lote64.Locator("#lote-digitos").SelectOptionAsync("0");
+        await lote64.Locator("#lote-numero").FillAsync(n64.ToString());
+        await lote64.Locator("#lote-unidade").FillAsync(n64.ToString());
+        await lote64.GetByText("Conferir", new() { Exact = true }).ClickAsync();
+        await lote64.GetByText("Incluir 4", new() { Exact = true }).WaitForAsync(new() { Timeout = 10000 });
+        var previa64 = await lote64.Locator(".previa-lote").InnerTextAsync();
+        if (!previa64.Contains("Térreo") || !previa64.Contains("1º pavimento") || !previa64.Contains("Sala " + (n64 + 3))) throw new Exception("previa: " + previa64);
+        await Foto("imoveis_un_lote");
+        await lote64.Locator("#lote-qtd").FillAsync("3");
+        if (await lote64.Locator(".previa-lote").InnerTextAsync() != "") throw new Exception("mudar um campo nao apagou a previa");
+        await lote64.Locator("#lote-qtd").FillAsync("2");
+        await lote64.GetByText("Conferir", new() { Exact = true }).ClickAsync();
+        await lote64.GetByText("Incluir 4", new() { Exact = true }).ClickAsync();
+        await Janela64("Gravar?", "Gravar", "4 unidades");
+        await Concluido64("Incluídas 4 unidades");
+        if (await pagina.Locator("#linhas tr").CountAsync() != 4) throw new Exception("a lista nao mostrou as 4 unidades");
+        if (!(await pagina.Locator("#contagem").InnerTextAsync()).Contains("disponível: 4")) throw new Exception("contagem: " + await pagina.Locator("#contagem").InnerTextAsync());
+        passo64 = "varias unidades: repetida barra tudo e aparece marcada";
+        await pagina.Locator("#botao-lote").ClickAsync();
+        await lote64.Locator("#lote-tipo").SelectOptionAsync("SALA");
+        await lote64.Locator("#lote-de").FillAsync("1");
+        await lote64.Locator("#lote-qtd").FillAsync("2");
+        await lote64.Locator("#lote-digitos").SelectOptionAsync("0");
+        await lote64.Locator("#lote-numero").FillAsync((n64 + 3).ToString());
+        await lote64.GetByText("Conferir", new() { Exact = true }).ClickAsync();
+        await Janela64("Atenção", "OK", "Já existem");
+        if (await lote64.Locator(".previa-lote .etiqueta-apaga").CountAsync() != 1) throw new Exception("a repetida nao ficou marcada na previa");
+        await lote64.GetByText("Cancelar", new() { Exact = true }).ClickAsync();
+
+        passo64 = "varias vagas";
+        await Aba64("vagas");
+        await pagina.Locator("#botao-lote").ClickAsync();
+        await lote64.Locator("#lote-de").FillAsync(v64.ToString());
+        await lote64.Locator("#lote-ate").FillAsync((v64 + 2).ToString());
+        await lote64.Locator("#lote-local").FillAsync("Subsolo 1");
+        await lote64.GetByText("Conferir", new() { Exact = true }).ClickAsync();
+        await lote64.GetByText("Incluir 3", new() { Exact = true }).ClickAsync();
+        await Janela64("Gravar?", "Gravar", "3 vagas");
+        await Concluido64("Incluídas 3 vagas");
+        if (!(await pagina.Locator("#contagem").InnerTextAsync()).Contains("3 vagas · 3 livres")) throw new Exception("contagem das vagas: " + await pagina.Locator("#contagem").InnerTextAsync());
+
+        passo64 = "ligar a vaga pela lista";
+        var linhaVaga64 = pagina.Locator("#linhas-vagas tr", new() { HasText = v64.ToString() });
+        await linhaVaga64.GetByText("Alterar", new() { Exact = true }).ClickAsync();
+        await pagina.Locator("#vaga-unidade").SelectOptionAsync(new SelectOptionValue { Label = "Sala " + n64 });
+        await pagina.Locator("#vaga-area").FillAsync("12,5");
+        await Foto("imoveis_un_vaga");
+        await pagina.Locator("#janela-vaga .botao-principal").ClickAsync();
+        await Janela64("Gravar?", "Gravar");
+        await Concluido64();
+        if (!(await linhaVaga64.InnerTextAsync()).Contains("Sala " + n64) || !(await linhaVaga64.InnerTextAsync()).Contains("12,50")) throw new Exception("linha da vaga: " + await linhaVaga64.InnerTextAsync());
+        await pagina.Locator("#dono").SelectOptionAsync("LIVRES");
+        if (await pagina.Locator("#linhas-vagas tr").CountAsync() != 2) throw new Exception("o filtro das livres nao filtrou");
+        await Foto("imoveis_un_vagas");
+
+        passo64 = "ficha: numeros, somas e gravacao";
+        var sala64 = Lista64(await Api("/api/imob/unidades?idEmpreendimento=" + obra64)).First(x => x.GetProperty("NUMERO").GetString() == n64.ToString()).GetProperty("ID_UNIDADE").GetInt32();
+        var ficha64 = "/imob/unidade.html?id=" + sala64;
+        async Task<JsonElement> Unidade64() => (await Api("/api/imob/unidades/" + sala64)).GetProperty("dados");
+        await Abrir64(ficha64);
+        await pagina.Locator("#pavimento").FillAsync("-1");
+        if (await pagina.Locator("#pavimento-nome").InnerTextAsync() != "Subsolo 1") throw new Exception("nome do pavimento: " + await pagina.Locator("#pavimento-nome").InnerTextAsync());
+        await pagina.Locator("#banheiros").FillAsync("1");
+        await Aba64("areas");
+        await pagina.Locator("#areaPrivativaPadrao").FillAsync("73,775");
+        await pagina.Locator("#areaPrivativaDiferente").FillAsync("50,445");
+        await pagina.Locator("#areaPrivativa").FillAsync("124,22");
+        await pagina.Locator("#areaComum").FillAsync("1.030,1111");
+        await pagina.Locator("#areaTotal").FillAsync("1.154,3311");
+        await pagina.Locator("#fracaoIdeal").FillAsync("2,781234");
+        if (await pagina.Locator("#soma-privativa").InnerTextAsync() != "Soma das partes: 124,22" || await pagina.Locator("#soma-total").InnerTextAsync() != "Soma das partes: 1.154,3311") throw new Exception("somas das areas: " + await pagina.Locator("#soma-privativa").InnerTextAsync() + " / " + await pagina.Locator("#soma-total").InnerTextAsync());
+        await Foto("imoveis_un_areas");
+        await Gravar64();
+        await Concluido64();
+        if (!pagina.Url.EndsWith("#areas")) throw new Exception("nao voltou na mesma aba: " + pagina.Url);
+        var u64 = await Unidade64();
+        var lido64 = string.Join("|", u64.GetProperty("PAVIMENTO"), u64.GetProperty("BANHEIROS"), u64.GetProperty("AREA_TOTAL").GetDecimal().ToString("0.0000", br64), u64.GetProperty("FRACAO_IDEAL").GetDecimal().ToString("0.000000", br64), u64.GetProperty("NUMERO_UNIDADE").GetString());
+        if (lido64 != "-1|1|1154.3311|2.781234|" + n64) throw new Exception("gravado diferente: " + lido64);
+        if (await pagina.Locator("#fracaoIdeal").InputValueAsync() != "2,781234") throw new Exception("fracao na ficha: " + await pagina.Locator("#fracaoIdeal").InputValueAsync());
+        passo64 = "ficha: numero errado leva ao campo";
+        await pagina.Locator("#areaComum").FillAsync("abc");
+        await Aba64("unidade");
+        await pagina.Locator("#botao-gravar").ClickAsync();
+        await Janela64("Atenção", "OK", "Comum: número inválido");
+        if (!await pagina.Locator("#areaComum").IsVisibleAsync()) throw new Exception("nao abriu a aba do campo errado");
+
+        passo64 = "ficha: vagas, ligar, incluir e deixar livre";
+        await Abrir64(ficha64 + "#vagas");
+        if (await pagina.Locator("#linhas-vagas tr").CountAsync() != 1) throw new Exception("a vaga ligada nao apareceu na ficha");
+        await pagina.Locator("#ligar-vaga").ClickAsync();
+        await pagina.Locator("#ligar-vaga-id").SelectOptionAsync(new SelectOptionValue { Index = 1 });
+        await pagina.Locator("#janela-ligar .botao-principal").ClickAsync();
+        await Janela64("Gravar?", "Gravar");
+        await Concluido64("ligada");
+        await pagina.Locator("#incluir-vaga").ClickAsync();
+        await pagina.Locator("#vaga-numero").FillAsync("T" + v64);
+        await pagina.Locator("#janela-vaga .botao-principal").ClickAsync();
+        await Janela64("Gravar?", "Gravar");
+        await Concluido64();
+        if (await pagina.Locator("#aba-vagas").InnerTextAsync() != "Vagas (3)") throw new Exception("contagem na aba: " + await pagina.Locator("#aba-vagas").InnerTextAsync());
+        await pagina.Locator("#linhas-vagas tr", new() { HasText = "T" + v64 }).GetByText("Deixar livre", new() { Exact = true }).ClickAsync();
+        await Janela64("Deixar livre?", "Deixar livre");
+        await Concluido64("livre");
+        if (await pagina.Locator("#aba-vagas").InnerTextAsync() != "Vagas (2)") throw new Exception("a vaga nao saiu da unidade");
+
+        passo64 = "com vagas: nao exclui";
+        await pagina.Locator("#botao-excluir").ClickAsync();
+        await Janela64("Atenção", "OK", "deixe as vagas livres");
+
+        passo64 = "situacao com motivo";
+        await pagina.Locator("#botao-situacao").ClickAsync();
+        await pagina.Locator("#situacao-nova").SelectOptionAsync("VENDIDA");
+        await pagina.Locator("#situacao-motivo").FillAsync("abc");
+        await pagina.Locator("#janela-situacao .botao-principal").ClickAsync();
+        await Janela64("Atenção", "OK", "pelo menos 5 letras");
+        await pagina.Locator("#situacao-motivo").FillAsync("Venda do teste automático");
+        await Foto("imoveis_un_situacao");
+        await pagina.Locator("#janela-situacao .botao-principal").ClickAsync();
+        await Janela64("Gravar?", "Gravar", "para Vendida");
+        await Concluido64("Vendida");
+        if (!pagina.Url.EndsWith("#situacao")) throw new Exception("nao abriu o historico da situacao: " + pagina.Url);
+        var historico64 = await pagina.Locator("#linhas-situacao").InnerTextAsync();
+        if (!historico64.Contains("Venda do teste automático") || !historico64.Contains("Cadastro da unidade")) throw new Exception("historico da situacao: " + historico64);
+
+        passo64 = "vendida: mudar area pede motivo; voltar nao grava";
+        await Aba64("areas");
+        await pagina.Locator("#areaTotal").FillAsync("1.154,34");
+        await Gravar64();
+        await Janela64("Confira antes de gravar", "Voltar e corrigir", "vendida");
+        if ((await Unidade64()).GetProperty("AREA_TOTAL").GetDecimal() != 1154.3311m) throw new Exception("voltar gravou");
+        await Aba64("areas");
+        await Gravar64();
+        await pagina.Locator("dialog.janela-avisos[open] textarea").FillAsync("Quadro de áreas corrigido");
+        await Janela64("Confira antes de gravar", "Gravar mesmo assim");
+        await Concluido64();
+        if ((await Unidade64()).GetProperty("AREA_TOTAL").GetDecimal() != 1154.34m) throw new Exception("com o motivo nao gravou");
+        passo64 = "vendida: sem Excluir e sem Desativar";
+        if (await pagina.Locator("#botao-excluir").IsVisibleAsync() || await pagina.Locator("#botao-desativar").IsVisibleAsync()) throw new Exception("a vendida mostra Excluir ou Desativar");
+        passo64 = "historico da ficha";
+        await Aba64("historico");
+        await pagina.WaitForTimeoutAsync(800);
+        if (!(await pagina.Locator("#historico").InnerTextAsync()).Contains("1154")) throw new Exception("historico sem a mudanca da area");
+
+        passo64 = "ficha nova e repetida";
+        await Abrir64("/imob/unidade.html?obra=" + obra64);
+        if (await pagina.Locator("#idEmpreendimento").InputValueAsync() != obra64.ToString()) throw new Exception("a ficha nova nao trouxe a obra");
+        await pagina.Locator("#tipo").SelectOptionAsync("SALA");
+        await pagina.Locator("#numero").FillAsync(n64.ToString());
+        await Gravar64();
+        await Janela64("Atenção", "OK", "Já existe Sala " + n64);
+        await pagina.Locator("#tipo").SelectOptionAsync("LOJA");
+        await pagina.Locator("#numeroUnidade").FillAsync("");
+        await Gravar64();
+        await Concluido64();
+        if (await pagina.Locator("h1").InnerTextAsync() != "Loja " + n64) throw new Exception("titulo da ficha nova: " + await pagina.Locator("h1").InnerTextAsync());
+        passo64 = "desativar e reativar";
+        await pagina.Locator("#botao-desativar").ClickAsync();
+        await Janela64("Desativar unidade?", "Desativar");
+        await Concluido64();
+        await pagina.Locator("#botao-reativar").ClickAsync();
+        await Janela64("Reativar unidade?", "Reativar");
+        await Concluido64();
+
+        passo64 = "lista: busca, filtros e contagem";
+        await Abrir64("/imob/unidades.html?obra=" + obra64);
+        if (!(await pagina.Locator("#contagem").InnerTextAsync()).Contains("5 unidades") || !(await pagina.Locator("#contagem").InnerTextAsync()).Contains("vendida: 1")) throw new Exception("contagem: " + await pagina.Locator("#contagem").InnerTextAsync());
+        await Foto("imoveis_un_lista");
+        await pagina.Locator("#busca").FillAsync(v64.ToString()); // pela vaga
+        await pagina.WaitForTimeoutAsync(500);
+        if (await pagina.Locator("#linhas tr").CountAsync() != 1 || !(await pagina.Locator("#linhas").InnerTextAsync()).Contains("Sala " + n64)) throw new Exception("a busca pela vaga: " + await pagina.Locator("#linhas").InnerTextAsync());
+        await pagina.Locator("#busca").FillAsync("");
+        await pagina.Locator("#tipo").SelectOptionAsync("LOJA");
+        await pagina.WaitForTimeoutAsync(300);
+        if (await pagina.Locator("#linhas tr").CountAsync() != 1) throw new Exception("o filtro de tipo nao filtrou");
+        await pagina.Locator("#tipo").SelectOptionAsync("");
+
+        passo64 = "larguras e tema escuro";
+        foreach (var (largura, altura, nome) in new[] { (1280, 720, "1280"), (390, 844, "celular") })
+            foreach (var (tela64, curto) in new[] { ("/imob/unidades.html?obra=" + obra64, "lista"), ("/imob/unidades.html?obra=" + obra64 + "#vagas", "vagas"), (ficha64, "ficha") })
+            {
+                await pagina.SetViewportSizeAsync(largura, altura);
+                await Abrir64(tela64);
+                var sobra = await pagina.EvaluateAsync<int>("() => document.documentElement.scrollWidth - document.documentElement.clientWidth");
+                if (sobra > 1) throw new Exception(tela64 + " rola para o lado " + sobra + " px em " + nome);
+                await pagina.EvaluateAsync("() => { document.documentElement.dataset.tema = 'escuro'; }");
+                await Foto("imoveis_un_" + curto + "_" + nome + "_escuro");
+            }
+        await pagina.Locator("#botao-gravar").WaitForAsync();
+        await Abrir64("/imob/unidades.html?obra=" + obra64);
+        await pagina.Locator("#botao-lote").ClickAsync();
+        await lote64.WaitForAsync();
+        await Foto("imoveis_un_lote_celular");
+        await pagina.SetViewportSizeAsync(1366, 900);
+
+        passo64 = "arrumar: tudo para a lixeira";
+        await Abrir64("/imob/unidades.html");
+        await Limpar64();
+        if (Lista64(await Api("/api/imob/unidades?idEmpreendimento=" + obra64)).Count + Lista64(await Api("/api/imob/vagas?idEmpreendimento=" + obra64)).Count != 0) throw new Exception("sobrou unidade ou vaga na obra de teste");
+        if (errosJs.Count > 0) throw new Exception("erro de JavaScript: " + errosJs[0]);
+        if (errosApi.Count > 0) throw new Exception("API respondeu " + errosApi[0]);
+        Linha(true, "unidades e vagas (I3b): varias com previa, ficha, areas, vagas, situacao, motivo da vendida, lista e larguras");
+    }
+    catch (Exception erro)
+    {
+        await Foto("falha_imoveis_un");
+        await pagina.SetViewportSizeAsync(1366, 900);
+        Linha(false, "unidades e vagas I3b (passo: " + passo64 + ")", erro.Message.Split('\n')[0]);
+    }
+}
 // ---------------------------------------------------------------- Pagamento a maior e crédito do cliente (P09, 24/12/2026)
 // Conta de teste nova, 50,00 e 30,00: recebe 70,00 na 1ª (a janela separa a sobra de 20,00 e pede confirmação), usa 5,00 na 2ª pela
 // janela que se abre em seguida, confere a ficha, o estorno barrado, a tela Créditos de clientes, a linha do extrato e o boleto a maior. No fim estorna tudo e cancela a conta.

@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SistemaCMJ – Unidades</title>
+  <link rel="stylesheet" href="/css/app.css">
+  <script src="/js/api.js" defer></script>
+  <script src="/js/mensagens.js" defer></script>
+  <script src="/js/dicas.js" defer></script>
+  <script src="/js/layout.js" defer></script>
+  <script src="/js/saidas.js" defer></script>
+  <script src="/js/cad/rotulos.js" defer></script>
+  <script src="/js/imob/janelas.js" defer></script>
+  <script src="/js/imob/unidades.js" defer></script>
+</head>
+<body data-tela="imob/unidades.html" data-ajuda="imob-unidades" data-exige-tela>
+  <header class="topo" id="topo"></header>
+  <div class="corpo">
+    <nav class="menu" id="menu"></nav>
+    <main class="conteudo">
+      <div class="cabecalho">
+        <div class="cabecalho-titulo">
+          <div class="caminho">Imóveis › Unidades</div>
+          <h1>Unidades</h1>
+        </div>
+        <a data-dica="Abre a Lixeira já filtrada nas unidades e vagas excluídas." class="link-lixeira" href="/sis/lixeira.html?item=IMOB_UNIDADE" id="link-lixeira" hidden>Lixeira</a>
+        <button data-dica="Imprime, baixa ou envia por e-mail a lista que está na tela." type="button" class="botao" id="botao-exportar" hidden>Saídas</button>
+        <button data-parametro="IMOB_LOTE_MAX" data-dica="Inclui várias de uma vez, com prévia antes de gravar: unidades por pavimento ou vagas em sequência." type="button" class="botao botao-contorno" id="botao-lote" hidden>+ Incluir várias</button>
+        <a data-dica="Abre a ficha em branco para cadastrar uma unidade." class="botao botao-principal" href="/imob/unidade.html" id="botao-incluir" hidden>+ Incluir</a>
+        <button data-dica="Cadastra uma vaga na obra escolhida no filtro." type="button" class="botao botao-principal" id="botao-incluir-vaga" hidden>+ Incluir vaga</button>
+        <button type="button" class="botao botao-ajuda" id="botao-ajuda" aria-label="Ajuda desta tela">?</button>
+      </div>
+
+      <div class="abas" role="tablist" aria-label="Unidades ou vagas">
+        <button type="button" class="aba" role="tab" id="aba-unidades" aria-controls="painel-unidades" aria-selected="true">Unidades</button>
+        <button type="button" class="aba" role="tab" id="aba-vagas" aria-controls="painel-vagas" aria-selected="false">Vagas</button>
+      </div>
+
+      <form class="cartao filtros" id="filtros" role="search">
+        <label data-dica="Digite o número da unidade, o número no registro, uma vaga ou parte do nome da obra. A lista atualiza sozinha." class="campo f-3">Unidade, vaga ou obra
+          <input type="search" id="busca" maxlength="60" placeholder="Ex.: 105" autocomplete="off">
+        </label>
+        <label data-dica="Mostra só uma obra." class="campo f-1">Empreendimento
+          <select id="obra"><option value="">Todos</option></select>
+        </label>
+        <label data-dica="Mostra só um bloco da obra escolhida." class="campo f-1" id="campo-bloco" hidden>Bloco
+          <select id="bloco"><option value="">Todos</option></select>
+        </label>
+        <label data-dica="Apartamento, sala, loja, casa ou lote." class="campo f-1" id="campo-tipo">Tipo
+          <select id="tipo"><option value="">Todos</option></select>
+        </label>
+        <label data-dica="Situação da venda. Desativadas: fora de uso. As excluídas ficam na Lixeira." class="campo f-1" id="campo-situacao">Situação
+          <select id="situacao"><option value="ATIVAS">Todas em uso</option></select>
+        </label>
+        <label data-dica="Livres: vagas sem dono. Com unidade: já ligadas. As excluídas ficam na Lixeira." class="campo f-1" id="campo-dono" hidden>Situação da vaga
+          <select id="dono">
+            <option value="ATIVAS">Todas em uso</option>
+            <option value="LIVRES">Livres</option>
+            <option value="LIGADAS">Com unidade</option>
+            <option value="INATIVAS">Desativadas</option>
+          </select>
+        </label>
+      </form>
+
+      <div class="area-lista">
+        <div class="cartao">
+          <section role="tabpanel" id="painel-unidades" aria-labelledby="aba-unidades">
+            <div class="rolagem">
+              <table class="tabela tabela-larga tabela-unidades">
+                <thead>
+                  <tr>
+                    <th scope="col" data-dica="Número da porta e, embaixo, o número da unidade no registro da incorporação.">Unidade</th>
+                    <th scope="col">Empreendimento</th>
+                    <th scope="col">Pavimento</th>
+                    <th scope="col">Situação</th>
+                    <th scope="col" class="numero" data-dica="Dormitórios (as suítes já contam).">Dorm.</th>
+                    <th scope="col" class="numero">Privativa (m²)</th>
+                    <th scope="col" class="numero">Total (m²)</th>
+                    <th scope="col" class="numero" data-dica="Fração ideal, em % da obra.">Fração (%)</th>
+                    <th scope="col">Vagas</th>
+                  </tr>
+                </thead>
+                <tbody id="linhas"></tbody>
+              </table>
+            </div>
+          </section>
+          <section role="tabpanel" id="painel-vagas" aria-labelledby="aba-vagas" hidden>
+            <div class="rolagem">
+              <table class="tabela tabela-larga tabela-unidades">
+                <thead>
+                  <tr>
+                    <th scope="col">Vaga</th>
+                    <th scope="col">Empreendimento</th>
+                    <th scope="col">Local</th>
+                    <th scope="col">Tipo</th>
+                    <th scope="col" class="numero">Área (m²)</th>
+                    <th scope="col">Unidade</th>
+                    <th scope="col"><span class="so-leitor">Ações</span></th>
+                  </tr>
+                </thead>
+                <tbody id="linhas-vagas"></tbody>
+              </table>
+            </div>
+          </section>
+          <div class="rodape-lista">
+            <span id="contagem" aria-live="polite"></span>
+            <span id="dica-lista">Clique na linha para abrir a ficha</span>
+          </div>
+        </div>
+        <aside class="cartao ajuda nao-imprimir" id="ajuda" hidden></aside>
+      </div>
+    </main>
+  </div>
+</body>
+</html>
