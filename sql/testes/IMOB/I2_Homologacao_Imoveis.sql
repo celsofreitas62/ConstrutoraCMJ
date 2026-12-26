@@ -17,13 +17,13 @@ DECLARE @k TABLE (CONFLITO BIT, MENSAGEM NVARCHAR(400));
 DECLARE @Geral INT = (SELECT TOP 1 u.ID_USUARIO FROM SIS.Usuario u JOIN SIS.Perfil p ON p.ID_PERFIL = u.ID_PERFIL WHERE p.NIVEL_ADMIN = 2 AND u.ATIVO = 1 AND u.INTERNO = 0 AND u.BLOQUEADO = 0 ORDER BY u.ID_USUARIO);
 DECLARE @E INT, @CC INT, @CC2 INT, @CA INT, @O INT, @O2 INT, @B INT, @U INT, @U2 INT, @US INT, @V INT, @L BIGINT, @Msg NVARCHAR(400), @Erros INT = (SELECT COUNT(*) FROM SIS.Log_Erro);
 
-INSERT @r SELECT N'estrutura: 5 tabelas, 20 procedures, 4 functions, 1 view, 4 auditorias', N'5|20|4|1|4',
+INSERT @r SELECT N'estrutura (com a I4a): 5 tabelas, 32 procedures, 8 functions, 2 views, 8 auditorias', N'5|32|8|2|8',
        CONCAT((SELECT COUNT(*) FROM sys.tables WHERE SCHEMA_NAME(schema_id) = 'IMOB' AND name IN ('Empreendimento', 'Bloco', 'Unidade', 'Vaga', 'Unidade_Situacao')), '|', (SELECT COUNT(*) FROM sys.procedures WHERE SCHEMA_NAME(schema_id) = 'IMOB'), '|',
               (SELECT COUNT(*) FROM sys.objects WHERE SCHEMA_NAME(schema_id) = 'IMOB' AND type IN ('FN', 'IF', 'TF')), '|', (SELECT COUNT(*) FROM sys.views WHERE SCHEMA_NAME(schema_id) = 'IMOB'), '|',
               (SELECT COUNT(*) FROM sys.triggers t JOIN sys.tables b ON b.object_id = t.parent_id WHERE SCHEMA_NAME(b.schema_id) = 'IMOB' AND t.name LIKE '%Auditoria'));
 INSERT @r SELECT N'telas com código', N'IMB-0001,IMB-0003', STRING_AGG(CONVERT(VARCHAR(10), CODIGO_CURTO), ',') WITHIN GROUP (ORDER BY CODIGO_CURTO) FROM SIS.Item WHERE CODIGO IN ('IMOB_EMPREENDIMENTO', 'IMOB_UNIDADE');
 INSERT @r SELECT N'ação SITUACAO sem nenhum perfil comum', N'0', CAST(COUNT(*) AS NVARCHAR(5)) FROM SIS.Perfil_Permissao pp JOIN SIS.Item_Acao ia ON ia.ID_ITEM_ACAO = pp.ID_ITEM_ACAO JOIN SIS.Acao a ON a.ID_ACAO = ia.ID_ACAO WHERE a.CODIGO = 'SITUACAO';
-INSERT @r SELECT N'parâmetros com número', N'234,235,236,237', STRING_AGG(CONVERT(VARCHAR(5), NUMERO), ',') WITHIN GROUP (ORDER BY NUMERO) FROM SIS.Parametro WHERE CHAVE LIKE 'IMOB[_]%';
+INSERT @r SELECT N'parâmetros com número', N'234,235,236,237,238,239,240,241', STRING_AGG(CONVERT(VARCHAR(5), NUMERO), ',') WITHIN GROUP (ORDER BY NUMERO) FROM SIS.Parametro WHERE CHAVE LIKE 'IMOB[_]%';
 
 BEGIN TRAN;
 UPDATE SIS.Modulo SET HABILITADO = 1, LIBERADO_LICENCA = 1 WHERE CODIGO IN ('CAD', 'IMOB');

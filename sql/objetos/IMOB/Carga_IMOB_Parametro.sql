@@ -9,6 +9,7 @@
 
   Changelog:
     v1.0 (25/12/2026) - Criação (I2).
+    v1.1 (26/12/2026) - I4a: tabela de preços (nº 238 a 241).
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -25,7 +26,15 @@ FROM (VALUES
         ('IMOB_AREA_TOLERANCIA', N'0.05', 'DECIMAL',
          N'Imóveis: diferença aceita, em m², entre a área total da unidade e a soma das partes.', 1, N''),
         ('IMOB_LOTE_MAX', N'300', 'INTEIRO',
-         N'Imóveis: máximo de unidades ou de vagas incluídas de uma vez. Protege contra erro de digitação.', 1, N'')
+         N'Imóveis: máximo de unidades ou de vagas incluídas de uma vez. Protege contra erro de digitação.', 1, N''),
+        ('IMOB_PRECO_ARREDONDAMENTO', N'0.01', 'DECIMAL',
+         N'Imóveis: arredondamento do preço reajustado, em R$, para o múltiplo mais próximo. 0.01 = centavos; 100 = de cem em cem reais. Dá para mudar em cada reajuste.', 1, N''),
+        ('IMOB_PRECO_VARIACAO_MAX', N'20', 'DECIMAL',
+         N'Imóveis: variação do preço, em %, sobre a tabela em vigor, acima da qual o sistema avisa antes de pôr a tabela nova em vigor. Protege contra erro de digitação. 0 = não avisa.', 1, N''),
+        ('IMOB_REAJUSTE_RESERVADA', N'N', 'SN',
+         N'Imóveis: S = o reajuste da tabela de preços também muda o preço da unidade reservada; N = ela mantém o preço da reserva.', 1, N''),
+        ('IMOB_TABELA_SEM_PRECO', N'AVISO', 'TEXTO',
+         N'Imóveis: pôr em vigor uma tabela de preços com unidade à venda sem preço. AVISO = avisa e deixa confirmar; BLOQUEIO = não deixa; NAO = não confere.', 1, N'AVISO;BLOQUEIO;NAO')
      ) v (CHAVE, VALOR, TIPO, DESCRICAO, NIVEL, OPCOES);
 
 INSERT INTO SIS.Parametro (CHAVE, VALOR, VALOR_PADRAO, TIPO, DESCRICAO, ID_MODULO, EDITAVEL_ADMIN, NIVEL_MINIMO, OPCOES)

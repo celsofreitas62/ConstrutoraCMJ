@@ -8,6 +8,7 @@
 
   Changelog:
     v1.0 (25/12/2026) - Criação (I2).
+    v1.1 (26/12/2026) - I4a: tabela de preços e condição de pagamento.
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -17,4 +18,8 @@ EXEC SIS.SIS_Auditoria_Trigger_Gerar @Tabela = N'IMOB.Empreendimento', @Criar = 
 EXEC SIS.SIS_Auditoria_Trigger_Gerar @Tabela = N'IMOB.Bloco', @Criar = 1;
 EXEC SIS.SIS_Auditoria_Trigger_Gerar @Tabela = N'IMOB.Unidade', @Criar = 1;
 EXEC SIS.SIS_Auditoria_Trigger_Gerar @Tabela = N'IMOB.Vaga', @Criar = 1;
+EXEC SIS.SIS_Auditoria_Trigger_Gerar @Tabela = N'IMOB.Tabela_Preco', @Criar = 1;
+EXEC SIS.SIS_Auditoria_Trigger_Gerar @Tabela = N'IMOB.Tabela_Preco_Item', @Criar = 1;
+EXEC SIS.SIS_Auditoria_Trigger_Gerar @Tabela = N'IMOB.Condicao', @Criar = 1;
+EXEC SIS.SIS_Auditoria_Trigger_Gerar @Tabela = N'IMOB.Condicao_Item', @Criar = 1;
 GO

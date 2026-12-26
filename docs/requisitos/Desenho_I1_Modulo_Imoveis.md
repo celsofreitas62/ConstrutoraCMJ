@@ -1,6 +1,6 @@
 # I1 – Módulo Imóveis (desenho, 25/12/2026)
 
-**Situação: APROVADO (o Celso abriu a conversa da I2 em 25/12/2026, 09h04, sem mudar nenhuma regra). I2 e I3a FEITAS no LOCAL em 25/12/2026; I3b em 26/12/2026.** É a base do módulo de Vendas (fase 5).
+**Situação: APROVADO (o Celso abriu a conversa da I2 em 25/12/2026, 09h04, sem mudar nenhuma regra). I2 e I3a FEITAS no LOCAL em 25/12/2026; I3b e I4a em 26/12/2026.** É a base do módulo de Vendas (fase 5).
 
 ## O problema
 Hoje o SisCMJ não sabe quais apartamentos, salas e lojas existem. A unidade vendida aparece só no texto do lançamento. Ninguém vê no sistema o que ainda está à venda, por quanto e em que condição.
@@ -70,4 +70,5 @@ A planilha da I6 fica na pasta `Documentos_SisCMJ/Imoveis`, com os outros pedido
 - A empresa vem do centro de custo. O regime de tributação da obra tem data de início (resposta do contador, 23/11/2026).
 - Índices: `CAD.Indice`, o mesmo do reajuste das parcelas. O mês-base da tabela vira a data-base do contrato em Vendas.
 - O gatilho da troca de INCC-M para IGP-M espera a pergunta D1 de `Documentos_SisCMJ/Imoveis/RENATA_IMOVEIS_00_Pendencias.docx`. Em 07/12 ela citou a entrega (Orion em maio/2027); o contrato fala na certidão de construção. A ficha guarda as duas datas.
-- Logomarca: `SIS.Anexo`, tipo LOGOMARCA. Parâmetros nº 234 a 237 (I2); próximo livre: 238.
+- Logomarca: `SIS.Anexo`, tipo LOGOMARCA. Parâmetros nº 234 a 237 (I2) e 238 a 241 (I4a); próximo livre: 242.
+- I4a: a condição de pagamento pertence à tabela de preços (cópia a cada tabela nova), para a anterior guardar a que valia. Tabela em vigor não se altera: correção é outra tabela.

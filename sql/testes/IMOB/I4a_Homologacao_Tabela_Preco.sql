@@ -1,0 +1,194 @@
+﻿/*******************************************************************************
+  Teste       : I4a - tabela de preços, condição de pagamento e reajuste (banco)
+  Autor       : Celso de Freitas / Refatorado: Claude
+  Criação     : 26/12/2026 (v1.0). Roda no SISTEMACMJ_LOCAL e no banco do MASTER.
+                Não deixa nada gravado (ROLLBACK no fim).
+  Dados       : INCC-M da CMJ (out/2026 = 4518,31; nov/2026 = 4531,86). Preços e
+                condições inventados: a CMJ ainda não mandou os dela (C1 a C3).
+*******************************************************************************/
+SET NOCOUNT ON;
+DECLARE @r TABLE (N INT IDENTITY(1,1), CASO NVARCHAR(150), ESPERADO NVARCHAR(400), OBTIDO NVARCHAR(4000));
+DECLARE @s TABLE (SUCESSO BIT, MENSAGEM NVARCHAR(400), ID INT);
+DECLARE @v TABLE (SUCESSO BIT, MENSAGEM NVARCHAR(400), ID INT, PENDENTE BIT, AVISOS NVARCHAR(MAX));
+DECLARE @j TABLE (SUCESSO BIT, MENSAGEM NVARCHAR(400), ID INT, QTD INT, FATOR DECIMAL(18,8), TOTAL_ANTES DECIMAL(18,2), TOTAL_DEPOIS DECIMAL(18,2), ITENS NVARCHAR(MAX));
+DECLARE @f TABLE (CODIGO VARCHAR(20), NIVEL VARCHAR(10), QTD INT);
+DECLARE @l TABLE (ORDEM INT, TIPO VARCHAR(15), TIPO_NOME NVARCHAR(20), QTD INT, PERCENTUAL DECIMAL(9,4), PRIMEIRO_MES INT, VALOR_PARCELA DECIMAL(18,2), VALOR_ULTIMA DECIMAL(18,2), VALOR_TOTAL DECIMAL(18,2), PRECO DECIMAL(18,2), CONDICAO_PROPRIA BIT);
+DECLARE @k TABLE (CONFLITO BIT, MENSAGEM NVARCHAR(400));
+DECLARE @Geral INT = (SELECT TOP 1 u.ID_USUARIO FROM SIS.Usuario u JOIN SIS.Perfil p ON p.ID_PERFIL = u.ID_PERFIL WHERE p.NIVEL_ADMIN = 2 AND u.ATIVO = 1 AND u.INTERNO = 0 AND u.BLOQUEADO = 0 ORDER BY u.ID_USUARIO);
+DECLARE @INCC INT = (SELECT ID_INDICE FROM CAD.Indice WHERE CODIGO = 'INCC-M'), @Fator DECIMAL(18,8) = CAST(ROUND(CAST(4531.86 AS DECIMAL(18,6)) / CAST(4518.31 AS DECIMAL(18,6)), 8) AS DECIMAL(18,8));
+DECLARE @E INT, @CC INT, @CC2 INT, @O INT, @O2 INT, @U1 INT, @U2 INT, @U3 INT, @U4 INT, @U5 INT, @UX INT, @T1 INT, @T2 INT, @T3 INT, @Cond INT, @Json NVARCHAR(MAX), @Msg NVARCHAR(400), @Erros INT = (SELECT COUNT(*) FROM SIS.Log_Erro);
+
+INSERT @r SELECT N'tela com código, desligada fora do LOCAL', N'IMB-0005', CONVERT(NVARCHAR(10), CODIGO_CURTO) FROM SIS.Item WHERE CODIGO = 'IMOB_TABELA_PRECO';
+INSERT @r SELECT N'nenhum perfil comum cria, altera, aprova ou descarta', N'0', CAST(COUNT(*) AS NVARCHAR(5)) FROM SIS.Perfil_Permissao pp JOIN SIS.Item_Acao ia ON ia.ID_ITEM_ACAO = pp.ID_ITEM_ACAO JOIN SIS.Item i ON i.ID_ITEM = ia.ID_ITEM JOIN SIS.Acao a ON a.ID_ACAO = ia.ID_ACAO WHERE i.CODIGO = 'IMOB_TABELA_PRECO' AND a.CODIGO IN ('INCLUIR', 'ALTERAR', 'APROVAR', 'CANCELAR');
+
+BEGIN TRAN;
+UPDATE SIS.Modulo SET HABILITADO = 1, LIBERADO_LICENCA = 1 WHERE CODIGO IN ('CAD', 'IMOB');
+UPDATE SIS.Item SET HABILITADO = 1, SO_TESTE = 0 WHERE CODIGO = 'IMOB_TABELA_PRECO';
+UPDATE SIS.Parametro SET VALOR = VALOR_PADRAO WHERE CHAVE LIKE 'IMOB[_]%' OR CHAVE = 'FIN_REAJUSTE_CASAS_FATOR';
+UPDATE v SET v.NUMERO_INDICE = CASE v.MES WHEN '2026-10-01' THEN 4518.31 ELSE 4531.86 END FROM CAD.Indice_Valor v WHERE v.ID_INDICE = @INCC AND v.MES IN ('2026-10-01', '2026-11-01');
+INSERT INTO CAD.Empresa (RAZAO_SOCIAL, CNPJ) VALUES (N'Empresa I4a Ltda', '11222333000181'); SET @E = SCOPE_IDENTITY();
+INSERT INTO CAD.Centro_Custo (ID_EMPRESA, CODIGO, DESCRICAO, TIPO) VALUES (@E, 'I4A-1', N'Obra I4a', 'OBRA'); SET @CC = SCOPE_IDENTITY();
+INSERT INTO CAD.Centro_Custo (ID_EMPRESA, CODIGO, DESCRICAO, TIPO) VALUES (@E, 'I4A-2', N'Obra I4a b', 'OBRA'); SET @CC2 = SCOPE_IDENTITY();
+INSERT INTO IMOB.Empreendimento (ID_CENTRO_CUSTO, NOME, TIPO) VALUES (@CC, N'Obra I4a', 'COMERCIAL'); SET @O = SCOPE_IDENTITY();
+INSERT INTO IMOB.Empreendimento (ID_CENTRO_CUSTO, NOME) VALUES (@CC2, N'Obra I4a b'); SET @O2 = SCOPE_IDENTITY();
+INSERT INTO IMOB.Unidade (ID_EMPREENDIMENTO, TIPO, NUMERO, PAVIMENTO, SITUACAO, AREA_PRIVATIVA) VALUES (@O, 'SALA', '101', 1, 'DISPONIVEL', 45), (@O, 'SALA', '102', 1, 'DISPONIVEL', 30), (@O, 'SALA', '103', 1, 'DISPONIVEL', NULL), (@O, 'SALA', '104', 1, 'VENDIDA', 30), (@O, 'SALA', '105', 1, 'DISPONIVEL', 20), (@O2, 'SALA', '101', 1, 'DISPONIVEL', 20);
+SELECT @U1 = MAX(CASE WHEN NUMERO = '101' THEN ID_UNIDADE END), @U2 = MAX(CASE WHEN NUMERO = '102' THEN ID_UNIDADE END), @U3 = MAX(CASE WHEN NUMERO = '103' THEN ID_UNIDADE END), @U4 = MAX(CASE WHEN NUMERO = '104' THEN ID_UNIDADE END), @U5 = MAX(CASE WHEN NUMERO = '105' THEN ID_UNIDADE END) FROM IMOB.Unidade WHERE ID_EMPREENDIMENTO = @O;
+SELECT @UX = ID_UNIDADE FROM IMOB.Unidade WHERE ID_EMPREENDIMENTO = @O2;
+
+INSERT @s EXEC IMOB.IMOB_Tabela_Preco_Gravar @IdUsuario = -1, @IdEmpreendimento = @O, @MesBase = '2026-10-15';
+INSERT @r SELECT N'nova: sem permissão', N'0|Você não tem permissão para gravar tabelas de preços.', CONCAT(SUCESSO, '|', MENSAGEM) FROM @s; DELETE @s;
+INSERT @j EXEC IMOB.IMOB_Tabela_Preco_Reajustar @IdUsuario = @Geral, @IdEmpreendimento = @O, @MesBase = '2026-11-01', @Tipo = 'PERCENTUAL', @Percentual = 2;
+INSERT @r SELECT N'reajuste sem tabela em vigor', N'0|A obra não tem tabela em vigor para reajustar: crie a primeira.', CONCAT(SUCESSO, '|', MENSAGEM) FROM @j; DELETE @j;
+INSERT @s EXEC IMOB.IMOB_Tabela_Preco_Gravar @IdUsuario = @Geral, @IdEmpreendimento = @O, @MesBase = '2062-10-01';
+INSERT @r SELECT N'mês-base digitado errado', N'0|Confira o mês-base: está fora do esperado.', CONCAT(SUCESSO, '|', MENSAGEM) FROM @s; DELETE @s;
+INSERT @s EXEC IMOB.IMOB_Tabela_Preco_Gravar @IdUsuario = @Geral, @IdEmpreendimento = @O, @MesBase = '2026-10-15';
+SELECT @T1 = ID FROM @s;
+INSERT @r SELECT N'primeira tabela: rascunho no dia 1º do mês', N'1|RASCUNHO|2026-10-01|MANUAL', CONCAT(SUCESSO, '|', (SELECT CONCAT(SITUACAO, '|', MES_BASE, '|', ORIGEM) FROM IMOB.Tabela_Preco WHERE ID_TABELA_PRECO = @T1)) FROM @s; DELETE @s;
+INSERT @s EXEC IMOB.IMOB_Tabela_Preco_Gravar @IdUsuario = @Geral, @IdEmpreendimento = @O, @MesBase = '2026-11-01';
+INSERT @r SELECT N'segundo rascunho na obra', N'0|A obra já tem uma tabela em rascunho: termine ou descarte antes.', CONCAT(SUCESSO, '|', MENSAGEM) FROM @s; DELETE @s;
+INSERT @v EXEC IMOB.IMOB_Tabela_Preco_Vigorar @IdUsuario = @Geral, @IdTabela = @T1;
+INSERT @r SELECT N'pôr em vigor sem preço', N'0|0|A tabela não tem preço de nenhuma unidade à venda.', CONCAT(SUCESSO, '|', PENDENTE, '|', MENSAGEM) FROM @v; DELETE @v;
+SET @Json = CONCAT(N'[', N'{"idUnidade":', @U1, N',"preco":0}', N']');
+INSERT @s EXEC IMOB.IMOB_Tabela_Preco_Item_Gravar @IdUsuario = @Geral, @IdTabela = @T1, @Precos = @Json;
+INSERT @r SELECT N'preço zero', N'0|O preço tem de ser um valor maior que zero.', CONCAT(SUCESSO, '|', MENSAGEM) FROM @s; DELETE @s;
+SET @Json = CONCAT(N'[', N'{"idUnidade":', @U1, N',"preco":"abc"}', N']');
+INSERT @s EXEC IMOB.IMOB_Tabela_Preco_Item_Gravar @IdUsuario = @Geral, @IdTabela = @T1, @Precos = @Json;
+INSERT @r SELECT N'preço que não é número', N'0|O preço tem de ser um valor maior que zero.', CONCAT(SUCESSO, '|', MENSAGEM) FROM @s; DELETE @s;
+SET @Json = CONCAT(N'[', N'{"idUnidade":', @U1, N',"preco":1}', N',', N'{"idUnidade":', @U1, N',"preco":2}', N']');
+INSERT @s EXEC IMOB.IMOB_Tabela_Preco_Item_Gravar @IdUsuario = @Geral, @IdTabela = @T1, @Precos = @Json;
+INSERT @r SELECT N'unidade repetida', N'0|Há unidade repetida na lista de preços.', CONCAT(SUCESSO, '|', MENSAGEM) FROM @s; DELETE @s;
+SET @Json = CONCAT(N'[', N'{"idUnidade":', @U1, N',"preco":100}', N',', N'{"idUnidade":', @UX, N',"preco":200}', N']');
+INSERT @s EXEC IMOB.IMOB_Tabela_Preco_Item_Gravar @IdUsuario = @Geral, @IdTabela = @T1, @Precos = @Json;
+INSERT @r SELECT N'unidade de outra obra barra tudo', N'0|Há unidade que não é desta obra ou está desativada.', CONCAT(SUCESSO, '|', MENSAGEM) FROM @s; DELETE @s;
+SET @Json = CONCAT(N'[', N'{"idUnidade":', @U4, N',"preco":100}', N']');
+INSERT @s EXEC IMOB.IMOB_Tabela_Preco_Item_Gravar @IdUsuario = @Geral, @IdTabela = @T1, @Precos = @Json;
+INSERT @r SELECT N'unidade vendida não entra', N'0|Unidade vendida ou permutada não entra na tabela de preços.', CONCAT(SUCESSO, '|', MENSAGEM) FROM @s; DELETE @s;
+SET @Json = CONCAT(N'[', N'{"idUnidade":', @U1, N',"preco":450000.01}', N',', N'{"idUnidade":', @U2, N',"preco":300000}', N',', N'{"idUnidade":', @U3, N',"preco":250000}', N']');
+INSERT @s EXEC IMOB.IMOB_Tabela_Preco_Item_Gravar @IdUsuario = @Geral, @IdTabela = @T1, @Precos = @Json;
+INSERT @r SELECT N'três preços de uma vez', N'1|Preços gravados: 3.', CONCAT(SUCESSO, '|', MENSAGEM) FROM @s; DELETE @s;
+SET @Json = CONCAT(N'[', N'{"idUnidade":', @U1, N',"preco":null}', N']');
+INSERT @s EXEC IMOB.IMOB_Tabela_Preco_Item_Gravar @IdUsuario = @Geral, @IdTabela = @T1, @Precos = @Json;
+INSERT @r SELECT N'preço nulo tira a unidade', N'1|2', CONCAT(SUCESSO, '|', (SELECT COUNT(*) FROM IMOB.Tabela_Preco_Item WHERE ID_TABELA_PRECO = @T1)) FROM @s; DELETE @s;
+SET @Json = CONCAT(N'[', N'{"idUnidade":', @U1, N',"preco":450000.01}', N']');
+INSERT @s EXEC IMOB.IMOB_Tabela_Preco_Item_Gravar @IdUsuario = @Geral, @IdTabela = @T1, @Precos = @Json;
+INSERT @r SELECT N'preço de volta', N'1|Preço gravado.', CONCAT(SUCESSO, '|', MENSAGEM) FROM @s; DELETE @s;
+INSERT @f SELECT CODIGO, NIVEL, QTD FROM IMOB.fn_IMOB_Tabela_Preco_Conferencia(@T1);
+INSERT @r SELECT N'conferência: falta a condição e um preço', N'SEM_CONDICAO:AVISO:1,SEM_PRECO:AVISO:1', STRING_AGG(CONCAT(CODIGO, ':', NIVEL, ':', QTD), ',') WITHIN GROUP (ORDER BY CODIGO) FROM @f; DELETE @f;
+INSERT @s EXEC IMOB.IMOB_Condicao_Gravar @IdUsuario = @Geral, @IdTabela = @T1, @IdUnidade = NULL, @Itens = N'[{"tipo":"ENTRADA","qtd":1,"percentual":10,"primeiroMes":0},{"tipo":"MENSAL","qtd":24,"percentual":30,"primeiroMes":1},{"tipo":"CHAVES","qtd":1,"percentual":55,"primeiroMes":25}]';
+INSERT @r SELECT N'condição que não fecha', N'0|As partes somam 95% do preço, e não 100%.', CONCAT(SUCESSO, '|', MENSAGEM) FROM @s; DELETE @s;
+INSERT @s EXEC IMOB.IMOB_Condicao_Gravar @IdUsuario = @Geral, @IdTabela = @T1, @IdUnidade = NULL, @Itens = N'[]';
+INSERT @r SELECT N'condição da obra vazia', N'0|Informe pelo menos uma parte da condição de pagamento.', CONCAT(SUCESSO, '|', MENSAGEM) FROM @s; DELETE @s;
+INSERT @s EXEC IMOB.IMOB_Condicao_Gravar @IdUsuario = @Geral, @IdTabela = @T1, @IdUnidade = NULL, @Itens = N'[{"tipo":"BOI","qtd":1,"percentual":100,"primeiroMes":0}]';
+INSERT @r SELECT N'tipo inválido', N'0|Há parte com tipo inválido na condição de pagamento.', CONCAT(SUCESSO, '|', MENSAGEM) FROM @s; DELETE @s;
+INSERT @s EXEC IMOB.IMOB_Condicao_Gravar @IdUsuario = @Geral, @IdTabela = @T1, @IdUnidade = NULL, @Itens = N'[{"tipo":"MENSAL","qtd":0,"percentual":100,"primeiroMes":0}]';
+INSERT @r SELECT N'quantidade zero', N'0|A quantidade de parcelas vai de 1 a 480.', CONCAT(SUCESSO, '|', MENSAGEM) FROM @s; DELETE @s;
+INSERT @s EXEC IMOB.IMOB_Condicao_Gravar @IdUsuario = @Geral, @IdTabela = @T1, @IdUnidade = NULL, @Itens = N'[{"tipo":"ENTRADA","qtd":1,"percentual":10,"primeiroMes":0},{"tipo":"MENSAL","qtd":24,"percentual":33.3333,"primeiroMes":1},{"tipo":"SEMESTRAL","qtd":4,"percentual":20.0000,"primeiroMes":6},{"tipo":"CHAVES","qtd":1,"percentual":36.6667,"primeiroMes":25}]';
+SELECT @Cond = ID FROM @s;
+INSERT @r SELECT N'condição da obra', N'1|4', CONCAT(SUCESSO, '|', (SELECT COUNT(*) FROM IMOB.Condicao_Item i JOIN IMOB.Condicao c ON c.ID_CONDICAO = i.ID_CONDICAO WHERE c.ID_TABELA_PRECO = @T1)) FROM @s; DELETE @s;
+INSERT @r SELECT N'plano em reais: entrada, mensais, semestrais e chaves', N'45000.00|6249.99x24 (última 6250.08)|22500.00x4 (última 22500.01)|165000.15',
+       CONCAT(MAX(CASE WHEN ORDEM = 1 THEN VALOR_TOTAL END), '|', MAX(CASE WHEN ORDEM = 2 THEN CONCAT(VALOR_PARCELA, 'x', QTD_PARCELAS, ' (última ', VALOR_ULTIMA, ')') END), '|',
+              MAX(CASE WHEN ORDEM = 3 THEN CONCAT(VALOR_PARCELA, 'x', QTD_PARCELAS, ' (última ', VALOR_ULTIMA, ')') END), '|', MAX(CASE WHEN ORDEM = 4 THEN VALOR_TOTAL END)) FROM IMOB.fn_IMOB_Preco_Plano(450000.01, @Cond);
+INSERT @r SELECT N'plano fecha com o preço ao centavo (500 preços)', N'0', CAST(COUNT(*) AS NVARCHAR(5))
+FROM (SELECT TOP 500 CAST(100000 + ROW_NUMBER() OVER (ORDER BY (SELECT NULL)) * 777.77 AS DECIMAL(18,2)) AS P FROM sys.all_columns) n
+CROSS APPLY (SELECT SUM(VALOR_TOTAL) AS T, SUM(VALOR_PARCELA * (QTD_PARCELAS - 1) + VALOR_ULTIMA) AS Q, MIN(VALOR_ULTIMA - VALOR_PARCELA) AS D FROM IMOB.fn_IMOB_Preco_Plano(n.P, @Cond)) x WHERE x.T <> n.P OR x.Q <> n.P OR x.D < 0;
+INSERT @s EXEC IMOB.IMOB_Condicao_Gravar @IdUsuario = @Geral, @IdTabela = @T1, @IdUnidade = @U2, @Itens = N'[{"tipo":"AVISTA","qtd":1,"percentual":100,"primeiroMes":0}]';
+INSERT @r SELECT N'condição própria da sala 102', N'1|Condição de pagamento gravada.', CONCAT(SUCESSO, '|', MENSAGEM) FROM @s; DELETE @s;
+INSERT @l EXEC IMOB.IMOB_Preco_Plano_Listar @IdUsuario = @Geral, @IdTabela = @T1, @IdUnidade = @U2;
+INSERT @r SELECT N'plano da unidade usa a condição própria', N'À vista|300000.00|1', CONCAT(TIPO_NOME, '|', VALOR_TOTAL, '|', CONDICAO_PROPRIA) FROM @l; DELETE @l;
+INSERT @v EXEC IMOB.IMOB_Tabela_Preco_Vigorar @IdUsuario = @Geral, @IdTabela = @T1;
+INSERT @r SELECT N'pôr em vigor: avisa do preço que falta e espera', N'0|1|SEM_PRECO', CONCAT(SUCESSO, '|', PENDENTE, '|', JSON_VALUE(AVISOS, '$[0].codigo')) FROM @v; DELETE @v;
+UPDATE SIS.Parametro SET VALOR = N'BLOQUEIO' WHERE CHAVE = 'IMOB_TABELA_SEM_PRECO';
+INSERT @v EXEC IMOB.IMOB_Tabela_Preco_Vigorar @IdUsuario = @Geral, @IdTabela = @T1, @AvisosConfirmados = N'SEM_PRECO';
+INSERT @r SELECT N'parâmetro nº 241 em BLOQUEIO: não deixa', N'0|0|RASCUNHO', CONCAT(SUCESSO, '|', PENDENTE, '|', (SELECT SITUACAO FROM IMOB.Tabela_Preco WHERE ID_TABELA_PRECO = @T1)) FROM @v; DELETE @v;
+UPDATE SIS.Parametro SET VALOR = N'AVISO' WHERE CHAVE = 'IMOB_TABELA_SEM_PRECO';
+INSERT @v EXEC IMOB.IMOB_Tabela_Preco_Vigorar @IdUsuario = -1, @IdTabela = @T1;
+INSERT @r SELECT N'pôr em vigor: sem permissão', N'0|Você não tem permissão para pôr tabela de preços em vigor.', CONCAT(SUCESSO, '|', MENSAGEM) FROM @v; DELETE @v;
+INSERT @v EXEC IMOB.IMOB_Tabela_Preco_Vigorar @IdUsuario = @Geral, @IdTabela = @T1, @AvisosConfirmados = N'SEM_PRECO';
+INSERT @r SELECT N'confirmado: em vigor, com o aviso registrado', N'1|Tabela de 10/2026 em vigor.|1', CONCAT(SUCESSO, '|', MENSAGEM, '|', (SELECT COUNT(*) FROM SIS.Aviso_Confirmado WHERE TABELA = N'IMOB.Tabela_Preco' AND ID_REGISTRO = @T1)) FROM @v; DELETE @v;
+SET @Json = CONCAT(N'[', N'{"idUnidade":', @U1, N',"preco":1}', N']');
+INSERT @s EXEC IMOB.IMOB_Tabela_Preco_Item_Gravar @IdUsuario = @Geral, @IdTabela = @T1, @Precos = @Json;
+INSERT @r SELECT N'em vigor: preço não muda', N'0|Só o rascunho pode ser alterado. Para mudar preços, crie outra tabela.', CONCAT(SUCESSO, '|', MENSAGEM) FROM @s; DELETE @s;
+INSERT @s EXEC IMOB.IMOB_Condicao_Gravar @IdUsuario = @Geral, @IdTabela = @T1, @IdUnidade = NULL, @Itens = N'[{"tipo":"AVISTA","qtd":1,"percentual":100,"primeiroMes":0}]';
+INSERT @r SELECT N'em vigor: condição não muda', N'0|Só o rascunho pode ser alterado. Para mudar a condição, crie outra tabela.', CONCAT(SUCESSO, '|', MENSAGEM) FROM @s; DELETE @s;
+INSERT @s EXEC IMOB.IMOB_Tabela_Preco_Cancelar @IdUsuario = @Geral, @IdTabela = @T1, @Motivo = N'teste de descarte';
+INSERT @r SELECT N'em vigor: não se descarta', N'0|Só o rascunho pode ser descartado: a tabela que já valeu fica no histórico.', CONCAT(SUCESSO, '|', MENSAGEM) FROM @s; DELETE @s;
+INSERT @s EXEC IMOB.IMOB_Tabela_Preco_Gravar @IdUsuario = @Geral, @IdEmpreendimento = @O, @MesBase = '2026-11-01';
+INSERT @r SELECT N'com tabela em vigor, a próxima é pelo reajuste', N'0|A obra já tem tabela em vigor: a próxima é feita pelo reajuste.', CONCAT(SUCESSO, '|', MENSAGEM) FROM @s; DELETE @s;
+UPDATE IMOB.Unidade SET SITUACAO = 'RESERVADA' WHERE ID_UNIDADE = @U3;
+INSERT @j EXEC IMOB.IMOB_Tabela_Preco_Reajustar @IdUsuario = @Geral, @IdEmpreendimento = @O, @MesBase = '2026-11-01', @Tipo = 'INDICE';
+INSERT @r SELECT N'índice: obra sem índice', N'0|Escolha o índice do reajuste (a ficha da obra não tem índice, ou ele está desativado).', CONCAT(SUCESSO, '|', MENSAGEM) FROM @j; DELETE @j;
+INSERT @j EXEC IMOB.IMOB_Tabela_Preco_Reajustar @IdUsuario = @Geral, @IdEmpreendimento = @O, @MesBase = '2026-10-01', @Tipo = 'INDICE', @IdIndice = @INCC;
+INSERT @r SELECT N'índice: mesmo mês da tabela em vigor', N'0|O mês final do índice tem de ser depois do inicial (10/2026).', CONCAT(SUCESSO, '|', MENSAGEM) FROM @j; DELETE @j;
+INSERT @j EXEC IMOB.IMOB_Tabela_Preco_Reajustar @IdUsuario = @Geral, @IdEmpreendimento = @O, @MesBase = '2026-12-01', @Tipo = 'INDICE', @IdIndice = @INCC, @MesAte = '2030-01-01';
+INSERT @r SELECT N'índice: mês sem número', N'0|O INCC-M de 01/2030 não está cadastrado (Cadastros › Índices).', CONCAT(SUCESSO, '|', MENSAGEM) FROM @j; DELETE @j;
+INSERT @j EXEC IMOB.IMOB_Tabela_Preco_Reajustar @IdUsuario = @Geral, @IdEmpreendimento = @O, @MesBase = '2026-11-01', @Tipo = 'INDICE', @IdIndice = @INCC;
+INSERT @r SELECT N'índice INCC-M out→nov: prévia não grava', N'S|3|1', CONCAT(CASE WHEN SUCESSO = 1 AND FATOR = @Fator AND JSON_VALUE(ITENS, '$[0].depois') = CONVERT(VARCHAR(30), CAST(ROUND(450000.01 * @Fator, 2) AS DECIMAL(18,2))) THEN 'S' ELSE CONCAT(MENSAGEM, FATOR, ITENS) END, '|', QTD, '|', (SELECT COUNT(*) FROM IMOB.Tabela_Preco WHERE ID_EMPREENDIMENTO = @O)) FROM @j; DELETE @j;
+INSERT @j EXEC IMOB.IMOB_Tabela_Preco_Reajustar @IdUsuario = @Geral, @IdEmpreendimento = @O, @MesBase = '2026-11-01', @Tipo = 'PERCENTUAL', @Percentual = 0;
+INSERT @r SELECT N'percentual vazio', N'0|Informe o percentual do reajuste.', CONCAT(SUCESSO, '|', MENSAGEM) FROM @j; DELETE @j;
+INSERT @j EXEC IMOB.IMOB_Tabela_Preco_Reajustar @IdUsuario = @Geral, @IdEmpreendimento = @O, @MesBase = '2026-11-01', @Tipo = 'PERCENTUAL', @Percentual = 2.5, @Arredondamento = 100;
+INSERT @r SELECT N'percentual 2,5% de cem em cem; reservada mantém', N'1|1000000.01|1018800.00|461300.00:REAJUSTE,307500.00:REAJUSTE,250000.00:MANTIDO', CONCAT(SUCESSO, '|', TOTAL_ANTES, '|', TOTAL_DEPOIS, '|', (SELECT STRING_AGG(CONCAT(JSON_VALUE(value, '$.depois'), ':', JSON_VALUE(value, '$.origem')), ',') WITHIN GROUP (ORDER BY CONVERT(INT, [key])) FROM OPENJSON(ITENS))) FROM @j; DELETE @j;
+UPDATE SIS.Parametro SET VALOR = N'S' WHERE CHAVE = 'IMOB_REAJUSTE_RESERVADA';
+INSERT @j EXEC IMOB.IMOB_Tabela_Preco_Reajustar @IdUsuario = @Geral, @IdEmpreendimento = @O, @MesBase = '2026-11-01', @Tipo = 'PERCENTUAL', @Percentual = 2;
+INSERT @r SELECT N'parâmetro nº 240 em S: a reservada também', N'1|255000.00', CONCAT(SUCESSO, '|', JSON_VALUE(ITENS, '$[2].depois')) FROM @j; DELETE @j;
+UPDATE SIS.Parametro SET VALOR = N'N' WHERE CHAVE = 'IMOB_REAJUSTE_RESERVADA';
+INSERT @j EXEC IMOB.IMOB_Tabela_Preco_Reajustar @IdUsuario = @Geral, @IdEmpreendimento = @O, @MesBase = '2026-11-01', @Tipo = 'INDICE', @IdIndice = @INCC, @SomenteConferir = 0;
+SELECT @T2 = ID FROM @j;
+INSERT @r SELECT N'índice: grava rascunho com número e fator', N'1|RASCUNHO|S|3|1', CONCAT(SUCESSO, '|', (SELECT CONCAT(SITUACAO, '|', CASE WHEN FATOR = @Fator AND INDICE_NUMERO_DE = 4518.31 AND INDICE_NUMERO_ATE = 4531.86 AND ID_TABELA_ANTERIOR = @T1 THEN 'S' ELSE 'N' END) FROM IMOB.Tabela_Preco WHERE ID_TABELA_PRECO = @T2), '|', (SELECT COUNT(*) FROM IMOB.Tabela_Preco_Item WHERE ID_TABELA_PRECO = @T2 AND PRECO_ANTERIOR IS NOT NULL), '|', (SELECT COUNT(*) FROM SIS.Lote l JOIN IMOB.Tabela_Preco t ON t.ID_LOTE = l.ID_LOTE WHERE t.ID_TABELA_PRECO = @T2 AND l.QTD_REGISTROS = 3)) FROM @j; DELETE @j;
+INSERT @r SELECT N'cópia das condições (obra e própria), partes iguais', N'2|5|100.0000,100.0000', CONCAT((SELECT COUNT(*) FROM IMOB.Condicao WHERE ID_TABELA_PRECO = @T2), '|', (SELECT COUNT(*) FROM IMOB.Condicao_Item i JOIN IMOB.Condicao c ON c.ID_CONDICAO = i.ID_CONDICAO WHERE c.ID_TABELA_PRECO = @T2), '|', (SELECT STRING_AGG(CONVERT(VARCHAR(20), S), ',') FROM (SELECT SUM(i.PERCENTUAL) AS S FROM IMOB.Condicao_Item i JOIN IMOB.Condicao c ON c.ID_CONDICAO = i.ID_CONDICAO WHERE c.ID_TABELA_PRECO = @T2 GROUP BY c.ID_CONDICAO) x));
+INSERT @r SELECT N'a tabela em vigor não mudou', N'VIGENTE|1000000.01', CONCAT((SELECT SITUACAO FROM IMOB.Tabela_Preco WHERE ID_TABELA_PRECO = @T1), '|', (SELECT SUM(PRECO) FROM IMOB.Tabela_Preco_Item WHERE ID_TABELA_PRECO = @T1));
+INSERT @s EXEC IMOB.IMOB_Tabela_Preco_Gravar @IdUsuario = @Geral, @IdTabela = @T2, @MesBase = '2026-12-01';
+INSERT @r SELECT N'reajuste pelo índice: mês-base não muda', N'0|O reajuste foi calculado com o índice deste mês-base. Descarte o rascunho e refaça o reajuste.', CONCAT(SUCESSO, '|', MENSAGEM) FROM @s; DELETE @s;
+INSERT @s EXEC IMOB.IMOB_Tabela_Preco_Gravar @IdUsuario = @Geral, @IdTabela = @T2, @MesBase = '2026-11-01', @Observacao = N'Aprovada em reunião';
+INSERT @r SELECT N'observação do rascunho', N'1|Tabela gravada.', CONCAT(SUCESSO, '|', MENSAGEM) FROM @s; DELETE @s;
+INSERT @j EXEC IMOB.IMOB_Tabela_Preco_Reajustar @IdUsuario = @Geral, @IdEmpreendimento = @O, @MesBase = '2026-11-01', @Tipo = 'PERCENTUAL', @Percentual = 2;
+INSERT @r SELECT N'com rascunho aberto, não reajusta de novo', N'0|A obra já tem uma tabela em rascunho: termine ou descarte antes.', CONCAT(SUCESSO, '|', MENSAGEM) FROM @j; DELETE @j;
+SET @Json = CONCAT(N'[', N'{"idUnidade":', @U1, N',"preco":650000}', N',', N'{"idUnidade":', @U3, N',"preco":260000}', N',', N'{"idUnidade":', @U5, N',"preco":200000}', N']');
+INSERT @s EXEC IMOB.IMOB_Tabela_Preco_Item_Gravar @IdUsuario = @Geral, @IdTabela = @T2, @Precos = @Json;
+INSERT @r SELECT N'rascunho: corrige dois e inclui a que faltava', N'1|Preços gravados: 3.', CONCAT(SUCESSO, '|', MENSAGEM) FROM @s; DELETE @s;
+UPDATE IMOB.Unidade SET SITUACAO = 'VENDIDA' WHERE ID_UNIDADE = @U2;
+INSERT @f SELECT CODIGO, NIVEL, QTD FROM IMOB.fn_IMOB_Tabela_Preco_Conferencia(@T2);
+INSERT @r SELECT N'conferência: variação, reservada e vendida depois', N'RESERVADA_MUDOU:AVISO:1,VARIACAO:AVISO:1,VENDIDA_DEPOIS:INFORMA:1', STRING_AGG(CONCAT(CODIGO, ':', NIVEL, ':', QTD), ',') WITHIN GROUP (ORDER BY CODIGO) FROM @f; DELETE @f;
+INSERT @v EXEC IMOB.IMOB_Tabela_Preco_Vigorar @IdUsuario = @Geral, @IdTabela = @T2, @AvisosConfirmados = N'VARIACAO';
+INSERT @r SELECT N'confirmou só um dos dois avisos: espera', N'0|1|2', CONCAT(SUCESSO, '|', PENDENTE, '|', (SELECT COUNT(*) FROM OPENJSON(AVISOS))) FROM @v; DELETE @v;
+INSERT @v EXEC IMOB.IMOB_Tabela_Preco_Vigorar @IdUsuario = @Geral, @IdTabela = @T2, @AvisosConfirmados = N'VARIACAO, RESERVADA_MUDOU';
+INSERT @r SELECT N'em vigor: a vendida sai, a outra vira Anterior', N'1|Tabela de 11/2026 em vigor. Saíram 1 unidade(s) que não estão mais à venda.|ANTERIOR|3|1', CONCAT(SUCESSO, '|', MENSAGEM, '|', (SELECT SITUACAO FROM IMOB.Tabela_Preco WHERE ID_TABELA_PRECO = @T1 AND DT_FIM_VIGENCIA IS NOT NULL), '|', (SELECT COUNT(*) FROM IMOB.Tabela_Preco_Item WHERE ID_TABELA_PRECO = @T2), '|', (SELECT COUNT(*) FROM IMOB.Condicao WHERE ID_TABELA_PRECO = @T2)) FROM @v; DELETE @v;
+INSERT @r SELECT N'histórico: preço de quando foi vendida continua lá', N'300000.00', CAST(PRECO AS NVARCHAR(20)) FROM IMOB.Tabela_Preco_Item WHERE ID_TABELA_PRECO = @T1 AND ID_UNIDADE = @U2;
+INSERT @r SELECT N'preço em vigor, uma tabela só', N'3|1110000.00|1', CONCAT(COUNT(*), '|', SUM(PRECO), '|', COUNT(DISTINCT ID_TABELA_PRECO)) FROM IMOB.vw_IMOB_Preco_Vigente WHERE ID_EMPREENDIMENTO = @O;
+INSERT @j EXEC IMOB.IMOB_Tabela_Preco_Reajustar @IdUsuario = @Geral, @IdEmpreendimento = @O, @MesBase = '2026-12-01', @Tipo = 'DIGITADO';
+INSERT @r SELECT N'digitado sem preço', N'0|Informe o preço de pelo menos uma unidade.', CONCAT(SUCESSO, '|', MENSAGEM) FROM @j; DELETE @j;
+SET @Json = CONCAT(N'[', N'{"idUnidade":', @U5, N',"preco":210000}', N']');
+INSERT @j EXEC IMOB.IMOB_Tabela_Preco_Reajustar @IdUsuario = @Geral, @IdEmpreendimento = @O, @MesBase = '2026-10-01', @Tipo = 'DIGITADO', @SomenteConferir = 0, @Precos = @Json;
+SELECT @T3 = ID FROM @j;
+INSERT @r SELECT N'digitado: muda um, os outros ficam', N'1|DIGITADO:1,MANTIDO:2', CONCAT(SUCESSO, '|', (SELECT STRING_AGG(CONCAT(O, ':', N), ',') WITHIN GROUP (ORDER BY O) FROM (SELECT ORIGEM_PRECO AS O, COUNT(*) AS N FROM IMOB.Tabela_Preco_Item WHERE ID_TABELA_PRECO = @T3 GROUP BY ORIGEM_PRECO) x)) FROM @j; DELETE @j;
+INSERT @r SELECT N'mês-base antes do que está em vigor: avisa', N'1', CAST(COUNT(*) AS NVARCHAR(3)) FROM IMOB.fn_IMOB_Tabela_Preco_Conferencia(@T3) WHERE CODIGO = 'MES_ANTERIOR';
+INSERT @s EXEC IMOB.IMOB_Tabela_Preco_Cancelar @IdUsuario = @Geral, @IdTabela = @T3, @Motivo = N'x';
+INSERT @r SELECT N'descartar sem motivo', N'0|Informe o motivo (pelo menos 5 letras).', CONCAT(SUCESSO, '|', MENSAGEM) FROM @s; DELETE @s;
+INSERT @s EXEC IMOB.IMOB_Tabela_Preco_Cancelar @IdUsuario = @Geral, @IdTabela = @T3, @Motivo = N'Mês errado';
+INSERT @r SELECT N'descarta; os preços ficam guardados', N'1|CANCELADA|3', CONCAT(SUCESSO, '|', (SELECT SITUACAO FROM IMOB.Tabela_Preco WHERE ID_TABELA_PRECO = @T3), '|', (SELECT COUNT(*) FROM IMOB.Tabela_Preco_Item WHERE ID_TABELA_PRECO = @T3)) FROM @s; DELETE @s;
+INSERT @j EXEC IMOB.IMOB_Tabela_Preco_Reajustar @IdUsuario = @Geral, @IdEmpreendimento = @O, @MesBase = '2026-12-01', @Tipo = 'PERCENTUAL', @Percentual = -100;
+INSERT @r SELECT N'percentual que zera', N'0|O percentual não pode zerar o preço.', CONCAT(SUCESSO, '|', MENSAGEM) FROM @j; DELETE @j;
+INSERT @j EXEC IMOB.IMOB_Tabela_Preco_Reajustar @IdUsuario = @Geral, @IdEmpreendimento = @O, @MesBase = '2026-12-01', @Tipo = 'PERCENTUAL', @Percentual = 1;
+INSERT @r SELECT N'depois do descarte, dá para reajustar de novo', N'1', CAST(SUCESSO AS NVARCHAR(1)) FROM @j; DELETE @j;
+INSERT @s EXEC IMOB.IMOB_Condicao_Gravar @IdUsuario = @Geral, @IdTabela = @T2, @IdUnidade = @U1, @Itens = N'[]';
+INSERT @r SELECT N'volta à condição da obra: só no rascunho', N'0|Só o rascunho pode ser alterado. Para mudar a condição, crie outra tabela.', CONCAT(SUCESSO, '|', MENSAGEM) FROM @s; DELETE @s;
+INSERT @k EXEC SIS.SIS_Registro_Conflito_Obter @Registro = 'TABELA_PRECO', @IdRegistro = @T2, @Lido = '2026-01-01';
+INSERT @r SELECT N'duas pessoas na mesma tabela: acusa', N'1', CAST(CONFLITO AS NVARCHAR(1)) FROM @k; DELETE @k;
+INSERT @r SELECT N'auditoria das 4 tabelas', N'4', CAST(COUNT(DISTINCT TABELA) AS NVARCHAR(5)) FROM SIS.Auditoria WHERE TABELA IN (N'IMOB.Tabela_Preco', N'IMOB.Tabela_Preco_Item', N'IMOB.Condicao', N'IMOB.Condicao_Item');
+INSERT @r SELECT N'nenhum erro técnico no log', N'0', CAST((SELECT COUNT(*) FROM SIS.Log_Erro) - @Erros AS NVARCHAR(5));
+-- as listas rodam (olhar o resultado)
+EXEC IMOB.IMOB_Tabela_Preco_Listar @IdUsuario = @Geral, @IdEmpreendimento = @O, @ComCanceladas = 1;
+EXEC IMOB.IMOB_Tabela_Preco_Obter @IdUsuario = @Geral, @IdTabela = @T2;
+EXEC IMOB.IMOB_Tabela_Preco_Item_Listar @IdUsuario = @Geral, @IdTabela = @T2;
+EXEC IMOB.IMOB_Tabela_Preco_Conferencia_Listar @IdUsuario = @Geral, @IdTabela = @T2;
+EXEC IMOB.IMOB_Condicao_Listar @IdUsuario = @Geral, @IdTabela = @T1;
+INSERT @r SELECT N'transação do teste continua aberta', N'1', CAST(@@TRANCOUNT AS NVARCHAR(5));
+-- por último, porque a trava condena a transação
+BEGIN TRY UPDATE IMOB.Tabela_Preco_Item SET PRECO = 1 WHERE ID_TABELA_PRECO = @T1; SET @Msg = N'aceitou'; END TRY BEGIN CATCH SET @Msg = LEFT(ERROR_MESSAGE(), 59); END CATCH;
+IF @@TRANCOUNT > 0 ROLLBACK;
+INSERT @r SELECT N'script direto na tabela que já valeu: a trava recusa', N'A tabela de preços já valeu ou foi cancelada: preço e condi', @Msg;
+BEGIN TRY EXEC IMOB.IMOB_Tabela_Preco_Listar @IdUsuario = -1; SET @Msg = N'aceitou'; END TRY BEGIN CATCH SET @Msg = ERROR_MESSAGE(); END CATCH;
+INSERT @r SELECT N'lista sem permissão: recusa', N'Você não tem permissão para ver as tabelas de preços.', @Msg;
+INSERT @r SELECT N'nada ficou gravado', N'0', CAST(COUNT(*) AS NVARCHAR(5)) FROM CAD.Empresa WHERE RAZAO_SOCIAL = N'Empresa I4a Ltda';
+
+SELECT N, CASO, ESPERADO, OBTIDO, CASE WHEN ESPERADO = OBTIDO THEN 'OK' ELSE 'FALHOU' END AS RESULTADO FROM @r ORDER BY N;
+SELECT SUM(CASE WHEN ESPERADO = OBTIDO THEN 1 ELSE 0 END) AS OK, SUM(CASE WHEN ISNULL(OBTIDO, N'?') <> ESPERADO THEN 1 ELSE 0 END) AS FALHOU FROM @r;

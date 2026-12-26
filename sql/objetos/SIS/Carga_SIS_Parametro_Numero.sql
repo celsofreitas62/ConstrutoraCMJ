@@ -41,6 +41,7 @@
     v2.4 (24/12/2026) - B7g: 214 aposentado; 219 (ROTINA_HISTORICO_DIAS).
     v2.5 (25/12/2026) - Cópia dos anexos: 233 (BACKUP_ANEXOS).
     v2.6 (25/12/2026) - I2 (Imóveis): 234 a 237.
+    v2.7 (26/12/2026) - I4a (tabela de preços): 238 a 241.
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -291,7 +292,11 @@ FROM (VALUES
         ('IMOB_SEM_REGISTRO', 234),
         ('IMOB_FRACAO_TOLERANCIA', 235),
         ('IMOB_AREA_TOLERANCIA', 236),
-        ('IMOB_LOTE_MAX', 237)
+        ('IMOB_LOTE_MAX', 237),
+        ('IMOB_PRECO_ARREDONDAMENTO', 238),
+        ('IMOB_PRECO_VARIACAO_MAX', 239),
+        ('IMOB_REAJUSTE_RESERVADA', 240),
+        ('IMOB_TABELA_SEM_PRECO', 241)
      ) v (CHAVE, NUMERO);
 
 DECLARE @Erro NVARCHAR(2000) = N'';

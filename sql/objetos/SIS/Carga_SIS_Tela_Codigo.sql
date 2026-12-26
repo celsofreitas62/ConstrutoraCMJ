@@ -41,6 +41,7 @@
     v1.7 (25/12/2026) - I2: IMOB_EMPREENDIMENTO = IMB-0001 e IMOB_UNIDADE = IMB-0003.
     v1.8 (25/12/2026) - I3a: ficha do empreendimento = IMB-0002.
     v1.9 (26/12/2026) - I3b: ficha da unidade = IMB-0004.
+    v2.0 (26/12/2026) - I4a: IMOB_TABELA_PRECO = IMB-0005.
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -76,6 +77,7 @@ FROM (VALUES
         -- Imóveis (IMB-0002 e IMB-0004: fichas da obra e da unidade, nas I3a e I3b)
         ('IMOB_EMPREENDIMENTO', 'IMB-0001'),
         ('IMOB_UNIDADE',        'IMB-0003'),
+        ('IMOB_TABELA_PRECO',   'IMB-0005'),
         -- Financeiro
         ('FIN_AGENDA',          'FIN-0001'),
         ('FIN_PAGAR',           'FIN-0002'),

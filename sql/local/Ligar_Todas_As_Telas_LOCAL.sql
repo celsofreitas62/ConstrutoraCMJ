@@ -3,6 +3,7 @@
                 Vendas (decisão do Celso, 24/12/2026: tudo ligado até Vendas).
                 v1.1 (25/12/2026, I3a): Imóveis entra; IMOB_UNIDADE espera a página (I3b).
                 v1.2 (26/12/2026, I3b): Unidades também entra.
+                v1.3 (26/12/2026, I4a): IMOB_TABELA_PRECO espera a página (I4b).
                 Liga também a tela nova que nascer desligada: rodar de novo.
                 Não mexe em rotinas automáticas, parâmetros nem convênios.
   Autor       : Celso de Freitas / Refatorado: Claude
@@ -15,6 +16,7 @@ DECLARE @Fora TABLE (CODIGO VARCHAR(30) PRIMARY KEY);
 INSERT INTO @Fora VALUES ('VENDA');
 DECLARE @SemPagina TABLE (CODIGO VARCHAR(40) PRIMARY KEY);
 -- Tela registrada que ainda não tem página: INSERT INTO @SemPagina VALUES ('CODIGO');
+INSERT INTO @SemPagina VALUES ('IMOB_TABELA_PRECO');
 UPDATE i SET HABILITADO = 1, SO_TESTE = 0, MOTIVO_HABILITACAO = N'Tudo ligado antes de Vendas (desenvolvimento)', DT_HABILITACAO = SYSDATETIME(),
        USUARIO_HABILITACAO = N'instalacao', DT_ALTERACAO = SYSDATETIME(), USUARIO_ALTERACAO = N'instalacao'
 FROM SIS.Item i INNER JOIN SIS.Modulo m ON m.ID_MODULO = i.ID_MODULO

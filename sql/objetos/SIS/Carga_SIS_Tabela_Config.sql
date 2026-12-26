@@ -36,6 +36,9 @@
     v1.9 (25/12/2026) - I2: IMOB.Empreendimento, Bloco, Unidade e Vaga (lixeira,
                         histórico e desfazer; a situação da unidade e a
                         ligação da vaga só mudam pelas telas).
+    v2.0 (26/12/2026) - I4a: tabela de preços e condição de pagamento (só
+                        histórico: preço não se desfaz nem se apaga, cria-se
+                        outra tabela).
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -84,7 +87,11 @@ FROM (VALUES
         (N'IMOB.Empreendimento',      1, 1, N'ID_CENTRO_CUSTO,SITUACAO', N'', N'IMOB.Bloco.ID_EMPREENDIMENTO', 'LIXEIRA', 'RECUSAR', N't.NOME'),
         (N'IMOB.Bloco',               1, 1, N'ID_EMPREENDIMENTO', N'', N'', 'LIXEIRA', 'RECUSAR', N't.NOME'),
         (N'IMOB.Unidade',             1, 1, N'ID_EMPREENDIMENTO,SITUACAO,ID_LOTE,CODIGO_ACCESS', N'', N'IMOB.Unidade_Situacao.ID_UNIDADE', 'LIXEIRA', 'RECUSAR', N'IMOB.fn_IMOB_Unidade_Nome(t.TIPO, t.NUMERO)'),
-        (N'IMOB.Vaga',                1, 1, N'ID_EMPREENDIMENTO,ID_UNIDADE,ID_LOTE', N'', N'', 'LIXEIRA', 'RECUSAR', N'N''Vaga '' + CONVERT(NVARCHAR(10), t.NUMERO)')
+        (N'IMOB.Vaga',                1, 1, N'ID_EMPREENDIMENTO,ID_UNIDADE,ID_LOTE', N'', N'', 'LIXEIRA', 'RECUSAR', N'N''Vaga '' + CONVERT(NVARCHAR(10), t.NUMERO)'),
+        (N'IMOB.Tabela_Preco',        0, 0, N'', N'', N'IMOB.Tabela_Preco_Item.ID_TABELA_PRECO,IMOB.Condicao.ID_TABELA_PRECO', 'RECUSAR', 'RECUSAR', N'N''Tabela de preços '' + RIGHT(CONVERT(NVARCHAR(10), t.MES_BASE, 103), 7)'),
+        (N'IMOB.Tabela_Preco_Item',   0, 0, N'', N'', N'', 'RECUSAR', 'RECUSAR', N'N''Preço da unidade '' + CONVERT(NVARCHAR(10), t.ID_UNIDADE)'),
+        (N'IMOB.Condicao',            0, 0, N'', N'', N'IMOB.Condicao_Item.ID_CONDICAO', 'RECUSAR', 'RECUSAR', N'N''Condição de pagamento'''),
+        (N'IMOB.Condicao_Item',       0, 0, N'', N'', N'', 'RECUSAR', 'RECUSAR', N'IMOB.fn_IMOB_Condicao_Tipo_Nome(t.TIPO)')
      ) v (TABELA, DESFAZER, LIXEIRA, BLOQUEADOS, UNICOS, FILHAS, INCLUSAO, EXCLUSAO, DESCRICAO);
 
 INSERT INTO SIS.Tabela_Config (TABELA, PERMITE_DESFAZER, PERMITE_LIXEIRA, CAMPOS_BLOQUEADOS, CAMPOS_UNICOS, TABELAS_FILHAS, DESFAZER_INCLUSAO, DESFAZER_EXCLUSAO, DESCRICAO_SQL, USUARIO_CRIACAO)
