@@ -17,7 +17,7 @@ DECLARE @k TABLE (CONFLITO BIT, MENSAGEM NVARCHAR(400));
 DECLARE @Geral INT = (SELECT TOP 1 u.ID_USUARIO FROM SIS.Usuario u JOIN SIS.Perfil p ON p.ID_PERFIL = u.ID_PERFIL WHERE p.NIVEL_ADMIN = 2 AND u.ATIVO = 1 AND u.INTERNO = 0 AND u.BLOQUEADO = 0 ORDER BY u.ID_USUARIO);
 DECLARE @E INT, @CC INT, @CC2 INT, @CA INT, @O INT, @O2 INT, @B INT, @U INT, @U2 INT, @US INT, @V INT, @L BIGINT, @Msg NVARCHAR(400), @Erros INT = (SELECT COUNT(*) FROM SIS.Log_Erro);
 
-INSERT @r SELECT N'estrutura (com a I4a, a I5 e a I6a): 5 tabelas, 34 procedures, 8 functions, 2 views, 8 auditorias', N'5|34|8|2|8',
+INSERT @r SELECT N'estrutura (com a I4a, a I5, a I6a e a I6b): 5 tabelas, 35 procedures, 8 functions, 2 views, 8 auditorias', N'5|35|8|2|8',
        CONCAT((SELECT COUNT(*) FROM sys.tables WHERE SCHEMA_NAME(schema_id) = 'IMOB' AND name IN ('Empreendimento', 'Bloco', 'Unidade', 'Vaga', 'Unidade_Situacao')), '|', (SELECT COUNT(*) FROM sys.procedures WHERE SCHEMA_NAME(schema_id) = 'IMOB'), '|',
               (SELECT COUNT(*) FROM sys.objects WHERE SCHEMA_NAME(schema_id) = 'IMOB' AND type IN ('FN', 'IF', 'TF')), '|', (SELECT COUNT(*) FROM sys.views WHERE SCHEMA_NAME(schema_id) = 'IMOB'), '|',
               (SELECT COUNT(*) FROM sys.triggers t JOIN sys.tables b ON b.object_id = t.parent_id WHERE SCHEMA_NAME(b.schema_id) = 'IMOB' AND t.name LIKE '%Auditoria'));

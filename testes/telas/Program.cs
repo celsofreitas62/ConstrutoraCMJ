@@ -6284,13 +6284,123 @@ UltimaSecao:
         await Foto("imoveis_un_lote_celular");
         await pagina.SetViewportSizeAsync(1366, 900);
 
+        // Planilha da obra (I6b): baixar, devolver igual, completar no "Excel" e importar
+        passo64 = "planilha: baixar a obra";
+        await Abrir64("/imob/unidades.html?obra=" + obra64);
+        var plan64 = pagina.Locator("#janela-planilha");
+        var gravarPlan64 = plan64.GetByText("Gravar", new() { Exact = true });
+        async Task AbrirPlan64() { await pagina.Locator("#botao-planilha").ClickAsync(); await plan64.WaitForAsync(); }
+        async Task<byte[]> Baixar64(string esperado = "Unidades_Obra_Teste_telas.xlsx")
+        {
+            var d = await pagina.RunAndWaitForDownloadAsync(() => plan64.Locator("#planilha-baixar").ClickAsync(), new() { Timeout = 30000 });
+            if (esperado != "" && d.SuggestedFilename != esperado) throw new Exception("nome da planilha: " + d.SuggestedFilename);
+            return File.ReadAllBytes(await d.PathAsync());
+        }
+        async Task Escolher64(string nome, byte[] conteudo) => await plan64.Locator("#planilha-arquivo").SetInputFilesAsync(new FilePayload { Name = nome, MimeType = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", Buffer = conteudo });
+        async Task<string> Acoes64()
+        {
+            await plan64.Locator("tr[data-acao]").First.WaitForAsync(new() { Timeout = 20000 });
+            var lista = await plan64.Locator("tr[data-acao]").EvaluateAllAsync<string[]>("l => l.map((x) => x.dataset.acao)");
+            return string.Join(",", lista.GroupBy(x => x).OrderBy(g => g.Key).Select(g => g.Key + "=" + g.Count()));
+        }
+        byte[] Mexer64(byte[] original, string linhas)
+        {
+            using var ms = new MemoryStream();
+            ms.Write(original);
+            using (var zip = new System.IO.Compression.ZipArchive(ms, System.IO.Compression.ZipArchiveMode.Update, true))
+                foreach (var (parte, fim, antes) in new[] { ("xl/worksheets/sheet2.xml", "</sheetData>", linhas), ("xl/styles.xml", "</cellXfs>", "<xf numFmtId=\"10\" fontId=\"0\" fillId=\"0\" borderId=\"0\"/><xf numFmtId=\"14\" fontId=\"0\" fillId=\"0\" borderId=\"0\"/>") })
+                {
+                    string xml;
+                    using (var l = new StreamReader(zip.GetEntry(parte)!.Open())) xml = l.ReadToEnd();
+                    zip.GetEntry(parte)!.Delete();
+                    using var e = new StreamWriter(zip.CreateEntry(parte).Open());
+                    e.Write(xml.Replace(fim, antes + fim));
+                }
+            return ms.ToArray();
+        }
+        string Cel64(string onde, object valor, int estilo = 0) => valor is string t ? $"<c r=\"{onde}\" t=\"inlineStr\"><is><t>{t}</t></is></c>" : $"<c r=\"{onde}\" s=\"{estilo}\"><v>{Convert.ToString(valor, br64)}</v></c>";
+        await AbrirPlan64();
+        if (await plan64.Locator("#planilha-obra").InputValueAsync() != obra64.ToString()) throw new Exception("a janela da planilha nao trouxe a obra do filtro");
+        var original64 = await Baixar64();
+
+        passo64 = "planilha: devolvida igual nao muda nada";
+        await Escolher64("igual.xlsx", original64);
+        var igual64 = await Acoes64();
+        if (!igual64.StartsWith("IGUAL=") || igual64.Contains(',')) throw new Exception("devolver igual mudou algo: " + igual64 + " -> " + await plan64.Locator("#planilha-previa").InnerTextAsync());
+        if (!await gravarPlan64.IsDisabledAsync()) throw new Exception("sem novidade, o Gravar ficou ligado");
+
+        passo64 = "planilha: recusas de leitura";
+        await Escolher64("nota.xlsx", System.Text.Encoding.UTF8.GetBytes("isto nao e planilha"));
+        await Janela64("Atenção", "OK", "Escolha a planilha de unidades");
+        await Escolher64("data.xlsx", Mexer64(original64, "<row r=\"40\">" + Cel64("B40", "Sala") + Cel64("C40", "9") + Cel64("G40", 46209, 9) + "</row><row r=\"41\">" + Cel64("C41", "10") + Cel64("G41", 6.7) + "</row>"));
+        await Janela64("Atenção", "OK", "linha 40, coluna Vagas (números): o Excel transformou em data");
+        await Escolher64("numero.xlsx", Mexer64(original64, "<row r=\"41\">" + Cel64("C41", "10") + Cel64("G41", 6.7) + "</row>"));
+        await Janela64("Atenção", "OK", "número com vírgula");
+        await Escolher64("tipo.xlsx", Mexer64(original64, "<row r=\"40\">" + Cel64("B40", "Cobertura") + Cel64("C40", "9") + Cel64("F40", "Vendida") + "</row>"));
+        await Janela64("Atenção", "OK", "Nada foi gravado");
+        if (await plan64.Locator("tr[data-acao]").First.GetAttributeAsync("data-acao") != "ERRO") throw new Exception("a linha com erro nao veio primeiro");
+        if (!await gravarPlan64.IsDisabledAsync()) throw new Exception("com erro, o Gravar ficou ligado");
+
+        passo64 = "planilha feita no Excel (textos compartilhados) e de outra obra";
+        var opera64 = @"C:\SistemaCMJ\Documentos_SisCMJ\Imoveis\RENATA_IMOVEIS_02_Unidades_Opera.xlsx";
+        if (File.Exists(opera64)) // so a previa: nada e gravado
+        {
+            await Escolher64("opera.xlsx", File.ReadAllBytes(opera64));
+            await plan64.Locator(".planilha-outra-obra", new() { HasText = "Opera" }).WaitForAsync(new() { Timeout = 20000 });
+            if (!(await Acoes64()).Contains("NOVA=")) throw new Exception("previa da planilha da Opera: " + await Acoes64());
+        }
+
+        passo64 = "planilha: previa e gravacao";
+        var np64 = n64 + 500000;
+        var cheia64 = Mexer64(original64, "<row r=\"40\">" + Cel64("B40", "Sala") + Cel64("C40", np64) + Cel64("E40", "1º") + Cel64("F40", "Fora de venda") + Cel64("G40", (200000 + v64).ToString()) + Cel64("K40", 0.0125, 8) + Cel64("L40", 50.5) + "</row><row r=\"41\">" + Cel64("B41", "Sala") + Cel64("C41", np64 + 1) + "</row>");
+        await Escolher64("cheia.xlsx", cheia64);
+        await gravarPlan64.And(pagina.Locator(":enabled")).WaitForAsync(new() { Timeout = 20000 });
+        var acoes64 = await Acoes64();
+        if (!acoes64.Contains("FORA=1") || !acoes64.Contains("NOVA=2") || acoes64.Contains("ALTERA") || acoes64.Contains("ERRO")) throw new Exception("previa da planilha: " + acoes64); // 1 unidade e 1 vaga novas
+        await Foto("imoveis_un_planilha");
+        await pagina.EvaluateAsync("() => { document.documentElement.dataset.tema = 'escuro'; }");
+        foreach (var (largura, altura, nome) in new[] { (1280, 720, "1280"), (390, 844, "celular") })
+        {
+            await pagina.SetViewportSizeAsync(largura, altura);
+            var sobra = await plan64.EvaluateAsync<int>("(j) => Math.max(j.scrollWidth - j.clientWidth, document.documentElement.scrollWidth - document.documentElement.clientWidth)");
+            if (sobra > 1) throw new Exception("a janela da planilha rola para o lado " + sobra + " px em " + nome);
+            await Foto("imoveis_un_planilha_" + nome + "_escuro");
+        }
+        await pagina.SetViewportSizeAsync(1366, 900);
+        await gravarPlan64.ClickAsync();
+        await Janela64("Gravar?", "Gravar", "Obra Teste telas");
+        await Concluido64("Conferência da obra");
+        var gravada64 = Lista64(await Api("/api/imob/unidades?somenteAtivos=true&idEmpreendimento=" + obra64)).Where(x => x.GetProperty("NUMERO").GetString() == np64.ToString()).ToList();
+        if (gravada64.Count != 1) throw new Exception("a unidade da planilha nao entrou");
+        var campos64 = string.Join("|", gravada64[0].GetProperty("SITUACAO").GetString(), gravada64[0].GetProperty("PAVIMENTO").GetInt32(), gravada64[0].GetProperty("AREA_PRIVATIVA").GetDecimal().ToString("0.##", br64), gravada64[0].GetProperty("FRACAO_IDEAL").GetDecimal().ToString("0.####", br64), gravada64[0].GetProperty("VAGAS").GetString());
+        if (campos64 != "FORA_VENDA|1|50.5|1.25|" + (200000 + v64)) throw new Exception("campos da planilha: " + campos64);
+        if (!(await pagina.Locator("#linhas").InnerTextAsync()).Contains("Sala " + np64)) throw new Exception("a lista nao mostrou a unidade importada");
+        await AbrirPlan64();
+        await Escolher64("de_novo.xlsx", await Baixar64());
+        igual64 = await Acoes64();
+        if (!igual64.StartsWith("IGUAL=") || igual64.Contains(',')) throw new Exception("baixar depois de importar mudou algo: " + igual64);
+
+        passo64 = "planilha: cada obra baixada e devolvida igual nao muda nada (so a previa)";
+        var comUnidade64 = Lista64(await Api("/api/imob/unidades?somenteAtivos=true")).Select(x => x.GetProperty("ID_EMPREENDIMENTO").GetInt32()).Where(x => x != obra64).Distinct().ToList();
+        foreach (var o in comUnidade64)
+        {
+            await plan64.Locator("#planilha-obra").SelectOptionAsync(o.ToString());
+            var xlsx = await Baixar64("");
+            if (config.TryGetProperty("pastaSaida", out var ps64)) File.WriteAllBytes(Path.Combine(ps64.GetString()!, "planilha_obra_" + o + ".xlsx"), xlsx); // para conferir fora do sistema
+            await Escolher64("obra.xlsx", xlsx);
+            igual64 = await Acoes64();
+            if (!igual64.StartsWith("IGUAL=") || igual64.Contains(',')) throw new Exception("obra " + o + " devolvida igual: " + igual64);
+            if (await plan64.Locator(".planilha-outra-obra").CountAsync() != 0) throw new Exception("obra " + o + ": aviso de outra obra sem motivo");
+        }
+        await plan64.GetByText("Cancelar", new() { Exact = true }).ClickAsync();
+
         passo64 = "arrumar: tudo para a lixeira";
         await Abrir64("/imob/unidades.html");
         await Limpar64();
         if (Lista64(await Api("/api/imob/unidades?somenteAtivos=true&idEmpreendimento=" + obra64)).Count + Lista64(await Api("/api/imob/vagas?idEmpreendimento=" + obra64)).Count != 0) throw new Exception("sobrou unidade ou vaga na obra de teste");
         if (errosJs.Count > 0) throw new Exception("erro de JavaScript: " + errosJs[0]);
         if (errosApi.Count > 0) throw new Exception("API respondeu " + errosApi[0]);
-        Linha(true, "unidades e vagas (I3b): varias com previa, ficha, areas, vagas, situacao, motivo da vendida, lista e larguras");
+        Linha(true, "unidades e vagas (I3b): varias com previa, ficha, areas, vagas, situacao, motivo da vendida, lista, planilha (I6b) e larguras");
     }
     catch (Exception erro)
     {

@@ -6,6 +6,7 @@
    Descrição : Lista de Unidades e de Vagas (IMOB_UNIDADE, IMB-0003): uma aba
                para cada, filtros na própria tela, inclusão de várias com prévia,
                vaga incluída e alterada em janela, menu Saídas da aba aberta.
+               Planilha da obra, baixar e importar (I6b): js/imob/planilha.js.
                Endereço: ?obra=N já filtra a obra; #vagas abre a aba das vagas.
    ========================================================================== */
 'use strict';
@@ -27,6 +28,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   filtros.situacao.append(new Option('Desativadas', 'INATIVAS'));
   $('link-lixeira').hidden = !Layout.acoesDe('sis/lixeira.html').has('VER');
   $('botao-lote').hidden = !acoes.has('INCLUIR');
+  $('botao-planilha').hidden = !['INCLUIR', 'ALTERAR', 'SITUACAO'].every((a) => acoes.has(a));
 
   let salvos = {};
   try { salvos = JSON.parse(sessionStorage.getItem(CHAVE_FILTROS) || '{}'); } catch { salvos = {}; }
@@ -159,6 +161,9 @@ document.addEventListener('DOMContentLoaded', async () => {
   $('botao-incluir-vaga').addEventListener('click', async () => { if (await janelaVaga(null)) await carregar(); });
   $('botao-lote').addEventListener('click', async () => {
     if (await ImobJanelas.lote(aba === 'vagas' ? 'VAGA' : 'UNIDADE', { obras, idObra: filtros.obra.value })) await carregar();
+  });
+  $('botao-planilha').addEventListener('click', async () => {
+    if (await ImobPlanilha.abrir({ obras, idObra: filtros.obra.value, podeBaixar: acoes.has('EXPORTAR') })) await carregar();
   });
 
   // ---------- Abas ----------

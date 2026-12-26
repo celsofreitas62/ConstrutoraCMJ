@@ -12,6 +12,7 @@
   <script src="/js/saidas.js" defer></script>
   <script src="/js/cad/rotulos.js" defer></script>
   <script src="/js/imob/janelas.js" defer></script>
+  <script src="/js/imob/planilha.js" defer></script>
   <script src="/js/imob/unidades.js" defer></script>
 </head>
 <body data-tela="imob/unidades.html" data-ajuda="imob-unidades" data-exige-tela>
@@ -26,6 +27,7 @@
         </div>
         <a data-dica="Abre a Lixeira já filtrada nas unidades e vagas excluídas." class="link-lixeira" href="/sis/lixeira.html?item=IMOB_UNIDADE" id="link-lixeira" hidden>Lixeira</a>
         <button data-dica="Imprime, baixa ou envia por e-mail a lista que está na tela." type="button" class="botao" id="botao-exportar" hidden>Saídas</button>
+        <button data-dica="Baixa a planilha da obra para completar no Excel e importa de volta, com prévia antes de gravar." type="button" class="botao botao-contorno" id="botao-planilha" hidden>Planilha</button>
         <button data-parametro="IMOB_LOTE_MAX" data-dica="Inclui várias de uma vez, com prévia antes de gravar: unidades por pavimento ou vagas em sequência." type="button" class="botao botao-contorno" id="botao-lote" hidden>+ Incluir várias</button>
         <a data-dica="Abre a ficha em branco para cadastrar uma unidade." class="botao botao-principal" href="/imob/unidade.html" id="botao-incluir" hidden>+ Incluir</a>
         <button data-dica="Cadastra uma vaga na obra escolhida no filtro." type="button" class="botao botao-principal" id="botao-incluir-vaga" hidden>+ Incluir vaga</button>

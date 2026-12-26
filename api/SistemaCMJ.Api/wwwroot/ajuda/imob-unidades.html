@@ -12,12 +12,16 @@
     <li>Busque pelo número da porta, pelo número da unidade no registro, por uma vaga ou pelo nome da obra. Filtre por empreendimento, tipo e situação.</li>
     <li>A aba <strong>Vagas</strong> mostra as vagas da obra e de quem é cada uma. <strong>Alterar</strong> liga a vaga a uma unidade ou deixa livre.</li>
     <li><strong>+ Incluir várias</strong> cadastra um prédio de uma vez: diga os pavimentos, quantas unidades há em cada um e como numerar. Clique em <strong>Conferir</strong> para ver a lista e depois em <strong>Incluir</strong>. Na aba Vagas, inclui vagas em sequência (ex.: 1 a 40).</li>
+    <li><strong>Planilha</strong> serve para completar a obra toda no Excel: escolha o empreendimento, clique em <strong>Baixar planilha</strong>, preencha e use <strong>Importar planilha</strong>. A prévia mostra, linha a linha, o que é novo, o que muda, o que fica de fora e o que precisa de correção. Só depois de <strong>Gravar</strong> algo muda no sistema.</li>
     <li><strong>Saídas</strong>: imprime, baixa em PDF ou Excel e envia por e-mail a lista que está na tela.</li>
   </ul>
   <h2>Cuidados</h2>
   <ul>
     <li><strong>Cada unidade é cadastrada uma vez só.</strong> Renegociação e distrato são da venda, e não criam outra unidade.</li>
     <li>Na inclusão de várias, se um número já existir, nada é incluído. O limite de cada vez está no parâmetro IMOB_LOTE_MAX.</li>
+    <li>Na planilha: célula em branco não apaga nada; unidade nova sem situação fica de fora; se uma linha tiver erro, nada é gravado. A mesma planilha pode voltar várias vezes, cada vez mais completa.</li>
+    <li>A planilha não muda a situação de unidade que já está no sistema, nem os dados do contrato já preenchidos de unidade vendida ou permutada: isso é na ficha, com o motivo.</li>
+    <li>Não mude os títulos das colunas nem o nome das abas da planilha.</li>
     <li>No térreo (0) e no subsolo (negativo), use a numeração em sequência.</li>
     <li>Uma vaga não passa direto de uma unidade para outra: primeiro deixe livre.</li>
     <li>As excluídas ficam na <strong>Lixeira</strong> até o prazo acabar, e o número delas continua ocupado até lá.</li>

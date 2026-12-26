@@ -11,7 +11,12 @@
 //              informar (unidade vendida ou permutada), como no Financeiro.
 //              Excluir (lixeira), Histórico e Anexos usam os endpoints gerais.
 //              Número fora da faixa do banco é recusado aqui, com a frase certa.
+//              I6b (26/12/2026): planilha da obra (Infra/PlanilhaUnidades.cs):
+//                POST /unidades/planilha/baixar    { idEmpreendimento } -> .xlsx
+//                POST /unidades/planilha/conferir  formulário: arquivo, idEmpreendimento (só a prévia)
+//                POST /unidades/planilha           o mesmo formulário: grava, tudo ou nada
 // =============================================================================
+using System.Text.Json;
 using SistemaCMJ.Api.Infra;
 
 namespace SistemaCMJ.Api.Endpoints;
@@ -73,8 +78,12 @@ public sealed record VagaPedido(
 
 public sealed record VagaLotePedido(int? IdEmpreendimento, int? IdBloco, int? NumeroDe, int? NumeroAte, string? LocalVaga, bool? Coberta, decimal? Area);
 
+public sealed record UnidadePlanilhaPedido(int? IdEmpreendimento);
+
 public static class UnidadeEndpoints
 {
+    // proteção técnica, não regra de negócio: uma obra de 300 unidades não chega a 100 KB
+    private const int PlanilhaMaximoMb = 5;
     private const string Unidades = "/api/imob/unidades";
     private const string Vagas = "/api/imob/vagas";
 
@@ -89,6 +98,10 @@ public static class UnidadeEndpoints
             Desativar("IMOB.IMOB_Unidade_Excluir", "IdUnidade", id, p, h, b, l));
         app.MapPost(Unidades + "/lote/conferir", (UnidadeLotePedido p, HttpContext h, Banco b, ILogger<Program> l) => LoteUnidades(p, h, b, l, true));
         app.MapPost(Unidades + "/lote", (UnidadeLotePedido p, HttpContext h, Banco b, ILogger<Program> l) => LoteUnidades(p, h, b, l, false));
+
+        app.MapPost(Unidades + "/planilha/baixar", BaixarPlanilha);
+        app.MapPost(Unidades + "/planilha/conferir", (HttpContext h, Banco b, ILogger<Program> l) => ImportarPlanilha(h, b, l, true));
+        app.MapPost(Unidades + "/planilha", (HttpContext h, Banco b, ILogger<Program> l) => ImportarPlanilha(h, b, l, false));
 
         app.MapGet(Vagas, ListarVagas);
         app.MapPost(Vagas, GravarVaga);
@@ -215,6 +228,66 @@ public static class UnidadeEndpoints
                 ["UnidadeInicial"] = p.UnidadeInicial,
                 ["SomenteConferir"] = conferir
             }, usuario, http.RequestAborted), conferir);
+        });
+
+    private static Task<IResult> BaixarPlanilha(UnidadePlanilhaPedido p, HttpContext http, Banco banco, ILogger<Program> logger) =>
+        Resposta.Rodar(http, banco, logger, async () =>
+        {
+            var usuario = http.Usuario();
+            if (Id(p.IdEmpreendimento) is not int idObra) return Resposta.Atencao("Escolha o empreendimento.");
+            var unidades = await banco.ExecutarAsync("IMOB.IMOB_Unidade_Planilha_Listar", new Dictionary<string, object?>
+            {
+                ["IdUsuario"] = usuario.IdUsuario,
+                ["IdEmpreendimento"] = idObra
+            }, usuario, http.RequestAborted);
+            var vagas = await banco.ExecutarAsync("IMOB.IMOB_Vaga_Listar", new Dictionary<string, object?>
+            {
+                ["IdUsuario"] = usuario.IdUsuario,
+                ["IdEmpreendimento"] = idObra,
+                ["SomenteAtivos"] = true
+            }, usuario, http.RequestAborted);
+            var obra = unidades[0].Texto("EMPREENDIMENTO"); // obra sem unidade também devolve uma linha
+            var nome = string.Concat(obra.Select(c => char.IsLetterOrDigit(c) ? c : '_')).Trim('_');
+            return Results.File(PlanilhaUnidades.Gerar(obra, unidades, vagas), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "Unidades_" + nome + ".xlsx");
+        });
+
+    private static Task<IResult> ImportarPlanilha(HttpContext http, Banco banco, ILogger<Program> logger, bool conferir) =>
+        Resposta.Rodar(http, banco, logger, async () =>
+        {
+            const string escolha = "Escolha a planilha de unidades, no formato do Excel (.xlsx).";
+            if (!http.Request.HasFormContentType) return Resposta.Atencao(escolha);
+            var form = await http.Request.ReadFormAsync(http.RequestAborted);
+            if (!int.TryParse(form["idEmpreendimento"], out var idObra) || idObra <= 0) return Resposta.Atencao("Escolha o empreendimento.");
+            var arquivo = form.Files.GetFile("arquivo");
+            if (arquivo is null || arquivo.Length == 0) return Resposta.Atencao(escolha);
+            if (arquivo.Length > PlanilhaMaximoMb * 1048576L) return Resposta.Atencao("O arquivo é grande demais para uma planilha de unidades. Confira se escolheu o arquivo certo.");
+            using var memoria = new MemoryStream();
+            await arquivo.CopyToAsync(memoria, http.RequestAborted);
+            var lida = PlanilhaUnidades.Ler(memoria.ToArray());
+            if (lida.Erro.Length > 0) return Resposta.Atencao(lida.Erro);
+
+            // na gravação não se cancela: a pessoa sair da tela não pode parar no meio
+            var usuario = http.Usuario();
+            var linha = await banco.ExecutarUmaLinhaAsync("IMOB.IMOB_Unidade_Carga_Gravar", new Dictionary<string, object?>
+            {
+                ["IdUsuario"] = usuario.IdUsuario,
+                ["IdEmpreendimento"] = idObra,
+                ["Unidades"] = JsonSerializer.Serialize(lida.Unidades),
+                ["Vagas"] = JsonSerializer.Serialize(lida.Vagas),
+                ["SomenteConferir"] = conferir
+            }, usuario, conferir ? http.RequestAborted : CancellationToken.None);
+            return BaixaEndpoints.ComAvisos(linha, conferir, new
+            {
+                obraDaPlanilha = lida.Obra,
+                qtdNovas = linha.Int("QTD_NOVAS"),
+                qtdAlteradas = linha.Int("QTD_ALTERADAS"),
+                qtdIguais = linha.Int("QTD_IGUAIS"),
+                qtdFora = linha.Int("QTD_FORA"),
+                qtdVagas = linha.Int("QTD_VAGAS"),
+                qtdErros = linha.Int("QTD_ERROS"),
+                idLote = linha.Long("ID_LOTE"),
+                itens = BaixaEndpoints.ComoJson(linha.Texto("ITENS"))
+            });
         });
 
     private static Task<IResult> ListarVagas(int? idEmpreendimento, int? idUnidade, bool? somenteLivres, bool? somenteAtivos, HttpContext http, Banco banco, ILogger<Program> logger) =>
