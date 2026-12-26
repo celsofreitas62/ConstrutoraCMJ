@@ -48,8 +48,6 @@ def copiar_docs():
 # ---------------------------------------------------------------- painéis
 # (Nº, prioridade, o que fazer, arquivo ou tela)
 PAINEL_RENATA = [
-    ("21", "Começo de janeiro", "Impostos de 2027 nas vendas de imóveis: confirmar com o contador a DIMOB (vendas de 2026, até 26/02/2027) e a nota fiscal da venda de imóvel "
-     "(a partir de 01/03/2027). A mensagem para ele está pronta no fim deste documento. Quando ele responder, escreva aqui ou anexe a resposta.", "Fim deste documento"),
     ("18", "Até 07/01, antes de entregar o livro caixa", "Riber Bond: a correção foi feita no servidor em 26/12. Confira dezembro/2026 da Orion no livro caixa e no custo: "
      "a Riber Bond não deve mais aparecer, e a Natutec deve aparecer uma vez só.", "Livro caixa (FIN-0008) e Custo (FIN-0011)"),
     ("7", "Comece pelos que vencem até 15/01", "53 lançamentos que vieram do Access já baixados, mas com data futura: no dia de cada um, o saldo da conta muda sozinho. "
@@ -57,6 +55,8 @@ PAINEL_RENATA = [
      "05/01, Sicredi Music, quatro reservas de 10.000,00 (aptos. 41, 44, 51 e 1); 07/01, Sicredi Orion, cheques 465 e 466; "
      "15/01, Orion, salas 307 e 308. Veja também o cheque 319 da Opera (16/02/2027, aparece duas vezes na lista) e a entrada de 2.924,49 da Orion em 27/03/2029, que parece ano digitado errado.",
      "RENATA_04_Lancamentos_com_Data_Futura.xlsx"),
+    ("22", "Começo de janeiro", "Impostos de 2027 nas vendas de imóveis: confirmar com o contador a DIMOB (vendas de 2026, até 26/02/2027) e a nota fiscal da venda de imóvel "
+     "(a partir de 01/03/2027). A mensagem para ele está pronta no fim deste documento. Quando ele responder, escreva aqui ou anexe a resposta.", "Fim deste documento"),
     ("19", "Quando puder", "Cheques em trânsito: a Sicredi Opera já fechou. Faça a mesma conferência na Orion, na Music, na Construtora e na Holding, porque o saldo inicial delas também foi "
      "o do extrato, sem abater os cheques. Marque \"Cheque em trânsito\" em cada cheque entregue antes de 21/12 e descontado depois, ou ainda não descontado "
      "(só a baixa do pagamento, nunca o suprimento de caixa). O saldo do sistema deve ficar abaixo do banco só no valor dos cheques ainda não descontados. "
@@ -157,7 +157,7 @@ MENSAGEM_SICREDI = (
 )
 
 MENSAGEM_CONTADOR = (
- "Mensagem pronta para o contador (item 21)",
+ "Mensagem pronta para o contador (item 22)",
  "Olá! Precisamos da sua orientação sobre as vendas de imóveis da Orion, da Opera e da Music a partir de 2027:",
  "1. A nota fiscal da venda de imóvel (NF-e ABI, modelo 77) está prevista para 1º de março de 2027. Quem vai emitir: vocês ou a CMJ?",
  "2. Cada obra fica no RET ou no regime normal? Vale a pena pedir o RET para as que ainda não têm?",
