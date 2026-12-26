@@ -1,6 +1,6 @@
 # I1 – Módulo Imóveis (desenho, 25/12/2026)
 
-**Situação: APROVADO (o Celso abriu a conversa da I2 em 25/12/2026, 09h04, sem mudar nenhuma regra). I2 e I3a FEITAS no LOCAL em 25/12/2026; I3b, I4a, I4b e I5 em 26/12/2026.** É a base do módulo de Vendas (fase 5).
+**Situação: APROVADO (o Celso abriu a conversa da I2 em 25/12/2026, 09h04, sem mudar nenhuma regra). I2 e I3a FEITAS no LOCAL em 25/12/2026; I3b, I4a, I4b, I5 e I6a em 26/12/2026.** É a base do módulo de Vendas (fase 5).
 
 ## O problema
 Hoje o SisCMJ não sabe quais apartamentos, salas e lojas existem. A unidade vendida aparece só no texto do lançamento. Ninguém vê no sistema o que ainda está à venda, por quanto e em que condição.
@@ -60,7 +60,7 @@ Reserva, contrato, geração de parcelas, comissão, permutas e distrato (Vendas
 - **I3a**: tela de empreendimentos. **I3b**: tela de unidades e vagas.
 - **I4a**: banco da tabela de preços e do reajuste, com prévia. **I4b**: tela.
 - **I5**: espelho de vendas e posição das vendas.
-- **I6**: planilha para a Renata, carga e conferência.
+- **I6a**: planilhas para a Renata e banco da carga, com prévia. **I6b**: baixar e importar a planilha na tela de Unidades.
 
 A planilha da I6 fica na pasta `Documentos_SisCMJ/Imoveis`, com os outros pedidos à CMJ. Só vai para a Renata quando o Celso avisar (25/12/2026). Até lá, o módulo avança com o que já temos.
 

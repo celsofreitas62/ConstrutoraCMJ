@@ -31,11 +31,13 @@ ITENS = [
     ]),
     ("B. Unidades", "Para o espelho de vendas ficar completo", [
         ("B1", "Quantas unidades tem cada obra no total? A Opera tem 29, pelo contrato. Faltam Orion, Music e Maui.", "Conferir o cadastro."),
-        ("B2", "Orion: as unidades 4, 18, 19, 25, 26, 30 e 31 não estão no Access como vendidas. Qual a situação de cada uma: à venda, reservada, permutada ou dos sócios?",
-         "O Access só tem as unidades vendidas."),
-        ("B3", "Opera: a mesma pergunta para as unidades 1, 9, 12, 17 e 28. O apto. 43, já vendido, está sem o número da unidade: é a 26?", "Igual ao B2."),
-        ("B4", "Music: o Access tem só as unidades 12, 25, 28 e 31. Há outras já vendidas, reservadas, permutadas ou dos sócios?", "Igual ao B2."),
-        ("B5", "Vagas de garagem: quais números são de cada unidade e quais estão livres?", "Cada vaga fica ligada a uma unidade."),
+        ("B2", "Completar as quatro planilhas de unidades que estão nesta mesma pasta (RENATA_IMOVEIS_01 Orion, 02 Opera, 03 Music e 04 Maui). Comece pelas células amarelas; a mais importante é a "
+               "situação de cada unidade: à venda, reservada, vendida, permutada ou dos sócios.", "Carregar tudo de uma vez, sem digitar no sistema. O Access só tem as unidades vendidas."),
+        ("B3", "Orion: conferir as unidades 4, 18, 19, 25, 26, 30 e 31, que não estão no Access como vendidas. Opera: a mesma conferência para as unidades 1, 9, 12, 17 e 28; e o apto. 43 é a unidade 26?",
+         "Já estão em amarelo nas planilhas."),
+        ("B4", "Music: o Access tem só as unidades 12, 25, 28 e 31. Os números das outras foram deduzidos: estão certos? Até qual unidade a obra vai?", "Igual ao B3."),
+        ("B5", "Vagas de garagem: quais números são de cada unidade e quais estão livres? Responder nas planilhas.", "Cada vaga fica ligada a uma unidade."),
+        ("B6", "Unidades com mais de um comprador no Access: salas 103, 109, 110 e 207 do Orion e apto. 23 da Opera. São sócios ou houve revenda?", "Ligar cada venda à unidade certa, no módulo de Vendas."),
     ]),
     ("C. Preços", "Para a tabela de preços", [
         ("C1", "Tabela de preços em vigor de cada obra com unidade à venda, e o mês-base dela.", "Primeira tabela do sistema."),
