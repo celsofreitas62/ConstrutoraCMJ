@@ -1,9 +1,14 @@
 # V1 – Vendas comparada com os softwares do mercado (pedido P54, 26/12/2026)
 
-**Situação: lista entregue ao Celso, ESPERANDO A APROVAÇÃO.** Nada foi programado. Documento dele: `Documentos_SisCMJ/ATUAL/CELSO_02_Vendas_Lista_para_Aprovar.docx`, gerado por `docs/documentos/montar_v1_vendas.py` (a lista numerada, a comparação e a mensagem ao contador ficam nesse script: fonte única).
+**Situação: lista APROVADA pelo Celso em 26/12/2026, 17h06, como sugerida** (1 a 17 entram, 18 a 21 depois, 22 a 24 não). Nada foi programado: falta o desenho (V2). Documento dele: `Documentos_SisCMJ/ATUAL/CELSO_02_Vendas_Lista_para_Aprovar.docx`, gerado por `docs/documentos/montar_v1_vendas.py` (a lista numerada, a comparação e a mensagem ao contador ficam nesse script: fonte única).
 
 ## Como foi feita
 Só páginas e manuais abertos dos fabricantes, em 26/12/2026; nenhum sistema foi usado de verdade. "Não achei" não quer dizer que o sistema não tenha. Das páginas da TOTVS (TDN e produtos) só os trechos da busca foram lidos: elas recusaram a abertura.
+
+## Regra do Celso: tudo com parâmetros, a CMJ decide depois de ver
+Cada item da lista nasce com o seu parâmetro de liga e desliga, e as regras dele (prazos, limites, percentuais, quem aprova) também em parâmetro. A CMJ vê as possibilidades e escolhe o que usa.
+
+**A propor na V2 (ideias do Claude, ainda não aprovadas)**: item desligado some da tela e não trava a venda; desligar não apaga o que já foi gravado; o valor de fábrica de cada item (ligado ou desligado); uma folha simples para a CMJ marcar "quero" ou "não quero" depois de ver as telas.
 
 ## O que o mercado ensina e vale para o desenho (V2)
 - **Reserva**: no CV CRM, o vencimento é definido por situação e por empreendimento; simular não prende a unidade. No portal da TOTVS, a unidade volta sozinha se o corretor não age no prazo.
