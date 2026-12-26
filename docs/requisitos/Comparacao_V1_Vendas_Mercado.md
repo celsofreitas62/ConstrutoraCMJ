@@ -1,6 +1,6 @@
 # V1 – Vendas comparada com os softwares do mercado (pedido P54, 26/12/2026)
 
-**Situação: lista APROVADA pelo Celso em 26/12/2026, 17h06, como sugerida** (1 a 17 entram, 18 a 21 depois, 22 a 24 não). Nada foi programado: falta o desenho (V2). Documento dele: `Documentos_SisCMJ/ATUAL/CELSO_02_Vendas_Lista_para_Aprovar.docx`, gerado por `docs/documentos/montar_v1_vendas.py` (a lista numerada, a comparação e a mensagem ao contador ficam nesse script: fonte única).
+**Situação: lista APROVADA pelo Celso em 26/12/2026, 17h06, como sugerida** (1 a 17 entram, 18 a 21 depois, 22 a 24 não). Nada foi programado: falta o desenho (V2). Documento dele, arquivado: `Documentos_SisCMJ/Historico/2026-12/CELSO_02_Vendas_Lista_para_Aprovar_FEITO.docx`, gerado por `docs/documentos/montar_v1_vendas.py` (a lista numerada, a comparação ficam nesse script; a mensagem ao contador, no `montar_atual.py`, painel da Renata).
 
 ## Como foi feita
 Só páginas e manuais abertos dos fabricantes, em 26/12/2026; nenhum sistema foi usado de verdade. "Não achei" não quer dizer que o sistema não tenha. Das páginas da TOTVS (TDN e produtos) só os trechos da busca foram lidos: elas recusaram a abertura.

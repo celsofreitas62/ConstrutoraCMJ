@@ -48,6 +48,8 @@ def copiar_docs():
 # ---------------------------------------------------------------- painéis
 # (Nº, prioridade, o que fazer, arquivo ou tela)
 PAINEL_RENATA = [
+    ("21", "Começo de janeiro", "Impostos de 2027 nas vendas de imóveis: confirmar com o contador a DIMOB (vendas de 2026, até 26/02/2027) e a nota fiscal da venda de imóvel "
+     "(a partir de 01/03/2027). A mensagem para ele está pronta no fim deste documento. Quando ele responder, escreva aqui ou anexe a resposta.", "Fim deste documento"),
     ("18", "Até 07/01, antes de entregar o livro caixa", "Riber Bond: a correção foi feita no servidor em 26/12. Confira dezembro/2026 da Orion no livro caixa e no custo: "
      "a Riber Bond não deve mais aparecer, e a Natutec deve aparecer uma vez só.", "Livro caixa (FIN-0008) e Custo (FIN-0011)"),
     ("7", "Comece pelos que vencem até 15/01", "53 lançamentos que vieram do Access já baixados, mas com data futura: no dia de cada um, o saldo da conta muda sozinho. "
@@ -78,7 +80,6 @@ SITUACAO_RENATA = {
     "8e": "Confirmar",
 }
 PAINEL_CELSO = [
-    ("9", "No começo de janeiro", "Impostos de 2027: decidir se a Renata envia ao contador a mensagem pronta (nota fiscal da venda de imóvel, a partir de 01/03/2027, e DIMOB, até 26/02/2027).", "Fim do CELSO_02_Vendas_Lista_para_Aprovar.docx"),
     ("3", "Com a CMJ", "Servidor: senha do Windows, nobreak e tela 1280×720 (emulador de HDMI).", "—"),
     ("5", "Depois (a decidir)", "Pedidos guardados: P35 pagamentos sem nota e caixa em dinheiro; "
      "P43 envio programado "
@@ -133,9 +134,9 @@ def painel(nome, para, itens, combinado, final=(), situacao={}):
             c.width = docx.shared.Cm(w)
     d.add_paragraph()
     d.add_paragraph("Resolvido: o item sai desta lista na próxima atualização, e o documento vai para Documentos_SisCMJ\\Historico.")
-    if final:
-        d.add_heading(final[0], level=2)
-        for txt in final[1:]:
+    for bloco in final:   # cada bloco: (título, texto, texto...)
+        d.add_heading(bloco[0], level=2)
+        for txt in bloco[1:]:
             d.add_paragraph(txt)
     d.save(os.path.join(ATUAL, nome))
     marcas = json.load(open(MARCAS, encoding="utf-8")) if os.path.exists(MARCAS) else {}
@@ -155,6 +156,17 @@ MENSAGEM_SICREDI = (
     "O item 1 é o mais importante: precisamos da resposta antes de ligar a API. Obrigada!",
 )
 
+MENSAGEM_CONTADOR = (
+ "Mensagem pronta para o contador (item 21)",
+ "Olá! Precisamos da sua orientação sobre as vendas de imóveis da Orion, da Opera e da Music a partir de 2027:",
+ "1. A nota fiscal da venda de imóvel (NF-e ABI, modelo 77) está prevista para 1º de março de 2027. Quem vai emitir: vocês ou a CMJ?",
+ "2. Cada obra fica no RET ou no regime normal? Vale a pena pedir o RET para as que ainda não têm?",
+ "3. Nas vendas feitas antes de 2027, com parcelas ainda a receber, o que muda?",
+ "4. A partir de janeiro, há CBS sobre as parcelas recebidas? Quais dados vocês precisam receber por mês, e até que dia?",
+ "5. A DIMOB das vendas de 2026 vence em 26 de fevereiro de 2027. Vocês já têm os dados ou precisam de um relatório nosso?",
+ "Obrigada!",
+)
+
 if __name__ == "__main__":
     import sys
     os.makedirs(ATUAL, exist_ok=True)
@@ -164,7 +176,7 @@ if __name__ == "__main__":
     painel("RENATA_00_LEIA_PRIMEIRO_Pendencias.docx", "Renata", PAINEL_RENATA,
            "Como devolver: responda no próprio arquivo e acrescente _RESPONDIDO no fim do nome "
            "(ex.: RENATA_04_Lancamentos_com_Data_Futura_RESPONDIDO.xlsx). O Claude aplica e arquiva. "
-           "Dúvidas e melhorias continuam na conversa \"Renata - Dúvidas e Aprimoramento\".", MENSAGEM_SICREDI, SITUACAO_RENATA)
+           "Dúvidas e melhorias continuam na conversa \"Renata - Dúvidas e Aprimoramento\".", (MENSAGEM_CONTADOR, MENSAGEM_SICREDI), SITUACAO_RENATA)
     painel("CELSO_00_LEIA_PRIMEIRO_Pendencias.docx", "Celso", PAINEL_CELSO,
            "Quando terminar um documento seu, acrescente _FEITO no fim do nome. O Claude confere e arquiva.")
     print(sorted(os.listdir(ATUAL)))

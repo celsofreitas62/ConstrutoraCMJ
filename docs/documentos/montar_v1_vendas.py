@@ -68,16 +68,6 @@ COMPARA = [
  ("Campos para a nota da venda", N, N, S, "Item 15"),
  ("Fila de interessados", N, N, S, "Item 18"),
 ]
-CONTADOR = [
- "Olá! Precisamos da sua orientação sobre as vendas de imóveis da Orion, da Opera e da Music a partir de 2027:",
- "1. A nota fiscal da venda de imóvel (NF-e ABI, modelo 77) está prevista para 1º de março de 2027. Quem vai emitir: vocês ou a CMJ?",
- "2. Cada obra fica no RET ou no regime normal? Vale a pena pedir o RET para as que ainda não têm?",
- "3. Nas vendas feitas antes de 2027, com parcelas ainda a receber, o que muda?",
- "4. A partir de janeiro, há CBS sobre as parcelas recebidas? Quais dados vocês precisam receber por mês, e até que dia?",
- "5. A DIMOB das vendas de 2026 vence em 26 de fevereiro de 2027. Vocês já têm os dados ou precisam de um relatório nosso?",
- "Obrigada!",
-]
-
 def tabela(d, titulos, linhas, larg):
     t = d.add_table(rows=1, cols=len(titulos)); t.style = "Table Grid"; t.autofit = False
     for c, x in zip(t.rows[0].cells, titulos):
@@ -103,8 +93,6 @@ def montar():
     d.add_paragraph("26/12/2026. Comparação do SisCMJ com Sienge e CV CRM, Senior (UAU e Mega) e TOTVS. Nada foi programado.")
     p = d.add_paragraph(); p.add_run("Como responder: ").bold = True
     p.add_run("na conversa, escreva \"aprovo tudo\" ou só os números que quer mudar (exemplo: \"aprovo, menos o 12; o 18 entra\").")
-    p = d.add_paragraph(); p.add_run("Não espere Vendas ficar pronto: ").bold = True
-    p.add_run("a nota fiscal da venda de imóvel e a DIMOB têm data no começo de 2027. A mensagem para o contador está no fim deste documento.")
     L = [1.3, 7.7, 14.2, 3.5]
     for tit, itens, sug in (("Sugiro que ENTREM", ENTRA, "Entra"), ("Sugiro deixar para DEPOIS", DEPOIS, "Depois"), ("Sugiro NÃO fazer", NAO, "Não")):
         d.add_heading(tit, level=2)
@@ -122,8 +110,6 @@ def montar():
     d.add_heading("O que cada sistema tem", level=2)
     d.add_paragraph("\"Sim\" = está no site ou no manual do fabricante. \"Não achei\" = não apareceu no que é aberto ao público; o sistema pode ter.")
     tabela(d, ("Função", "Sienge / CV CRM", "Senior", "TOTVS", "SisCMJ"), COMPARA, [8.2, 4.2, 3.6, 4.2, 6.5])
-    h = d.add_heading("Mensagem pronta para o contador (a Renata pode enviar)", level=2); h.paragraph_format.page_break_before = True
-    for x in CONTADOR: d.add_paragraph(x)
     d.save(DESTINO)
     marcas[NOME] = hashlib.sha256(open(DESTINO, "rb").read()).hexdigest()
     json.dump(marcas, open(MARCAS, "w", encoding="utf-8"), indent=1)
