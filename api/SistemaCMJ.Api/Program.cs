@@ -167,6 +167,7 @@ PlanoContaEndpoints.Mapear(app);
 EmpreendimentoEndpoints.Mapear(app);
 UnidadeEndpoints.Mapear(app);
 TabelaPrecoEndpoints.Mapear(app);
+EspelhoEndpoints.Mapear(app);
 LancamentoEndpoints.Mapear(app);
 OcorrenciaEndpoints.Mapear(app);
 ReajusteEndpoints.Mapear(app);

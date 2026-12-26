@@ -43,6 +43,7 @@
     v1.9 (26/12/2026) - I3b: ficha da unidade = IMB-0004.
     v2.0 (26/12/2026) - I4a: IMOB_TABELA_PRECO = IMB-0005.
     v2.1 (26/12/2026) - I4b: ficha da tabela de preços = IMB-0006.
+    v2.2 (26/12/2026) - I5: IMOB_ESPELHO = IMB-0007.
 *******************************************************************************/
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -79,6 +80,7 @@ FROM (VALUES
         ('IMOB_EMPREENDIMENTO', 'IMB-0001'),
         ('IMOB_UNIDADE',        'IMB-0003'),
         ('IMOB_TABELA_PRECO',   'IMB-0005'),
+        ('IMOB_ESPELHO',        'IMB-0007'),
         -- Financeiro
         ('FIN_AGENDA',          'FIN-0001'),
         ('FIN_PAGAR',           'FIN-0002'),

@@ -6,11 +6,12 @@
   Descrição   : Tela Empreendimentos e escolha da obra nas telas de Imóveis: uma linha por obra,
                 com a empresa do centro de custo e as unidades por situação (só as ativas).
                 DT_LIMITE_ENTREGA = entrega prevista + carência. Não lista a lixeira.
-                Permissão: VER em Empreendimentos, Unidades ou Tabela de preços. Padrão "Listar": THROW 50001.
+                Permissão: VER em Empreendimentos, Unidades, Tabela de preços ou Espelho. Padrão "Listar": THROW 50001.
 
   Changelog:
     v1.0 (25/12/2026) - Criação (I2).
     v1.1 (26/12/2026) - I4b: também para a tabela de preços.
+    v1.2 (26/12/2026) - I5: também para o espelho de vendas.
 
   Homologação (LOCAL):
     -- EXEC IMOB.IMOB_Empreendimento_Listar @IdUsuario = 2;
@@ -33,7 +34,7 @@ BEGIN
 
     BEGIN TRY
         IF SIS.fn_SIS_Tem_Permissao(@IdUsuario, 'IMOB_EMPREENDIMENTO', 'VER') = 0 AND SIS.fn_SIS_Tem_Permissao(@IdUsuario, 'IMOB_UNIDADE', 'VER') = 0
-           AND SIS.fn_SIS_Tem_Permissao(@IdUsuario, 'IMOB_TABELA_PRECO', 'VER') = 0
+           AND SIS.fn_SIS_Tem_Permissao(@IdUsuario, 'IMOB_TABELA_PRECO', 'VER') = 0 AND SIS.fn_SIS_Tem_Permissao(@IdUsuario, 'IMOB_ESPELHO', 'VER') = 0
             THROW 50001, N'Você não tem permissão para ver os empreendimentos.', 1;
 
         SET @EtapaAtual = 'Consulta';

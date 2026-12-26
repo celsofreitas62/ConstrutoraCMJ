@@ -21,7 +21,11 @@ document.addEventListener('DOMContentLoaded', async () => {
   const URL_OBRAS = '/api/imob/empreendimentos';
   const J = ImobJanelas;
   const idUnidade = parseInt(Util.parametro('id') || '0', 10) || null;
-  const ficha = (aba = '') => '/imob/unidade.html?id=' + encodeURIComponent(idUnidade) + aba;
+  // Aberta pelo espelho de vendas, volta para ele (I5)
+  const doEspelho = Util.parametro('de') === 'espelho' && Layout.acoesDe('imob/espelho.html').has('VER');
+  const LISTA = doEspelho ? '/imob/espelho.html' : '/imob/unidades.html';
+  if (doEspelho) { $('link-voltar').href = LISTA; $('link-voltar').textContent = '‹ Voltar para o Espelho de vendas'; }
+  const ficha = (aba = '') => '/imob/unidade.html?id=' + encodeURIComponent(idUnidade) + (doEspelho ? '&de=espelho' : '') + aba;
   const TEXTOS = { tipo: 'TIPO', numero: 'NUMERO', numeroUnidade: 'NUMERO_UNIDADE', comodos: 'COMODOS', observacao: 'OBSERVACAO', matricula: 'MATRICULA',
     confrontacoes: 'CONFRONTACOES', descricaoContrato: 'DESCRICAO_CONTRATO' };
   const INTEIROS = { pavimento: 'PAVIMENTO', dormitorios: 'DORMITORIOS', suites: 'SUITES', banheiros: 'BANHEIROS' };
@@ -289,7 +293,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       sujo = false;
       await Mensagens.concluido(r.mensagem || 'Unidade gravada.');
       const aba = abas.find((a) => a.getAttribute('aria-selected') === 'true');
-      Util.recarregar('/imob/unidade.html?id=' + encodeURIComponent((r.dados && r.dados.id) || idUnidade) + '#' + aba.id.replace('aba-', ''));
+      Util.recarregar('/imob/unidade.html?id=' + encodeURIComponent((r.dados && r.dados.id) || idUnidade) + (doEspelho ? '&de=espelho' : '') + '#' + aba.id.replace('aba-', ''));
     } finally { gravar.disabled = false; }
   });
 
@@ -339,8 +343,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (sujo && podeEditar && !(await Mensagens.confirmar('Descartar alterações?', 'Há alterações que ainda não foram gravadas. Elas serão perdidas.', 'Descartar'))) return;
     location.href = destino;
   }
-  $('botao-cancelar').addEventListener('click', () => sair('/imob/unidades.html'));
-  $('link-voltar').addEventListener('click', (e) => { e.preventDefault(); sair('/imob/unidades.html'); });
+  $('botao-cancelar').addEventListener('click', () => sair(LISTA));
+  $('link-voltar').addEventListener('click', (e) => { e.preventDefault(); sair(LISTA); });
   const pedida = location.hash ? $('aba-' + location.hash.substring(1)) : null;
   if (pedida && !pedida.hidden && pedida.classList.contains('aba')) abrirAba(pedida);
 });

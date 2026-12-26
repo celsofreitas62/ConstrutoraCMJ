@@ -507,6 +507,32 @@ dialog#janela-situacao { width: min(460px, calc(100vw - 32px)); }
 #painel-condicao h2 { margin: 18px 0 8px; font-size: 16px; }
 .preco-vigente { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 0 0 14px; }
 .preco-vigente[hidden] { display: none; }
+/* Imóveis (I5): espelho de vendas; as cores são as mesmas das etiquetas de situação */
+.contador.contador-disponivel { border-left-color: var(--sucesso); }
+.contador.contador-reservada { border-left-color: var(--amarelo-forte); }
+.contador.contador-vendida { border-left-color: var(--azul-texto); }
+.contador.contador-permutada { border-left-color: var(--roxo); }
+.contador.contador-fora-venda { border-left-color: var(--texto-cinza); }
+#painel-mapa { padding: 8px 14px; }
+.espelho-obra + .espelho-obra { margin-top: 22px; }
+.espelho-obra h2 { margin: 0 0 8px; font-size: 17px; }
+.espelho-obra h3 { margin: 14px 0 6px; font-size: 14px; }
+.espelho-andar { display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: 10px; align-items: center; padding: 8px 0; }
+.espelho-andar + .espelho-andar { border-top: 1px solid var(--borda-leve); }
+.espelho-sem-andar { grid-template-columns: minmax(0, 1fr); }
+.espelho-pavimento { font-size: 13px; color: var(--texto-suave); }
+.espelho-celas { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 8px; }
+.espelho-unidade { display: flex; flex-direction: column; gap: 2px; min-width: 0; padding: 8px 10px; border: 1px solid currentColor; border-radius: var(--raio); text-decoration: none; }
+a.espelho-unidade:hover, a.espelho-unidade:focus-visible { box-shadow: 0 0 0 2px currentColor; text-decoration: none; }
+.espelho-nome { font-weight: 600; font-size: 14px; overflow-wrap: anywhere; }
+.espelho-situacao { font-size: 12px; }
+.espelho-preco { font-size: 13px; font-weight: 600; white-space: nowrap; }
+.espelho-apagada { opacity: .35; }
+.espelho-apagada:hover, .espelho-apagada:focus-visible { opacity: 1; }
+@media (max-width: 640px) {
+  .espelho-andar { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+  .espelho-celas { grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); }
+}
 /* Ficha da empresa (04e): logomarca e prévia do rodapé dos e-mails (sem estilo na linha, por causa da CSP) */
 .logomarca-ficha { max-height: 72px; max-width: 240px; object-fit: contain; margin-top: 6px; }
 .rodape-previa { margin-top: 6px; padding: 10px 14px; font-size: 12px; color: var(--texto-cinza); border-top: 2px solid var(--texto-apagado); text-align: justify; min-height: 3em; }

@@ -6605,6 +6605,168 @@ UltimaSecao:
         Linha(false, "tabela de precos I4b (passo: " + passo65 + ")", erro.Message.Split('\n')[0]);
     }
 }
+// ---------------------------------------------------------------- Espelho de vendas (I5, 26/12/2026)
+// Na "Obra Teste telas": loja no térreo e 4 salas em 2 pavimentos, com preços postos em vigor pela API (cópia da tabela da seção anterior);
+// ordem do prédio, quadros e destaque, ficha e volta, posição das vendas, parcelas, mudar situação, saídas, todas as obras e larguras.
+{
+    var passo66 = "obra, unidades e preços do teste";
+    try
+    {
+        errosJs.Clear(); errosApi.Clear();
+        async Task Janela66(string titulo, string botao)
+        {
+            var d = pagina.Locator("dialog.janela[open]", new() { HasText = titulo }).Last;
+            await d.WaitForAsync(new() { Timeout = 10000 });
+            await d.GetByRole(AriaRole.Button, new() { Name = botao, Exact = true }).ClickAsync();
+        }
+        async Task Assentar66() { await pagina.WaitForTimeoutAsync(500); await pagina.WaitForLoadStateAsync(LoadState.NetworkIdle); }
+        async Task Abrir66(string u) { await pagina.GotoAsync("about:blank"); await pagina.GotoAsync(endereco + u, new() { WaitUntil = WaitUntilState.NetworkIdle, Timeout = 30000 }); }
+        async Task<JsonElement> Post66(string u, object corpo) => await pagina.EvaluateAsync<JsonElement>("async ([u, c]) => (await fetch(u, { method: 'POST', headers: { 'X-CMJ': '1', 'Content-Type': 'application/json' }, credentials: 'same-origin', body: c })).json()", new[] { u, JsonSerializer.Serialize(corpo) });
+        async Task<JsonElement> Certo66(string u, object corpo) { var r = await Post66(u, corpo); if (!r.GetProperty("sucesso").GetBoolean()) throw new Exception(u + ": " + r.GetRawText()); return r; }
+        List<JsonElement> Lista66(JsonElement r) => r.GetProperty("dados").EnumerateArray().ToList();
+        async Task<string> Texto66(string s) => await pagina.Locator(s).InnerTextAsync();
+        void Tem66(string texto, string trecho, string onde) { if (!texto.Contains(trecho)) throw new Exception(onde + " sem \"" + trecho + "\": " + texto); }
+
+        await Abrir66("/imob/espelho.html");
+        var obra66 = Lista66(await Api("/api/imob/empreendimentos")).Where(x => x.GetProperty("CENTRO_CODIGO").GetString() == "TST-IMOB").Select(x => x.GetProperty("ID_EMPREENDIMENTO").GetInt32()).First();
+        async Task<List<JsonElement>> Ativas66() => Lista66(await Api("/api/imob/unidades?somenteAtivos=true&idEmpreendimento=" + obra66));
+        async Task Limpar66()
+        {
+            foreach (var t in Lista66(await Api("/api/imob/tabelas-preco?idEmpreendimento=" + obra66)).Where(x => x.GetProperty("SITUACAO").GetString() == "RASCUNHO"))
+                await Post66("/api/imob/tabelas-preco/" + t.GetProperty("ID_TABELA_PRECO").GetInt32() + "/descartar", new { motivo = "limpeza do teste" });
+            foreach (var u in await Ativas66())
+            {
+                var id = u.GetProperty("ID_UNIDADE").GetInt32();
+                if (u.GetProperty("SITUACAO").GetString() != "DISPONIVEL") await Post66("/api/imob/unidades/" + id + "/situacao", new { situacao = "DISPONIVEL", motivo = "limpeza do teste" });
+                var foi = await Post66("/api/sis/lixeira/excluir", new { item = "IMOB_UNIDADE", tabela = "IMOB.Unidade", idRegistro = id, motivo = "limpeza do teste" });
+                if (!foi.GetProperty("sucesso").GetBoolean()) await Post66("/api/imob/unidades/" + id + "/excluir", new { reativar = false }); // ja teve preco: so desativa
+            }
+        }
+        await Limpar66(); // sobra de uma rodada que parou no meio
+        var n66 = DateTime.Now.Hour * 10000 + DateTime.Now.Minute * 100 + DateTime.Now.Second + 700000; // longe dos da I3b e da I4b
+        await Certo66("/api/imob/unidades/lote", new { idEmpreendimento = obra66, tipo = "SALA", pavimentoDe = 1, pavimentoAte = 2, qtdPorPavimento = 2, digitos = 0, numeroInicial = n66 });
+        await Certo66("/api/imob/unidades/lote", new { idEmpreendimento = obra66, tipo = "LOJA", pavimentoDe = 0, pavimentoAte = 0, qtdPorPavimento = 1, digitos = 0, numeroInicial = n66 });
+        var todas66 = await Ativas66();
+        var salas66 = todas66.Where(x => x.GetProperty("TIPO").GetString() == "SALA").OrderBy(x => x.GetProperty("NUMERO").GetString()).Select(x => x.GetProperty("ID_UNIDADE").GetInt32()).ToList();
+        var loja66 = todas66.Where(x => x.GetProperty("TIPO").GetString() == "LOJA").Select(x => x.GetProperty("ID_UNIDADE").GetInt32()).Single();
+        await Certo66("/api/imob/unidades", new { idUnidade = salas66[0], idEmpreendimento = obra66, tipo = "SALA", numero = n66.ToString(), pavimento = 1, areaPrivativa = 50.0 });
+        var copia66 = (await Certo66("/api/imob/tabelas-preco/reajustar", new { idEmpreendimento = obra66, mesBase = "2026-12", tipo = "DIGITADO" })).GetProperty("dados").GetProperty("id").GetInt32();
+        await Certo66("/api/imob/tabelas-preco/" + copia66 + "/precos", new { precos = new object[] { new { idUnidade = salas66[0], preco = 100000.10m }, new { idUnidade = salas66[1], preco = 200000m }, new { idUnidade = salas66[2], preco = 300000m }, new { idUnidade = salas66[3], preco = 400000m } } });
+        await Certo66("/api/imob/tabelas-preco/" + copia66 + "/condicao", new { itens = new object[] { new { tipo = "ENTRADA", qtd = 1, percentual = 40, primeiroMes = 0 }, new { tipo = "MENSAL", qtd = 10, percentual = 60, primeiroMes = 1 } } });
+        var vigora66 = await Post66("/api/imob/tabelas-preco/" + copia66 + "/vigorar", new { avisosConfirmados = Array.Empty<string>() });
+        if (!vigora66.GetProperty("sucesso").GetBoolean())
+            await Certo66("/api/imob/tabelas-preco/" + copia66 + "/vigorar", new { avisosConfirmados = vigora66.GetProperty("dados").GetProperty("avisos").EnumerateArray().Select(a => a.GetProperty("codigo").GetString()).ToArray() });
+        await Certo66("/api/imob/unidades/" + salas66[1] + "/situacao", new { situacao = "VENDIDA", motivo = "teste das telas" });
+        await Certo66("/api/imob/unidades/" + salas66[2] + "/situacao", new { situacao = "RESERVADA", motivo = "teste das telas" });
+
+        passo66 = "vindo da obra: o predio de cima para baixo";
+        await Abrir66("/imob/empreendimento.html?id=" + obra66);
+        await pagina.Locator("#link-espelho").ClickAsync();
+        await Assentar66();
+        if (!pagina.Url.Contains("/imob/espelho.html?obra=" + obra66) || await pagina.Locator("#obra").InputValueAsync() != obra66.ToString()) throw new Exception("o espelho nao abriu na obra: " + pagina.Url);
+        var andares66 = string.Join(",", await pagina.Locator(".espelho-pavimento").AllInnerTextsAsync());
+        if (andares66 != "2º pavimento,1º pavimento,Térreo") throw new Exception("ordem dos pavimentos: " + andares66);
+        string Cela66(int id) => ".espelho-unidade[data-unidade='" + id + "']";
+        Tem66(await Texto66(Cela66(salas66[0])), "R$ 100.000,10", "sala disponivel");
+        Tem66(await Texto66(Cela66(salas66[0])), "Disponível", "sala disponivel");
+        Tem66(await Texto66(Cela66(salas66[2])), "Reservada", "sala reservada");
+        Tem66(await Texto66(Cela66(loja66)), "Sem preço", "loja sem preco");
+        var vendida66 = await Texto66(Cela66(salas66[1]));
+        if (!vendida66.Contains("Vendida") || vendida66.Contains("R$") || vendida66.Contains("Sem preço")) throw new Exception("sala vendida: " + vendida66);
+        Tem66(await Texto66("#contagem"), "5 unidades · vendidas e permutadas: 20% · soma dos preços: R$ 800.000,10", "contagem");
+        Tem66(await Texto66("#quadros [data-situacao=DISPONIVEL]"), "60% · R$ 500.000,10", "quadro das disponiveis");
+        await Foto("imoveis_espelho");
+
+        passo66 = "quadro destaca a situacao";
+        await pagina.Locator("#quadros [data-situacao=RESERVADA]").ClickAsync();
+        if (await pagina.Locator(".espelho-apagada").CountAsync() != 4 || await pagina.Locator(".espelho-unidade").CountAsync() != 5) throw new Exception("destaque das reservadas");
+        Tem66(await Texto66("#contagem"), "Reservada: 1 unidade de 5", "contagem do destaque");
+
+        passo66 = "ficha e volta para o espelho";
+        await pagina.Locator(Cela66(salas66[2])).ClickAsync();
+        await Assentar66();
+        if (!pagina.Url.Contains("/imob/unidade.html?id=" + salas66[2])) throw new Exception("nao abriu a ficha: " + pagina.Url);
+        Tem66(await Texto66("#link-voltar"), "Espelho de vendas", "link de volta");
+        await pagina.Locator("#link-voltar").ClickAsync();
+        await Assentar66();
+        if (!pagina.Url.Contains("/imob/espelho.html") || await pagina.Locator("#obra").InputValueAsync() != obra66.ToString() || await pagina.Locator(".espelho-apagada").CountAsync() != 4) throw new Exception("a volta perdeu a obra ou o destaque: " + pagina.Url);
+
+        passo66 = "posicao das vendas";
+        await pagina.Locator("#aba-posicao").ClickAsync();
+        if (await pagina.Locator("#linhas tr").CountAsync() != 1) throw new Exception("a posicao nao seguiu o destaque");
+        await pagina.Locator("#quadros [data-situacao=RESERVADA]").ClickAsync();
+        if (await pagina.Locator("#linhas tr").CountAsync() != 5) throw new Exception("posicao: " + await Texto66("#linhas"));
+        var linha66 = pagina.Locator("#linhas tr", new() { HasText = "Sala " + n66 }).First;
+        Tem66(await linha66.InnerTextAsync(), "2.000,00", "R$/m2");
+        Tem66(await linha66.InnerTextAsync(), DateTime.Now.ToString("dd/MM/yyyy"), "desde");
+        await Foto("imoveis_espelho_posicao");
+        await linha66.GetByText("Ver parcelas").ClickAsync();
+        Tem66(await pagina.Locator("#janela-plano").InnerTextAsync(), "R$ 100.000,10", "parcelas");
+        await pagina.Locator("#janela-plano").GetByText("Fechar", new() { Exact = true }).ClickAsync();
+
+        passo66 = "mudar a situacao pela posicao";
+        await linha66.GetByText("Mudar situação").ClickAsync();
+        await pagina.Locator("#situacao-nova").SelectOptionAsync("PERMUTADA");
+        await pagina.Locator("#situacao-motivo").FillAsync("Teste automático das telas");
+        await pagina.Locator("#janela-situacao .botao-principal").ClickAsync();
+        await Janela66("Gravar?", "Gravar");
+        await Janela66("Concluído", "OK");
+        await Assentar66();
+        Tem66(await linha66.InnerTextAsync(), "Permutada", "situacao nova");
+        Tem66(await Texto66("#contagem"), "vendidas e permutadas: 40%", "contagem depois de mudar");
+
+        passo66 = "saidas da posicao";
+        async Task<string> Baixar66(string item)
+        {
+            await pagina.Locator("#botao-saidas").ClickAsync();
+            var baixou = await pagina.RunAndWaitForDownloadAsync(async () => await pagina.Locator(".menu-saidas").GetByText(item, new() { Exact = true }).ClickAsync());
+            var destino = Path.Combine(config.TryGetProperty("pastaSaida", out var ps66) ? ps66.GetString()! : pastaFotos, "posicao_vendas" + Path.GetExtension(baixou.SuggestedFilename));
+            await baixou.SaveAsAsync(destino);
+            if (new FileInfo(destino).Length < 2000) throw new Exception("arquivo vazio: " + destino);
+            return destino;
+        }
+        await Baixar66("Baixar PDF");
+        using (var zip66 = System.IO.Compression.ZipFile.OpenRead(await Baixar66("Baixar Excel")))
+        {
+            var conteudo = string.Concat(zip66.Entries.Where(e => e.FullName.EndsWith(".xml")).Select(e => { using var leitor = new StreamReader(e.Open()); return leitor.ReadToEnd(); }));
+            foreach (var trecho in new[] { "Posição das vendas", "Obra Teste telas", "Permutada", "Sala " + n66, "400000" }) Tem66(conteudo.Contains(trecho) ? trecho : "", trecho, "Excel da posicao");
+        }
+
+        passo66 = "todas as obras, larguras e tema escuro";
+        await pagina.Locator("#obra").SelectOptionAsync("");
+        await Assentar66();
+        Tem66(await Texto66("#titulos"), "Empreendimento", "posicao de todas as obras");
+        await pagina.Locator("#aba-mapa").ClickAsync();
+        Tem66(await pagina.Locator("#painel-mapa").InnerTextAsync(), "Obra Teste telas · 5 unidades", "espelho de todas as obras");
+        foreach (var (largura, altura, nome) in new[] { (1280, 720, "1280"), (390, 844, "celular") })
+            foreach (var parte in new[] { "", "#posicao" })
+            {
+                await pagina.SetViewportSizeAsync(largura, altura);
+                await Abrir66("/imob/espelho.html?obra=" + obra66 + parte);
+                var sobra = await pagina.EvaluateAsync<int>("() => document.documentElement.scrollWidth - document.documentElement.clientWidth");
+                if (sobra > 1) throw new Exception("espelho" + parte + " rola para o lado " + sobra + " px em " + nome);
+                if (await pagina.EvaluateAsync<int>("() => [...document.querySelectorAll('.espelho-unidade')].filter((c) => c.scrollWidth > c.clientWidth + 1).length") > 0) throw new Exception("unidade cortada em " + nome);
+                await pagina.EvaluateAsync("() => { document.documentElement.dataset.tema = 'escuro'; }");
+                await Foto("imoveis_espelho_" + (parte == "" ? "mapa" : "posicao") + "_" + nome + "_escuro");
+            }
+        await pagina.SetViewportSizeAsync(1366, 900);
+
+        passo66 = "arrumar: unidades para a lixeira ou desativadas";
+        await Limpar66();
+        if ((await Ativas66()).Count != 0) throw new Exception("sobrou unidade ativa na obra de teste");
+        await Abrir66("/imob/espelho.html?obra=" + obra66);
+        Tem66(await Texto66("#painel-mapa"), "Nenhuma unidade cadastrada nesta obra", "espelho vazio");
+        if (errosJs.Count > 0) throw new Exception("erro de JavaScript: " + errosJs[0]);
+        if (errosApi.Count > 0) throw new Exception("API respondeu " + errosApi[0]);
+        Linha(true, "espelho de vendas (I5): predio, quadros, ficha e volta, posicao, parcelas, situacao, saidas, todas as obras e larguras");
+    }
+    catch (Exception erro)
+    {
+        await Foto("falha_imoveis_espelho");
+        await pagina.SetViewportSizeAsync(1366, 900);
+        Linha(false, "espelho de vendas I5 (passo: " + passo66 + ")", erro.Message.Split('\n')[0]);
+    }
+}
 // ---------------------------------------------------------------- Pagamento a maior e crédito do cliente (P09, 24/12/2026)
 // Conta de teste nova, 50,00 e 30,00: recebe 70,00 na 1ª (a janela separa a sobra de 20,00 e pede confirmação), usa 5,00 na 2ª pela
 // janela que se abre em seguida, confere a ficha, o estorno barrado, a tela Créditos de clientes, a linha do extrato e o boleto a maior. No fim estorna tudo e cancela a conta.

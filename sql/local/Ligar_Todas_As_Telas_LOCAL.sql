@@ -5,6 +5,7 @@
                 v1.2 (26/12/2026, I3b): Unidades também entra.
                 v1.3 (26/12/2026, I4a): IMOB_TABELA_PRECO espera a página (I4b).
                 v1.4 (26/12/2026, I4b): Tabela de preços também entra.
+                v1.5 (26/12/2026, I5): Espelho de vendas também entra.
                 Liga também a tela nova que nascer desligada: rodar de novo.
                 Não mexe em rotinas automáticas, parâmetros nem convênios.
   Autor       : Celso de Freitas / Refatorado: Claude
