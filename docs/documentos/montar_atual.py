@@ -133,9 +133,6 @@ SITUACAO_RENATA = {   # painel salvo por ela em 22/12/2026, 14h48
     "9": "Fiz estorno de parcelas no parceiro Riber Bond. Não tem movimentação neste parceiro.",
 }
 PAINEL_CELSO = [
-    ("1", "Virada", "CONCLUÍDA em 21/12: SisCMJ aprovado e em uso definitivo na CMJ. Falta só acrescentar _FEITO "
-     "no nome do documento ao lado.", "CELSO_01_Primeiro_Dia_Conferencias.docx"),
-    ("2", "Notebook", "O backup da CMJ voltou inteiro em 25/12 (7 conferências OK). Falta só limpar o notebook: módulo C do documento ao lado.", "CELSO_05_Restaurar_Backup.txt"),
     ("3", "Com a CMJ", "Servidor: senha do Windows, nobreak e tela 1280×720 (emulador de HDMI).", "—"),
     ("5", "Depois (a decidir)", "Pedidos guardados: P35 pagamentos sem nota e caixa em dinheiro; "
      "P43 envio programado "
