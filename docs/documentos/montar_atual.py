@@ -78,6 +78,8 @@ SITUACAO_RENATA = {
     "8e": "Confirmar",
 }
 PAINEL_CELSO = [
+    ("8", "Quando puder (libera o desenho de Vendas)", "Vendas: ler a lista comparada com o mercado e responder na conversa \"aprovo tudo\" ou só os números que quer mudar.", "CELSO_02_Vendas_Lista_para_Aprovar.docx"),
+    ("9", "No começo de janeiro", "Impostos de 2027: decidir se a Renata envia ao contador a mensagem pronta (nota fiscal da venda de imóvel, a partir de 01/03/2027, e DIMOB, até 26/02/2027).", "Fim do CELSO_02_Vendas_Lista_para_Aprovar.docx"),
     ("3", "Com a CMJ", "Servidor: senha do Windows, nobreak e tela 1280×720 (emulador de HDMI).", "—"),
     ("5", "Depois (a decidir)", "Pedidos guardados: P35 pagamentos sem nota e caixa em dinheiro; "
      "P43 envio programado "

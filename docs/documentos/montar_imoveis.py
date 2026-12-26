@@ -56,6 +56,10 @@ ITENS = [
         ("D4", "Permutas em aberto: quais são, com que saldo, e se o saldo é corrigido.", "Controle de permutas."),
         ("D5", "Permutas: em nome de qual empresa sai a nota do material, e como fica a comissão quando há mais de um corretor?", "Controle de permutas."),
         ("D6", "Contrato: a CMJ quer assinatura digital? Quem assina pela empresa, e precisa de testemunhas?", "Geração do contrato."),
+        ("D7", "Quais obras têm patrimônio de afetação averbado na matrícula, e desde quando?", "Multa e prazo de devolução no distrato."),
+        ("D8", "Reserva: por quantos dias a unidade fica presa, e o valor pago na reserva é devolvido se o cliente desistir?", "Reserva com prazo."),
+        ("D9", "Quem pode aprovar desconto ou condição fora da tabela, e até quanto?", "Aprovação de proposta."),
+        ("D10", "Quando a comissão é paga ao corretor: na assinatura ou conforme o cliente paga? E se houver distrato?", "Comissão."),
     ]),
 ]
 
