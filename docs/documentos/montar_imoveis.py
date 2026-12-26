@@ -60,6 +60,13 @@ ITENS = [
         ("D8", "Reserva: por quantos dias a unidade fica presa, e o valor pago na reserva é devolvido se o cliente desistir?", "Reserva com prazo."),
         ("D9", "Quem pode aprovar desconto ou condição fora da tabela, e até quanto?", "Aprovação de proposta."),
         ("D10", "Quando a comissão é paga ao corretor: na assinatura ou conforme o cliente paga? E se houver distrato?", "Comissão."),
+        ("D11", "Venda com mais de um comprador: um boleto só, no nome do titular, ou um para cada comprador?", "Vários compradores."),
+        ("D12", "A minuta atual do contrato de cada obra, em Word. Muda alguma coisa de uma obra para outra?", "Modelo do contrato no sistema."),
+        ("D13", "Quais documentos a CMJ pede ao comprador? E ao cônjuge, ao procurador e à empresa compradora?", "Lista de documentos."),
+        ("D14", "Cessão de direitos: a taxa de 2% do contrato (cláusula 10) é sempre cobrada?", "Cessão."),
+        ("D15", "Antecipação de parcelas: há desconto? O cliente escolhe quais parcelas ou são sempre as últimas?", "Antecipação."),
+        ("D16", "Distrato: antes da multa, os valores pagos são corrigidos pelo índice? Confirmar com o advogado, junto com os prazos de devolução.", "Cálculo do distrato."),
+        ("D17", "Vistoria: a CMJ já tem uma lista de conferência e um termo de entrega das chaves? Mandar uma cópia.", "Entrega das chaves."),
     ]),
 ]
 

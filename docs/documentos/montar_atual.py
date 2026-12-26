@@ -80,6 +80,7 @@ SITUACAO_RENATA = {
     "8e": "Confirmar",
 }
 PAINEL_CELSO = [
+    ("2", "Quando puder", "Módulo de Vendas: ler o desenho (14 regras, telas e ordem) e responder na conversa: \"aprovo tudo\" ou os números das regras a mudar.", "CELSO_02_Vendas_Desenho_para_Aprovar.docx"),
     ("3", "Com a CMJ", "Servidor: senha do Windows, nobreak e tela 1280×720 (emulador de HDMI).", "—"),
     ("5", "Depois (a decidir)", "Pedidos guardados: P35 pagamentos sem nota e caixa em dinheiro; "
      "P43 envio programado "
