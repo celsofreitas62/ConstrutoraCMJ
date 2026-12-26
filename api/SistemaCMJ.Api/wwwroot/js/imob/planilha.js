@@ -90,7 +90,9 @@ const ImobPlanilha = (() => {
 
       function desenhar(dados, mensagem) {
         previa.replaceChildren();
-        const outraObra = dados.obraDaPlanilha && semAcento(dados.obraDaPlanilha) !== semAcento(nomeObra()) ? dados.obraDaPlanilha : '';
+        // "Opera" e "Opera Residences" são a mesma obra: basta um nome estar dentro do outro
+        const [daPlanilha, escolhida] = [semAcento(dados.obraDaPlanilha), semAcento(nomeObra())];
+        const outraObra = daPlanilha && !escolhida.includes(daPlanilha) && !daPlanilha.includes(escolhida) ? dados.obraDaPlanilha : '';
         if (outraObra) previa.append(Util.el('p', 'planilha-outra-obra', 'Atenção: a planilha é da obra ' + outraObra + ', e a escolhida é ' + nomeObra() + '. Confira antes de gravar.'));
         previa.append(Util.el('p', 'forte', mensagem));
         const tabela = Util.el('table', 'tabela tabela-previa');
